@@ -7,6 +7,13 @@ export interface PoolOptions {
   readonly max?: number;
   readonly applicationName?: string;
   /**
+   * TLS options, for the one case the connection string cannot express: a database reached through
+   * an SSH tunnel, whose certificate carries its own name while the socket dialled `localhost`
+   * (`tunnelTlsOptions`). Passing them here replaces what node-postgres would build from
+   * `sslmode`, which is why the caller removes that parameter first.
+   */
+  readonly ssl?: pg.PoolConfig["ssl"];
+  /**
    * How long a statement may run before the server cancels it, in milliseconds; `null` disables it.
    *
    * It makes nothing faster. It makes a stuck query fail, legibly, instead of holding a connection
@@ -48,6 +55,7 @@ export function createPool(connectionString: string, options: PoolOptions = {}):
 
   const pool = new pg.Pool({
     connectionString,
+    ...(options.ssl === undefined ? {} : { ssl: options.ssl }),
     max: options.max ?? 10,
     application_name: options.applicationName ?? "eia-studio",
     /*

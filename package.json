@@ -45,6 +45,8 @@
     "social:run": "pnpm --filter @eia/application social:run",
     "db:check-seeder-idempotency": "pnpm --filter @eia/db check-seeder-idempotency",
     "provision:identity": "pnpm --filter @eia/web provision:identity",
+    "provision:pilot": "pnpm --filter @eia/web provision:pilot",
+    "survey:import-official": "pnpm --filter @eia/application survey:import-official",
     "bootstrap:owner": "pnpm --filter @eia/web bootstrap:owner",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down",

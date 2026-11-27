@@ -11,6 +11,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc -p tsconfig.json",
+    "provision:pilot": "tsx scripts/provision-pilot.ts",
     "provision:identity": "tsx scripts/provision-identity.ts",
     "bootstrap:owner": "tsx scripts/bootstrap-owner.ts"
   },

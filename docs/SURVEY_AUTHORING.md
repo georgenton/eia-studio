@@ -167,3 +167,39 @@ fixture and no SQL.
 - It does not decide that a question may lawfully be asked. `sensitivity` is a classification the
   author records; it authorizes nothing, and marking a question `SENSITIVE` asserts nothing about
   whether collecting it is lawful (SECURITY.md §10a).
+
+## 11. A printed sheet, loaded by an operator (27 November 2026)
+
+A consultancy does not type its own form into a screen question by question when it already has the
+sheet its technicians have been filling in on paper for a year. `pnpm survey:import-official` reads a
+**specification of a delivered sheet** — the printed labels, their order, the alternatives the paper
+prints, and the notes about what the paper leaves undefined — and turns it into a `SurveyVersion`.
+
+It writes nothing of its own. `plan` builds the definition, prints it with the counts, the sections,
+the graphic areas it left out and a fingerprint; `apply` writes it only with that fingerprint, and
+only through `createSurveyTemplate`, `saveSurveyDefinition` and `publishSurveyVersion` — the three
+use-cases a coordinator's browser calls, under that coordinator's own `RequestContext`, with
+`field.instruments.author` and `field.instruments.publish` resolved as usual. A phone cannot write a
+row a browser could not, and neither can this.
+
+**Idempotent by comparison, not by a stored hash.** A second `apply` reads the published definition
+back and compares it question by question — code, type, prompt, help text, required, sensitivity,
+section, options — and answers *already published as v1*. A definition that differs is refused rather
+than published as a quiet second version: a correction is the next version, and asking for one is
+explicit (`--new-version`).
+
+**What it refuses to do** is the part worth keeping. It does not invent a unit the sheet does not
+print, a cardinality it does not declare, a UTM zone it does not name, a currency or a calculation —
+each of those is an error that stops the import, not a default. It does not load the completed
+example's handwritten answers as initial values. It does not make a field required because that would
+be tidier: the sheets mark none, so empty, zero, "NO" and unanswered stay four different things. It
+does not represent a drawing area or a signature area as a question — those are photographed evidence
+of a visit (ADR-032), and a typed name is not a signature. And it truncates nothing: a composed
+heading or help text over the engine's limit fails the import instead of being cut.
+
+Where the sheet contradicts itself, the contradiction is shown rather than resolved. The tenure
+question prints *"select one option"* above rows that each carry SI and NO; the imported question is a
+single selection whose help text says exactly that, in the specification's own words.
+
+The specification file is the consultancy's delivery and is **not** committed: the sheets it
+describes are completed and signed.
