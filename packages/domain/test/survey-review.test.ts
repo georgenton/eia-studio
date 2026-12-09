@@ -1,0 +1,534 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  assertAuthoredVersionPublishable,
+  assertSubmissionComplete,
+  DEFAULT_CONSTRAINTS,
+  incompatibleTerritorialAnswers,
+  isApplicable,
+  reviewSubmission,
+  type AnswerInput,
+  type CatalogKind,
+  type QuestionConstraints,
+  type ReviewableQuestion,
+  type TerritoryLookup,
+} from "../src/index";
+
+/**
+ * What the 27 November field test could not be told, asserted.
+ *
+ * A technician filled the official affectations sheet end to end and the capture stayed on the
+ * device, because the only thing the screen could say was that something was wrong. Every test
+ * here is a sentence the product can now put beside a question.
+ */
+
+const question = (
+  overrides: Partial<ReviewableQuestion> & Pick<ReviewableQuestion, "code" | "type">,
+): ReviewableQuestion => ({
+  ordinal: 0,
+  prompt: overrides.code,
+  helpText: null,
+  required: false,
+  sensitivity: "NON_PERSONAL",
+  options: [],
+  ...overrides,
+});
+
+const constraints = (overrides: Partial<QuestionConstraints>): QuestionConstraints => ({
+  ...DEFAULT_CONSTRAINTS,
+  ...overrides,
+});
+
+const answers = (entries: Record<string, AnswerInput>): ReadonlyMap<string, AnswerInput> =>
+  new Map(Object.entries(entries));
+
+/** Zamora Chinchipe → Yantzaza → a parish of it, as the DPA codes nest. */
+const ecuador: TerritoryLookup = {
+  parentOf(kind: CatalogKind, code: string) {
+    const table: Record<CatalogKind, Record<string, string | null>> = {
+      country: { EC: null, CO: null },
+      ec_province: { "19": "EC", "11": "EC" },
+      ec_canton: { "1906": "19", "1101": "11" },
+      ec_parish: { "190650": "1906", "110150": "1101" },
+    };
+    return table[kind][code];
+  },
+};
+
+describe("reviewSubmission", () => {
+  it("reports every problem, not only the first", () => {
+    const questions = [
+      question({ code: "fecha", type: "DATE", ordinal: 0, required: true }),
+      question({ code: "area", type: "DECIMAL", ordinal: 1, required: true }),
+      question({ code: "nombre", type: "SHORT_TEXT", ordinal: 2, required: true }),
+    ];
+    const issues = reviewSubmission(questions, answers({}));
+    expect(issues.map((issue) => issue.questionCode)).toEqual(["fecha", "area", "nombre"]);
+    expect(new Set(issues.map((issue) => issue.code))).toEqual(new Set(["required"]));
+  });
+
+  it("lists issues in the order of the sheet, whatever order the answers arrived in", () => {
+    const questions = [
+      question({ code: "tercera", type: "SHORT_TEXT", ordinal: 2, required: true }),
+      question({ code: "primera", type: "SHORT_TEXT", ordinal: 0, required: true }),
+      question({ code: "segunda", type: "SHORT_TEXT", ordinal: 1, required: true }),
+    ];
+    expect(reviewSubmission(questions, answers({})).map((issue) => issue.questionCode)).toEqual([
+      "primera",
+      "segunda",
+      "tercera",
+    ]);
+  });
+
+  it("treats whitespace as unanswered for a required text question", () => {
+    const questions = [question({ code: "nombre", type: "SHORT_TEXT", required: true })];
+    const issues = reviewSubmission(questions, answers({ nombre: { kind: "text", value: "   " } }));
+    expect(issues).toEqual([{ questionCode: "nombre", code: "required_blank" }]);
+  });
+
+  it("counts zero and a chosen No as answers", () => {
+    const questions = [
+      question({ code: "arboles", type: "INTEGER", required: true }),
+      question({
+        code: "gravamen",
+        type: "SINGLE_CHOICE",
+        required: true,
+        options: [
+          { code: "si", label: "SI", ordinal: 0 },
+          { code: "no", label: "NO", ordinal: 1 },
+        ],
+      }),
+    ];
+    const issues = reviewSubmission(
+      questions,
+      answers({
+        arboles: { kind: "number", value: 0 },
+        gravamen: { kind: "option", optionCode: "no" },
+      }),
+    );
+    expect(issues).toEqual([]);
+  });
+
+  it("refuses a decimal where the sheet asks for a whole number, and says the value", () => {
+    const questions = [question({ code: "pisos", type: "INTEGER" })];
+    const issues = reviewSubmission(questions, answers({ pisos: { kind: "number", value: 2.5 } }));
+    expect(issues).toEqual([
+      { questionCode: "pisos", code: "expected_integer", params: { value: 2.5 } },
+    ]);
+  });
+
+  it("applies only the bounds the sheet states", () => {
+    const bounded = question({
+      code: "edad",
+      type: "INTEGER",
+      constraints: constraints({ minNumber: 0, maxNumber: 120 }),
+    });
+    const unbounded = question({ code: "area", type: "DECIMAL" });
+    expect(reviewSubmission([bounded], answers({ edad: { kind: "number", value: 130 } }))).toEqual([
+      { questionCode: "edad", code: "above_max", params: { max: 120 } },
+    ]);
+    expect(reviewSubmission([bounded], answers({ edad: { kind: "number", value: -1 } }))).toEqual([
+      { questionCode: "edad", code: "below_min", params: { min: 0 } },
+    ]);
+    // Nothing printed a ceiling for an area, so nothing imposes one.
+    expect(
+      reviewSubmission([unbounded], answers({ area: { kind: "number", value: 9_999_999 } })),
+    ).toEqual([]);
+  });
+
+  it("keeps an identifier's leading zeros and refuses one that is not digits", () => {
+    const cedula = question({
+      code: "a_owner_id",
+      type: "SHORT_TEXT",
+      constraints: constraints({ format: "identifier" }),
+    });
+    expect(
+      reviewSubmission([cedula], answers({ a_owner_id: { kind: "text", value: "0102312312" } })),
+    ).toEqual([]);
+    expect(
+      reviewSubmission([cedula], answers({ a_owner_id: { kind: "text", value: "01-023 123" } })),
+    ).toEqual([{ questionCode: "a_owner_id", code: "identifier_not_digits" }]);
+  });
+
+  it("refuses a date in the future only where the question says so", () => {
+    const birth = question({
+      code: "nacimiento",
+      type: "DATE",
+      constraints: constraints({ maxDateIsToday: true }),
+    });
+    const planned = question({ code: "prevista", type: "DATE" });
+    const given = answers({
+      nacimiento: { kind: "date", value: "2030-01-01" },
+      prevista: { kind: "date", value: "2030-01-01" },
+    });
+    const issues = reviewSubmission([birth, planned], given, { today: "2026-12-09" });
+    expect(issues).toEqual([
+      { questionCode: "nacimiento", code: "future_date", params: { today: "2026-12-09" } },
+    ]);
+  });
+
+  it("names a date that is not a real day", () => {
+    const questions = [question({ code: "fecha", type: "DATE" })];
+    const issues = reviewSubmission(
+      questions,
+      answers({ fecha: { kind: "date", value: "2026-02-31" } }),
+    );
+    expect(issues[0]?.code).toBe("expected_date");
+  });
+
+  it("refuses an option that is not this version's", () => {
+    const questions = [
+      question({
+        code: "lado",
+        type: "SINGLE_CHOICE",
+        options: [
+          { code: "der", label: "DER", ordinal: 0 },
+          { code: "izq", label: "IZQ", ordinal: 1 },
+        ],
+      }),
+    ];
+    const issues = reviewSubmission(
+      questions,
+      answers({ lado: { kind: "option", optionCode: "centro" } }),
+    );
+    expect(issues).toEqual([
+      { questionCode: "lado", code: "unknown_option", params: { option: "centro" } },
+    ]);
+  });
+
+  it("keeps every chosen option of a multiple selection", () => {
+    const questions = [
+      question({
+        code: "fuente",
+        type: "MULTI_CHOICE",
+        options: [
+          { code: "mercado", label: "Mercado local", ordinal: 0 },
+          { code: "avaluo", label: "Avalúo catastral", ordinal: 1 },
+        ],
+      }),
+    ];
+    expect(
+      reviewSubmission(
+        questions,
+        answers({ fuente: { kind: "options", optionCodes: ["mercado", "avaluo"] } }),
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("a question that applies only sometimes", () => {
+  const tenure = question({
+    code: "a_tenure",
+    type: "SINGLE_CHOICE",
+    ordinal: 0,
+    options: [
+      { code: "escrituras", label: "PROPIETARIO POSEE ESCRITURAS", ordinal: 0 },
+      { code: "posesionario", label: "POSESIONARIO", ordinal: 1 },
+    ],
+  });
+  const registryDate = question({
+    code: "a_registry_date",
+    type: "DATE",
+    ordinal: 1,
+    required: true,
+    appliesWhen: { whenQuestionCode: "a_tenure", anyOfOptionCodes: ["escrituras"] },
+  });
+
+  it("is required when its condition holds", () => {
+    const issues = reviewSubmission(
+      [tenure, registryDate],
+      answers({ a_tenure: { kind: "option", optionCode: "escrituras" } }),
+    );
+    expect(issues).toEqual([{ questionCode: "a_registry_date", code: "required" }]);
+  });
+
+  it("is not required when it does not apply", () => {
+    const issues = reviewSubmission(
+      [tenure, registryDate],
+      answers({ a_tenure: { kind: "option", optionCode: "posesionario" } }),
+    );
+    expect(issues).toEqual([]);
+  });
+
+  it("stays required while the controlling question is unanswered", () => {
+    // Silence is not an excuse: treating it as "does not apply" would quietly drop a required
+    // answer because an earlier tick was forgotten.
+    expect(isApplicable(registryDate, answers({}))).toBe(true);
+    expect(reviewSubmission([tenure, registryDate], answers({}))).toEqual([
+      { questionCode: "a_registry_date", code: "required" },
+    ]);
+  });
+
+  it("keeps an answer that stopped applying, and does not complain about it", () => {
+    const issues = reviewSubmission(
+      [tenure, registryDate],
+      answers({
+        a_tenure: { kind: "option", optionCode: "posesionario" },
+        a_registry_date: { kind: "date", value: "2020-05-05" },
+      }),
+    );
+    expect(issues).toEqual([]);
+  });
+});
+
+describe("the territorial cascade", () => {
+  const province = question({
+    code: "provincia",
+    type: "SHORT_TEXT",
+    ordinal: 0,
+    catalog: { kind: "ec_province", parentQuestionCode: null },
+  });
+  const canton = question({
+    code: "canton",
+    type: "SHORT_TEXT",
+    ordinal: 1,
+    catalog: { kind: "ec_canton", parentQuestionCode: "provincia" },
+  });
+  const parish = question({
+    code: "parroquia",
+    type: "SHORT_TEXT",
+    ordinal: 2,
+    catalog: { kind: "ec_parish", parentQuestionCode: "canton" },
+  });
+  const all = [province, canton, parish];
+
+  it("accepts a consistent chain", () => {
+    const issues = reviewSubmission(
+      all,
+      answers({
+        provincia: { kind: "text", value: "19" },
+        canton: { kind: "text", value: "1906" },
+        parroquia: { kind: "text", value: "190650" },
+      }),
+      { territory: ecuador },
+    );
+    expect(issues).toEqual([]);
+  });
+
+  it("refuses a canton of another province", () => {
+    const issues = reviewSubmission(
+      all,
+      answers({
+        provincia: { kind: "text", value: "19" },
+        canton: { kind: "text", value: "1101" },
+      }),
+      { territory: ecuador },
+    );
+    expect(issues).toEqual([
+      { questionCode: "canton", code: "catalog_parent_mismatch", params: { parent: "provincia" } },
+    ]);
+  });
+
+  it("says which level has to be chosen first", () => {
+    const issues = reviewSubmission(all, answers({ canton: { kind: "text", value: "1906" } }), {
+      territory: ecuador,
+    });
+    expect(issues).toEqual([
+      { questionCode: "canton", code: "catalog_parent_missing", params: { parent: "provincia" } },
+    ]);
+  });
+
+  it("refuses a code the catalogue does not hold", () => {
+    const issues = reviewSubmission(
+      [province],
+      answers({ provincia: { kind: "text", value: "99" } }),
+      { territory: ecuador },
+    );
+    expect(issues).toEqual([
+      { questionCode: "provincia", code: "catalog_unknown_code", params: { code: "99" } },
+    ]);
+  });
+
+  it("names the answers a change of province left dangling, and rewrites none of them", () => {
+    const given = answers({
+      provincia: { kind: "text", value: "11" },
+      canton: { kind: "text", value: "1906" },
+      parroquia: { kind: "text", value: "190650" },
+    });
+    // The canton no longer belongs to the province; the parish still belongs to the canton, so it
+    // is the canton the technician is asked to choose again.
+    expect(incompatibleTerritorialAnswers(all, given, ecuador)).toEqual(["canton"]);
+    expect(given.get("canton")).toEqual({ kind: "text", value: "1906" });
+  });
+
+  it("checks nothing about territory when no catalogue is supplied", () => {
+    const issues = reviewSubmission(all, answers({ provincia: { kind: "text", value: "99" } }));
+    expect(issues).toEqual([]);
+  });
+});
+
+describe("a draft is not a submission", () => {
+  it("reports what is wrong with what is written, and never what is missing", () => {
+    const questions = [
+      question({ code: "fecha", type: "DATE", ordinal: 0, required: true }),
+      question({ code: "pisos", type: "INTEGER", ordinal: 1 }),
+    ];
+    const issues = reviewSubmission(questions, answers({ pisos: { kind: "number", value: 2.5 } }), {
+      requireComplete: false,
+    });
+    expect(issues.map((issue) => issue.code)).toEqual(["expected_integer"]);
+  });
+});
+
+describe("the server's gate and the technician's list are one implementation", () => {
+  it("throws for the same questionnaire the review calls incomplete", () => {
+    const questions = [question({ code: "fecha", type: "DATE", required: true })];
+    expect(reviewSubmission(questions, answers({}))).toHaveLength(1);
+    expect(() => assertSubmissionComplete(questions, answers({}))).toThrow(/fecha/);
+  });
+
+  it("still refuses an answer to a question this version does not have", () => {
+    const questions = [question({ code: "fecha", type: "DATE" })];
+    expect(() =>
+      assertSubmissionComplete(questions, answers({ otra: { kind: "text", value: "x" } })),
+    ).toThrow(/does not exist/);
+  });
+
+  it("accepts what the review finds nothing wrong with", () => {
+    const questions = [
+      question({ code: "fecha", type: "DATE", required: true }),
+      question({ code: "nota", type: "LONG_TEXT" }),
+    ];
+    const given = answers({
+      fecha: { kind: "date", value: "2026-12-09" },
+      nota: { kind: "text", value: "sin novedad" },
+    });
+    expect(reviewSubmission(questions, given)).toEqual([]);
+    expect(() => assertSubmissionComplete(questions, given)).not.toThrow();
+  });
+});
+
+describe("publishing a questionnaire that carries controls", () => {
+  const base = (code: string, extra: Record<string, unknown> = {}) => ({
+    code,
+    ordinal: 0,
+    type: "SHORT_TEXT" as const,
+    prompt: code,
+    helpText: null,
+    required: false,
+    sensitivity: "NON_PERSONAL" as const,
+    section: null,
+    options: [],
+    translations: {},
+    ...extra,
+  });
+
+  const tenure = base("a_tenure", {
+    ordinal: 0,
+    type: "SINGLE_CHOICE" as const,
+    options: [
+      { code: "escrituras", ordinal: 0, label: "PROPIETARIO POSEE ESCRITURAS", translations: {} },
+      { code: "posesionario", ordinal: 1, label: "POSESIONARIO", translations: {} },
+    ],
+  });
+
+  it("accepts a condition that names a real option of a real question", () => {
+    expect(() =>
+      assertAuthoredVersionPublishable({
+        questions: [
+          tenure,
+          base("a_registry_date", {
+            ordinal: 1,
+            type: "DATE" as const,
+            appliesWhen: { whenQuestionCode: "a_tenure", anyOfOptionCodes: ["escrituras"] },
+          }),
+        ],
+      }),
+    ).not.toThrow();
+  });
+
+  it("refuses a condition on a question this version does not have", () => {
+    expect(() =>
+      assertAuthoredVersionPublishable({
+        questions: [
+          base("a_registry_date", {
+            type: "DATE" as const,
+            appliesWhen: { whenQuestionCode: "a_tenure", anyOfOptionCodes: ["escrituras"] },
+          }),
+        ],
+      }),
+    ).toThrow(/no such question/);
+  });
+
+  it("refuses a condition on an option that question does not offer", () => {
+    expect(() =>
+      assertAuthoredVersionPublishable({
+        questions: [
+          tenure,
+          base("a_registry_date", {
+            ordinal: 1,
+            type: "DATE" as const,
+            appliesWhen: { whenQuestionCode: "a_tenure", anyOfOptionCodes: ["arrendatario"] },
+          }),
+        ],
+      }),
+    ).toThrow(/does not offer/);
+  });
+
+  it("refuses a question whose own answer decides whether it is asked", () => {
+    expect(() =>
+      assertAuthoredVersionPublishable({
+        questions: [
+          base("a_tenure", {
+            type: "SINGLE_CHOICE" as const,
+            options: [
+              { code: "si", ordinal: 0, label: "SI", translations: {} },
+              { code: "no", ordinal: 1, label: "NO", translations: {} },
+            ],
+            appliesWhen: { whenQuestionCode: "a_tenure", anyOfOptionCodes: ["si"] },
+          }),
+        ],
+      }),
+    ).toThrow(/its own answer/);
+  });
+
+  it("refuses two conditions that depend on each other", () => {
+    const choice = (code: string, when: string) =>
+      base(code, {
+        type: "SINGLE_CHOICE" as const,
+        options: [
+          { code: "si", ordinal: 0, label: "SI", translations: {} },
+          { code: "no", ordinal: 1, label: "NO", translations: {} },
+        ],
+        appliesWhen: { whenQuestionCode: when, anyOfOptionCodes: ["si"] },
+      });
+    expect(() =>
+      assertAuthoredVersionPublishable({
+        questions: [
+          { ...choice("uno", "dos"), ordinal: 0 },
+          { ...choice("dos", "uno"), ordinal: 1 },
+        ],
+      }),
+    ).toThrow(/circle/);
+  });
+
+  it("refuses a catalogue level above a question the sheet asks later", () => {
+    expect(() =>
+      assertAuthoredVersionPublishable({
+        questions: [
+          base("canton", {
+            ordinal: 0,
+            catalog: { kind: "ec_canton", parentQuestionCode: "provincia" },
+          }),
+          base("provincia", {
+            ordinal: 1,
+            catalog: { kind: "ec_province", parentQuestionCode: null },
+          }),
+        ],
+      }),
+    ).toThrow(/asks later/);
+  });
+
+  it("refuses a catalogue on a question that would store a number", () => {
+    expect(() =>
+      assertAuthoredVersionPublishable({
+        questions: [
+          base("provincia", {
+            type: "DECIMAL" as const,
+            catalog: { kind: "ec_province", parentQuestionCode: null },
+          }),
+        ],
+      }),
+    ).toThrow(/stores a code/);
+  });
+});

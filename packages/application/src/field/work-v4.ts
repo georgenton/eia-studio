@@ -1,3 +1,4 @@
+import { EC_TERRITORY } from "@eia/contracts/territory";
 import { withDbContext, type Database, type DbTx } from "@eia/db";
 import {
   deriveOfflineWindow,
@@ -139,6 +140,15 @@ export interface WorkPackOptions {
   readonly sessionExpiresAt: Date;
   readonly technician: { readonly email: string; readonly name: string | null };
   readonly now?: Date;
+  /**
+   * What this client says it understands (ADR-041).
+   *
+   * Absent means an application built before the controls existed, and it receives exactly the
+   * pack it parsed yesterday: no question carries `constraints`, `appliesWhen` or `catalog`, and
+   * the pack carries no `catalogues`. Its schema is `.strict()`, so anything else would stop it
+   * downloading work — which is the opposite of what a correction is for.
+   */
+  readonly supports?: { readonly controls?: boolean };
 }
 
 export async function buildWorkPack(
@@ -158,6 +168,7 @@ export async function buildWorkPack(
    * failures here: they mean *this project has no survey work*, which v4 can represent.
    */
   const surveyResponse = await buildFieldPack(db, ctx, options);
+  const wantsControls = options.supports?.controls === true;
   const surveyWork: PackSurveyWork | null =
     surveyResponse.kind === "pack"
       ? {
@@ -195,6 +206,13 @@ export async function buildWorkPack(
     project,
     surveyWork,
     socializationWork: { invitations: [...invitations] },
+    /*
+     * The catalogues a question of this campaign actually draws on, and nothing else. A pack that
+     * carried the country's territorial division to a questionnaire with no territorial question
+     * would be 130 KB a technician downloads on a mobile connection for no reason.
+     */
+    catalogues:
+      wantsControls && usesTerritory(surveyWork) ? { territory: packedTerritory() } : null,
     validity: {
       issuedAt: window.issuedAt.toISOString(),
       expiresAt: window.expiresAt.toISOString(),
@@ -206,6 +224,34 @@ export async function buildWorkPack(
   // Parsed on the way out, for the reason v3's builder gives: a pack that does not satisfy its
   // own contract is a bug we would otherwise discover on a phone in a valley.
   return { kind: "pack", pack: workPackSchema.parse(pack) };
+}
+
+/** Does any question of this campaign draw its answer from the territorial catalogue? */
+function usesTerritory(surveyWork: PackSurveyWork | null): boolean {
+  if (surveyWork === null) return false;
+  return surveyWork.campaign.surveyVersion.questions.some(
+    (question) => (question.catalog ?? null) !== null && question.catalog?.kind !== "country",
+  );
+}
+
+/** The shipped edition, in the pack's own shape. */
+function packedTerritory() {
+  return {
+    catalogue: "ec-dpa" as const,
+    edition: EC_TERRITORY.edition,
+    sourceLabel: `${EC_TERRITORY.source.publisher} · ${EC_TERRITORY.source.dataset}`,
+    provinces: EC_TERRITORY.provinces.map((entry) => ({ code: entry.code, name: entry.name })),
+    cantons: EC_TERRITORY.cantons.map((entry) => ({
+      code: entry.code,
+      name: entry.name,
+      province: entry.province,
+    })),
+    parishes: EC_TERRITORY.parishes.map((entry) => ({
+      code: entry.code,
+      name: entry.name,
+      canton: entry.canton,
+    })),
+  };
 }
 
 /* ---------------------------------------------------------------------------------------------

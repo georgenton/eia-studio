@@ -197,7 +197,15 @@ export async function downloadWorkPack(input: {
   tenantSlug: string;
   projectSlug: string;
 }): Promise<WorkPackResponse> {
-  return workPackResponseSchema.parse(await post("/api/field/v4/pack", input));
+  /*
+   * This build understands the question controls and the catalogues (ADR-041), and says so. A
+   * build that did not would send nothing here and receive the pack it has always parsed, which
+   * is how the handsets already in the field keep working while this one gains a calendar, a
+   * numeric keypad and a territorial cascade.
+   */
+  return workPackResponseSchema.parse(
+    await post("/api/field/v4/pack", { ...input, supports: { controls: true } }),
+  );
 }
 
 export async function pullWork(input: WorkPullRequest): Promise<WorkPullResponse> {

@@ -16,7 +16,18 @@ export const dynamic = "force-dynamic";
  * produced `no_active_campaign` there.
  */
 const requestSchema = z
-  .object({ tenantSlug: z.string().min(1).max(80), projectSlug: z.string().min(1).max(80) })
+  .object({
+    tenantSlug: z.string().min(1).max(80),
+    projectSlug: z.string().min(1).max(80),
+    /**
+     * What this application understands (ADR-041).
+     *
+     * Optional, and absent from every installed build: those parse the pack strictly and must go
+     * on receiving exactly the shape they already read. A client that asks for `controls` gets the
+     * question controls and the catalogues; one that does not, does not.
+     */
+    supports: z.object({ controls: z.boolean().optional() }).strict().optional(),
+  })
   .strict();
 
 export async function POST(request: Request) {
@@ -41,6 +52,7 @@ export async function POST(request: Request) {
     const result = await buildWorkPack(getDb(), auth.ctx, {
       sessionExpiresAt: auth.sessionExpiresAt,
       technician: { email: auth.user.email, name: auth.user.name },
+      supports: parsed.data.supports ?? {},
     });
     return NextResponse.json(result, { headers: { "cache-control": "no-store" } });
   } catch (error) {

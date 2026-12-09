@@ -217,6 +217,70 @@ export const messages = {
     submitting: "Enviando…",
     submitForm: "Enviar ficha",
     questionRequired: "Esta pregunta es obligatoria.",
+    /* ---- Qué falta, pregunta por pregunta (Bloque 4 del encargo de campo) ---- */
+    issue: {
+      required: "Falta responder esta pregunta.",
+      required_blank: "Escribe una respuesta: lo que hay son sólo espacios.",
+      required_choice: "Selecciona al menos una opción.",
+      expected_text: "Esta pregunta espera texto.",
+      expected_number: "Escribe un número.",
+      expected_integer: "Escribe un número entero, sin decimales (escribiste {value}).",
+      expected_date: "«{value}» no es una fecha real. Elige el día en el calendario.",
+      expected_option: "Elige una de las opciones de la ficha.",
+      unknown_option: "«{option}» no es una opción de esta versión del cuestionario.",
+      duplicate_option: "«{option}» está seleccionada dos veces.",
+      too_long: "La respuesta supera el máximo de {max} caracteres (tiene {length}).",
+      below_min: "El valor mínimo de esta pregunta es {min}.",
+      above_max: "El valor máximo de esta pregunta es {max}.",
+      before_min_date: "La fecha no puede ser anterior al {min}.",
+      after_max_date: "La fecha no puede ser posterior al {max}.",
+      future_date: "La fecha no puede ser posterior a hoy ({today}).",
+      identifier_not_digits:
+        "Escribe sólo dígitos, sin puntos ni guiones. Los ceros iniciales se conservan.",
+      phone_not_digits: "Escribe el teléfono con dígitos; se admiten espacios, + y guiones.",
+      catalog_unknown_code: "Esa opción no está en el catálogo oficial.",
+      catalog_parent_missing: "Elige primero {parent}.",
+      catalog_parent_mismatch: "Esta opción no pertenece a {parent}. Vuelve a elegirla.",
+      unknown_question: "Esta pregunta ya no existe en la versión vigente del cuestionario.",
+    },
+    /* ---- El resumen al enviar ---- */
+    review: {
+      one: "Hay 1 campo por revisar",
+      many: "Hay {count} campos por revisar",
+      lead: "La ficha y todas sus respuestas se conservan. Toca cada punto para ir a la pregunta.",
+      goTo: "Ir a la pregunta",
+      keepEditing: "Seguir editando",
+      saveDraftInstead: "Guardar borrador",
+      close: "Cerrar",
+      allClear: "No queda nada por revisar.",
+      inSection: "en {section}",
+      noSection: "sin apartado",
+      serverRejected:
+        "El servidor no aceptó la ficha. Las respuestas y las fotografías se conservan; corrige lo indicado y vuelve a enviar.",
+    },
+    /* ---- Navegación por apartados ---- */
+    sections: {
+      index: "Apartados",
+      indexHint: "Toca un apartado para ir a él. Las respuestas se conservan al moverte.",
+      position: "Apartado {current} de {total}",
+      previous: "Apartado anterior",
+      next: "Apartado siguiente",
+      all: "Ver toda la ficha",
+      withIssues: "{count} por revisar",
+      answered: "{answered} de {total} respondidas",
+      ungrouped: "Sin apartado",
+    },
+    /* ---- Despliegues geográficos ---- */
+    territory: {
+      chooseFirst: "Elige primero {parent}.",
+      search: "Escribe para buscar…",
+      noMatches: "Ningún resultado.",
+      cleared: "Cambiaste {parent}, así que {child} ya no corresponde. Vuelve a elegirlo.",
+      catalogSource: "Catálogo oficial {source} · edición {edition}",
+      missingCatalog:
+        "El catálogo territorial no está descargado en este teléfono. Conéctate y pulsa «Actualizar trabajo asignado»; lo que ya escribiste se conserva.",
+      notApplicable: "No aplica según la respuesta anterior; se conserva lo que ya escribiste.",
+    },
     /* ---- Abrir la operación de campo ---- */
     campaign: {
       createTitle: "Abrir campaña",

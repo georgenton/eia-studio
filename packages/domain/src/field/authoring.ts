@@ -2,6 +2,14 @@ import { z } from "zod";
 
 import { InvalidInput } from "../core/errors";
 import {
+  questionApplicabilitySchema,
+  questionCatalogSchema,
+  questionConstraintsSchema,
+  type QuestionApplicability,
+  type QuestionCatalog,
+  type QuestionConstraints,
+} from "./review";
+import {
   assertSurveyVersionPublishable,
   isChoiceQuestion,
   questionSensitivitySchema,
@@ -114,6 +122,12 @@ export interface AuthoredQuestion {
   /** The heading this question sits under, or null for the questions before the first heading. */
   readonly section: string | null;
   readonly options: ReadonlyArray<AuthoredOption>;
+  /** Bounds, length, unit and string format the sheet states; null when it states none. */
+  readonly constraints?: QuestionConstraints | null | undefined;
+  /** The one condition shape the sheets print: applies when that question holds one of these. */
+  readonly appliesWhen?: QuestionApplicability | null | undefined;
+  /** The official list the answer is drawn from, and the question above it in the cascade. */
+  readonly catalog?: QuestionCatalog | null | undefined;
   readonly translations: Readonly<
     Record<
       string,
@@ -151,6 +165,15 @@ const questionInput = z
     sensitivity: questionSensitivitySchema,
     section: surveySectionSchema.nullable(),
     options: z.array(optionInput).max(MAX_OPTIONS_PER_QUESTION),
+    /**
+     * What the delivered sheet asks for beyond the type (ADR-041).
+     *
+     * Absent means the sheet stated nothing, which is the ordinary case and the only safe default:
+     * a bound nobody printed would reject a technician's correct answer.
+     */
+    constraints: questionConstraintsSchema.nullable().optional(),
+    appliesWhen: questionApplicabilitySchema.nullable().optional(),
+    catalog: questionCatalogSchema.nullable().optional(),
     translations: z.record(
       z.string(),
       z
@@ -369,6 +392,99 @@ export function assertAuthoredVersionPublishable(definition: AuthoredDefinition)
   assertAuthoredDraftSavable(definition);
   assertSurveyVersionPublishable(toSurveyQuestionDefinitions(definition));
   assertLocaleCoverage(definition);
+  assertControlsResolve(definition);
+}
+
+/**
+ * The checks a single row cannot make: do the controls point at questions that exist?
+ *
+ * A condition names another question and some of its options; a catalogue level names the question
+ * above it. Both are references **inside this version**, and a reference that does not resolve is a
+ * rule nobody can evaluate — the client would ignore it and the server would too, so the
+ * questionnaire would quietly behave as if it had no condition at all. Publication is the last
+ * moment anything can be corrected (ADR-037), so it is where this belongs.
+ */
+function assertControlsResolve(definition: AuthoredDefinition): void {
+  const byCode = new Map(definition.questions.map((question) => [question.code, question]));
+
+  for (const question of definition.questions) {
+    const condition = question.appliesWhen ?? null;
+    if (condition !== null) {
+      if (condition.whenQuestionCode === question.code) {
+        throw new SurveyNotPublishable(
+          `question "${question.code}" makes its own answer the condition for asking it`,
+        );
+      }
+      const controlling = byCode.get(condition.whenQuestionCode);
+      if (controlling === undefined) {
+        throw new SurveyNotPublishable(
+          `question "${question.code}" applies when "${condition.whenQuestionCode}" is answered, ` +
+            "and this version has no such question",
+        );
+      }
+      if (!isChoiceQuestion(controlling.type)) {
+        throw new SurveyNotPublishable(
+          `question "${question.code}" reads the options of "${controlling.code}", which is a ` +
+            `${controlling.type} and has none`,
+        );
+      }
+      for (const optionCode of condition.anyOfOptionCodes) {
+        if (!controlling.options.some((option) => option.code === optionCode)) {
+          throw new SurveyNotPublishable(
+            `question "${question.code}" applies on option "${optionCode}", which "${controlling.code}" does not offer`,
+          );
+        }
+      }
+    }
+
+    const catalog = question.catalog ?? null;
+    if (catalog !== null) {
+      if (question.type !== "SHORT_TEXT" && question.type !== "SINGLE_CHOICE") {
+        throw new SurveyNotPublishable(
+          `question "${question.code}" is drawn from a catalogue, so it stores a code and must be ` +
+            `a text question, not ${question.type}`,
+        );
+      }
+      if (catalog.parentQuestionCode !== null) {
+        const parent = byCode.get(catalog.parentQuestionCode);
+        if (parent === undefined) {
+          throw new SurveyNotPublishable(
+            `question "${question.code}" hangs under "${catalog.parentQuestionCode}", and this ` +
+              "version has no such question",
+          );
+        }
+        if ((parent.catalog ?? null) === null) {
+          throw new SurveyNotPublishable(
+            `question "${question.code}" hangs under "${parent.code}", which is not itself drawn ` +
+              "from a catalogue",
+          );
+        }
+        if (parent.ordinal > question.ordinal) {
+          throw new SurveyNotPublishable(
+            `question "${question.code}" hangs under "${parent.code}", which the sheet asks later`,
+          );
+        }
+      }
+    }
+  }
+
+  /*
+   * A cycle would hang whatever evaluates it, and nothing downstream has a depth limit. Walking
+   * each chain to its end is cheap at 120 questions and says which questions are in the loop.
+   */
+  for (const question of definition.questions) {
+    const seen = new Set<string>([question.code]);
+    let current = question.appliesWhen?.whenQuestionCode ?? null;
+    while (current !== null) {
+      if (seen.has(current)) {
+        throw new SurveyNotPublishable(
+          `the conditions of ${[...seen].join(", ")} depend on each other in a circle`,
+        );
+      }
+      seen.add(current);
+      current = byCode.get(current)?.appliesWhen?.whenQuestionCode ?? null;
+    }
+  }
 }
 
 export interface SurveySection {

@@ -18,6 +18,9 @@ import {
   type RequestContext,
   type SurveyVersionStatus,
   type VisitStatus,
+  type QuestionApplicability,
+  type QuestionCatalog,
+  type QuestionConstraints,
 } from "@eia/domain";
 import { sql } from "drizzle-orm";
 
@@ -386,6 +389,14 @@ export interface SurveyQuestionView {
   readonly sensitivity: QuestionSensitivity;
   /** The heading this question is read under, or null. Presentation only (ADR-037). */
   readonly section: string | null;
+  /**
+   * What the delivered sheet asks for beyond the type (ADR-041): bounds, a printed unit, the
+   * format a string carries, the one condition the sheets print, and the official catalogue an
+   * answer is drawn from. Null throughout for a version published before any of it existed.
+   */
+  readonly constraints: QuestionConstraints | null;
+  readonly appliesWhen: QuestionApplicability | null;
+  readonly catalog: QuestionCatalog | null;
   readonly options: ReadonlyArray<{ id: string; code: string; label: string; ordinal: number }>;
   /**
    * Other languages this version was published in, keyed by locale (ADR-029).
@@ -580,7 +591,7 @@ export async function loadSurveyQuestions(
    */
   const rows = await tx.execute(sql`
     select q.id, q.code, q.ordinal, q.type, q.prompt, q.help_text, q.required, q.sensitivity,
-           q.section,
+           q.section, q.constraints, q.applies_when, q.catalog,
            coalesce(
              json_agg(distinct
                jsonb_build_object('id', o.id, 'code', o.code, 'label', o.label, 'ordinal', o.ordinal)
@@ -611,7 +622,7 @@ export async function loadSurveyQuestions(
     left join app.survey_option o on o.tenant_id = q.tenant_id and o.question_id = q.id
     where q.tenant_id = ${ctx.tenantId} and q.version_id = ${versionId}
     group by q.id, q.tenant_id, q.code, q.ordinal, q.type, q.prompt, q.help_text, q.required,
-             q.sensitivity, q.section
+             q.sensitivity, q.section, q.constraints, q.applies_when, q.catalog
     order by q.ordinal
   `);
   return (
@@ -625,6 +636,9 @@ export async function loadSurveyQuestions(
       required: boolean;
       sensitivity: QuestionSensitivity;
       section: string | null;
+      constraints: QuestionConstraints | null;
+      applies_when: QuestionApplicability | null;
+      catalog: QuestionCatalog | null;
       options: ReadonlyArray<{ id: string; code: string; label: string; ordinal: number }>;
       translations: Record<
         string,
@@ -642,6 +656,9 @@ export async function loadSurveyQuestions(
     required: row.required,
     sensitivity: row.sensitivity,
     section: row.section,
+    constraints: row.constraints ?? null,
+    appliesWhen: row.applies_when ?? null,
+    catalog: row.catalog ?? null,
     options: [...row.options].sort((a, b) => a.ordinal - b.ordinal),
     translations: row.translations,
     optionTranslations: row.option_translations,

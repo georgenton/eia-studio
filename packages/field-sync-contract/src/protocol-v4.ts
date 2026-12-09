@@ -135,6 +135,28 @@ export type PackSocializationWork = z.infer<typeof packSocializationWorkSchema>;
  * a valid and operable pack. In v3 it could not — `campaign` was required — so the device was
  * told `no_active_campaign` and had nothing to do in a project where it had plenty.
  */
+/** An entry of an official list: the code an answer stores and the name a screen shows. */
+export const packTerritoryEntrySchema = z
+  .object({ code: z.string().min(1).max(12), name: z.string().min(1).max(160) })
+  .strict();
+
+export const packCataloguesSchema = z
+  .object({
+    territory: z
+      .object({
+        catalogue: z.literal("ec-dpa"),
+        edition: z.string().min(1).max(20),
+        /** Shown beside the control, so the reader can see which edition answered. */
+        sourceLabel: z.string().min(1).max(200),
+        provinces: z.array(packTerritoryEntrySchema),
+        cantons: z.array(packTerritoryEntrySchema.extend({ province: z.string().min(1).max(12) })),
+        parishes: z.array(packTerritoryEntrySchema.extend({ canton: z.string().min(1).max(12) })),
+      })
+      .strict(),
+  })
+  .strict();
+export type PackCatalogues = z.infer<typeof packCataloguesSchema>;
+
 export const workPackSchema = z
   .object({
     schemaVersion: z.literal(FIELD_PACK_SCHEMA_VERSION_V4),
@@ -145,6 +167,18 @@ export const workPackSchema = z
     project: packProjectSchema,
     surveyWork: packSurveyWorkSchema.nullable(),
     socializationWork: packSocializationWorkSchema,
+    /**
+     * The closed lists a question draws its answer from, so the cascade works in airplane mode.
+     *
+     * Optional for the same reason the question's controls are (`protocol.ts`): an application
+     * built before ADR-041 parses this object strictly and would refuse a pack carrying a key it
+     * does not know. Sent only to a client that asks.
+     *
+     * The catalogue travels **whole**, not narrowed to the project's own province: a household's
+     * address, a birthplace and a deed can name anywhere in the country, and a technician four
+     * hours from a signal cannot fetch the rest.
+     */
+    catalogues: packCataloguesSchema.nullish(),
     validity: packValiditySchema,
     cursor: z.string().min(1).max(200),
   })

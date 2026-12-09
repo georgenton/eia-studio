@@ -1,3 +1,4 @@
+import type { fieldSchema } from "@eia/db";
 import {
   appSchema,
   reviewSchema,
@@ -28,9 +29,42 @@ import {
   TRANSFORMATIONS,
   GRANULARITIES,
   provenanceFacetsSchema,
+  type QuestionApplicability,
+  type QuestionCatalog,
+  type QuestionConstraints,
 } from "@eia/domain";
 
 describe("db ↔ domain vocabulary alignment", () => {
+  it("the question control columns hold exactly the domain's shapes (migration 0063)", () => {
+    // Assignment in both directions: a field added on one side and not the other stops compiling
+    // here, which is the whole point of duplicating the shapes rather than importing them.
+    const constraints: QuestionConstraints = {
+      minNumber: 0,
+      maxNumber: 120,
+      maxLength: 300,
+      minDate: "1900-01-01",
+      maxDate: null,
+      maxDateIsToday: true,
+      format: "identifier",
+      unit: "m²",
+    };
+    const appliesWhen: QuestionApplicability = {
+      whenQuestionCode: "a_tenure",
+      anyOfOptionCodes: ["escrituras"],
+    };
+    const catalog: QuestionCatalog = { kind: "ec_canton", parentQuestionCode: "provincia" };
+
+    const asColumn: {
+      constraints: typeof fieldSchema.surveyQuestion.$inferInsert.constraints;
+      appliesWhen: typeof fieldSchema.surveyQuestion.$inferInsert.appliesWhen;
+      catalog: typeof fieldSchema.surveyQuestion.$inferInsert.catalog;
+    } = { constraints, appliesWhen, catalog };
+
+    expect(asColumn.constraints?.format).toBe("identifier");
+    expect(asColumn.appliesWhen?.anyOfOptionCodes).toEqual(["escrituras"]);
+    expect(asColumn.catalog?.kind).toBe("ec_canton");
+  });
+
   it("role enums in the database equal the domain role lists (D-015)", () => {
     expect([...appSchema.tenantRole.enumValues]).toEqual([...TENANT_ROLES]);
     expect([...appSchema.projectRole.enumValues]).toEqual([...PROJECT_ROLES]);
