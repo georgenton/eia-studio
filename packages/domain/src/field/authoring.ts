@@ -166,7 +166,7 @@ const questionInput = z
     section: surveySectionSchema.nullable(),
     options: z.array(optionInput).max(MAX_OPTIONS_PER_QUESTION),
     /**
-     * What the delivered sheet asks for beyond the type (ADR-041).
+     * What the delivered sheet asks for beyond the type (ADR-042).
      *
      * Absent means the sheet stated nothing, which is the ordinary case and the only safe default:
      * a bound nobody printed would reject a technician's correct answer.

@@ -198,7 +198,7 @@ export async function downloadWorkPack(input: {
   projectSlug: string;
 }): Promise<WorkPackResponse> {
   /*
-   * This build understands the question controls and the catalogues (ADR-041), and says so. A
+   * This build understands the question controls and the catalogues (ADR-042), and says so. A
    * build that did not would send nothing here and receive the pack it has always parsed, which
    * is how the handsets already in the field keep working while this one gains a calendar, a
    * numeric keypad and a territorial cascade.

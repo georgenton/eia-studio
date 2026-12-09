@@ -203,3 +203,30 @@ single selection whose help text says exactly that, in the specification's own w
 
 The specification file is the consultancy's delivery and is **not** committed: the sheets it
 describes are completed and signed.
+
+## 12. Lo que una pregunta pide, además de su tipo (9 de diciembre de 2026)
+
+ADR-042 añade tres declaraciones opcionales a una pregunta, y la razón de cada una está en una
+ficha oficial que un técnico no pudo enviar:
+
+| Declaración | Qué resuelve | Ejemplo |
+|---|---|---|
+| `constraints` | límites, longitud, **unidad impresa** y el formato de una cadena | una cédula es `identifier`: dígitos con sus ceros iniciales, nunca un número |
+| `appliesWhen` | la única condición que las hojas imprimen | «2.2 … (SOLO SI TIENE ESCRITURAS)» |
+| `catalog` | la lista oficial de la que se toma la respuesta | provincia → cantón → parroquia, del catálogo del Estado |
+
+Y una función, `reviewSubmission`, que devuelve **todos** los problemas de una ficha —no el primero—
+con su pregunta y un código que el catálogo de mensajes convierte en una frase. Es la misma que
+ejecutan el navegador, el teléfono y el servidor: `assertSubmissionComplete` se la pregunta a ella.
+
+**Lo que esto no hace.** No hace obligatoria ninguna pregunta: las hojas entregadas no marcan
+ninguna, así que el producto tampoco. No oculta una pregunta que deja de aplicar —la atenúa,
+explica por qué y conserva lo escrito—. No inventa un límite: el *overlay* que traduce cada hoja
+(`packages/application/scripts/official-survey-controls.ts`) obliga a declarar el fundamento de
+cada control, y un fundamento `pending` no impone nada: existe para que la decisión que falta se
+pueda listar en vez de colarse como regla.
+
+**Publicar una versión con controles comprueba más cosas.** Una condición debe nombrar una pregunta
+y unas opciones que existan en esa misma versión; no puede haber ciclos; un nivel de catálogo debe
+colgar de otro que la hoja pregunte antes. Lo que una fila sola no puede saber se comprueba donde
+se ve la definición entera, que es la publicación.

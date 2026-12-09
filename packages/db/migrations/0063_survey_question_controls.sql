@@ -44,18 +44,18 @@ ALTER TABLE app.survey_question
 -- An object, with no key this product does not define. An unknown key is almost always a client
 -- that has moved on without the server, and silently storing it would make the two disagree about
 -- what a question asks.
+--
+-- Written as key subtraction rather than as a walk over `jsonb_object_keys`, because a CHECK may
+-- not contain a subquery: strip every key this product defines and what is left must be `{}`.
 ALTER TABLE app.survey_question
   ADD CONSTRAINT survey_question_constraints_shape CHECK (
     constraints IS NULL
     OR (
       jsonb_typeof(constraints) = 'object'
-      AND NOT EXISTS (
-        SELECT 1 FROM jsonb_object_keys(constraints) AS key
-        WHERE key NOT IN (
-          'minNumber', 'maxNumber', 'maxLength', 'minDate', 'maxDate',
-          'maxDateIsToday', 'format', 'unit'
-        )
-      )
+      AND (
+        constraints - 'minNumber' - 'maxNumber' - 'maxLength' - 'minDate' - 'maxDate'
+          - 'maxDateIsToday' - 'format' - 'unit'
+      ) = '{}'::jsonb
       AND (
         NOT constraints ? 'format'
         OR constraints ->> 'format' IN ('plain', 'identifier', 'phone', 'chainage')
@@ -72,10 +72,7 @@ ALTER TABLE app.survey_question
       AND applies_when ? 'anyOfOptionCodes'
       AND jsonb_typeof(applies_when -> 'anyOfOptionCodes') = 'array'
       AND jsonb_array_length(applies_when -> 'anyOfOptionCodes') BETWEEN 1 AND 30
-      AND NOT EXISTS (
-        SELECT 1 FROM jsonb_object_keys(applies_when) AS key
-        WHERE key NOT IN ('whenQuestionCode', 'anyOfOptionCodes')
-      )
+      AND (applies_when - 'whenQuestionCode' - 'anyOfOptionCodes') = '{}'::jsonb
     )
   );
 
@@ -85,10 +82,7 @@ ALTER TABLE app.survey_question
     OR (
       jsonb_typeof(catalog) = 'object'
       AND catalog ->> 'kind' IN ('country', 'ec_province', 'ec_canton', 'ec_parish')
-      AND NOT EXISTS (
-        SELECT 1 FROM jsonb_object_keys(catalog) AS key
-        WHERE key NOT IN ('kind', 'parentQuestionCode')
-      )
+      AND (catalog - 'kind' - 'parentQuestionCode') = '{}'::jsonb
     )
   );
 
@@ -104,6 +98,6 @@ ALTER TABLE app.survey_question
 COMMENT ON COLUMN app.survey_question.constraints IS
   'Bounds, length, unit and string format the delivered sheet states. NULL means the sheet stated none.';
 COMMENT ON COLUMN app.survey_question.applies_when IS
-  'This question applies when another question holds one of these options (ADR-041). NULL: always.';
+  'This question applies when another question holds one of these options (ADR-042). NULL: always.';
 COMMENT ON COLUMN app.survey_question.catalog IS
   'The official catalogue an answer is drawn from, and the question above it in the cascade.';

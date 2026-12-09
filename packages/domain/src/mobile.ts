@@ -30,7 +30,7 @@ export {
 } from "./field/answers";
 export type { AnswerInput } from "./field/answers";
 
-/* What a question asks for beyond its type, and the list a technician works through (ADR-041). */
+/* What a question asks for beyond its type, and the list a technician works through (ADR-042). */
 export {
   ANSWER_ISSUE_CODES,
   DEFAULT_CONSTRAINTS,

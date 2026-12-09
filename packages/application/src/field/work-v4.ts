@@ -141,7 +141,7 @@ export interface WorkPackOptions {
   readonly technician: { readonly email: string; readonly name: string | null };
   readonly now?: Date;
   /**
-   * What this client says it understands (ADR-041).
+   * What this client says it understands (ADR-042).
    *
    * Absent means an application built before the controls existed, and it receives exactly the
    * pack it parsed yesterday: no question carries `constraints`, `appliesWhen` or `catalog`, and

@@ -107,7 +107,7 @@ function messageOf(error: unknown): string {
  * the list a technician can work through
  * ------------------------------------------------------------------------------------------ */
 
-/** The view the pack gives, as the shape the domain reviews (ADR-041). */
+/** The view the pack gives, as the shape the domain reviews (ADR-042). */
 export function toReviewableQuestion(question: PackQuestion): ReviewableQuestion {
   return {
     ...toQuestionDefinition(question),

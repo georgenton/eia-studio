@@ -272,7 +272,7 @@ export const surveyQuestion = app.table(
     /** Classification for a future retention/export policy; it authorizes nothing today. */
     sensitivity: questionSensitivity("sensitivity").notNull().default("NON_PERSONAL"),
     /**
-     * What the delivered sheet asks for beyond the type (migration 0063).
+     * What the delivered sheet asks for beyond the type (migración 0063, ADR-042).
      *
      * `constraints` carries bounds, a length, a printed unit and the format a string holds — a
      * cédula is digits with its leading zeros, not a number. `appliesWhen` carries the one

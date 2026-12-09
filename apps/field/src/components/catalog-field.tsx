@@ -9,7 +9,7 @@ import { Body, Button, Heading, Notice } from "../ui";
 /**
  * One level of an official cascade, on a phone and with no signal.
  *
- * The list comes from the catalogue the Field Pack brought down (ADR-041), so this works in
+ * The list comes from the catalogue the Field Pack brought down (ADR-042), so this works in
  * airplane mode exactly as it works in the office; what it cannot do is invent an entry that
  * edition does not hold.
  *

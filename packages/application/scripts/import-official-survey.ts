@@ -429,7 +429,7 @@ function build(document: Json): Built {
     codes.add(field.id);
 
     /*
-     * What the sheet asks for beyond the type, from the declared overlay (ADR-041). Every entry
+     * What the sheet asks for beyond the type, from the declared overlay (ADR-042). Every entry
      * carries its basis — printed, a product decision with its reason, or pending somebody's
      * decision — and a `pending` entry deliberately enforces nothing.
      */

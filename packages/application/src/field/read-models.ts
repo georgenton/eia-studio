@@ -398,7 +398,7 @@ export interface SurveyQuestionView {
   /** The heading this question is read under, or null. Presentation only (ADR-037). */
   readonly section: string | null;
   /**
-   * What the delivered sheet asks for beyond the type (ADR-041): bounds, a printed unit, the
+   * What the delivered sheet asks for beyond the type (ADR-042): bounds, a printed unit, the
    * format a string carries, the one condition the sheets print, and the official catalogue an
    * answer is drawn from. Null throughout for a version published before any of it existed.
    */

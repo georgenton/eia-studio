@@ -73,13 +73,16 @@ export interface ParsedNumber {
 }
 
 /**
- * Read a number the way somebody writes one in Spanish, and refuse the ambiguous ones.
+ * Read a number the way somebody writes one, and refuse the ones that cannot be read.
  *
- * `1234,5` and `1234.5` are the same quantity and both are accepted. `1.234,5` is accepted as one
- * thousand two hundred and thirty-four and a half, because that is what the grouping means here.
- * `1,234.5` is **refused** rather than guessed: in one convention it is 1 234,5 and in the other
- * it is 1,2345, and a surveyed area that silently means a thousand times more than the technician
- * wrote is the kind of error nobody catches downstream.
+ * `2,5` and `2.5` are the same quantity: whichever separator appears alone is the decimal one,
+ * which is what a Spanish keyboard and an English one each produce for the same two and a half.
+ *
+ * When both appear, the **last** one is the decimal separator and the other must be grouping in
+ * threes: `1.234,5` and `1,234.5` are both one thousand two hundred and thirty-four and a half.
+ * A string whose grouping is not in threes — `1,23.5`, `12.34,5` — is refused rather than
+ * straightened out, because a surveyed area that silently means a thousand times more than the
+ * technician wrote is an error nobody downstream can catch.
  */
 export function parseNumber(raw: string): ParsedNumber {
   const text = raw.trim();

@@ -138,14 +138,14 @@ export const packQuestionSchema = z
     section: z.string().min(1).max(80).nullable(),
     options: z.array(packOptionSchema),
     /**
-     * What the sheet asks for beyond the type (ADR-041), and why these three are **optional**.
+     * What the sheet asks for beyond the type (ADR-042), and why these three are **optional**.
      *
      * A pack is parsed by whatever version of the application is on the phone, and that schema is
      * `.strict()`: a key it has never heard of is a refusal, not a field it ignores. So a server
      * that simply started sending these would stop every installed device from downloading work.
      *
      * They are therefore optional here *and* sent only to a client that says it understands them
-     * (`supports.controls` on the pack request). An application built before ADR-041 asks for
+     * (`supports.controls` on the pack request). An application built before ADR-042 asks for
      * nothing, receives exactly the pack it parsed yesterday, and keeps working; a new one asks,
      * gets the controls, and renders a calendar where the sheet prints a date.
      */

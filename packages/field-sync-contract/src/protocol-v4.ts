@@ -171,7 +171,7 @@ export const workPackSchema = z
      * The closed lists a question draws its answer from, so the cascade works in airplane mode.
      *
      * Optional for the same reason the question's controls are (`protocol.ts`): an application
-     * built before ADR-041 parses this object strictly and would refuse a pack carrying a key it
+     * built before ADR-042 parses this object strictly and would refuse a pack carrying a key it
      * does not know. Sent only to a client that asks.
      *
      * The catalogue travels **whole**, not narrowed to the project's own province: a household's
