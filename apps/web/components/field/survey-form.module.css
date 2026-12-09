@@ -230,3 +230,214 @@
     flex: 0 0 auto;
   }
 }
+
+/* ---- Qué ficha es ésta ---------------------------------------------------------------- */
+.instrument {
+  border: 1px solid var(--eia-border);
+  border-left: 3px solid var(--eia-accent);
+  border-radius: var(--eia-radius-panel);
+  background: var(--eia-surface);
+  padding: 14px 16px;
+}
+.instrumentCampaign {
+  margin: 0 0 4px;
+  font-size: var(--eia-size-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--eia-text-secondary);
+}
+.instrumentName {
+  margin: 0 0 6px;
+  font-family: var(--eia-font-serif);
+  font-size: 18px;
+  line-height: 1.3;
+}
+.instrumentFacts {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--eia-text-secondary);
+}
+
+/* ---- Índice de apartados -------------------------------------------------------------- */
+.index {
+  border: 1px solid var(--eia-border);
+  border-radius: var(--eia-radius-panel);
+  background: var(--eia-surface);
+  padding: 14px 16px;
+}
+.indexTitle {
+  margin: 0 0 4px;
+  font-size: var(--eia-size-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--eia-text-secondary);
+}
+.indexHint {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  color: var(--eia-text-secondary);
+  line-height: 1.5;
+}
+.indexList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.indexEntry {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 4px 10px;
+  align-items: baseline;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: var(--eia-radius-control);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.indexEntry:hover,
+.indexEntry:focus-visible {
+  background: var(--eia-surface-raised, rgba(0, 0, 0, 0.04));
+}
+.indexEntryActive {
+  background: var(--eia-surface-raised, rgba(0, 0, 0, 0.06));
+  box-shadow: inset 2px 0 0 var(--eia-accent);
+}
+.indexNumber {
+  font-family: var(--eia-font-mono);
+  font-size: 12px;
+  color: var(--eia-text-secondary);
+}
+.indexLabel {
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.indexCounts {
+  grid-column: 2;
+  font-size: 12px;
+  color: var(--eia-text-secondary);
+}
+.indexIssues {
+  color: var(--eia-critical, #a8323a);
+  font-weight: 600;
+}
+
+/* ---- Resumen de lo que falta ---------------------------------------------------------- */
+.summary {
+  border: 1px solid var(--eia-critical, #a8323a);
+  border-radius: var(--eia-radius-panel);
+  background: var(--eia-surface);
+  padding: 16px;
+}
+.summaryTitle {
+  margin: 0 0 4px;
+  font-family: var(--eia-font-serif);
+  font-size: 17px;
+  color: var(--eia-critical, #a8323a);
+}
+.summaryLead {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--eia-text-secondary);
+  line-height: 1.5;
+}
+.summaryList {
+  margin: 0 0 12px;
+  padding: 0 0 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.summaryEntry {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--eia-radius-control);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.summaryEntry:hover,
+.summaryEntry:focus-visible {
+  border-color: var(--eia-border);
+  background: var(--eia-surface-raised, rgba(0, 0, 0, 0.04));
+}
+.summaryPrompt {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.summarySection {
+  font-size: 12px;
+  color: var(--eia-text-secondary);
+}
+.summaryMessage {
+  font-size: 12.5px;
+  color: var(--eia-critical, #a8323a);
+}
+.summaryClose {
+  border: 1px solid var(--eia-border);
+  border-radius: var(--eia-radius-control);
+  background: transparent;
+  padding: 8px 14px;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* ---- Apartado ------------------------------------------------------------------------- */
+.block {
+  border-top: 1px solid var(--eia-border);
+  padding-top: 14px;
+}
+.blockTitle {
+  margin: 0 0 10px;
+  font-family: var(--eia-font-serif);
+  font-size: 16px;
+  line-height: 1.35;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.blockPosition {
+  font-family: var(--eia-font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--eia-text-secondary);
+}
+
+/* ---- Unidad impresa y pregunta que no aplica ------------------------------------------- */
+.unit {
+  margin: 4px 0 0;
+  font-family: var(--eia-font-mono);
+  font-size: 12px;
+  color: var(--eia-text-secondary);
+}
+.questionInactive {
+  opacity: 0.62;
+}
+
+/* ---- Cascada territorial --------------------------------------------------------------- */
+.territory {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.territoryFilter {
+  min-height: 44px;
+  border: 1px solid var(--eia-border);
+  border-radius: var(--eia-radius-control);
+  background: var(--eia-surface);
+  padding: 0 12px;
+  font: inherit;
+}

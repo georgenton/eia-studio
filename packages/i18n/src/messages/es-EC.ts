@@ -217,6 +217,7 @@ export const messages = {
     submitting: "Enviando…",
     submitForm: "Enviar ficha",
     questionRequired: "Esta pregunta es obligatoria.",
+    questionCount: "{count} preguntas",
     /* ---- Qué falta, pregunta por pregunta (Bloque 4 del encargo de campo) ---- */
     issue: {
       required: "Falta responder esta pregunta.",
@@ -2036,6 +2037,27 @@ export const messages = {
     },
   },
   mobile: {
+    /* ---- El calendario, y lo que no hace ---- */
+    date: {
+      choose: "Elegir fecha",
+      hint: "Abre el calendario. Cancelar conserva la respuesta anterior.",
+      previousMonth: "Mes anterior",
+      nextMonth: "Mes siguiente",
+      chooseYear: "Tocar para elegir el año",
+      clear: "Quitar la fecha",
+      weekday: { mon: "L", tue: "M", wed: "X", thu: "J", fri: "V", sat: "S", sun: "D" },
+    },
+    /* ---- Lo que falta, en el teléfono ---- */
+    review: {
+      submitBlocked: "No se envió: hay respuestas por revisar.",
+      goToSection: "Ir al apartado",
+    },
+    /* ---- Elegir de un catálogo oficial ---- */
+    pick: {
+      choose: "Elegir",
+      clear: "Quitar",
+      title: "Elegir de la lista oficial",
+    },
     appName: "EIA Field",
     /* ---- Socializaciones (bloque 3.1, ADR-041) ---- */
     invitations: "Invitaciones",

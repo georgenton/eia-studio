@@ -148,7 +148,7 @@ export interface WorkPackOptions {
    * the pack carries no `catalogues`. Its schema is `.strict()`, so anything else would stop it
    * downloading work — which is the opposite of what a correction is for.
    */
-  readonly supports?: { readonly controls?: boolean };
+  readonly supports?: { readonly controls?: boolean | undefined } | undefined;
 }
 
 export async function buildWorkPack(

@@ -19,6 +19,7 @@ import {
   saveSurveyDefinition,
 } from "../src/field/authoring";
 import { buildRequestContext } from "../src/tenancy/request-context";
+import { OFFICIAL_SURVEY_CONTROLS, type FieldControls } from "./official-survey-controls";
 
 /**
  * Operator-assisted import of a consultancy's **printed** questionnaire into a `SurveyVersion`.
@@ -294,6 +295,9 @@ interface AuthoredQuestion {
   readonly type: string;
   readonly prompt: string;
   readonly helpText: string | null;
+  readonly constraints: Record<string, unknown> | null;
+  readonly appliesWhen: Record<string, unknown> | null;
+  readonly catalog: Record<string, unknown> | null;
   readonly required: boolean;
   readonly sensitivity: "NON_PERSONAL" | "PERSONAL" | "SENSITIVE";
   readonly section: string;
@@ -424,12 +428,38 @@ function build(document: Json): Built {
     if (codes.has(field.id)) throw new Error(`two fields share an identifier: ${field.id}`);
     codes.add(field.id);
 
+    /*
+     * What the sheet asks for beyond the type, from the declared overlay (ADR-041). Every entry
+     * carries its basis — printed, a product decision with its reason, or pending somebody's
+     * decision — and a `pending` entry deliberately enforces nothing.
+     */
+    const declared: FieldControls | undefined = (OFFICIAL_SURVEY_CONTROLS[documentId] ?? {})[
+      field.id
+    ];
+    if (declared?.type !== undefined) type = declared.type;
+    const constraints =
+      declared?.constraints === undefined
+        ? null
+        : {
+            minNumber: declared.constraints.minNumber ?? null,
+            maxNumber: declared.constraints.maxNumber ?? null,
+            maxLength: declared.constraints.maxLength ?? null,
+            minDate: declared.constraints.minDate ?? null,
+            maxDate: declared.constraints.maxDate ?? null,
+            maxDateIsToday: declared.constraints.maxDateIsToday ?? false,
+            format: declared.constraints.format ?? ("plain" as const),
+            unit: declared.constraints.unit ?? null,
+          };
+
     questions.push({
       code: field.id,
       ordinal: questions.length,
       type,
       prompt,
       helpText,
+      constraints,
+      appliesWhen: declared?.appliesWhen ?? null,
+      catalog: declared?.catalog ?? null,
       required: field.required_in_source === true,
       sensitivity:
         typeof field.personal_data === "string" && PERSONAL_KINDS.has(field.personal_data)
@@ -558,6 +588,9 @@ function sameDefinition(published: Json): boolean {
       (other["helpText"] ?? null) === mine.helpText &&
       other["required"] === mine.required &&
       other["sensitivity"] === mine.sensitivity &&
+      JSON.stringify(other["constraints"] ?? null) === JSON.stringify(mine.constraints) &&
+      JSON.stringify(other["appliesWhen"] ?? null) === JSON.stringify(mine.appliesWhen) &&
+      JSON.stringify(other["catalog"] ?? null) === JSON.stringify(mine.catalog) &&
       (other["section"] ?? null) === mine.section &&
       theirOptions.length === mine.options.length &&
       mine.options.every((option, i) => {
@@ -616,6 +649,21 @@ try {
       required: built.questions.filter((q) => q.required).length,
     },
     sections: [...new Set(built.questions.map((q) => q.section))],
+    controls: built.questions
+      .filter((q) => q.constraints !== null || q.appliesWhen !== null || q.catalog !== null)
+      .map((q) => ({
+        code: q.code,
+        prompt: q.prompt,
+        type: q.type,
+        constraints: q.constraints,
+        appliesWhen: q.appliesWhen,
+        catalog: q.catalog,
+        basis: (OFFICIAL_SURVEY_CONTROLS[built.documentId] ?? {})[q.code]?.basis ?? null,
+        because: (OFFICIAL_SURVEY_CONTROLS[built.documentId] ?? {})[q.code]?.because ?? null,
+      })),
+    pendingDecisions: Object.entries(OFFICIAL_SURVEY_CONTROLS[built.documentId] ?? {})
+      .filter(([, controls]) => controls.basis === "pending")
+      .map(([code, controls]) => ({ code, because: controls.because })),
     graphicEvidence: built.graphicEvidence,
     staticTextsNotRepresentable: built.staticTexts,
     headingFallbacks: built.headingFallbacks,

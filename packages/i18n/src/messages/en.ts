@@ -213,6 +213,7 @@ export const messages: Messages = {
     submitting: "Submitting…",
     submitForm: "Submit form",
     questionRequired: "This question is required.",
+    questionCount: "{count} questions",
     /* ---- What is missing, question by question ---- */
     issue: {
       required: "This question has no answer yet.",
@@ -2021,6 +2022,27 @@ export const messages: Messages = {
     },
   },
   mobile: {
+    /* ---- The calendar, and what it does not do ---- */
+    date: {
+      choose: "Choose a date",
+      hint: "Opens the calendar. Cancelling keeps the previous answer.",
+      previousMonth: "Previous month",
+      nextMonth: "Next month",
+      chooseYear: "Tap to choose the year",
+      clear: "Remove the date",
+      weekday: { mon: "M", tue: "T", wed: "W", thu: "T", fri: "F", sat: "S", sun: "S" },
+    },
+    /* ---- What is missing, on the phone ---- */
+    review: {
+      submitBlocked: "Not sent: there are answers to check.",
+      goToSection: "Go to the section",
+    },
+    /* ---- Choosing from an official list ---- */
+    pick: {
+      choose: "Choose",
+      clear: "Remove",
+      title: "Choose from the official list",
+    },
     /* ---- Socializations (block 3.1, ADR-041) ---- */
     invitations: "Invitations",
     surveys: "Surveys",

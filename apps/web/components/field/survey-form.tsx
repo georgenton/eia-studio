@@ -1,9 +1,14 @@
 "use client";
 
 import type { AnswerView, AssignmentDetail, SurveyQuestionView } from "@eia/application";
-import { isChoiceQuestion, type LocationOutcome } from "@eia/domain";
+import {
+  isApplicable,
+  isChoiceQuestion,
+  type LocationOutcome,
+  type TerritoryCatalogue,
+} from "@eia/domain";
 import type { Locale, Translator } from "@eia/i18n";
-import { useCallback, useId, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 
 import { useI18n } from "@/components/i18n/locale-provider";
 import {
@@ -15,26 +20,50 @@ import {
 import { locationOutcomeLabel } from "@/lib/labels";
 import { localizeQuestion } from "@/lib/survey-locale";
 
+import {
+  formatNumber,
+  hasAnswer,
+  parseNumber,
+  resolveIssues,
+  sectionsOf,
+  sectionStatus,
+  territoryIndexOf,
+  toAnswerMap,
+  toReviewable,
+  type AnswerState,
+  type RawState,
+  type ResolvedIssue,
+} from "./survey-answer-state";
+import { IssueSummary, SectionIndex, TerritorySelect } from "./survey-sections";
 import styles from "./survey-form.module.css";
 
 /**
  * The capture surface: start a visit, answer the published questionnaire, save a draft, submit.
  *
+ * ## What the field test changed here
+ *
+ * On 27 November a technician filled the official affectations sheet from end to end and the
+ * capture stayed where it was. The form was one unbroken list of seventy-nine questions with no
+ * headings a reader could navigate by, a number field that erased what it could not parse, and —
+ * when a submit was refused — one line of status text. Three things follow from that, and they are
+ * most of this file: the sheet is rendered **by its own apartados** with an index beside it; a
+ * refused submit opens a list of **every** problem, each entry a control that moves the caret to
+ * the question it names; and nothing a person typed is ever taken away to make a rule pass.
+ *
  * ## What this component is not
  *
- * It is not a survey designer and it is not a schema-driven form framework. It renders the seven
- * question types the domain actually defines, against a version that is already published and can
- * no longer change. Nothing here can edit a question, an option or a version — those tables are
- * frozen by database triggers, and this file has no code that would try.
+ * It is not a survey designer and it is not a schema-driven form framework. It renders the eight
+ * question types the domain defines, against a version that is already published and can no longer
+ * change, and it decides nothing about whether an answer is acceptable: that is
+ * `reviewSubmission`, the same function the phone runs and the server runs.
  *
  * ## Where the truth lives
  *
  * Every button posts to a server action that rebuilds the request context, re-resolves the
  * assignment's ownership and re-validates every answer against the version the *campaign* names.
  * The state below is a convenience for typing; it is never the thing that decides what is saved.
- * A refresh reloads the draft from the database, which is the point of saving one.
  */
-type AnswerState = Record<string, AnswerView>;
+type FormState = { readonly answers: AnswerState; readonly raw: RawState };
 
 function initialAnswers(detail: AssignmentDetail): AnswerState {
   return { ...detail.answers };
@@ -85,6 +114,7 @@ export function SurveyForm({
   project,
   backHref,
   locale,
+  territory,
 }: {
   detail: AssignmentDetail;
   tenant: string;
@@ -92,32 +122,96 @@ export function SurveyForm({
   backHref: string;
   /** Resolved by the page; the questionnaire is rendered in it, the answers are not. */
   locale: Locale;
+  /**
+   * The official territorial catalogue, or null when no question of this version draws on one.
+   * The page decides, so a questionnaire with no territorial question ships none of it.
+   */
+  territory: TerritoryCatalogue | null;
 }) {
   const { t } = useI18n();
-  const [answers, setAnswers] = useState<AnswerState>(() => initialAnswers(detail));
+  const [state, setState] = useState<FormState>(() => ({
+    answers: initialAnswers(detail),
+    raw: {},
+  }));
   const [result, setResult] = useState<FieldActionResult | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [reviewing, setReviewing] = useState(false);
+  const [activeSection, setActiveSection] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const formRef = useRef<HTMLFormElement | null>(null);
+  const summaryRef = useRef<HTMLDivElement | null>(null);
   const statusId = useId();
 
   const submitted = detail.assignment.instanceStatus === "SUBMITTED";
   const visitDone = detail.visit !== null && detail.visit.status === "COMPLETED";
+  const territoryIndex = useMemo(() => territoryIndexOf(territory), [territory]);
+  const sections = useMemo(() => sectionsOf(detail.questions), [detail.questions]);
+  const reviewable = useMemo(() => detail.questions.map(toReviewable), [detail.questions]);
+  const answerMap = useMemo(() => toAnswerMap(state.answers), [state.answers]);
 
-  const setAnswer = useCallback((code: string, value: AnswerView | undefined) => {
-    setAnswers((current) => {
-      const next = { ...current };
-      if (value === undefined) delete next[code];
-      else next[code] = value;
-      return next;
-    });
-    setFieldErrors((current) => {
-      if (!(code in current)) return current;
-      const next = { ...current };
-      delete next[code];
-      return next;
+  /*
+   * Recomputed on every change once the technician has asked to send: the summary has to shrink as
+   * answers are corrected, which is the difference between a list of problems and a list of
+   * accusations. Before that first attempt it stays silent — a form that objects while you are
+   * still filling it in teaches people to ignore it.
+   */
+  const issues = useMemo<ReadonlyArray<ResolvedIssue>>(
+    () =>
+      reviewing
+        ? resolveIssues(detail.questions, state.answers, state.raw, t, {
+            territory: territoryIndex,
+          })
+        : [],
+    [reviewing, detail.questions, state.answers, state.raw, t, territoryIndex],
+  );
+  const issueByQuestion = useMemo(() => {
+    const map = new Map<string, ResolvedIssue>();
+    for (const issue of issues)
+      if (!map.has(issue.questionCode)) map.set(issue.questionCode, issue);
+    return map;
+  }, [issues]);
+
+  const setAnswer = useCallback((code: string, value: AnswerView | undefined, raw?: string) => {
+    setState((current) => {
+      const answers = { ...current.answers };
+      if (value === undefined) delete answers[code];
+      else answers[code] = value;
+      const rawValues = { ...current.raw };
+      if (raw === undefined) delete rawValues[code];
+      else rawValues[code] = raw;
+      return { answers, raw: rawValues };
     });
   }, []);
+
+  /**
+   * Changing a province does not rewrite the canton underneath it.
+   *
+   * The technician chose that canton and only they can choose again, so the incompatible answer is
+   * **kept** and reported by the review as one to choose again. Clearing it silently would be a
+   * correct form and a lost answer.
+   */
+  const goToQuestion = useCallback((code: string) => {
+    const host = formRef.current?.querySelector<HTMLElement>(`[data-question="${code}"]`);
+    if (!host) return;
+    const section = host.closest<HTMLElement>("[data-section]")?.dataset["section"] ?? null;
+    if (section) setActiveSection(section);
+    host.scrollIntoView({ behavior: "smooth", block: "center" });
+    host
+      .querySelector<HTMLElement>(
+        "input:not([type=hidden]), textarea, select, [role=radiogroup] input",
+      )
+      ?.focus({ preventScroll: true });
+  }, []);
+
+  const goToSection = useCallback((key: string) => {
+    setActiveSection(key);
+    formRef.current
+      ?.querySelector<HTMLElement>(`[data-section="${key}"]`)
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+
+  useEffect(() => {
+    if (reviewing && issues.length > 0) summaryRef.current?.focus();
+  }, [reviewing, issues.length]);
 
   const beginVisit = () => {
     startTransition(async () => {
@@ -137,35 +231,38 @@ export function SurveyForm({
     });
   };
 
-  const run = (action: typeof saveDraftAction, focusFirstError: boolean) => {
+  const send = (action: typeof saveDraftAction) => {
     startTransition(async () => {
       const outcome = await action({
         tenant,
         project,
         assignmentId: detail.assignment.id,
         visitId: detail.visit?.id ?? null,
-        answers: toPayload(answers, detail.questions),
+        answers: toPayload(state.answers, detail.questions),
       });
       setResult(outcome);
-      setFieldErrors(outcome.ok ? {} : (outcome.fieldErrors ?? {}));
-
-      if (!outcome.ok && focusFirstError) {
-        // Required-field failures name their questions; move the caret to the first one so a
-        // technician on a phone is not left scrolling for what went wrong.
-        const missing = missingRequired(detail.questions, answers);
-        const target = missing[0];
-        if (target) {
-          setFieldErrors((current) => ({
-            ...current,
-            ...Object.fromEntries(missing.map((code) => [code, t("field.questionRequired")])),
-          }));
-          formRef.current
-            ?.querySelector<HTMLElement>(`[data-question="${target}"] :is(input,textarea,select)`)
-            ?.focus();
-        }
-      }
       if (outcome.ok && action === submitSurveyAction) window.location.reload();
     });
+  };
+
+  /**
+   * *Enviar* always runs, and always says what it found.
+   *
+   * The button is never disabled to express that something is missing: a disabled control is a
+   * refusal with no reason, and the only way to learn the reason was to guess. So the whole
+   * questionnaire is reviewed — including apartados nobody has scrolled to — and either the
+   * summary opens or the answers go.
+   */
+  const trySubmit = () => {
+    setReviewing(true);
+    const found = resolveIssues(detail.questions, state.answers, state.raw, t, {
+      territory: territoryIndex,
+    });
+    if (found.length > 0) {
+      setResult(null);
+      return;
+    }
+    send(submitSurveyAction);
   };
 
   return (
@@ -174,7 +271,7 @@ export function SurveyForm({
       ref={formRef}
       onSubmit={(event) => {
         event.preventDefault();
-        run(submitSurveyAction, true);
+        trySubmit();
       }}
     >
       <section aria-labelledby={`${statusId}-visit`} className={styles.visitBlock}>
@@ -216,11 +313,23 @@ export function SurveyForm({
       </section>
 
       {detail.visit === null ? null : (
-        <section aria-labelledby={`${statusId}-survey`}>
-          <h2 className={styles.sectionTitle} id={`${statusId}-survey`}>
-            {detail.assignment.campaignName}
-            <span className={styles.version}> · {detail.assignment.surveyVersionLabel}</span>
-          </h2>
+        <>
+          {/*
+              What the technician is filling in, before the first answer: the instrument by name,
+              the version it is, the campaign it belongs to and the parcel it is about.
+          */}
+          <header className={styles.instrument} data-testid="survey-instrument">
+            <p className={styles.instrumentCampaign}>{detail.assignment.campaignName}</p>
+            <h2 className={styles.instrumentName}>{detail.assignment.surveyTemplateName}</h2>
+            <p className={styles.instrumentFacts}>
+              <span className={styles.version}>{detail.assignment.surveyVersionLabel}</span>
+              {" · "}
+              {t("field.parcel")} {detail.assignment.parcelCode}
+              {detail.assignment.sectorLabel ? ` · ${detail.assignment.sectorLabel}` : ""}
+              {" · "}
+              {t("field.questionCount", { count: detail.questions.length })}
+            </p>
+          </header>
 
           {submitted ? (
             <p className={styles.submittedNote} role="status">
@@ -228,20 +337,63 @@ export function SurveyForm({
             </p>
           ) : null}
 
-          <ol className={styles.questions}>
-            {detail.questions.map((question) => (
-              <QuestionField
-                answer={answers[question.code]}
-                disabled={submitted || pending}
-                error={fieldErrors[question.code]}
-                key={question.id}
-                onChange={setAnswer}
-                question={localizeQuestion(question, locale)}
-                t={t}
-              />
-            ))}
-          </ol>
-        </section>
+          <div ref={summaryRef} tabIndex={-1}>
+            <IssueSummary
+              issues={issues}
+              onDismiss={() => setReviewing(false)}
+              onGo={goToQuestion}
+              t={t}
+            />
+          </div>
+
+          <SectionIndex
+            activeKey={activeSection}
+            onGo={goToSection}
+            sections={sections}
+            statusOf={(section) => sectionStatus(section, state.answers, issues, detail.questions)}
+            t={t}
+          />
+
+          {sections.map((section, position) => (
+            <section className={styles.block} data-section={section.key} key={section.key}>
+              {section.title ? (
+                <h3 className={styles.blockTitle}>
+                  <span className={styles.blockPosition}>
+                    {t("field.sections.position", {
+                      current: position + 1,
+                      total: sections.length,
+                    })}
+                  </span>
+                  {section.title}
+                </h3>
+              ) : null}
+              <ol className={styles.questions}>
+                {section.questions.map((question) => {
+                  const definition = reviewable.find((entry) => entry.code === question.code);
+                  const applicable =
+                    definition === undefined || isApplicable(definition, answerMap);
+                  return (
+                    <QuestionField
+                      answer={state.answers[question.code]}
+                      applicable={applicable}
+                      disabled={submitted || pending}
+                      issue={issueByQuestion.get(question.code)}
+                      key={question.id}
+                      locale={locale}
+                      onChange={setAnswer}
+                      question={localizeQuestion(question, locale)}
+                      questions={detail.questions}
+                      raw={state.raw[question.code]}
+                      t={t}
+                      territory={territoryIndex}
+                      territoryParentCode={parentCodeOf(question, state.answers)}
+                    />
+                  );
+                })}
+              </ol>
+            </section>
+          ))}
+        </>
       )}
 
       <div aria-live="polite" className={styles.status} id={statusId}>
@@ -263,12 +415,17 @@ export function SurveyForm({
           <button
             className={styles.secondary}
             disabled={pending}
-            onClick={() => run(saveDraftAction, false)}
+            onClick={() => send(saveDraftAction)}
             type="button"
           >
             {t("field.saveDraft")}
           </button>
-          <button className={styles.primary} disabled={pending} type="submit">
+          <button
+            className={styles.primary}
+            data-testid="survey-submit"
+            disabled={pending}
+            type="submit"
+          >
             {pending ? t("field.submitting") : t("field.submitForm")}
           </button>
         </div>
@@ -277,20 +434,13 @@ export function SurveyForm({
   );
 }
 
-function missingRequired(
-  questions: ReadonlyArray<SurveyQuestionView>,
-  answers: AnswerState,
-): string[] {
-  return questions
-    .filter((question) => {
-      if (!question.required) return false;
-      const answer = answers[question.code];
-      if (!answer) return true;
-      if (answer.kind === "text") return answer.value.trim().length === 0;
-      if (answer.kind === "options") return answer.optionCodes.length === 0;
-      return false;
-    })
-    .map((question) => question.code);
+/** The code the level above this one holds, so a cascade can narrow its list. */
+function parentCodeOf(question: SurveyQuestionView, answers: AnswerState): string | null {
+  const parent = question.catalog?.parentQuestionCode ?? null;
+  if (parent === null) return null;
+  const answer = answers[parent];
+  if (answer === undefined || answer.kind !== "text") return null;
+  return answer.value.trim() === "" ? null : answer.value.trim();
 }
 
 function toPayload(answers: AnswerState, questions: ReadonlyArray<SurveyQuestionView>) {
@@ -303,24 +453,38 @@ function toPayload(answers: AnswerState, questions: ReadonlyArray<SurveyQuestion
 
 function QuestionField({
   question,
+  questions,
   answer,
-  error,
+  raw,
+  issue,
+  applicable,
   disabled,
+  locale,
+  territory,
+  territoryParentCode,
   onChange,
   t,
 }: {
   question: SurveyQuestionView;
+  questions: ReadonlyArray<SurveyQuestionView>;
   answer: AnswerView | undefined;
-  error: string | undefined;
+  raw: string | undefined;
+  issue: ResolvedIssue | undefined;
+  applicable: boolean;
   disabled: boolean;
-  onChange: (code: string, value: AnswerView | undefined) => void;
+  locale: Locale;
+  territory: ReturnType<typeof territoryIndexOf>;
+  territoryParentCode: string | null;
+  onChange: (code: string, value: AnswerView | undefined, raw?: string) => void;
   t: Translator;
 }) {
   const id = `q-${question.code}`;
   const helpId = question.helpText ? `${id}-help` : undefined;
-  const errorId = error ? `${id}-error` : undefined;
-  // Both are announced with the control, so a screen reader hears the help and the failure.
-  const describedBy = [helpId, errorId].filter(Boolean).join(" ") || undefined;
+  const errorId = issue ? `${id}-error` : undefined;
+  const unitId = question.constraints?.unit ? `${id}-unit` : undefined;
+  const noteId = applicable ? undefined : `${id}-note`;
+  // All announced with the control, so a screen reader hears the help, the unit and the failure.
+  const describedBy = [helpId, unitId, noteId, errorId].filter(Boolean).join(" ") || undefined;
 
   // A group of radios or checkboxes is named by a `<legend>`; a single input is named by its own
   // `<label>`. Using a fieldset for both leaves the text, number and date controls with no
@@ -344,28 +508,47 @@ function QuestionField({
           {question.helpText}
         </p>
       ) : null}
+      {applicable ? null : (
+        <p className={styles.help} id={noteId}>
+          {t("field.territory.notApplicable")}
+        </p>
+      )}
 
       <QuestionControl
         answer={answer}
         describedBy={describedBy}
         disabled={disabled}
         id={id}
-        invalid={error !== undefined}
+        invalid={issue !== undefined}
+        locale={locale}
         onChange={onChange}
         question={question}
+        questions={questions}
+        raw={raw}
         t={t}
+        territory={territory}
+        territoryParentCode={territoryParentCode}
       />
 
-      {error ? (
+      {question.constraints?.unit ? (
+        <p className={styles.unit} id={unitId}>
+          {question.constraints.unit}
+        </p>
+      ) : null}
+
+      {issue ? (
         <p className={styles.fieldError} id={errorId}>
-          {error}
+          {issue.message}
         </p>
       ) : null}
     </>
   );
 
   return (
-    <li className={styles.question} data-question={question.code}>
+    <li
+      className={`${styles.question} ${applicable ? "" : styles.questionInactive}`}
+      data-question={question.code}
+    >
       {isGroup ? (
         <fieldset className={styles.fieldset}>
           <legend className={styles.legend}>{prompt}</legend>
@@ -385,21 +568,31 @@ function QuestionField({
 
 function QuestionControl({
   question,
+  questions,
   answer,
+  raw,
   id,
   describedBy,
   invalid,
   disabled,
+  locale,
+  territory,
+  territoryParentCode,
   onChange,
   t,
 }: {
   question: SurveyQuestionView;
+  questions: ReadonlyArray<SurveyQuestionView>;
   answer: AnswerView | undefined;
+  raw: string | undefined;
   id: string;
   describedBy: string | undefined;
   invalid: boolean;
   disabled: boolean;
-  onChange: (code: string, value: AnswerView | undefined) => void;
+  locale: Locale;
+  territory: ReturnType<typeof territoryIndexOf>;
+  territoryParentCode: string | null;
+  onChange: (code: string, value: AnswerView | undefined, raw?: string) => void;
   t: Translator;
 }) {
   const common = {
@@ -411,51 +604,100 @@ function QuestionControl({
     className: styles.control,
   } as const;
 
+  const catalog = question.catalog ?? null;
+  if (catalog !== null && catalog.kind !== "country" && territory !== null) {
+    const parentPrompt =
+      catalog.parentQuestionCode === null
+        ? null
+        : (questions.find((entry) => entry.code === catalog.parentQuestionCode)?.prompt ??
+          catalog.parentQuestionCode);
+    return (
+      <TerritorySelect
+        describedBy={describedBy}
+        disabled={disabled}
+        id={id}
+        index={territory}
+        invalid={invalid}
+        kind={catalog.kind}
+        onChange={(code) =>
+          onChange(question.code, code === "" ? undefined : { kind: "text", value: code })
+        }
+        parentCode={territoryParentCode}
+        parentPrompt={parentPrompt}
+        required={question.required}
+        t={t}
+        value={answer?.kind === "text" ? answer.value : ""}
+      />
+    );
+  }
+
   switch (question.type) {
     case "LONG_TEXT":
       return (
         <textarea
           {...common}
           className={`${styles.control} ${styles.textarea}`}
+          maxLength={question.constraints?.maxLength ?? undefined}
           onChange={(event) => onChange(question.code, { kind: "text", value: event.target.value })}
           rows={4}
           value={answer?.kind === "text" ? answer.value : ""}
         />
       );
 
-    case "SHORT_TEXT":
+    case "SHORT_TEXT": {
+      const format = question.constraints?.format ?? "plain";
       return (
         <input
           {...common}
-          maxLength={300}
+          // An identifier is digits a person reads back, not a number: a numeric keypad helps and
+          // `type="number"` would strip the leading zero that makes it findable.
+          inputMode={format === "identifier" || format === "phone" ? "numeric" : undefined}
+          maxLength={question.constraints?.maxLength ?? 300}
           onChange={(event) => onChange(question.code, { kind: "text", value: event.target.value })}
           type="text"
           value={answer?.kind === "text" ? answer.value : ""}
         />
       );
+    }
 
     case "INTEGER":
-    case "DECIMAL":
+    case "DECIMAL": {
+      /*
+       * `type="text"` on purpose. A `type="number"` input hands back an empty string for anything
+       * it dislikes, so `2,5` typed into a whole-number question vanished as it was typed and the
+       * person was asked to correct a field that was now blank. Here the keystrokes stay, the
+       * review says what is wrong with them, and `inputMode` still brings up the right keypad.
+       */
+      const shown = raw ?? (answer?.kind === "number" ? formatNumber(answer.value, locale) : "");
       return (
         <input
           {...common}
           inputMode={question.type === "INTEGER" ? "numeric" : "decimal"}
           onChange={(event) => {
-            const raw = event.target.value;
-            if (raw === "") return onChange(question.code, undefined);
-            const value = Number(raw);
-            onChange(question.code, Number.isFinite(value) ? { kind: "number", value } : undefined);
+            const text = event.target.value;
+            const parsed = parseNumber(text);
+            if (parsed.kind === "blank") return onChange(question.code, undefined);
+            if (parsed.kind === "unparseable") {
+              return onChange(question.code, undefined, text);
+            }
+            onChange(question.code, { kind: "number", value: parsed.value as number }, text);
           }}
-          step={question.type === "INTEGER" ? 1 : "any"}
-          type="number"
-          value={answer?.kind === "number" ? String(answer.value) : ""}
+          type="text"
+          value={shown}
         />
       );
+    }
 
     case "DATE":
       return (
         <input
           {...common}
+          max={
+            question.constraints?.maxDateIsToday
+              ? new Date().toISOString().slice(0, 10)
+              : (question.constraints?.maxDate ?? undefined)
+          }
+          min={question.constraints?.minDate ?? undefined}
           onChange={(event) =>
             onChange(
               question.code,
@@ -533,3 +775,6 @@ function QuestionControl({
     }
   }
 }
+
+/** Exported for the capture tests: whether a question has an answer worth counting. */
+export { hasAnswer };

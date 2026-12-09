@@ -125,6 +125,7 @@ export async function loadFieldOverview(db: Database, ctx: RequestContext): Prom
              c.provenance_id,
              v.id as version_id,
              v.version_label,
+             st.name as template_name,
              v.status as version_status,
              t.name as template_name,
              coalesce(a.pending, 0)::int as pending,
@@ -135,6 +136,7 @@ export async function loadFieldOverview(db: Database, ctx: RequestContext): Prom
              coalesce(a.corrections_open, 0)::int as corrections_open
       from app.survey_campaign c
       join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+      join app.survey_template st on st.tenant_id = v.tenant_id and st.id = v.template_id
       join app.survey_template t on t.tenant_id = v.tenant_id and t.id = v.template_id
       /*
        * The four states, the corrections and the submitted responses all come from one privileged
@@ -264,6 +266,8 @@ export interface MyAssignment {
   readonly note: string | null;
   readonly surveyVersionId: string;
   readonly surveyVersionLabel: string;
+  /** The questionnaire by the name the sheet carries, so a technician knows which they are in. */
+  readonly surveyTemplateName: string;
   readonly openVisitId: string | null;
   readonly visitStatus: VisitStatus | null;
   readonly instanceId: string | null;
@@ -307,6 +311,7 @@ export async function loadMyWork(
              p.chainage_m,
              v.id as version_id,
              v.version_label,
+             st.name as template_name,
              open_visit.id as open_visit_id,
              open_visit.status as visit_status,
              si.id as instance_id,
@@ -314,6 +319,7 @@ export async function loadMyWork(
       from app.field_assignment fa
       join app.survey_campaign c on c.tenant_id = fa.tenant_id and c.id = fa.campaign_id
       join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+      join app.survey_template st on st.tenant_id = v.tenant_id and st.id = v.template_id
       join app.parcel p on p.tenant_id = fa.tenant_id and p.id = fa.parcel_id
       left join lateral (
         select fv.id, fv.status
@@ -351,6 +357,7 @@ export async function loadMyWork(
         chainage_m: string | null;
         version_id: string;
         version_label: string;
+        template_name: string;
         open_visit_id: string | null;
         visit_status: VisitStatus | null;
         instance_id: string | null;
@@ -368,6 +375,7 @@ export async function loadMyWork(
       note: row.note,
       surveyVersionId: row.version_id,
       surveyVersionLabel: row.version_label,
+      surveyTemplateName: row.template_name,
       openVisitId: row.open_visit_id,
       visitStatus: row.visit_status,
       instanceId: row.instance_id,
@@ -475,6 +483,7 @@ export async function loadAssignmentDetail(
              p.chainage_m,
              v.id as version_id,
              v.version_label,
+             st.name as template_name,
              fv.id as open_visit_id,
              fv.status as visit_status,
              fv.started_at,
@@ -488,6 +497,7 @@ export async function loadAssignmentDetail(
       from app.field_assignment fa
       join app.survey_campaign c on c.tenant_id = fa.tenant_id and c.id = fa.campaign_id
       join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+      join app.survey_template st on st.tenant_id = v.tenant_id and st.id = v.template_id
       join app.parcel p on p.tenant_id = fa.tenant_id and p.id = fa.parcel_id
       left join lateral (
         select fv2.* from app.field_visit fv2
@@ -518,6 +528,7 @@ export async function loadAssignmentDetail(
           chainage_m: string | null;
           version_id: string;
           version_label: string;
+          template_name: string;
           open_visit_id: string | null;
           visit_status: VisitStatus | null;
           started_at: string | Date | null;
@@ -550,6 +561,7 @@ export async function loadAssignmentDetail(
         note: row.note,
         surveyVersionId: row.version_id,
         surveyVersionLabel: row.version_label,
+        surveyTemplateName: row.template_name,
         openVisitId: row.open_visit_id,
         visitStatus: row.visit_status,
         instanceId: row.instance_id,
@@ -743,6 +755,8 @@ export interface ParcelVisitEntry {
   readonly locationOutcome: LocationOutcome;
   readonly campaignName: string;
   readonly surveyVersionLabel: string;
+  /** The questionnaire by the name the sheet carries, so a technician knows which they are in. */
+  readonly surveyTemplateName: string;
   readonly instanceStatus: InstanceStatus | null;
   readonly provenanceId: string;
   readonly provenance: ProvenanceFacets;
@@ -781,6 +795,7 @@ export async function loadParcelVisits(
       join app.field_assignment fa on fa.tenant_id = fv.tenant_id and fa.id = fv.assignment_id
       join app.survey_campaign c on c.tenant_id = fa.tenant_id and c.id = fa.campaign_id
       join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+      join app.survey_template st on st.tenant_id = v.tenant_id and st.id = v.template_id
       join app."user" u on u.id = fv.technician_user_id
       left join app.survey_instance si
         on si.tenant_id = fv.tenant_id and si.assignment_id = fa.id
@@ -800,6 +815,7 @@ export async function loadParcelVisits(
       provenance_id: string;
       campaign_name: string;
       version_label: string;
+      template_name: string;
       instance_status: InstanceStatus | null;
     }>;
 
@@ -823,6 +839,7 @@ export async function loadParcelVisits(
         locationOutcome: row.location_outcome,
         campaignName: row.campaign_name,
         surveyVersionLabel: row.version_label,
+        surveyTemplateName: row.template_name,
         instanceStatus: row.instance_status,
         provenanceId: row.provenance_id,
         provenance: facetsOf(record),

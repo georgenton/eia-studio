@@ -1,9 +1,14 @@
 import {
   assertSubmissionComplete,
+  reviewSubmission,
   validateAnswer,
+  type AnswerIssue,
+  type ReviewableQuestion,
   type SurveyQuestionDefinition,
+  type TerritoryIndex,
 } from "@eia/domain/mobile";
 import type { PackQuestion, WireAnswer } from "@eia/field-sync-contract";
+import type { Translator } from "@eia/i18n";
 import type { AnswerInput, QuestionType, QuestionSensitivity } from "@eia/domain/mobile";
 
 /**
@@ -96,4 +101,74 @@ export function validateSubmission(
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "Respuesta no válida.";
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * the list a technician can work through
+ * ------------------------------------------------------------------------------------------ */
+
+/** The view the pack gives, as the shape the domain reviews (ADR-041). */
+export function toReviewableQuestion(question: PackQuestion): ReviewableQuestion {
+  return {
+    ...toQuestionDefinition(question),
+    section: question.section,
+    constraints: question.constraints ?? null,
+    appliesWhen: question.appliesWhen ?? null,
+    catalog: question.catalog ?? null,
+  };
+}
+
+export interface ReviewedIssue extends AnswerIssue {
+  readonly prompt: string;
+  readonly message: string;
+}
+
+/**
+ * Everything this questionnaire still needs, in the technician's language.
+ *
+ * The rules are the domain's — the same function the browser and the server run — and the only
+ * thing added here is what this screen knows and the domain cannot: a number the person typed that
+ * cannot be read as one never became an answer, so the review would not have seen it.
+ */
+export function reviewAnswers(
+  questions: ReadonlyArray<PackQuestion>,
+  answers: Readonly<Record<string, WireAnswer>>,
+  raw: Readonly<Record<string, string>>,
+  t: Translator,
+  territory: TerritoryIndex | null,
+): ReadonlyArray<ReviewedIssue> {
+  const reviewable = questions.map(toReviewableQuestion);
+  const byCode = new Map(questions.map((question) => [question.code, question]));
+  const map = new Map<string, AnswerInput>();
+  for (const [code, answer] of Object.entries(answers)) map.set(code, toAnswerInput(answer));
+
+  const issues: AnswerIssue[] = [];
+  for (const [code, text] of Object.entries(raw)) {
+    const question = byCode.get(code);
+    if (!question) continue;
+    if (question.type !== "INTEGER" && question.type !== "DECIMAL") continue;
+    if (text.trim() !== "" && map.get(code)?.kind !== "number") {
+      issues.push({ questionCode: code, code: "expected_number" });
+    }
+  }
+  issues.push(...reviewSubmission(reviewable, map, { territory: territory?.lookup ?? null }));
+
+  const seen = new Set<string>();
+  const out: ReviewedIssue[] = [];
+  for (const issue of issues) {
+    const key = `${issue.questionCode}:${issue.code}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const params: Record<string, string> = {};
+    for (const [name, value] of Object.entries(issue.params ?? {})) {
+      params[name] =
+        name === "parent" ? (byCode.get(String(value))?.prompt ?? String(value)) : String(value);
+    }
+    out.push({
+      ...issue,
+      prompt: byCode.get(issue.questionCode)?.prompt ?? issue.questionCode,
+      message: t(`field.issue.${issue.code}` as Parameters<Translator>[0], params),
+    });
+  }
+  return out;
 }
