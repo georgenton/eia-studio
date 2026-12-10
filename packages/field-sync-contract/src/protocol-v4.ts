@@ -135,6 +135,39 @@ export type PackSocializationWork = z.infer<typeof packSocializationWorkSchema>;
  * a valid and operable pack. In v3 it could not — `campaign` was required — so the device was
  * told `no_active_campaign` and had nothing to do in a project where it had plenty.
  */
+/**
+ * An entry of an official list: the code an answer stores, the name a screen shows, and the word
+ * the publisher uses for it.
+ *
+ * `kind` travels because *YANTZAZA · Cabecera cantonal* and *CHICAÑA · Parroquia rural* are the
+ * same level of the same cascade and not the same kind of place, and a phone with no signal has no
+ * second source to ask. Defaulted rather than required so a pack built before this field parses.
+ */
+export const packTerritoryEntrySchema = z
+  .object({
+    code: z.string().min(1).max(12),
+    name: z.string().min(1).max(160),
+    kind: z.string().max(60).default(""),
+  })
+  .strict();
+
+export const packCataloguesSchema = z
+  .object({
+    territory: z
+      .object({
+        catalogue: z.literal("ec-dpa"),
+        edition: z.string().min(1).max(20),
+        /** Shown beside the control, so the reader can see which edition answered. */
+        sourceLabel: z.string().min(1).max(200),
+        provinces: z.array(packTerritoryEntrySchema),
+        cantons: z.array(packTerritoryEntrySchema.extend({ province: z.string().min(1).max(12) })),
+        parishes: z.array(packTerritoryEntrySchema.extend({ canton: z.string().min(1).max(12) })),
+      })
+      .strict(),
+  })
+  .strict();
+export type PackCatalogues = z.infer<typeof packCataloguesSchema>;
+
 export const workPackSchema = z
   .object({
     schemaVersion: z.literal(FIELD_PACK_SCHEMA_VERSION_V4),
@@ -144,7 +177,33 @@ export const workPackSchema = z
       .strict(),
     project: packProjectSchema,
     surveyWork: packSurveyWorkSchema.nullable(),
+    /**
+     * **Every** current instrument, when the client said it can read more than one.
+     *
+     * A study uses more than one delivered sheet, and until migration 0065 a project could run one
+     * campaign, so only one of them reached a phone. This is the list; `surveyWork` above stays
+     * and carries the **first** of it, because an application built before this field parses this
+     * object strictly and a new key would stop it downloading work altogether — the opposite of
+     * what a correction is for. An old device therefore keeps the instrument it already had and
+     * sees no other until it is updated (ADR-028 §compatibility).
+     *
+     * Nullish rather than optional-with-default: a server that does not send it and a client that
+     * cannot read it must both behave exactly as they did yesterday.
+     */
+    surveyWorks: z.array(packSurveyWorkSchema).nullish(),
     socializationWork: packSocializationWorkSchema,
+    /**
+     * The closed lists a question draws its answer from, so the cascade works in airplane mode.
+     *
+     * Optional for the same reason the question's controls are (`protocol.ts`): an application
+     * built before ADR-042 parses this object strictly and would refuse a pack carrying a key it
+     * does not know. Sent only to a client that asks.
+     *
+     * The catalogue travels **whole**, not narrowed to the project's own province: a household's
+     * address, a birthplace and a deed can name anywhere in the country, and a technician four
+     * hours from a signal cannot fetch the rest.
+     */
+    catalogues: packCataloguesSchema.nullish(),
     validity: packValiditySchema,
     cursor: z.string().min(1).max(200),
   })
@@ -229,6 +288,14 @@ export const workPullResponseSchema = z
   .object({
     protocolVersion: z.literal(FIELD_SYNC_PROTOCOL_VERSION_V4),
     surveyChanges: pullSurveyChangesSchema.nullable(),
+    /**
+     * Every current instrument, for a client that said it can read more than one.
+     *
+     * `surveyChanges` above stays and carries the first, for the compatibility reason
+     * `surveyWorks` gives. Nullish, so a server that does not send it and a client that cannot
+     * read it both behave exactly as they did yesterday.
+     */
+    surveyChangesList: z.array(pullSurveyChangesSchema).nullish(),
     revokedAssignmentIds: z.array(uuid),
     socializationWork: packSocializationWorkSchema,
     revokedInvitationIds: z.array(uuid),

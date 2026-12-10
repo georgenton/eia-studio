@@ -42,6 +42,7 @@ const CAMPAIGN_NOT_ACTIVATABLE_MESSAGES = {
   CLOSED: "actions.campaignNotActivatableClosed",
   SURVEY_VERSION_NOT_PUBLISHED: "actions.campaignNotActivatableVersionNotPublished",
   NO_ASSIGNMENTS: "actions.campaignNotActivatableNoAssignments",
+  ANOTHER_ACTIVE_FOR_INSTRUMENT: "actions.campaignNotActivatableSameInstrument",
 } as const;
 
 function toResult(error: unknown, t: Translator): FieldWorkResult | null {

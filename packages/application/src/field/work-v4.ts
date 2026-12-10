@@ -1,3 +1,4 @@
+import { EC_TERRITORY } from "@eia/contracts/territory";
 import { withDbContext, type Database, type DbTx } from "@eia/db";
 import {
   deriveOfflineWindow,
@@ -23,8 +24,8 @@ import { sql } from "drizzle-orm";
 
 import { listUserTenants } from "../tenancy/request-context";
 import { withFieldContext } from "./context";
-import { buildFieldPack } from "./field-pack";
-import { pullFieldChanges } from "./sync";
+import { buildSurveyWorks } from "./field-pack";
+import { pullWorkSurveyChanges } from "./sync";
 
 /**
  * Protocol v4: a technician's work is surveys **and** invitations, in any number of projects.
@@ -139,6 +140,26 @@ export interface WorkPackOptions {
   readonly sessionExpiresAt: Date;
   readonly technician: { readonly email: string; readonly name: string | null };
   readonly now?: Date;
+  /**
+   * What this client says it understands (ADR-042).
+   *
+   * Absent means an application built before the controls existed, and it receives exactly the
+   * pack it parsed yesterday: no question carries `constraints`, `appliesWhen` or `catalog`, and
+   * the pack carries no `catalogues`. Its schema is `.strict()`, so anything else would stop it
+   * downloading work — which is the opposite of what a correction is for.
+   */
+  readonly supports?:
+    | {
+        readonly controls?: boolean | undefined;
+        /**
+         * This client can read `surveyWorks` — every current instrument rather than one.
+         *
+         * Absent means an application built before migration 0065, which reads `surveyWork` and
+         * nothing else. It keeps working, on the instrument it already had.
+         */
+        readonly multiInstrument?: boolean | undefined;
+      }
+    | undefined;
 }
 
 export async function buildWorkPack(
@@ -157,14 +178,15 @@ export async function buildWorkPack(
    * does a technician need to run a questionnaire offline?". Its `no_work` outcomes are not
    * failures here: they mean *this project has no survey work*, which v4 can represent.
    */
-  const surveyResponse = await buildFieldPack(db, ctx, options);
-  const surveyWork: PackSurveyWork | null =
-    surveyResponse.kind === "pack"
-      ? {
-          campaign: surveyResponse.pack.campaign,
-          assignments: surveyResponse.pack.assignments,
-        }
-      : null;
+  const { project: surveyProject, works } = await buildSurveyWorks(db, ctx, options);
+  const wantsControls = options.supports?.controls === true;
+  /*
+   * `surveyWork` is the first instrument and `surveyWorks` is all of them, for the compatibility
+   * reason the contract states: an installed APK parses this object strictly, reads the singular
+   * field, and must keep reading the same sheet it read yesterday.
+   */
+  const surveyWork: PackSurveyWork | null = works[0] ?? null;
+  const surveyWorks = options.supports?.multiInstrument === true ? works : null;
 
   const invitations = await readInvitations(db, ctx, ctx.projectId);
 
@@ -178,10 +200,7 @@ export async function buildWorkPack(
     };
   }
 
-  const project =
-    surveyResponse.kind === "pack"
-      ? surveyResponse.pack.project
-      : await readProjectForPack(db, ctx, ctx.projectId);
+  const project = surveyProject;
   const window = deriveOfflineWindow({ now, sessionExpiresAt: options.sessionExpiresAt });
 
   const pack: WorkPack = {
@@ -194,7 +213,18 @@ export async function buildWorkPack(
     },
     project,
     surveyWork,
+    ...(surveyWorks === null ? {} : { surveyWorks: [...surveyWorks] }),
     socializationWork: { invitations: [...invitations] },
+    /*
+     * The catalogues a question of this campaign actually draws on, and nothing else. A pack that
+     * carried the country's territorial division to a questionnaire with no territorial question
+     * would be 130 KB a technician downloads on a mobile connection for no reason.
+     */
+    catalogues:
+      wantsControls &&
+      (surveyWorks ?? (surveyWork === null ? [] : [surveyWork])).some(usesTerritory)
+        ? { territory: packedTerritory() }
+        : null,
     validity: {
       issuedAt: window.issuedAt.toISOString(),
       expiresAt: window.expiresAt.toISOString(),
@@ -206,6 +236,39 @@ export async function buildWorkPack(
   // Parsed on the way out, for the reason v3's builder gives: a pack that does not satisfy its
   // own contract is a bug we would otherwise discover on a phone in a valley.
   return { kind: "pack", pack: workPackSchema.parse(pack) };
+}
+
+/** Does any question of this campaign draw its answer from the territorial catalogue? */
+function usesTerritory(surveyWork: PackSurveyWork): boolean {
+  return surveyWork.campaign.surveyVersion.questions.some(
+    (question) => (question.catalog ?? null) !== null && question.catalog?.kind !== "country",
+  );
+}
+
+/** The shipped edition, in the pack's own shape. */
+function packedTerritory() {
+  return {
+    catalogue: "ec-dpa" as const,
+    edition: EC_TERRITORY.edition,
+    sourceLabel: `${EC_TERRITORY.source.publisher} · ${EC_TERRITORY.source.dataset}`,
+    provinces: EC_TERRITORY.provinces.map((entry) => ({
+      code: entry.code,
+      name: entry.name,
+      kind: entry.kind,
+    })),
+    cantons: EC_TERRITORY.cantons.map((entry) => ({
+      code: entry.code,
+      name: entry.name,
+      kind: entry.kind,
+      province: entry.province,
+    })),
+    parishes: EC_TERRITORY.parishes.map((entry) => ({
+      code: entry.code,
+      name: entry.name,
+      kind: entry.kind,
+      canton: entry.canton,
+    })),
+  };
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -240,12 +303,10 @@ export async function pullWorkChanges(
    * campaign. In v3 that was the end of the road; here it is simply one of the two shapes a
    * project can have, and the invitations below are the other.
    */
-  const pulled = await pullFieldChanges(
-    db,
-    ctx,
-    { knownAssignmentIds: input.knownAssignmentIds, sessionExpiresAt: options.sessionExpiresAt },
-    { now },
-  );
+  const { changes, revokedAssignmentIds } = await pullWorkSurveyChanges(db, ctx, {
+    knownAssignmentIds: input.knownAssignmentIds,
+  });
+  const pulled = changes[0] ?? null;
 
   const invitations = await readInvitations(db, ctx, ctx.projectId);
   const current = new Set(invitations.map((i) => i.invitationId));
@@ -255,15 +316,14 @@ export async function pullWorkChanges(
 
   return workPullResponseSchema.parse({
     protocolVersion: FIELD_SYNC_PROTOCOL_VERSION_V4,
-    surveyChanges:
-      pulled === null
-        ? null
-        : {
-            campaignStatus: pulled.campaignStatus,
-            surveyVersionId: pulled.surveyVersionId,
-            assignments: pulled.assignments,
-          },
-    revokedAssignmentIds: pulled === null ? [] : [...pulled.revokedAssignmentIds],
+    surveyChanges: pulled,
+    ...(options.supports?.multiInstrument === true ? { surveyChangesList: [...changes] } : {}),
+    /*
+     * Computed over **every** current instrument, which is why it does not come from `pulled`: a
+     * device holding three campaigns' assignments must not be told the two this response does not
+     * carry are no longer its own (migration 0065).
+     */
+    revokedAssignmentIds: [...revokedAssignmentIds],
     socializationWork: { invitations: [...invitations] },
     revokedInvitationIds,
     validity: {
@@ -345,39 +405,6 @@ async function readInvitations(
       locationLabel: row.location_label,
       purpose: row.purpose,
     }));
-  });
-}
-
-async function readProjectForPack(
-  db: Database,
-  ctx: RequestContext,
-  projectId: string,
-): Promise<WorkPack["project"]> {
-  return withFieldContext(db, ctx, async (tx) => {
-    const rows = await tx.execute<{
-      project_slug: string;
-      project_name: string;
-      locality: string | null;
-      tenant_slug: string;
-      tenant_name: string;
-    }>(sql`
-      select p.slug as project_slug, p.name as project_name, p.location_label as locality,
-             t.slug as tenant_slug, t.name as tenant_name
-        from app.project p join app.tenant t on t.id = p.tenant_id
-       where p.tenant_id = ${ctx.tenantId} and p.id = ${projectId}
-       limit 1
-    `);
-    const row = rows.rows[0];
-    if (!row) throw new Error("project not visible in context");
-    return {
-      tenantId: ctx.tenantId,
-      tenantSlug: row.tenant_slug,
-      tenantName: row.tenant_name,
-      projectId,
-      projectSlug: row.project_slug,
-      projectName: row.project_name,
-      locality: row.locality,
-    };
   });
 }
 

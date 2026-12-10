@@ -62,17 +62,38 @@ export type WorkPackOrigin = (typeof WORK_PACK_ORIGINS)[number];
  * make sure no *older* campaign is left looking current.
  */
 export function fieldPackFromWorkPack(pack: WorkPack): FieldPack | null {
-  if (pack.surveyWork === null) return null;
-  return {
+  return fieldPacksFromWorkPack(pack)[0] ?? null;
+}
+
+/**
+ * **Every** instrument of a v4 pack, in the shape the survey screens read.
+ *
+ * A project can run one campaign per delivered sheet (migración 0065), so a technician can hold
+ * afectaciones, precio comercial and servicios ecosistémicos at once. `surveyWorks` is what the
+ * server sends to a client that said it can read more than one; when it is absent — an older
+ * server, or this application's own conversion of a v3 pack — the single `surveyWork` is the whole
+ * list, which is exactly what the device held yesterday.
+ *
+ * Each projection is a *whole* v3 pack, because that is the unit the screens and the writer take.
+ * They share the project, the technician, the validity and the cursor; they differ in the campaign.
+ */
+export function fieldPacksFromWorkPack(pack: WorkPack): ReadonlyArray<FieldPack> {
+  const works =
+    pack.surveyWorks !== null && pack.surveyWorks !== undefined && pack.surveyWorks.length > 0
+      ? pack.surveyWorks
+      : pack.surveyWork === null
+        ? []
+        : [pack.surveyWork];
+  return works.map((work) => ({
     // v3's own numbers: this object exists to be written by v3's writer, and labelling it v4
     // would make it fail that writer's own expectations about what it is.
     schemaVersion: FIELD_PACK_SCHEMA_VERSION,
     protocolVersion: FIELD_SYNC_PROTOCOL_VERSION,
     technician: pack.technician,
     project: pack.project,
-    campaign: pack.surveyWork.campaign,
-    assignments: pack.surveyWork.assignments,
+    campaign: work.campaign,
+    assignments: work.assignments,
     validity: pack.validity,
     cursor: pack.cursor,
-  };
+  }));
 }

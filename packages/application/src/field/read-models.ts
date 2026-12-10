@@ -18,6 +18,9 @@ import {
   type RequestContext,
   type SurveyVersionStatus,
   type VisitStatus,
+  type QuestionApplicability,
+  type QuestionCatalog,
+  type QuestionConstraints,
 } from "@eia/domain";
 import { sql } from "drizzle-orm";
 
@@ -66,11 +69,12 @@ export interface FieldCampaignSummary {
   readonly provenanceId: string;
   readonly provenance: ProvenanceFacets;
   /**
-   * Whether this is the operation running now (ADR-026).
+   * Whether this is **an** operation running now (ADR-026, as amended by migration 0065).
    *
-   * A project accumulates campaigns and they are all worth keeping, but exactly one of them is
-   * what "pendientes" means today. The list says which, so the surface never has to guess and a
-   * closed operation is never mistaken for the current workload.
+   * A project accumulates campaigns and they are all worth keeping, but only some of them are what
+   * "pendientes" means today. One per instrument: a study using three delivered sheets has three
+   * current operations, each with its own parcels and its own denominator. The list says which, so
+   * the surface never has to guess and a closed operation is never mistaken for current workload.
    */
   readonly isCurrent: boolean;
 }
@@ -122,6 +126,7 @@ export async function loadFieldOverview(db: Database, ctx: RequestContext): Prom
              c.provenance_id,
              v.id as version_id,
              v.version_label,
+             st.name as template_name,
              v.status as version_status,
              t.name as template_name,
              coalesce(a.pending, 0)::int as pending,
@@ -132,6 +137,7 @@ export async function loadFieldOverview(db: Database, ctx: RequestContext): Prom
              coalesce(a.corrections_open, 0)::int as corrections_open
       from app.survey_campaign c
       join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+      join app.survey_template st on st.tenant_id = v.tenant_id and st.id = v.template_id
       join app.survey_template t on t.tenant_id = v.tenant_id and t.id = v.template_id
       /*
        * The four states, the corrections and the submitted responses all come from one privileged
@@ -238,11 +244,22 @@ export async function loadFieldOverview(db: Database, ctx: RequestContext): Prom
       completed: row.completed,
     }));
 
-    // The current operation first, then the rest as history, newest first. The rule matches
-    // `resolveCurrentCampaign`, which is what every other surface consults.
-    const currentId = (campaigns.find((c) => c.status === "ACTIVE") ?? campaigns[0])?.id ?? null;
+    /*
+     * The current operations first, then the rest as history.
+     *
+     * **Every** ACTIVE campaign is current, not one of them. A project runs one campaign per
+     * instrument (migration 0065), so a study using three delivered sheets has three current
+     * operations; marking one and demoting the others to history would say something false about
+     * two campaigns technicians are working in today. When none is active the newest row is shown
+     * first, which is what a project with only a draft needs.
+     */
+    const anyActive = campaigns.some((campaign) => campaign.status === "ACTIVE");
+    const fallbackId = anyActive ? null : (campaigns[0]?.id ?? null);
     const ordered = campaigns
-      .map((campaign) => ({ ...campaign, isCurrent: campaign.id === currentId }))
+      .map((campaign) => ({
+        ...campaign,
+        isCurrent: anyActive ? campaign.status === "ACTIVE" : campaign.id === fallbackId,
+      }))
       .sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent));
 
     return { campaigns: ordered, workload };
@@ -261,6 +278,8 @@ export interface MyAssignment {
   readonly note: string | null;
   readonly surveyVersionId: string;
   readonly surveyVersionLabel: string;
+  /** The questionnaire by the name the sheet carries, so a technician knows which they are in. */
+  readonly surveyTemplateName: string;
   readonly openVisitId: string | null;
   readonly visitStatus: VisitStatus | null;
   readonly instanceId: string | null;
@@ -304,6 +323,7 @@ export async function loadMyWork(
              p.chainage_m,
              v.id as version_id,
              v.version_label,
+             st.name as template_name,
              open_visit.id as open_visit_id,
              open_visit.status as visit_status,
              si.id as instance_id,
@@ -311,6 +331,7 @@ export async function loadMyWork(
       from app.field_assignment fa
       join app.survey_campaign c on c.tenant_id = fa.tenant_id and c.id = fa.campaign_id
       join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+      join app.survey_template st on st.tenant_id = v.tenant_id and st.id = v.template_id
       join app.parcel p on p.tenant_id = fa.tenant_id and p.id = fa.parcel_id
       left join lateral (
         select fv.id, fv.status
@@ -348,6 +369,7 @@ export async function loadMyWork(
         chainage_m: string | null;
         version_id: string;
         version_label: string;
+        template_name: string;
         open_visit_id: string | null;
         visit_status: VisitStatus | null;
         instance_id: string | null;
@@ -365,6 +387,7 @@ export async function loadMyWork(
       note: row.note,
       surveyVersionId: row.version_id,
       surveyVersionLabel: row.version_label,
+      surveyTemplateName: row.template_name,
       openVisitId: row.open_visit_id,
       visitStatus: row.visit_status,
       instanceId: row.instance_id,
@@ -386,6 +409,16 @@ export interface SurveyQuestionView {
   readonly sensitivity: QuestionSensitivity;
   /** The heading this question is read under, or null. Presentation only (ADR-037). */
   readonly section: string | null;
+  /**
+   * What the delivered sheet asks for beyond the type (ADR-042): bounds, a printed unit, the
+   * format a string carries, the one condition the sheets print, and the official catalogue an
+   * answer is drawn from. Null throughout for a version published before any of it existed.
+   */
+  readonly constraints: QuestionConstraints | null;
+  readonly appliesWhen: QuestionApplicability | null;
+  /** One of the sheet's own findings, rather than its header or identification (migración 0064). */
+  readonly countsAsEvaluation: boolean;
+  readonly catalog: QuestionCatalog | null;
   readonly options: ReadonlyArray<{ id: string; code: string; label: string; ordinal: number }>;
   /**
    * Other languages this version was published in, keyed by locale (ADR-029).
@@ -464,6 +497,7 @@ export async function loadAssignmentDetail(
              p.chainage_m,
              v.id as version_id,
              v.version_label,
+             st.name as template_name,
              fv.id as open_visit_id,
              fv.status as visit_status,
              fv.started_at,
@@ -477,6 +511,7 @@ export async function loadAssignmentDetail(
       from app.field_assignment fa
       join app.survey_campaign c on c.tenant_id = fa.tenant_id and c.id = fa.campaign_id
       join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+      join app.survey_template st on st.tenant_id = v.tenant_id and st.id = v.template_id
       join app.parcel p on p.tenant_id = fa.tenant_id and p.id = fa.parcel_id
       left join lateral (
         select fv2.* from app.field_visit fv2
@@ -507,6 +542,7 @@ export async function loadAssignmentDetail(
           chainage_m: string | null;
           version_id: string;
           version_label: string;
+          template_name: string;
           open_visit_id: string | null;
           visit_status: VisitStatus | null;
           started_at: string | Date | null;
@@ -539,6 +575,7 @@ export async function loadAssignmentDetail(
         note: row.note,
         surveyVersionId: row.version_id,
         surveyVersionLabel: row.version_label,
+        surveyTemplateName: row.template_name,
         openVisitId: row.open_visit_id,
         visitStatus: row.visit_status,
         instanceId: row.instance_id,
@@ -580,7 +617,7 @@ export async function loadSurveyQuestions(
    */
   const rows = await tx.execute(sql`
     select q.id, q.code, q.ordinal, q.type, q.prompt, q.help_text, q.required, q.sensitivity,
-           q.section,
+           q.section, q.constraints, q.applies_when, q.catalog, q.counts_as_evaluation,
            coalesce(
              json_agg(distinct
                jsonb_build_object('id', o.id, 'code', o.code, 'label', o.label, 'ordinal', o.ordinal)
@@ -611,7 +648,8 @@ export async function loadSurveyQuestions(
     left join app.survey_option o on o.tenant_id = q.tenant_id and o.question_id = q.id
     where q.tenant_id = ${ctx.tenantId} and q.version_id = ${versionId}
     group by q.id, q.tenant_id, q.code, q.ordinal, q.type, q.prompt, q.help_text, q.required,
-             q.sensitivity, q.section
+             q.sensitivity, q.section, q.constraints, q.applies_when, q.catalog,
+             q.counts_as_evaluation
     order by q.ordinal
   `);
   return (
@@ -625,6 +663,10 @@ export async function loadSurveyQuestions(
       required: boolean;
       sensitivity: QuestionSensitivity;
       section: string | null;
+      constraints: QuestionConstraints | null;
+      applies_when: QuestionApplicability | null;
+      counts_as_evaluation: boolean;
+      catalog: QuestionCatalog | null;
       options: ReadonlyArray<{ id: string; code: string; label: string; ordinal: number }>;
       translations: Record<
         string,
@@ -642,6 +684,10 @@ export async function loadSurveyQuestions(
     required: row.required,
     sensitivity: row.sensitivity,
     section: row.section,
+    constraints: row.constraints ?? null,
+    appliesWhen: row.applies_when ?? null,
+    countsAsEvaluation: row.counts_as_evaluation === true,
+    catalog: row.catalog ?? null,
     options: [...row.options].sort((a, b) => a.ordinal - b.ordinal),
     translations: row.translations,
     optionTranslations: row.option_translations,
@@ -726,6 +772,8 @@ export interface ParcelVisitEntry {
   readonly locationOutcome: LocationOutcome;
   readonly campaignName: string;
   readonly surveyVersionLabel: string;
+  /** The questionnaire by the name the sheet carries, so a technician knows which they are in. */
+  readonly surveyTemplateName: string;
   readonly instanceStatus: InstanceStatus | null;
   readonly provenanceId: string;
   readonly provenance: ProvenanceFacets;
@@ -764,6 +812,7 @@ export async function loadParcelVisits(
       join app.field_assignment fa on fa.tenant_id = fv.tenant_id and fa.id = fv.assignment_id
       join app.survey_campaign c on c.tenant_id = fa.tenant_id and c.id = fa.campaign_id
       join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+      join app.survey_template st on st.tenant_id = v.tenant_id and st.id = v.template_id
       join app."user" u on u.id = fv.technician_user_id
       left join app.survey_instance si
         on si.tenant_id = fv.tenant_id and si.assignment_id = fa.id
@@ -783,6 +832,7 @@ export async function loadParcelVisits(
       provenance_id: string;
       campaign_name: string;
       version_label: string;
+      template_name: string;
       instance_status: InstanceStatus | null;
     }>;
 
@@ -806,6 +856,7 @@ export async function loadParcelVisits(
         locationOutcome: row.location_outcome,
         campaignName: row.campaign_name,
         surveyVersionLabel: row.version_label,
+        surveyTemplateName: row.template_name,
         instanceStatus: row.instance_status,
         provenanceId: row.provenance_id,
         provenance: facetsOf(record),
@@ -861,6 +912,8 @@ export async function resolveCurrentCampaign(
 export interface FieldProgressSummary {
   readonly campaignId: string;
   readonly campaignName: string;
+  /** Which sheet this figure counts. Two instruments are two denominators, never one. */
+  readonly instrumentName: string;
   readonly status: CampaignStatus;
   readonly progress: CampaignProgress;
   readonly submittedCount: number;
@@ -877,25 +930,38 @@ export async function loadFieldProgress(
   db: Database,
   ctx: RequestContext,
 ): Promise<FieldProgressSummary | null> {
+  const all = await loadFieldProgressByInstrument(db, ctx);
+  return all[0] ?? null;
+}
+
+/**
+ * One progress figure per current instrument, never one summed across them.
+ *
+ * A project running three delivered sheets has three denominators — the parcels each sheet was
+ * handed out for — and adding them would produce a percentage of nothing. The Command Center
+ * therefore shows a block per instrument, each counted from its own campaign's assignments.
+ */
+export async function loadFieldProgressByInstrument(
+  db: Database,
+  ctx: RequestContext,
+): Promise<ReadonlyArray<FieldProgressSummary>> {
   requireCapability(ctx, "field.surveys");
   requirePermission(ctx, "field.read");
   if (ctx.projectId === null) throw new Error("loadFieldProgress requires a project context");
 
   const overview = await loadFieldOverview(db, ctx);
-  // Same order as `resolveCurrentCampaign`, over rows this read model already has in hand.
-  const current =
-    overview.campaigns.find((campaign) => campaign.status === "ACTIVE") ?? overview.campaigns[0];
-  if (!current) return null;
-  const active = current;
-  return {
-    campaignId: active.id,
-    campaignName: active.name,
-    status: active.status,
-    progress: active.progress,
-    submittedCount: active.submittedCount,
-    provenanceId: active.provenanceId,
-    provenance: active.provenance,
-  };
+  // `isCurrent` is the read model's own answer, and it now marks every active campaign.
+  const current = overview.campaigns.filter((campaign) => campaign.isCurrent);
+  return current.map((campaign) => ({
+    campaignId: campaign.id,
+    campaignName: campaign.name,
+    instrumentName: campaign.surveyTemplateName,
+    status: campaign.status,
+    progress: campaign.progress,
+    submittedCount: campaign.submittedCount,
+    provenanceId: campaign.provenanceId,
+    provenance: campaign.provenance,
+  }));
 }
 
 /**

@@ -210,7 +210,13 @@ describe("a campaign with field history is never rewritten to match a newer plan
   });
 
   it("the revision closes V1 instead of adding V2's parcels to it", async () => {
-    // The new revision is a *different campaign*, opened alongside the one that ran.
+    /*
+     * The new revision is a *different campaign*, opened alongside the one that ran — as a
+     * **draft**, and promoted after the supersession, which is the order the seeder itself uses
+     * (`seed-demo-project.ts`: supersede, then insert). Since migration 0065 it is also the only
+     * order the database allows: two ACTIVE campaigns over the same questionnaire are refused,
+     * and a plan revision is a second plan for the same sheet.
+     */
     v2 = (
       await createCampaign(db.migrator, {
         tenantId: w.tenantA.id,
@@ -218,10 +224,14 @@ describe("a campaign with field history is never rewritten to match a newer plan
         provenanceId: prov,
         surveyVersionId: versionId,
         name: "Operativo de campo · en curso",
+        status: "DRAFT",
       })
     ).id;
 
     const result = await supersede(v2);
+    await db.migrator.execute(
+      sql`update app.survey_campaign set status = 'ACTIVE', activated_at = now() where id = ${v2}`,
+    );
 
     expect(result.closed).toHaveLength(1);
     expect(result.closed[0]).toMatchObject({ id: v1, assignments: 3, submitted: 1 });

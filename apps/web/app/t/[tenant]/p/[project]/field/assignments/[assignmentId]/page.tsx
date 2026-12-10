@@ -1,3 +1,4 @@
+import { EC_TERRITORY } from "@eia/contracts/territory";
 import {
   loadAssignmentDetail,
   loadCorrectionLineage,
@@ -133,6 +134,18 @@ export default async function AssignmentPage({
           locale={i18n.locale}
           project={project}
           tenant={ctx.tenantSlug}
+          /*
+           * The official catalogue travels to the browser only when a question of this version
+           * draws on it. A questionnaire with no territorial question ships none of its 130 KB.
+           */
+          territory={
+            detail.questions.some(
+              (question) =>
+                (question.catalog?.kind ?? "country") !== "country" && question.catalog !== null,
+            )
+              ? EC_TERRITORY
+              : null
+          }
         />
 
         {detail.assignment.instanceStatus === "SUBMITTED" ? (

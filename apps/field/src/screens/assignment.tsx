@@ -47,7 +47,9 @@ export function AssignmentScreen({
   onBack: () => void;
 }) {
   const t = useT();
-  const { db, pack, assignments, refresh, offlineState, lastSyncAt } = useField();
+  const { db, packForAssignment, assignments, refresh, offlineState, lastSyncAt } = useField();
+  // The sheet this assignment is for (migración 0065), never whichever one came first.
+  const pack = packForAssignment(assignmentId);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [media, setMedia] = useState<ReadonlyArray<LocalMediaRecord>>([]);

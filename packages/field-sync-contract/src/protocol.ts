@@ -85,6 +85,40 @@ export const packQuestionTranslationSchema = z
   .strict();
 export type PackQuestionTranslation = z.infer<typeof packQuestionTranslationSchema>;
 
+/** Mirrors `@eia/domain`'s `QuestionConstraints`; the wire repeats it rather than importing it. */
+export const packQuestionConstraintsSchema = z
+  .object({
+    minNumber: z.number().finite().nullable(),
+    maxNumber: z.number().finite().nullable(),
+    maxLength: z.number().int().positive().nullable(),
+    minDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable(),
+    maxDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable(),
+    maxDateIsToday: z.boolean(),
+    format: z.enum(["plain", "identifier", "phone", "chainage"]),
+    unit: z.string().min(1).max(20).nullable(),
+  })
+  .strict();
+
+export const packQuestionApplicabilitySchema = z
+  .object({
+    whenQuestionCode: z.string().min(1).max(40),
+    anyOfOptionCodes: z.array(z.string().min(1).max(40)).min(1).max(30),
+  })
+  .strict();
+
+export const packQuestionCatalogSchema = z
+  .object({
+    kind: z.enum(["country", "ec_province", "ec_canton", "ec_parish"]),
+    parentQuestionCode: z.string().min(1).max(40).nullable(),
+  })
+  .strict();
+
 export const packQuestionSchema = z
   .object({
     code: z.string().min(1).max(40),
@@ -103,6 +137,23 @@ export const packQuestionSchema = z
      */
     section: z.string().min(1).max(80).nullable(),
     options: z.array(packOptionSchema),
+    /**
+     * What the sheet asks for beyond the type (ADR-042), and why these three are **optional**.
+     *
+     * A pack is parsed by whatever version of the application is on the phone, and that schema is
+     * `.strict()`: a key it has never heard of is a refusal, not a field it ignores. So a server
+     * that simply started sending these would stop every installed device from downloading work.
+     *
+     * They are therefore optional here *and* sent only to a client that says it understands them
+     * (`supports.controls` on the pack request). An application built before ADR-042 asks for
+     * nothing, receives exactly the pack it parsed yesterday, and keeps working; a new one asks,
+     * gets the controls, and renders a calendar where the sheet prints a date.
+     */
+    constraints: packQuestionConstraintsSchema.nullish(),
+    appliesWhen: packQuestionApplicabilitySchema.nullish(),
+    catalog: packQuestionCatalogSchema.nullish(),
+    /** One of the sheet's own findings, rather than its header or identification (0064). */
+    countsAsEvaluation: z.boolean().nullish(),
     translations: z.record(z.string().min(2).max(10), packQuestionTranslationSchema),
   })
   .strict();

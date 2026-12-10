@@ -9,7 +9,8 @@ import {
   type EvidenceFailureKind,
 } from "../core/delivery";
 import {
-  fieldPackFromWorkPack,
+  type fieldPackFromWorkPack,
+  fieldPacksFromWorkPack,
   workPackFromFieldPack,
   type WorkPackOrigin,
 } from "../core/pack-upgrade";
@@ -109,11 +110,26 @@ async function writeWorkPackSnapshot(
     ),
   );
 
-  const projected = fieldPackFromWorkPack(pack);
-  const assignments = projected?.assignments ?? [];
+  /*
+   * **Every** instrument, not the first (migración 0065). Each projection is applied with its own
+   * campaign and version stamped onto its assignments, because a row that did not name its sheet
+   * would be opened against whichever questionnaire the screens happened to read.
+   *
+   * Revocation is computed over the union and applied once, after all of them: computing it per
+   * projection would make each instrument revoke the others' assignments in turn.
+   */
+  const projections = fieldPacksFromWorkPack(pack);
+  const assignments = projections.flatMap((projection) => projection.assignments);
+  for (const projection of projections) {
+    await applyAssignments(db, projection.assignments, [], {
+      campaignId: projection.campaign.id,
+      surveyVersionId: projection.campaign.surveyVersion.id,
+      instrumentName: projection.campaign.surveyVersion.templateName,
+    });
+  }
   await applyAssignments(
     db,
-    assignments,
+    [],
     await absentLiveIds(
       db,
       "local_assignment",
@@ -122,13 +138,21 @@ async function writeWorkPackSnapshot(
   );
 
   /*
-   * The campaign and its questionnaire are replaced wholesale rather than reconciled: there is
-   * one of each, and a definition that is no longer this project's must not survive as rows
-   * nobody reads. With no survey work there is no `field_pack` at all, which is how a closed
-   * campaign stops looking like today's.
+   * The campaigns and their questionnaires are replaced wholesale rather than reconciled: a
+   * definition that is no longer this project's must not survive as rows nobody reads. With no
+   * survey work there is no `field_pack` at all, which is how a closed campaign stops looking like
+   * today's.
+   *
+   * `field_pack` holds **one** row and keeps holding one — the first instrument — because the sync
+   * engine reads the cursor and the validity from it. The questions and options of *every*
+   * instrument are written, keyed by their version, which is what the screens resolve against.
    */
   await db.runAsync("delete from field_pack");
-  if (projected !== null) await writeSurveyDefinition(db, projected);
+  const first = projections[0];
+  if (first !== undefined) await writeFieldPackRow(db, first);
+  for (const projection of projections) {
+    await writeSurveyQuestions(db, projection.campaign.surveyVersion);
+  }
 }
 
 /**
@@ -204,7 +228,7 @@ async function insertWorkPackRow(
  * plain insert made a second full refresh of the same project fail on the primary key, and
  * reconciling them is its job anyway.
  */
-async function writeSurveyDefinition(
+async function writeFieldPackRow(
   db: SQLite.SQLiteDatabase,
   pack: NonNullable<ReturnType<typeof fieldPackFromWorkPack>>,
 ): Promise<void> {
@@ -229,7 +253,13 @@ async function writeSurveyDefinition(
     pack.cursor,
     JSON.stringify(pack),
   );
-  const version = pack.campaign.surveyVersion;
+}
+
+/** One questionnaire's questions and options, keyed by its version. */
+async function writeSurveyQuestions(
+  db: SQLite.SQLiteDatabase,
+  version: NonNullable<ReturnType<typeof fieldPackFromWorkPack>>["campaign"]["surveyVersion"],
+): Promise<void> {
   for (const question of version.questions) {
     await db.runAsync(
       `insert or replace into local_question

@@ -22,3 +22,4 @@ export {
   reportsSchema,
   storageSchema,
 } from "./schema/index";
+export { tunnelTlsOptions } from "./tunnel-tls";

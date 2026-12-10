@@ -4,7 +4,7 @@ import {
   migratorDatabaseEnvSchema,
   runtimeDatabaseEnvSchema,
 } from "@eia/contracts";
-import { createDatabase, createPool } from "@eia/db";
+import { createDatabase, createPool, tunnelTlsOptions } from "@eia/db";
 import { config as loadDotenv } from "dotenv";
 import { sql } from "drizzle-orm";
 import { readFileSync } from "node:fs";
@@ -86,12 +86,33 @@ function layer(key: "alignment" | "parcels"): unknown {
 
 const database = loadEnv("database", runtimeDatabaseEnvSchema);
 const migrator = loadEnv("migrator", migratorDatabaseEnvSchema);
-const pool = createPool(database.DATABASE_URL, { max: 2, applicationName: "eia-corridor-intake" });
+/*
+ * Through an SSH tunnel the certificate carries the database container's own name and the socket
+ * dialled `localhost`, so the name has to be supplied. Both checks stay — the chain against the
+ * internal CA and the certificate's own name — for the reason `apps/web/scripts/tunnel-tls.ts`
+ * sets out at length (ADR-040). Without the flags this is the ordinary pool, unchanged.
+ */
+function flag(name: string): string | undefined {
+  const index = process.argv.indexOf(`--${name}`);
+  return index >= 0 ? process.argv[index + 1] : undefined;
+}
+const tlsServername = flag("tls-servername");
+const tlsCaPath = flag("tls-ca");
+function connect(connectionString: string, applicationName: string, max: number) {
+  if (!tlsServername) return createPool(connectionString, { max, applicationName });
+  const url = new URL(connectionString);
+  url.searchParams.delete("sslmode");
+  return createPool(url.toString(), {
+    max,
+    applicationName,
+    statementTimeoutMs: null,
+    ssl: tunnelTlsOptions(tlsServername, tlsCaPath),
+  });
+}
+
+const pool = connect(database.DATABASE_URL, "eia-corridor-intake", 2);
 const db = createDatabase(pool);
-const lookupPool = createPool(migrator.DATABASE_MIGRATOR_URL, {
-  max: 1,
-  applicationName: "eia-corridor-intake-lookup",
-});
+const lookupPool = connect(migrator.DATABASE_MIGRATOR_URL, "eia-corridor-intake-lookup", 1);
 const lookup = createDatabase(lookupPool);
 
 /**

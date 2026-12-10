@@ -19,6 +19,7 @@ import {
 
 import { assignParcel } from "../src/field/assignments";
 import {
+  createSurveyDraft,
   createSurveyTemplate,
   publishSurveyVersion,
   saveSurveyDefinition,
@@ -26,6 +27,7 @@ import {
 import { createSurveyCampaign, listPublishableSurveyVersions } from "../src/field/create-campaign";
 import { buildFieldPack } from "../src/field/field-pack";
 import { activateCampaign, closeCampaign } from "../src/field/use-cases";
+import { buildWorkPack, pullWorkChanges } from "../src/field/work-v4";
 
 /**
  * The step that was missing: a project with parcels and a published questionnaire could not open
@@ -119,6 +121,39 @@ async function publishedVersion(key: string): Promise<string> {
     name: `Ficha ${key}`,
     description: null,
   });
+  await saveSurveyDefinition(db.runtime, ctx, {
+    versionId: created.versionId,
+    definition: DEFINITION,
+  });
+  await publishSurveyVersion(db.runtime, ctx, { versionId: created.versionId });
+  return created.versionId;
+}
+
+/**
+ * A second published version **of a template that already exists**, found by its key.
+ *
+ * `publishedVersion` mints a new template every time, which after migration 0065 is a different
+ * instrument and therefore a campaign that may run beside the first. To exercise the rule we need
+ * two versions of one sheet, which is also the real case: a questionnaire is corrected by
+ * publishing the next version (ADR-037), and the campaign asking the old one is still in the field.
+ */
+async function secondVersionOf(key: string): Promise<string> {
+  const ctx = coordinator();
+  const rows = await asContext(
+    db.runtime,
+    ctx,
+    async (tx) =>
+      (
+        await tx.execute<{ id: string }>(
+          sql`select id from app.survey_template
+               where tenant_id = ${ctx.tenantId} and project_id = ${ctx.projectId}
+                 and key = ${key} limit 1`,
+        )
+      ).rows,
+  );
+  const templateId = rows[0]?.id;
+  if (templateId === undefined) throw new Error(`no template ${key}`);
+  const created = await createSurveyDraft(db.runtime, ctx, { templateId, copyFromVersionId: null });
   await saveSurveyDefinition(db.runtime, ctx, {
     versionId: created.versionId,
     definition: DEFINITION,
@@ -458,10 +493,17 @@ describe("J–K · one current operation, and a closed one stays closed", () => 
     return c.campaignId;
   }
 
-  it("J · a second activation is refused and the first keeps running", async () => {
+  /**
+   * The scope of the rule changed with migration 0065: one current campaign per **sheet**.
+   *
+   * So the second campaign here is a second *version of the same template*, which is what the rule
+   * is actually about — two campaigns asking one questionnaire. A different sheet running beside it
+   * is the next test, and is the point of the change.
+   */
+  it("J · a second activation of the same sheet is refused and the first keeps running", async () => {
     const ctx = coordinator();
     const firstId = await activeCampaign("ficha_j1", "Primera");
-    const versionId = await publishedVersion("ficha_j2");
+    const versionId = await secondVersionOf("ficha_j1");
     const [parcelId] = await synthParcels(1);
     const tech = await technicianMembership();
     const second = await createSurveyCampaign(db.runtime, ctx, {
@@ -476,7 +518,7 @@ describe("J–K · one current operation, and a closed one stays closed", () => 
       note: null,
     });
     await expect(activateCampaign(db.runtime, ctx, second.campaignId)).rejects.toThrow(
-      /already has an active campaign/,
+      /already has an active campaign for the same questionnaire/,
     );
 
     // The first is untouched: not closed, not renamed.
@@ -493,6 +535,32 @@ describe("J–K · one current operation, and a closed one stays closed", () => 
     expect(rows.find((r) => r.id === firstId)?.status).toBe("ACTIVE");
     expect(rows.find((r) => r.id === firstId)?.name).toBe("Primera");
     expect(rows.find((r) => r.id === second.campaignId)?.status).toBe("DRAFT");
+  });
+
+  /**
+   * The change this wave exists for: three delivered sheets, three campaigns, side by side.
+   *
+   * Visión Ambiental's study uses afectaciones, precio comercial and servicios ecosistémicos. Until
+   * migration 0065 the project could activate one of them, so the other two were published
+   * questionnaires nobody could reach from a phone.
+   */
+  it("J2 · a different sheet runs beside the first, and both stay active", async () => {
+    const ctx = coordinator();
+    const firstId = await activeCampaign("ficha_j2a", "Afectaciones");
+    const secondId = await activeCampaign("ficha_j2b", "Precio comercial");
+    const thirdId = await activeCampaign("ficha_j2c", "Servicios ecosistémicos");
+
+    const rows = await asContext(
+      db.runtime,
+      ctx,
+      async (tx) =>
+        (
+          await tx.execute<{ id: string; status: string }>(
+            sql`select id, status from app.survey_campaign where status = 'ACTIVE'`,
+          )
+        ).rows,
+    );
+    expect(rows.map((row) => row.id).sort()).toEqual([firstId, secondId, thirdId].sort());
   });
 
   it("K · a closed campaign takes no new assignment and does not reopen", async () => {
@@ -559,9 +627,8 @@ describe("M · opening a campaign touches nothing else", () => {
  * either writes to it, and a `SELECT ... FOR UPDATE` over *no rows* locks nothing at all.
  */
 describe("concurrency", () => {
-  async function draftWithAssignment(key: string, name: string): Promise<string> {
+  async function draftWithAssignment(name: string, versionId: string): Promise<string> {
     const ctx = coordinator();
-    const versionId = await publishedVersion(key);
     const [parcelId] = await synthParcels(1);
     const tech = await technicianMembership();
     const c = await createSurveyCampaign(db.runtime, ctx, {
@@ -578,10 +645,15 @@ describe("concurrency", () => {
     return c.campaignId;
   }
 
-  it("two activations in parallel leave exactly one campaign ACTIVE", async () => {
+  /*
+   * Both drafts are versions of the **same** sheet, because that is what the rule is about since
+   * migration 0065. Two drafts of two different sheets would both activate — correctly — and the
+   * race would never be exercised.
+   */
+  it("two activations of one sheet in parallel leave exactly one campaign ACTIVE", async () => {
     const ctx = coordinator();
-    const first = await draftWithAssignment("ficha_cc1", "Paralela A");
-    const second = await draftWithAssignment("ficha_cc2", "Paralela B");
+    const first = await draftWithAssignment("Paralela A", await publishedVersion("ficha_cc1"));
+    const second = await draftWithAssignment("Paralela B", await secondVersionOf("ficha_cc1"));
 
     const outcomes = await Promise.allSettled([
       activateCampaign(db.runtime, ctx, first),
@@ -701,5 +773,133 @@ describe("the dates are part of what was asked for", () => {
     const b = await createSurveyCampaign(db.runtime, ctx, same);
     expect(b.reused).toBe(true);
     expect(b.campaignId).toBe(a.campaignId);
+  });
+});
+
+/**
+ * Three sheets in the field, and the device that has to tell them apart (migración 0065).
+ *
+ * This is the end-to-end claim of the change: a technician assigned work in two instruments
+ * downloads **both**, each with its own questionnaire and its own parcels, and a pull tells them
+ * nothing has been taken away.
+ */
+describe("a technician with work in two sheets", () => {
+  async function activeCampaignFor(
+    key: string,
+    name: string,
+    userId: string,
+    membershipId: string,
+  ): Promise<{ campaignId: string; parcelId: string }> {
+    const ctx = coordinator();
+    const versionId = await publishedVersion(key);
+    const [parcelId] = await synthParcels(1);
+    const c = await createSurveyCampaign(db.runtime, ctx, {
+      name,
+      surveyVersionId: versionId,
+      captureChannel: "EIA_FIELD_MOBILE",
+    });
+    await assignParcel(db.runtime, ctx, {
+      campaignId: c.campaignId,
+      parcelId: parcelId!,
+      assigneeMembershipId: membershipId,
+      note: null,
+    });
+    await activateCampaign(db.runtime, ctx, c.campaignId);
+    void userId;
+    return { campaignId: c.campaignId, parcelId: parcelId! };
+  }
+
+  it("downloads both, keeps each parcel under its own sheet, and revokes neither", async () => {
+    const tech = await technicianMembership();
+    const techCtx = ctxFor("FIELD_TECHNICIAN", w.projectX, w.tenantA, tech.userId);
+    const first = await activeCampaignFor(
+      "ficha_dos_a",
+      "Afectaciones",
+      tech.userId,
+      tech.membershipId,
+    );
+    const second = await activeCampaignFor(
+      "ficha_dos_b",
+      "Precio comercial",
+      tech.userId,
+      tech.membershipId,
+    );
+
+    const response = await buildWorkPack(db.runtime, techCtx, {
+      sessionExpiresAt: new Date(Date.now() + 86_400_000),
+      technician: { email: "tecnico@example.invalid", name: "Técnico" },
+      supports: { controls: true, multiInstrument: true },
+    });
+    if (response.kind !== "pack") throw new Error(`expected a pack, got ${response.kind}`);
+    const works = response.pack.surveyWorks ?? [];
+    expect(works).toHaveLength(2);
+    expect(works.map((work) => work.campaign.id)).toEqual([first.campaignId, second.campaignId]);
+    // Each sheet carries its own parcel, so an answer can never land on the wrong questionnaire.
+    expect(works[0]?.assignments.map((a) => a.parcel.parcelId)).toEqual([first.parcelId]);
+    expect(works[1]?.assignments.map((a) => a.parcel.parcelId)).toEqual([second.parcelId]);
+    // And the singular field an installed APK reads is the **first** activated, not the newest.
+    expect(response.pack.surveyWork?.campaign.id).toBe(first.campaignId);
+
+    // A pull, holding every assignment the pack gave: nothing has been taken away. Computing
+    // revocation per campaign would have each instrument revoke the other's work.
+    const known = works.flatMap((work) => work.assignments.map((a) => a.id));
+    expect(known).toHaveLength(2);
+    const pulled = await pullWorkChanges(
+      db.runtime,
+      techCtx,
+      { knownAssignmentIds: known, knownInvitationIds: [] },
+      {
+        sessionExpiresAt: new Date(Date.now() + 86_400_000),
+        technician: { email: "tecnico@example.invalid", name: "Técnico" },
+        supports: { controls: true, multiInstrument: true },
+      },
+    );
+    expect(pulled.revokedAssignmentIds).toEqual([]);
+    expect(pulled.surveyChangesList?.length).toBe(2);
+  });
+
+  it("and a client that cannot read a list is given one sheet and told of no revocations", async () => {
+    const tech = await technicianMembership();
+    const techCtx = ctxFor("FIELD_TECHNICIAN", w.projectX, w.tenantA, tech.userId);
+    const first = await activeCampaignFor(
+      "ficha_viejo_a",
+      "Afectaciones",
+      tech.userId,
+      tech.membershipId,
+    );
+    const second = await activeCampaignFor(
+      "ficha_viejo_b",
+      "Precio comercial",
+      tech.userId,
+      tech.membershipId,
+    );
+
+    // An APK built before this change: no `supports`, so no new key may appear in its pack.
+    const response = await buildWorkPack(db.runtime, techCtx, {
+      sessionExpiresAt: new Date(Date.now() + 86_400_000),
+      technician: { email: "tecnico@example.invalid", name: "Técnico" },
+    });
+    if (response.kind !== "pack") throw new Error(`expected a pack, got ${response.kind}`);
+    expect(response.pack.surveyWorks).toBeUndefined();
+    expect(response.pack.surveyWork?.campaign.id).toBe(first.campaignId);
+
+    /*
+     * The device holds only the first sheet's assignment, and the pull must not claim the second
+     * sheet's parcel was revoked — it never had it — nor revoke what it does hold.
+     */
+    const held = response.pack.surveyWork?.assignments.map((a) => a.id) ?? [];
+    const pulled = await pullWorkChanges(
+      db.runtime,
+      techCtx,
+      { knownAssignmentIds: held, knownInvitationIds: [] },
+      {
+        sessionExpiresAt: new Date(Date.now() + 86_400_000),
+        technician: { email: "tecnico@example.invalid", name: "Técnico" },
+      },
+    );
+    expect(pulled.revokedAssignmentIds).toEqual([]);
+    expect(pulled.surveyChangesList).toBeUndefined();
+    expect(pulled.surveyChanges?.campaignStatus).toBe("ACTIVE");
+    void second;
   });
 });

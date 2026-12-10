@@ -1,0 +1,7796 @@
+{
+  "catalogue": "ec-dpa",
+  "edition": "2026",
+  "source": {
+    "publisher": "CONALI · Consejo Nacional de Límites Internos",
+    "dataset": "Organización Territorial del Estado",
+    "portal": "https://www.datosabiertos.gob.ec/dataset/organizacion-territorial-del-estado",
+    "resourceUrl": "https://www.datosabiertos.gob.ec/dataset/4e522a7d-62ba-4e56-b17b-42475fd3c445/resource/05039e91-4787-4f41-9f0a-8c21468ae3fc/download/circunscripciones-ecuador-conali.xlsx",
+    "retrievedOn": "2026-12-09",
+    "fileSha256": "4be891339beb3cc0c0727420485016cd4d1b93369a4ce9c305534404c7bed836",
+    "fileName": "conali-2026.xlsx"
+  },
+  "counts": {
+    "provinces": 25,
+    "cantons": 223,
+    "parishes": 1049
+  },
+  "breakdown": {
+    "provinces": {
+      "PROVINCIA": 24,
+      "ZONA EN ESTUDIO": 1
+    },
+    "cantons": {
+      "CANTÓN": 222,
+      "ZONA EN ESTUDIO": 1
+    },
+    "parishes": {
+      "CABECERA CANTONAL": 222,
+      "PARROQUIA RURAL": 825,
+      "ZONA EN ESTUDIO": 2
+    }
+  },
+  "provinces": [
+    {
+      "code": "01",
+      "name": "AZUAY",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "02",
+      "name": "BOLÍVAR",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "03",
+      "name": "CAÑAR",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "04",
+      "name": "CARCHI",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "05",
+      "name": "COTOPAXI",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "06",
+      "name": "CHIMBORAZO",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "07",
+      "name": "EL ORO",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "08",
+      "name": "ESMERALDAS",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "09",
+      "name": "GUAYAS",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "10",
+      "name": "IMBABURA",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "11",
+      "name": "LOJA",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "12",
+      "name": "LOS RÍOS",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "13",
+      "name": "MANABÍ",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "14",
+      "name": "MORONA SANTIAGO",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "15",
+      "name": "NAPO",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "16",
+      "name": "PASTAZA",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "17",
+      "name": "PICHINCHA",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "18",
+      "name": "TUNGURAHUA",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "19",
+      "name": "ZAMORA CHINCHIPE",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "20",
+      "name": "GALÁPAGOS",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "21",
+      "name": "SUCUMBÍOS",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "22",
+      "name": "ORELLANA",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "23",
+      "name": "SANTO DOMINGO DE LOS TSÁCHILAS",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "24",
+      "name": "SANTA ELENA",
+      "kind": "PROVINCIA"
+    },
+    {
+      "code": "90",
+      "name": "ZONA EN ESTUDIO: JUVAL (CAÑAR-CHIMBORAZO)",
+      "kind": "ZONA EN ESTUDIO"
+    }
+  ],
+  "cantons": [
+    {
+      "code": "0101",
+      "name": "CUENCA",
+      "province": "01",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0102",
+      "name": "GIRÓN",
+      "province": "01",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0103",
+      "name": "GUALACEO",
+      "province": "01",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0104",
+      "name": "NABÓN",
+      "province": "01",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0105",
+      "name": "PAUTE",
+      "province": "01",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0106",
+      "name": "PUCARÁ",
+      "province": "01",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0107",
+      "name": "SAN FERNANDO",
+      "province": "01",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0108",
+      "name": "SANTA ISABEL",
+      "province": "01",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0109",
+      "name": "SÍGSIG",
+      "province": "01",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0110",
+      "name": "OÑA",
+      "province": "01",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0111",
+      "name": "CHORDELEG",
+      "province": "01",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0112",
+      "name": "EL PAN",
+      "province": "01",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0113",
+      "name": "SEVILLA DE ORO",
+      "province": "01",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0114",
+      "name": "GUACHAPALA",
+      "province": "01",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0115",
+      "name": "CAMILO PONCE ENRÍQUEZ",
+      "province": "01",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0201",
+      "name": "GUARANDA",
+      "province": "02",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0202",
+      "name": "CHILLANES",
+      "province": "02",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0203",
+      "name": "CHIMBO",
+      "province": "02",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0204",
+      "name": "ECHEANDÍA",
+      "province": "02",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0205",
+      "name": "SAN MIGUEL",
+      "province": "02",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0206",
+      "name": "CALUMA",
+      "province": "02",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0207",
+      "name": "LAS NAVES",
+      "province": "02",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0301",
+      "name": "AZOGUES",
+      "province": "03",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0302",
+      "name": "BIBLIÁN",
+      "province": "03",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0303",
+      "name": "CAÑAR",
+      "province": "03",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0304",
+      "name": "LA TRONCAL",
+      "province": "03",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0305",
+      "name": "EL TAMBO",
+      "province": "03",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0306",
+      "name": "DÉLEG",
+      "province": "03",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0307",
+      "name": "SUSCAL",
+      "province": "03",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0401",
+      "name": "TULCÁN",
+      "province": "04",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0402",
+      "name": "BOLÍVAR",
+      "province": "04",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0403",
+      "name": "ESPEJO",
+      "province": "04",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0404",
+      "name": "MIRA",
+      "province": "04",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0405",
+      "name": "MONTÚFAR",
+      "province": "04",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0406",
+      "name": "SAN PEDRO DE HUACA",
+      "province": "04",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0501",
+      "name": "LATACUNGA",
+      "province": "05",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0502",
+      "name": "LA MANÁ",
+      "province": "05",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0503",
+      "name": "PANGUA",
+      "province": "05",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0504",
+      "name": "PUJILÍ",
+      "province": "05",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0505",
+      "name": "SALCEDO",
+      "province": "05",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0506",
+      "name": "SAQUISILÍ",
+      "province": "05",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0507",
+      "name": "SIGCHOS",
+      "province": "05",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0601",
+      "name": "RIOBAMBA",
+      "province": "06",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0602",
+      "name": "ALAUSÍ",
+      "province": "06",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0603",
+      "name": "COLTA",
+      "province": "06",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0604",
+      "name": "CHAMBO",
+      "province": "06",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0605",
+      "name": "CHUNCHI",
+      "province": "06",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0606",
+      "name": "GUAMOTE",
+      "province": "06",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0607",
+      "name": "GUANO",
+      "province": "06",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0608",
+      "name": "PALLATANGA",
+      "province": "06",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0609",
+      "name": "PENIPE",
+      "province": "06",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0610",
+      "name": "CUMANDÁ",
+      "province": "06",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0701",
+      "name": "MACHALA",
+      "province": "07",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0702",
+      "name": "ARENILLAS",
+      "province": "07",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0703",
+      "name": "ATAHUALPA",
+      "province": "07",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0704",
+      "name": "BALSAS",
+      "province": "07",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0705",
+      "name": "CHILLA",
+      "province": "07",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0706",
+      "name": "EL GUABO",
+      "province": "07",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0707",
+      "name": "HUAQUILLAS",
+      "province": "07",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0708",
+      "name": "MARCABELÍ",
+      "province": "07",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0709",
+      "name": "PASAJE",
+      "province": "07",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0710",
+      "name": "PIÑAS",
+      "province": "07",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0711",
+      "name": "PORTOVELO",
+      "province": "07",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0712",
+      "name": "SANTA ROSA",
+      "province": "07",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0713",
+      "name": "ZARUMA",
+      "province": "07",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0714",
+      "name": "LAS LAJAS",
+      "province": "07",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0801",
+      "name": "ESMERALDAS",
+      "province": "08",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0802",
+      "name": "ELOY ALFARO",
+      "province": "08",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0803",
+      "name": "MUISNE",
+      "province": "08",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0804",
+      "name": "QUININDÉ",
+      "province": "08",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0805",
+      "name": "SAN LORENZO",
+      "province": "08",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0806",
+      "name": "ATACAMES",
+      "province": "08",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0807",
+      "name": "RIOVERDE",
+      "province": "08",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0901",
+      "name": "GUAYAQUIL",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0902",
+      "name": "ALFREDO BAQUERIZO MORENO (JUJÁN)",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0903",
+      "name": "BALAO",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0904",
+      "name": "BALZAR",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0905",
+      "name": "COLIMES",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0906",
+      "name": "DAULE",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0907",
+      "name": "DURÁN",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0908",
+      "name": "EL EMPALME",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0909",
+      "name": "EL TRIUNFO",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0910",
+      "name": "MILAGRO",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0911",
+      "name": "NARANJAL",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0912",
+      "name": "NARANJITO",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0913",
+      "name": "PALESTINA",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0914",
+      "name": "PEDRO CARBO",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0916",
+      "name": "SAMBORONDÓN",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0918",
+      "name": "SANTA LUCÍA",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0919",
+      "name": "SALITRE",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0920",
+      "name": "SAN JACINTO DE YAGUACHI",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0921",
+      "name": "PLAYAS",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0922",
+      "name": "SIMÓN BOLÍVAR",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0923",
+      "name": "CORONEL MARCELINO MARIDUEÑA",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0924",
+      "name": "LOMAS DE SARGENTILLO",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0925",
+      "name": "NOBOL",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0927",
+      "name": "GENERAL  ANTONIO ELIZALDE",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "0928",
+      "name": "ISIDRO AYORA",
+      "province": "09",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1001",
+      "name": "IBARRA",
+      "province": "10",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1002",
+      "name": "ANTONIO ANTE",
+      "province": "10",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1003",
+      "name": "COTACACHI",
+      "province": "10",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1004",
+      "name": "OTAVALO",
+      "province": "10",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1005",
+      "name": "PIMAMPIRO",
+      "province": "10",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1006",
+      "name": "SAN MIGUEL DE URCUQUÍ",
+      "province": "10",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1101",
+      "name": "LOJA",
+      "province": "11",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1102",
+      "name": "CALVAS",
+      "province": "11",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1103",
+      "name": "CATAMAYO",
+      "province": "11",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1104",
+      "name": "CELICA",
+      "province": "11",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1105",
+      "name": "CHAGUARPAMBA",
+      "province": "11",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1106",
+      "name": "ESPÍNDOLA",
+      "province": "11",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1107",
+      "name": "GONZANAMÁ",
+      "province": "11",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1108",
+      "name": "MACARÁ",
+      "province": "11",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1109",
+      "name": "PALTAS",
+      "province": "11",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1110",
+      "name": "PUYANGO",
+      "province": "11",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1111",
+      "name": "SARAGURO",
+      "province": "11",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1112",
+      "name": "SOZORANGA",
+      "province": "11",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1113",
+      "name": "ZAPOTILLO",
+      "province": "11",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1114",
+      "name": "PINDAL",
+      "province": "11",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1115",
+      "name": "QUILANGA",
+      "province": "11",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1116",
+      "name": "OLMEDO",
+      "province": "11",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1201",
+      "name": "BABAHOYO",
+      "province": "12",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1202",
+      "name": "BABA",
+      "province": "12",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1203",
+      "name": "MONTALVO",
+      "province": "12",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1204",
+      "name": "PUEBLOVIEJO",
+      "province": "12",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1205",
+      "name": "QUEVEDO",
+      "province": "12",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1206",
+      "name": "URDANETA",
+      "province": "12",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1207",
+      "name": "VENTANAS",
+      "province": "12",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1208",
+      "name": "VINCES",
+      "province": "12",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1209",
+      "name": "PALENQUE",
+      "province": "12",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1210",
+      "name": "BUENA FE",
+      "province": "12",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1211",
+      "name": "VALENCIA",
+      "province": "12",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1212",
+      "name": "MOCACHE",
+      "province": "12",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1213",
+      "name": "QUINSALOMA",
+      "province": "12",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1301",
+      "name": "PORTOVIEJO",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1302",
+      "name": "BOLÍVAR",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1303",
+      "name": "CHONE",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1304",
+      "name": "EL CARMEN",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1305",
+      "name": "FLAVIO ALFARO",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1306",
+      "name": "JIPIJAPA",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1307",
+      "name": "JUNÍN",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1308",
+      "name": "MANTA",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1309",
+      "name": "MONTECRISTI",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1310",
+      "name": "PAJÁN",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1311",
+      "name": "PICHINCHA",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1312",
+      "name": "ROCAFUERTE",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1313",
+      "name": "SANTA ANA",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1314",
+      "name": "SUCRE",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1315",
+      "name": "TOSAGUA",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1316",
+      "name": "24 DE MAYO",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1317",
+      "name": "PEDERNALES",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1318",
+      "name": "OLMEDO",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1319",
+      "name": "PUERTO LÓPEZ",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1320",
+      "name": "JAMA",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1321",
+      "name": "JARAMIJÓ",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1322",
+      "name": "SAN VICENTE",
+      "province": "13",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1401",
+      "name": "MORONA",
+      "province": "14",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1402",
+      "name": "GUALAQUIZA",
+      "province": "14",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1403",
+      "name": "LIMÓN INDANZA",
+      "province": "14",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1404",
+      "name": "PALORA",
+      "province": "14",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1405",
+      "name": "SANTIAGO",
+      "province": "14",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1406",
+      "name": "SUCÚA",
+      "province": "14",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1407",
+      "name": "HUAMBOYA",
+      "province": "14",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1408",
+      "name": "SAN JUAN BOSCO",
+      "province": "14",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1409",
+      "name": "TAISHA",
+      "province": "14",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1410",
+      "name": "LOGROÑO",
+      "province": "14",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1411",
+      "name": "PABLO SEXTO",
+      "province": "14",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1412",
+      "name": "TIWINTZA",
+      "province": "14",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1413",
+      "name": "SEVILLA DON BOSCO",
+      "province": "14",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1501",
+      "name": "TENA",
+      "province": "15",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1503",
+      "name": "ARCHIDONA",
+      "province": "15",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1504",
+      "name": "EL CHACO",
+      "province": "15",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1507",
+      "name": "QUIJOS",
+      "province": "15",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1509",
+      "name": "CARLOS JULIO AROSEMENA TOLA",
+      "province": "15",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1601",
+      "name": "PASTAZA",
+      "province": "16",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1602",
+      "name": "MERA",
+      "province": "16",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1603",
+      "name": "SANTA CLARA",
+      "province": "16",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1604",
+      "name": "ARAJUNO",
+      "province": "16",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1701",
+      "name": "DISTRITO METROPOLITANO DE QUITO",
+      "province": "17",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1702",
+      "name": "CAYAMBE",
+      "province": "17",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1703",
+      "name": "MEJÍA",
+      "province": "17",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1704",
+      "name": "PEDRO MONCAYO",
+      "province": "17",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1705",
+      "name": "RUMIÑAHUI",
+      "province": "17",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1707",
+      "name": "SAN MIGUEL DE LOS BANCOS",
+      "province": "17",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1708",
+      "name": "PEDRO VICENTE MALDONADO",
+      "province": "17",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1709",
+      "name": "PUERTO QUITO",
+      "province": "17",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1801",
+      "name": "AMBATO",
+      "province": "18",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1802",
+      "name": "BAÑOS DE AGUA SANTA",
+      "province": "18",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1803",
+      "name": "CEVALLOS",
+      "province": "18",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1804",
+      "name": "MOCHA",
+      "province": "18",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1805",
+      "name": "PATATE",
+      "province": "18",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1806",
+      "name": "QUERO",
+      "province": "18",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1807",
+      "name": "SAN PEDRO DE PELILEO",
+      "province": "18",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1808",
+      "name": "SANTIAGO DE PÍLLARO",
+      "province": "18",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1809",
+      "name": "TISALEO",
+      "province": "18",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1901",
+      "name": "ZAMORA",
+      "province": "19",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1902",
+      "name": "CHINCHIPE",
+      "province": "19",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1903",
+      "name": "NANGARITZA",
+      "province": "19",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1904",
+      "name": "YACUAMBI",
+      "province": "19",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1905",
+      "name": "YANTZAZA",
+      "province": "19",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1906",
+      "name": "EL PANGUI",
+      "province": "19",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1907",
+      "name": "CENTINELA DEL CÓNDOR",
+      "province": "19",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1908",
+      "name": "PALANDA",
+      "province": "19",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "1909",
+      "name": "PAQUISHA",
+      "province": "19",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "2001",
+      "name": "SAN CRISTÓBAL",
+      "province": "20",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "2002",
+      "name": "ISABELA",
+      "province": "20",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "2003",
+      "name": "SANTA CRUZ",
+      "province": "20",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "2101",
+      "name": "LAGO AGRIO",
+      "province": "21",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "2102",
+      "name": "GONZALO PIZARRO",
+      "province": "21",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "2103",
+      "name": "PUTUMAYO",
+      "province": "21",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "2104",
+      "name": "SHUSHUFINDI",
+      "province": "21",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "2105",
+      "name": "SUCUMBÍOS",
+      "province": "21",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "2106",
+      "name": "CASCALES",
+      "province": "21",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "2107",
+      "name": "CUYABENO",
+      "province": "21",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "2201",
+      "name": "FRANCISCO DE ORELLANA",
+      "province": "22",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "2202",
+      "name": "AGUARICO",
+      "province": "22",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "2203",
+      "name": "LA JOYA DE LOS SACHAS",
+      "province": "22",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "2204",
+      "name": "LORETO",
+      "province": "22",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "2301",
+      "name": "SANTO DOMINGO",
+      "province": "23",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "2302",
+      "name": "LA CONCORDIA",
+      "province": "23",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "2401",
+      "name": "SANTA ELENA",
+      "province": "24",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "2402",
+      "name": "LA LIBERTAD",
+      "province": "24",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "2403",
+      "name": "SALINAS",
+      "province": "24",
+      "kind": "CANTÓN"
+    },
+    {
+      "code": "9006",
+      "name": "ZONA EN ESTUDIO: JUVAL (CAÑAR-CHIMBORAZO)",
+      "province": "90",
+      "kind": "ZONA EN ESTUDIO"
+    }
+  ],
+  "parishes": [
+    {
+      "code": "010150",
+      "name": "CUENCA",
+      "canton": "0101",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "010151",
+      "name": "BAÑOS",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010152",
+      "name": "CUMBE",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010153",
+      "name": "CHAUCHA",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010154",
+      "name": "CHECA",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010155",
+      "name": "CHIQUINTAD",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010156",
+      "name": "LLACAO",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010157",
+      "name": "MOLLETURO",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010158",
+      "name": "NULTI",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010159",
+      "name": "OCTAVIO CORDERO PALACIOS",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010160",
+      "name": "PACCHA",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010161",
+      "name": "QUINGEO",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010162",
+      "name": "RICAURTE",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010163",
+      "name": "SAN JOAQUÍN",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010164",
+      "name": "SANTA ANA",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010165",
+      "name": "SAYAUSÍ",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010166",
+      "name": "SIDCAY",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010167",
+      "name": "SININCAY",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010168",
+      "name": "TARQUI",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010169",
+      "name": "TURI",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010170",
+      "name": "VALLE",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010171",
+      "name": "VICTORIA DEL PORTETE",
+      "canton": "0101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010250",
+      "name": "GIRÓN",
+      "canton": "0102",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "010251",
+      "name": "LA ASUNCIÓN",
+      "canton": "0102",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010252",
+      "name": "SAN GERARDO",
+      "canton": "0102",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010350",
+      "name": "GUALACEO",
+      "canton": "0103",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "010352",
+      "name": "DANIEL CÓRDOVA TORAL",
+      "canton": "0103",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010353",
+      "name": "JADÁN",
+      "canton": "0103",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010354",
+      "name": "MARIANO MORENO",
+      "canton": "0103",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010356",
+      "name": "REMIGIO CRESPO TORAL",
+      "canton": "0103",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010357",
+      "name": "SAN JUAN",
+      "canton": "0103",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010358",
+      "name": "ZHIDMAD",
+      "canton": "0103",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010359",
+      "name": "LUIS CORDERO VEGA",
+      "canton": "0103",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010360",
+      "name": "SIMÓN BOLÍVAR",
+      "canton": "0103",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010450",
+      "name": "NABÓN",
+      "canton": "0104",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "010451",
+      "name": "COCHAPATA",
+      "canton": "0104",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010452",
+      "name": "EL PROGRESO",
+      "canton": "0104",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010453",
+      "name": "LAS NIEVES",
+      "canton": "0104",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010550",
+      "name": "PAUTE",
+      "canton": "0105",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "010552",
+      "name": "BULÁN",
+      "canton": "0105",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010553",
+      "name": "CHICÁN",
+      "canton": "0105",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010554",
+      "name": "EL CABO",
+      "canton": "0105",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010556",
+      "name": "GUARAINAG",
+      "canton": "0105",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010559",
+      "name": "SAN CRISTÓBAL",
+      "canton": "0105",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010561",
+      "name": "TOMEBAMBA",
+      "canton": "0105",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010562",
+      "name": "DUG DUG",
+      "canton": "0105",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010650",
+      "name": "PUCARÁ",
+      "canton": "0106",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "010652",
+      "name": "SAN RAFAEL DE SHARUG",
+      "canton": "0106",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010750",
+      "name": "SAN FERNANDO",
+      "canton": "0107",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "010751",
+      "name": "CHUMBLÍN",
+      "canton": "0107",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010850",
+      "name": "SANTA ISABEL",
+      "canton": "0108",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "010851",
+      "name": "ABDÓN CALDERÓN",
+      "canton": "0108",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010852",
+      "name": "EL CARMEN DE PIJILÍ",
+      "canton": "0108",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010853",
+      "name": "SHAGLLI",
+      "canton": "0108",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010854",
+      "name": "SAN SALVADOR DE CAÑARIBAMBA",
+      "canton": "0108",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010950",
+      "name": "SÍGSIG",
+      "canton": "0109",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "010951",
+      "name": "CUCHIL",
+      "canton": "0109",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010952",
+      "name": "JIMA",
+      "canton": "0109",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010953",
+      "name": "GÜEL",
+      "canton": "0109",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010954",
+      "name": "LUDO",
+      "canton": "0109",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010955",
+      "name": "SAN BARTOLOMÉ",
+      "canton": "0109",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "010956",
+      "name": "SAN JOSÉ DE RARANGA",
+      "canton": "0109",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "011050",
+      "name": "SAN FELIPE DE OÑA",
+      "canton": "0110",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "011051",
+      "name": "SUSUDEL",
+      "canton": "0110",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "011150",
+      "name": "CHORDELEG",
+      "canton": "0111",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "011151",
+      "name": "PRINCIPAL",
+      "canton": "0111",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "011152",
+      "name": "LA UNIÓN",
+      "canton": "0111",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "011153",
+      "name": "LUIS GALARZA ORELLANA",
+      "canton": "0111",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "011154",
+      "name": "SAN MARTÍN DE PUZHIO",
+      "canton": "0111",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "011250",
+      "name": "EL PAN",
+      "canton": "0112",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "011253",
+      "name": "SAN VICENTE",
+      "canton": "0112",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "011350",
+      "name": "SEVILLA DE ORO",
+      "canton": "0113",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "011351",
+      "name": "AMALUZA",
+      "canton": "0113",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "011352",
+      "name": "PALMAS",
+      "canton": "0113",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "011450",
+      "name": "GUACHAPALA",
+      "canton": "0114",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "011550",
+      "name": "CAMILO PONCE ENRÍQUEZ",
+      "canton": "0115",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "020150",
+      "name": "GUARANDA",
+      "canton": "0201",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "020151",
+      "name": "FACUNDO VELA",
+      "canton": "0201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "020153",
+      "name": "JULIO E. MORENO",
+      "canton": "0201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "020155",
+      "name": "SALINAS",
+      "canton": "0201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "020156",
+      "name": "SAN LORENZO",
+      "canton": "0201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "020157",
+      "name": "SAN SIMÓN",
+      "canton": "0201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "020158",
+      "name": "SANTA FE",
+      "canton": "0201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "020159",
+      "name": "SIMIÁTUG",
+      "canton": "0201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "020160",
+      "name": "SAN LUIS DE PAMBIL",
+      "canton": "0201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "020250",
+      "name": "CHILLANES",
+      "canton": "0202",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "020251",
+      "name": "SAN JOSÉ DEL TAMBO",
+      "canton": "0202",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "020350",
+      "name": "SAN JOSÉ DE CHIMBO",
+      "canton": "0203",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "020351",
+      "name": "ASUNCIÓN",
+      "canton": "0203",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "020353",
+      "name": "LA MAGDALENA",
+      "canton": "0203",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "020354",
+      "name": "SAN SEBASTIÁN",
+      "canton": "0203",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "020355",
+      "name": "TELIMBELA",
+      "canton": "0203",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "020450",
+      "name": "ECHEANDÍA",
+      "canton": "0204",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "020550",
+      "name": "SAN MIGUEL",
+      "canton": "0205",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "020551",
+      "name": "BALSAPAMBA",
+      "canton": "0205",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "020552",
+      "name": "BILOVÁN",
+      "canton": "0205",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "020553",
+      "name": "RÉGULO DE MORA",
+      "canton": "0205",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "020554",
+      "name": "SAN PABLO",
+      "canton": "0205",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "020555",
+      "name": "SANTIAGO",
+      "canton": "0205",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "020556",
+      "name": "SAN VICENTE",
+      "canton": "0205",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "020650",
+      "name": "CALUMA",
+      "canton": "0206",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "020750",
+      "name": "LAS NAVES",
+      "canton": "0207",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "030150",
+      "name": "AZOGUES",
+      "canton": "0301",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "030151",
+      "name": "COJITAMBO",
+      "canton": "0301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030153",
+      "name": "GUAPÁN",
+      "canton": "0301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030154",
+      "name": "JAVIER LOYOLA",
+      "canton": "0301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030155",
+      "name": "LUIS CORDERO",
+      "canton": "0301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030156",
+      "name": "PINDILIG",
+      "canton": "0301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030157",
+      "name": "RIVERA",
+      "canton": "0301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030158",
+      "name": "SAN MIGUEL",
+      "canton": "0301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030160",
+      "name": "TADAY",
+      "canton": "0301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030250",
+      "name": "BIBLIÁN",
+      "canton": "0302",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "030251",
+      "name": "NAZÓN",
+      "canton": "0302",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030252",
+      "name": "SAN FRANCISCO DE SAGEO",
+      "canton": "0302",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030253",
+      "name": "TURUPAMBA",
+      "canton": "0302",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030254",
+      "name": "JERUSALÉN",
+      "canton": "0302",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030350",
+      "name": "CAÑAR",
+      "canton": "0303",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "030351",
+      "name": "CHONTAMARCA",
+      "canton": "0303",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030352",
+      "name": "CHOROCOPTE",
+      "canton": "0303",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030353",
+      "name": "GENERAL MORALES",
+      "canton": "0303",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030354",
+      "name": "GUALLETURO",
+      "canton": "0303",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030355",
+      "name": "HONORATO VÁSQUEZ",
+      "canton": "0303",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030356",
+      "name": "INGAPIRCA",
+      "canton": "0303",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030357",
+      "name": "JUNCAL",
+      "canton": "0303",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030358",
+      "name": "SAN ANTONIO",
+      "canton": "0303",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030361",
+      "name": "ZHUD",
+      "canton": "0303",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030362",
+      "name": "VENTURA",
+      "canton": "0303",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030363",
+      "name": "DUCUR",
+      "canton": "0303",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030450",
+      "name": "LA TRONCAL",
+      "canton": "0304",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "030451",
+      "name": "MANUEL J. CALLE",
+      "canton": "0304",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030452",
+      "name": "PANCHO NEGRO",
+      "canton": "0304",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030550",
+      "name": "EL TAMBO",
+      "canton": "0305",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "030650",
+      "name": "DÉLEG",
+      "canton": "0306",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "030651",
+      "name": "SOLANO",
+      "canton": "0306",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "030750",
+      "name": "SUSCAL",
+      "canton": "0307",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "040150",
+      "name": "TULCÁN",
+      "canton": "0401",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "040151",
+      "name": "EL CARMELO",
+      "canton": "0401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040153",
+      "name": "JULIO ANDRADE",
+      "canton": "0401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040154",
+      "name": "MALDONADO",
+      "canton": "0401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040155",
+      "name": "PIOTER",
+      "canton": "0401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040156",
+      "name": "TOBAR DONOSO",
+      "canton": "0401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040157",
+      "name": "TUFIÑO",
+      "canton": "0401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040158",
+      "name": "URBINA",
+      "canton": "0401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040159",
+      "name": "EL CHICAL",
+      "canton": "0401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040161",
+      "name": "SANTA MARTHA DE CUBA",
+      "canton": "0401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040250",
+      "name": "BOLÍVAR",
+      "canton": "0402",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "040251",
+      "name": "GARCÍA MORENO",
+      "canton": "0402",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040252",
+      "name": "LOS ANDES",
+      "canton": "0402",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040253",
+      "name": "MONTE OLIVO",
+      "canton": "0402",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040254",
+      "name": "SAN VICENTE DE PUSIR",
+      "canton": "0402",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040255",
+      "name": "SAN RAFAEL",
+      "canton": "0402",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040350",
+      "name": "EL ÁNGEL",
+      "canton": "0403",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "040351",
+      "name": "EL GOALTAL",
+      "canton": "0403",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040352",
+      "name": "LA LIBERTAD",
+      "canton": "0403",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040353",
+      "name": "SAN ISIDRO",
+      "canton": "0403",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040450",
+      "name": "MIRA",
+      "canton": "0404",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "040451",
+      "name": "CONCEPCIÓN",
+      "canton": "0404",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040452",
+      "name": "JIJÓN Y CAAMAÑO",
+      "canton": "0404",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040453",
+      "name": "JUAN MONTALVO",
+      "canton": "0404",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040550",
+      "name": "SAN GABRIEL",
+      "canton": "0405",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "040551",
+      "name": "CRISTÓBAL COLÓN",
+      "canton": "0405",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040552",
+      "name": "CHITÁN DE NAVARRETE",
+      "canton": "0405",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040553",
+      "name": "FERNÁNDEZ SALVADOR",
+      "canton": "0405",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040554",
+      "name": "LA PAZ",
+      "canton": "0405",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040555",
+      "name": "PIARTAL",
+      "canton": "0405",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "040650",
+      "name": "HUACA",
+      "canton": "0406",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "040651",
+      "name": "MARISCAL SUCRE",
+      "canton": "0406",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050150",
+      "name": "LATACUNGA",
+      "canton": "0501",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "050151",
+      "name": "ALÁQUEZ",
+      "canton": "0501",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050152",
+      "name": "BELISARIO QUEVEDO",
+      "canton": "0501",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050153",
+      "name": "GUAYTACAMA",
+      "canton": "0501",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050154",
+      "name": "JOSEGUANGO BAJO",
+      "canton": "0501",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050156",
+      "name": "MULALÓ",
+      "canton": "0501",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050157",
+      "name": "ONCE DE NOVIEMBRE",
+      "canton": "0501",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050158",
+      "name": "POALÓ",
+      "canton": "0501",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050159",
+      "name": "SAN JUAN DE PASTOCALLE",
+      "canton": "0501",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050161",
+      "name": "TANICUCHI",
+      "canton": "0501",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050162",
+      "name": "TOACASO",
+      "canton": "0501",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050250",
+      "name": "LA MANÁ",
+      "canton": "0502",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "050251",
+      "name": "GUASAGANDA",
+      "canton": "0502",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050252",
+      "name": "PUCAYACU",
+      "canton": "0502",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050350",
+      "name": "EL CORAZÓN",
+      "canton": "0503",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "050351",
+      "name": "MORASPUNGO",
+      "canton": "0503",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050352",
+      "name": "PINLLOPATA",
+      "canton": "0503",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050353",
+      "name": "RAMÓN CAMPAÑA",
+      "canton": "0503",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050450",
+      "name": "PUJILÍ",
+      "canton": "0504",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "050451",
+      "name": "ANGAMARCA",
+      "canton": "0504",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050453",
+      "name": "GUANGAJE",
+      "canton": "0504",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050455",
+      "name": "LA VICTORIA",
+      "canton": "0504",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050456",
+      "name": "PILALÓ",
+      "canton": "0504",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050457",
+      "name": "TINGO",
+      "canton": "0504",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050458",
+      "name": "ZUMBAHUA",
+      "canton": "0504",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050550",
+      "name": "SAN MIGUEL",
+      "canton": "0505",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "050551",
+      "name": "ANTONIO JOSÉ HOLGUÍN",
+      "canton": "0505",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050552",
+      "name": "CUSUBAMBA",
+      "canton": "0505",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050553",
+      "name": "MULALILLO",
+      "canton": "0505",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050554",
+      "name": "MULLIQUINDIL",
+      "canton": "0505",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050555",
+      "name": "PANSALEO",
+      "canton": "0505",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050650",
+      "name": "SAQUISILÍ",
+      "canton": "0506",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "050651",
+      "name": "CANCHAGUA",
+      "canton": "0506",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050652",
+      "name": "CHANTILÍN",
+      "canton": "0506",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050653",
+      "name": "COCHAPAMBA",
+      "canton": "0506",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050750",
+      "name": "SIGCHOS",
+      "canton": "0507",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "050751",
+      "name": "CHUGCHILLÁN",
+      "canton": "0507",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050752",
+      "name": "ISINLIVI",
+      "canton": "0507",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050753",
+      "name": "LAS PAMPAS",
+      "canton": "0507",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "050754",
+      "name": "PALO QUEMADO",
+      "canton": "0507",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060150",
+      "name": "RIOBAMBA",
+      "canton": "0601",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "060151",
+      "name": "CACHA",
+      "canton": "0601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060152",
+      "name": "CALPI",
+      "canton": "0601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060153",
+      "name": "CUBIJÍES",
+      "canton": "0601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060154",
+      "name": "FLORES",
+      "canton": "0601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060155",
+      "name": "LICÁN",
+      "canton": "0601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060156",
+      "name": "LICTO",
+      "canton": "0601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060157",
+      "name": "PUNGALÁ",
+      "canton": "0601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060158",
+      "name": "PUNÍN",
+      "canton": "0601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060159",
+      "name": "QUIMIAG",
+      "canton": "0601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060160",
+      "name": "SAN JUAN",
+      "canton": "0601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060161",
+      "name": "SAN LUIS",
+      "canton": "0601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060250",
+      "name": "ALAUSÍ",
+      "canton": "0602",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "060251",
+      "name": "ACHUPALLAS",
+      "canton": "0602",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060253",
+      "name": "GUASUNTOS",
+      "canton": "0602",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060254",
+      "name": "HUIGRA",
+      "canton": "0602",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060255",
+      "name": "MULTITUD",
+      "canton": "0602",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060256",
+      "name": "PISTISHI",
+      "canton": "0602",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060257",
+      "name": "PUMALLACTA",
+      "canton": "0602",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060258",
+      "name": "SEVILLA",
+      "canton": "0602",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060259",
+      "name": "SIBAMBE",
+      "canton": "0602",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060260",
+      "name": "TIXÁN",
+      "canton": "0602",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060350",
+      "name": "VILLA LA UNIÓN",
+      "canton": "0603",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "060351",
+      "name": "CAÑI",
+      "canton": "0603",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060352",
+      "name": "COLUMBE",
+      "canton": "0603",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060353",
+      "name": "JUAN DE VELASCO",
+      "canton": "0603",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060354",
+      "name": "SANTIAGO DE QUITO",
+      "canton": "0603",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060450",
+      "name": "CHAMBO",
+      "canton": "0604",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "060550",
+      "name": "CHUNCHI",
+      "canton": "0605",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "060551",
+      "name": "CAPZOL",
+      "canton": "0605",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060552",
+      "name": "COMPUD",
+      "canton": "0605",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060553",
+      "name": "GONZOL",
+      "canton": "0605",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060554",
+      "name": "LLAGOS",
+      "canton": "0605",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060650",
+      "name": "GUAMOTE",
+      "canton": "0606",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "060651",
+      "name": "CEBADAS",
+      "canton": "0606",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060652",
+      "name": "PALMIRA",
+      "canton": "0606",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060750",
+      "name": "GUANO",
+      "canton": "0607",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "060751",
+      "name": "GUANANDO",
+      "canton": "0607",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060752",
+      "name": "ILAPO",
+      "canton": "0607",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060753",
+      "name": "LA PROVIDENCIA",
+      "canton": "0607",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060754",
+      "name": "SAN ANDRÉS",
+      "canton": "0607",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060755",
+      "name": "SAN GERARDO",
+      "canton": "0607",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060756",
+      "name": "SAN ISIDRO DE PATULÚ",
+      "canton": "0607",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060757",
+      "name": "SAN JOSÉ DEL CHAZO",
+      "canton": "0607",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060758",
+      "name": "SANTA FÉ DE GALÁN",
+      "canton": "0607",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060759",
+      "name": "VALPARAISO",
+      "canton": "0607",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060850",
+      "name": "PALLATANGA",
+      "canton": "0608",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "060950",
+      "name": "PENIPE",
+      "canton": "0609",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "060951",
+      "name": "EL ALTAR",
+      "canton": "0609",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060952",
+      "name": "MATUS",
+      "canton": "0609",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060953",
+      "name": "PUELA",
+      "canton": "0609",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060954",
+      "name": "SAN ANTONIO DE BAYUSHIG",
+      "canton": "0609",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060955",
+      "name": "LA CANDELARIA",
+      "canton": "0609",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "060956",
+      "name": "BILBAO",
+      "canton": "0609",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "061050",
+      "name": "CUMANDÁ",
+      "canton": "0610",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "070150",
+      "name": "MACHALA",
+      "canton": "0701",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "070152",
+      "name": "EL RETIRO",
+      "canton": "0701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070250",
+      "name": "ARENILLAS",
+      "canton": "0702",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "070251",
+      "name": "CHACRAS",
+      "canton": "0702",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070254",
+      "name": "PALMALES",
+      "canton": "0702",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070255",
+      "name": "CARCABÓN",
+      "canton": "0702",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070256",
+      "name": "LA CUCA",
+      "canton": "0702",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070350",
+      "name": "PACCHA",
+      "canton": "0703",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "070351",
+      "name": "AYAPAMBA",
+      "canton": "0703",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070352",
+      "name": "CORDONCILLO",
+      "canton": "0703",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070353",
+      "name": "MILAGRO",
+      "canton": "0703",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070354",
+      "name": "SAN JOSÉ",
+      "canton": "0703",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070355",
+      "name": "SAN JUAN DE CERRO AZUL",
+      "canton": "0703",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070450",
+      "name": "BALSAS",
+      "canton": "0704",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "070451",
+      "name": "BELLAMARÍA",
+      "canton": "0704",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070550",
+      "name": "CHILLA",
+      "canton": "0705",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "070650",
+      "name": "EL GUABO",
+      "canton": "0706",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "070651",
+      "name": "BARBONES",
+      "canton": "0706",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070652",
+      "name": "LA IBERIA",
+      "canton": "0706",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070653",
+      "name": "TENDALES",
+      "canton": "0706",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070654",
+      "name": "RÍO BONITO",
+      "canton": "0706",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070750",
+      "name": "HUAQUILLAS",
+      "canton": "0707",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "070850",
+      "name": "MARCABELÍ",
+      "canton": "0708",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "070851",
+      "name": "EL INGENIO",
+      "canton": "0708",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070950",
+      "name": "PASAJE",
+      "canton": "0709",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "070951",
+      "name": "BUENAVISTA",
+      "canton": "0709",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070952",
+      "name": "CASACAY",
+      "canton": "0709",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070953",
+      "name": "LA PEAÑA",
+      "canton": "0709",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070954",
+      "name": "PROGRESO",
+      "canton": "0709",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070955",
+      "name": "UZHCURRUMI",
+      "canton": "0709",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "070956",
+      "name": "CAÑAQUEMADA",
+      "canton": "0709",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071050",
+      "name": "PIÑAS",
+      "canton": "0710",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "071051",
+      "name": "CAPIRO",
+      "canton": "0710",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071052",
+      "name": "LA BOCANA",
+      "canton": "0710",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071053",
+      "name": "MOROMORO",
+      "canton": "0710",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071054",
+      "name": "PIEDRAS",
+      "canton": "0710",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071055",
+      "name": "SAN ROQUE",
+      "canton": "0710",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071056",
+      "name": "SARACAY",
+      "canton": "0710",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071150",
+      "name": "PORTOVELO",
+      "canton": "0711",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "071151",
+      "name": "CURTINCAPA",
+      "canton": "0711",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071152",
+      "name": "MORALES",
+      "canton": "0711",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071153",
+      "name": "SALATÍ",
+      "canton": "0711",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071250",
+      "name": "SANTA ROSA",
+      "canton": "0712",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "071251",
+      "name": "BELLAVISTA",
+      "canton": "0712",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071252",
+      "name": "JAMBELÍ",
+      "canton": "0712",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071253",
+      "name": "LA AVANZADA",
+      "canton": "0712",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071254",
+      "name": "SAN ANTONIO",
+      "canton": "0712",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071255",
+      "name": "TORATA",
+      "canton": "0712",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071256",
+      "name": "VICTORIA",
+      "canton": "0712",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071257",
+      "name": "BELLAMARÍA",
+      "canton": "0712",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071350",
+      "name": "ZARUMA",
+      "canton": "0713",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "071351",
+      "name": "ABAÑÍN",
+      "canton": "0713",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071352",
+      "name": "ARCAPAMBA",
+      "canton": "0713",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071353",
+      "name": "GUANAZÁN",
+      "canton": "0713",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071354",
+      "name": "GUIZHAGUIÑA",
+      "canton": "0713",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071355",
+      "name": "HUERTAS",
+      "canton": "0713",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071356",
+      "name": "MALVAS",
+      "canton": "0713",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071357",
+      "name": "MULUNCAY GRANDE",
+      "canton": "0713",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071358",
+      "name": "SINSAO",
+      "canton": "0713",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071359",
+      "name": "SALVIAS",
+      "canton": "0713",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071450",
+      "name": "LA VICTORIA",
+      "canton": "0714",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "071451",
+      "name": "LA LIBERTAD",
+      "canton": "0714",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071452",
+      "name": "EL PARAÍSO",
+      "canton": "0714",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "071453",
+      "name": "SAN ISIDRO",
+      "canton": "0714",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080150",
+      "name": "ESMERALDAS",
+      "canton": "0801",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "080152",
+      "name": "CAMARONES",
+      "canton": "0801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080153",
+      "name": "CORONEL CARLOS CONCHA TORRES",
+      "canton": "0801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080154",
+      "name": "CHINCA",
+      "canton": "0801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080159",
+      "name": "MAJUA",
+      "canton": "0801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080163",
+      "name": "SAN MATEO",
+      "canton": "0801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080165",
+      "name": "TABIAZO",
+      "canton": "0801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080166",
+      "name": "TACHINA",
+      "canton": "0801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080168",
+      "name": "VUELTA LARGA",
+      "canton": "0801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080250",
+      "name": "VALDEZ",
+      "canton": "0802",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "080251",
+      "name": "ANCHAYACU",
+      "canton": "0802",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080252",
+      "name": "ATAHUALPA",
+      "canton": "0802",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080253",
+      "name": "BORBÓN",
+      "canton": "0802",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080254",
+      "name": "LA TOLA",
+      "canton": "0802",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080255",
+      "name": "LUIS VARGAS TORRES",
+      "canton": "0802",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080256",
+      "name": "MALDONADO",
+      "canton": "0802",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080257",
+      "name": "PAMPANAL DE BOLÍVAR",
+      "canton": "0802",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080258",
+      "name": "SAN FRANCISCO DE ONZOLE",
+      "canton": "0802",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080259",
+      "name": "SANTO DOMINGO DE ONZOLE",
+      "canton": "0802",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080260",
+      "name": "SELVA ALEGRE",
+      "canton": "0802",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080261",
+      "name": "TELEMBÍ",
+      "canton": "0802",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080262",
+      "name": "COLÓN ELOY DEL MARÍA",
+      "canton": "0802",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080263",
+      "name": "SAN JOSÉ DE CAYAPAS",
+      "canton": "0802",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080264",
+      "name": "TIMBIRÉ",
+      "canton": "0802",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080265",
+      "name": "SANTA LUCÍA DE LAS PEÑAS",
+      "canton": "0802",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080350",
+      "name": "MUISNE",
+      "canton": "0803",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "080351",
+      "name": "BOLÍVAR",
+      "canton": "0803",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080352",
+      "name": "DAULE",
+      "canton": "0803",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080353",
+      "name": "GALERA",
+      "canton": "0803",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080354",
+      "name": "QUINGUE",
+      "canton": "0803",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080355",
+      "name": "SÁLIMA",
+      "canton": "0803",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080356",
+      "name": "SAN FRANCISCO",
+      "canton": "0803",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080357",
+      "name": "SAN GREGORIO",
+      "canton": "0803",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080358",
+      "name": "SAN JOSÉ DE CHAMANGA",
+      "canton": "0803",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080450",
+      "name": "ROSA ZÁRATE",
+      "canton": "0804",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "080451",
+      "name": "CUBE",
+      "canton": "0804",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080452",
+      "name": "CHURA",
+      "canton": "0804",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080453",
+      "name": "MALIMPIA",
+      "canton": "0804",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080454",
+      "name": "VICHE",
+      "canton": "0804",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080455",
+      "name": "LA UNIÓN",
+      "canton": "0804",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080550",
+      "name": "SAN LORENZO",
+      "canton": "0805",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "080551",
+      "name": "ALTO TAMBO",
+      "canton": "0805",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080552",
+      "name": "ANCÓN",
+      "canton": "0805",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080553",
+      "name": "CALDERÓN",
+      "canton": "0805",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080554",
+      "name": "CARONDELET",
+      "canton": "0805",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080555",
+      "name": "5 DE JUNIO",
+      "canton": "0805",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080556",
+      "name": "CONCEPCIÓN",
+      "canton": "0805",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080557",
+      "name": "MATAJE",
+      "canton": "0805",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080558",
+      "name": "SAN JAVIER DE CACHAVÍ",
+      "canton": "0805",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080559",
+      "name": "SANTA RITA",
+      "canton": "0805",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080560",
+      "name": "TAMBILLO",
+      "canton": "0805",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080561",
+      "name": "TULULBÍ",
+      "canton": "0805",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080562",
+      "name": "URBINA",
+      "canton": "0805",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080650",
+      "name": "ATACAMES",
+      "canton": "0806",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "080651",
+      "name": "LA UNIÓN",
+      "canton": "0806",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080652",
+      "name": "SÚA",
+      "canton": "0806",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080653",
+      "name": "TONCHIGÜE",
+      "canton": "0806",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080654",
+      "name": "TONSUPA",
+      "canton": "0806",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080750",
+      "name": "RIOVERDE",
+      "canton": "0807",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "080751",
+      "name": "CHONTADURO",
+      "canton": "0807",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080752",
+      "name": "CHUMUNDÉ",
+      "canton": "0807",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080753",
+      "name": "LAGARTO",
+      "canton": "0807",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080754",
+      "name": "MONTALVO",
+      "canton": "0807",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "080755",
+      "name": "ROCAFUERTE",
+      "canton": "0807",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "090150",
+      "name": "GUAYAQUIL",
+      "canton": "0901",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "090152",
+      "name": "JUAN GÓMEZ RENDÓN",
+      "canton": "0901",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "090153",
+      "name": "MORRO",
+      "canton": "0901",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "090156",
+      "name": "POSORJA",
+      "canton": "0901",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "090157",
+      "name": "PUNÁ",
+      "canton": "0901",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "090158",
+      "name": "TENGUEL",
+      "canton": "0901",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "090250",
+      "name": "ALFREDO BAQUERIZO MORENO (JUJÁN)",
+      "canton": "0902",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "090350",
+      "name": "BALAO",
+      "canton": "0903",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "090450",
+      "name": "BALZAR",
+      "canton": "0904",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "090550",
+      "name": "COLIMES",
+      "canton": "0905",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "090551",
+      "name": "SAN JACINTO",
+      "canton": "0905",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "090650",
+      "name": "DAULE",
+      "canton": "0906",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "090652",
+      "name": "JUAN BAUTISTA AGUIRRE",
+      "canton": "0906",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "090653",
+      "name": "LAUREL",
+      "canton": "0906",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "090654",
+      "name": "LIMONAL",
+      "canton": "0906",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "090656",
+      "name": "LOS LOJAS",
+      "canton": "0906",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "090750",
+      "name": "ELOY ALFARO",
+      "canton": "0907",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "090850",
+      "name": "VELASCO IBARRA",
+      "canton": "0908",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "090851",
+      "name": "GUAYAS",
+      "canton": "0908",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "090852",
+      "name": "EL ROSARIO",
+      "canton": "0908",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "090950",
+      "name": "EL TRIUNFO",
+      "canton": "0909",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "091050",
+      "name": "MILAGRO",
+      "canton": "0910",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "091051",
+      "name": "CHOBO",
+      "canton": "0910",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "091053",
+      "name": "MARISCAL SUCRE",
+      "canton": "0910",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "091054",
+      "name": "ROBERTO ASTUDILLO",
+      "canton": "0910",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "091150",
+      "name": "NARANJAL",
+      "canton": "0911",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "091151",
+      "name": "JESÚS MARÍA",
+      "canton": "0911",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "091152",
+      "name": "SAN CARLOS",
+      "canton": "0911",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "091153",
+      "name": "SANTA ROSA DE FLANDES",
+      "canton": "0911",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "091154",
+      "name": "TAURA",
+      "canton": "0911",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "091250",
+      "name": "NARANJITO",
+      "canton": "0912",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "091350",
+      "name": "PALESTINA",
+      "canton": "0913",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "091450",
+      "name": "PEDRO CARBO",
+      "canton": "0914",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "091451",
+      "name": "VALLE DE LA VIRGEN",
+      "canton": "0914",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "091452",
+      "name": "SABANILLA",
+      "canton": "0914",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "091650",
+      "name": "SAMBORONDÓN",
+      "canton": "0916",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "091651",
+      "name": "TARIFA",
+      "canton": "0916",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "091850",
+      "name": "SANTA LUCÍA",
+      "canton": "0918",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "091950",
+      "name": "EL SALITRE",
+      "canton": "0919",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "091951",
+      "name": "GENERAL VERNAZA",
+      "canton": "0919",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "091952",
+      "name": "LA VICTORIA",
+      "canton": "0919",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "091953",
+      "name": "JUNQUILLAL",
+      "canton": "0919",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "092050",
+      "name": "SAN JACINTO DE YAGUACHI",
+      "canton": "0920",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "092053",
+      "name": "GENERAL PEDRO J. MONTERO",
+      "canton": "0920",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "092055",
+      "name": "YAGUACHI VIEJO",
+      "canton": "0920",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "092056",
+      "name": "VIRGEN DE FÁTIMA",
+      "canton": "0920",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "092150",
+      "name": "GENERAL VILLAMIL",
+      "canton": "0921",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "092250",
+      "name": "SIMÓN BOLÍVAR",
+      "canton": "0922",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "092251",
+      "name": "CORONEL LORENZO DE GARAYCOA",
+      "canton": "0922",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "092350",
+      "name": "CORONEL MARCELINO MARIDUEÑA",
+      "canton": "0923",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "092450",
+      "name": "LOMAS DE SARGENTILLO",
+      "canton": "0924",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "092550",
+      "name": "NARCISA DE JESÚS",
+      "canton": "0925",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "092750",
+      "name": "GENERAL ANTONIO ELIZALDE",
+      "canton": "0927",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "092850",
+      "name": "ISIDRO AYORA",
+      "canton": "0928",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "100150",
+      "name": "SAN MIGUEL DE IBARRA",
+      "canton": "1001",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "100151",
+      "name": "AMBUQUÍ",
+      "canton": "1001",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100152",
+      "name": "ANGOCHAGUA",
+      "canton": "1001",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100153",
+      "name": "LA CAROLINA",
+      "canton": "1001",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100154",
+      "name": "LA ESPERANZA",
+      "canton": "1001",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100155",
+      "name": "LITA",
+      "canton": "1001",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100156",
+      "name": "SALINAS",
+      "canton": "1001",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100157",
+      "name": "SAN ANTONIO",
+      "canton": "1001",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100250",
+      "name": "ATUNTAQUI",
+      "canton": "1002",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "100251",
+      "name": "IMBAYA",
+      "canton": "1002",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100252",
+      "name": "SAN FRANCISCO DE NATABUELA",
+      "canton": "1002",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100253",
+      "name": "SAN JOSÉ DE CHALTURA",
+      "canton": "1002",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100254",
+      "name": "SAN ROQUE",
+      "canton": "1002",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100350",
+      "name": "COTACACHI",
+      "canton": "1003",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "100351",
+      "name": "APUELA",
+      "canton": "1003",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100352",
+      "name": "GARCÍA MORENO",
+      "canton": "1003",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100353",
+      "name": "IMANTAG",
+      "canton": "1003",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100354",
+      "name": "PEÑAHERRERA",
+      "canton": "1003",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100355",
+      "name": "PLAZA GUTIÉRREZ",
+      "canton": "1003",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100356",
+      "name": "QUIROGA",
+      "canton": "1003",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100357",
+      "name": "SEIS DE JULIO DE CUELLAJE",
+      "canton": "1003",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100358",
+      "name": "VACAS GALINDO",
+      "canton": "1003",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100450",
+      "name": "OTAVALO",
+      "canton": "1004",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "100451",
+      "name": "DR. MIGUEL EGAS CABEZAS",
+      "canton": "1004",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100452",
+      "name": "EUGENIO ESPEJO",
+      "canton": "1004",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100453",
+      "name": "GONZÁLEZ SUÁREZ",
+      "canton": "1004",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100454",
+      "name": "PATAQUÍ",
+      "canton": "1004",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100455",
+      "name": "SAN JOSÉ DE QUICHINCHE",
+      "canton": "1004",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100456",
+      "name": "SAN JUAN DE ILUMÁN",
+      "canton": "1004",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100457",
+      "name": "SAN PABLO",
+      "canton": "1004",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100458",
+      "name": "SAN RAFAEL",
+      "canton": "1004",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100459",
+      "name": "SELVA ALEGRE",
+      "canton": "1004",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100550",
+      "name": "PIMAMPIRO",
+      "canton": "1005",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "100551",
+      "name": "CHUGÁ",
+      "canton": "1005",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100552",
+      "name": "MARIANO ACOSTA",
+      "canton": "1005",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100553",
+      "name": "SAN FRANCISCO DE SIGSIPAMBA",
+      "canton": "1005",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100650",
+      "name": "URCUQUÍ",
+      "canton": "1006",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "100651",
+      "name": "CAHUASQUÍ",
+      "canton": "1006",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100652",
+      "name": "LA MERCED DE BUENOS AIRES",
+      "canton": "1006",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100653",
+      "name": "PABLO ARENAS",
+      "canton": "1006",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100654",
+      "name": "SAN BLAS",
+      "canton": "1006",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "100655",
+      "name": "TUMBABIRO",
+      "canton": "1006",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110150",
+      "name": "LOJA",
+      "canton": "1101",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "110151",
+      "name": "CHANTACO",
+      "canton": "1101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110152",
+      "name": "CHUQUIRIBAMBA",
+      "canton": "1101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110153",
+      "name": "EL CISNE",
+      "canton": "1101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110154",
+      "name": "GUALEL",
+      "canton": "1101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110155",
+      "name": "JIMBILLA",
+      "canton": "1101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110156",
+      "name": "MALACATOS",
+      "canton": "1101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110157",
+      "name": "SAN LUCAS",
+      "canton": "1101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110158",
+      "name": "SAN PEDRO DE VILCABAMBA",
+      "canton": "1101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110159",
+      "name": "SANTIAGO",
+      "canton": "1101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110160",
+      "name": "TAQUIL",
+      "canton": "1101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110161",
+      "name": "VILCABAMBA",
+      "canton": "1101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110162",
+      "name": "YANGANA",
+      "canton": "1101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110163",
+      "name": "QUINARA",
+      "canton": "1101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110250",
+      "name": "CARIAMANGA",
+      "canton": "1102",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "110251",
+      "name": "COLAISACA",
+      "canton": "1102",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110252",
+      "name": "EL LUCERO",
+      "canton": "1102",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110253",
+      "name": "UTUANA",
+      "canton": "1102",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110254",
+      "name": "SANGUILLÍN",
+      "canton": "1102",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110350",
+      "name": "CATAMAYO",
+      "canton": "1103",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "110351",
+      "name": "EL TAMBO",
+      "canton": "1103",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110352",
+      "name": "GUAYQUICHUMA",
+      "canton": "1103",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110353",
+      "name": "SAN PEDRO DE LA BENDITA",
+      "canton": "1103",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110354",
+      "name": "ZAMBI",
+      "canton": "1103",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110450",
+      "name": "CELICA",
+      "canton": "1104",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "110451",
+      "name": "CRUZPAMBA",
+      "canton": "1104",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110455",
+      "name": "PÓZUL",
+      "canton": "1104",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110456",
+      "name": "SABANILLA",
+      "canton": "1104",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110457",
+      "name": "TENIENTE MAXIMILIANO RODRÍGUEZ LOAIZA",
+      "canton": "1104",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110550",
+      "name": "CHAGUARPAMBA",
+      "canton": "1105",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "110551",
+      "name": "BUENAVISTA",
+      "canton": "1105",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110552",
+      "name": "EL ROSARIO",
+      "canton": "1105",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110553",
+      "name": "SANTA RUFINA",
+      "canton": "1105",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110554",
+      "name": "AMARILLOS",
+      "canton": "1105",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110650",
+      "name": "AMALUZA",
+      "canton": "1106",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "110651",
+      "name": "BELLAVISTA",
+      "canton": "1106",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110652",
+      "name": "JIMBURA",
+      "canton": "1106",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110653",
+      "name": "SANTA TERESITA",
+      "canton": "1106",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110654",
+      "name": "27 DE ABRIL",
+      "canton": "1106",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110655",
+      "name": "EL INGENIO",
+      "canton": "1106",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110656",
+      "name": "EL AIRO",
+      "canton": "1106",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110750",
+      "name": "GONZANAMÁ",
+      "canton": "1107",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "110751",
+      "name": "CHANGAIMINA",
+      "canton": "1107",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110753",
+      "name": "NAMBACOLA",
+      "canton": "1107",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110754",
+      "name": "PURUNUMA",
+      "canton": "1107",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110756",
+      "name": "SACAPALCA",
+      "canton": "1107",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110850",
+      "name": "MACARÁ",
+      "canton": "1108",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "110851",
+      "name": "LARAMA",
+      "canton": "1108",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110852",
+      "name": "LA VICTORIA",
+      "canton": "1108",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110853",
+      "name": "SABIANGO",
+      "canton": "1108",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110950",
+      "name": "CATACOCHA",
+      "canton": "1109",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "110951",
+      "name": "CANGONAMÁ",
+      "canton": "1109",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110952",
+      "name": "GUACHANAMÁ",
+      "canton": "1109",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110954",
+      "name": "LAURO GUERRERO",
+      "canton": "1109",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110956",
+      "name": "ORIANGA",
+      "canton": "1109",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110957",
+      "name": "SAN ANTONIO",
+      "canton": "1109",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110958",
+      "name": "CASANGA",
+      "canton": "1109",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "110959",
+      "name": "YAMANA",
+      "canton": "1109",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111050",
+      "name": "ALAMOR",
+      "canton": "1110",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "111051",
+      "name": "CIANO",
+      "canton": "1110",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111052",
+      "name": "EL ARENAL",
+      "canton": "1110",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111053",
+      "name": "EL LIMO",
+      "canton": "1110",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111054",
+      "name": "MERCADILLO",
+      "canton": "1110",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111055",
+      "name": "VICENTINO",
+      "canton": "1110",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111150",
+      "name": "SARAGURO",
+      "canton": "1111",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "111151",
+      "name": "EL PARAÍSO DE CELEN",
+      "canton": "1111",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111152",
+      "name": "EL TABLÓN",
+      "canton": "1111",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111153",
+      "name": "LLUZHAPA",
+      "canton": "1111",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111154",
+      "name": "MANÚ",
+      "canton": "1111",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111155",
+      "name": "SAN ANTONIO DE QUMBE",
+      "canton": "1111",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111156",
+      "name": "SAN PABLO DE TENTA",
+      "canton": "1111",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111157",
+      "name": "SAN SEBASTIÁN DE YÚLUC",
+      "canton": "1111",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111158",
+      "name": "SELVA ALEGRE",
+      "canton": "1111",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111159",
+      "name": "URDANETA",
+      "canton": "1111",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111160",
+      "name": "SUMAYPAMBA",
+      "canton": "1111",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111250",
+      "name": "SOZORANGA",
+      "canton": "1112",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "111251",
+      "name": "NUEVA FÁTIMA",
+      "canton": "1112",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111252",
+      "name": "TACAMOROS",
+      "canton": "1112",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111350",
+      "name": "ZAPOTILLO",
+      "canton": "1113",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "111351",
+      "name": "MANGAHURCO",
+      "canton": "1113",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111352",
+      "name": "GARZAREAL",
+      "canton": "1113",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111353",
+      "name": "LIMONES",
+      "canton": "1113",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111354",
+      "name": "PALETILLAS",
+      "canton": "1113",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111355",
+      "name": "BOLASPAMBA",
+      "canton": "1113",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111356",
+      "name": "CAZADEROS",
+      "canton": "1113",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111450",
+      "name": "PINDAL",
+      "canton": "1114",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "111451",
+      "name": "CHAQUINAL",
+      "canton": "1114",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111452",
+      "name": "12 DE DICIEMBRE",
+      "canton": "1114",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111453",
+      "name": "MILAGROS",
+      "canton": "1114",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111550",
+      "name": "QUILANGA",
+      "canton": "1115",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "111551",
+      "name": "FUNDOCHAMBA",
+      "canton": "1115",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111552",
+      "name": "SAN ANTONIO DE LAS ARADAS",
+      "canton": "1115",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "111650",
+      "name": "OLMEDO",
+      "canton": "1116",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "111651",
+      "name": "LA TINGUE",
+      "canton": "1116",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "120150",
+      "name": "BABAHOYO",
+      "canton": "1201",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "120152",
+      "name": "CARACOL",
+      "canton": "1201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "120153",
+      "name": "FEBRES CORDERO",
+      "canton": "1201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "120154",
+      "name": "PIMOCHA",
+      "canton": "1201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "120155",
+      "name": "LA UNIÓN",
+      "canton": "1201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "120250",
+      "name": "BABA",
+      "canton": "1202",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "120251",
+      "name": "GUARE",
+      "canton": "1202",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "120252",
+      "name": "ISLA DE BEJUCAL",
+      "canton": "1202",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "120350",
+      "name": "MONTALVO",
+      "canton": "1203",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "120351",
+      "name": "LA ESMERALDA",
+      "canton": "1203",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "120450",
+      "name": "PUEBLOVIEJO",
+      "canton": "1204",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "120451",
+      "name": "PUERTO PECHICHE",
+      "canton": "1204",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "120452",
+      "name": "SAN JUAN",
+      "canton": "1204",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "120550",
+      "name": "QUEVEDO",
+      "canton": "1205",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "120553",
+      "name": "SAN CARLOS",
+      "canton": "1205",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "120555",
+      "name": "LA ESPERANZA",
+      "canton": "1205",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "120650",
+      "name": "CATARAMA",
+      "canton": "1206",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "120651",
+      "name": "RICAURTE",
+      "canton": "1206",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "120750",
+      "name": "VENTANAS",
+      "canton": "1207",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "120752",
+      "name": "ZAPOTAL",
+      "canton": "1207",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "120753",
+      "name": "CHACARITA",
+      "canton": "1207",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "120754",
+      "name": "LOS ÁNGELES",
+      "canton": "1207",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "120850",
+      "name": "VINCES",
+      "canton": "1208",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "120851",
+      "name": "ANTONIO SOTOMAYOR",
+      "canton": "1208",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "120950",
+      "name": "PALENQUE",
+      "canton": "1209",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "121050",
+      "name": "SAN JACINTO DE BUENA FE",
+      "canton": "1210",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "121051",
+      "name": "PATRICIA PILAR",
+      "canton": "1210",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "121150",
+      "name": "VALENCIA",
+      "canton": "1211",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "121250",
+      "name": "MOCACHE",
+      "canton": "1212",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "121350",
+      "name": "QUINSALOMA",
+      "canton": "1213",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "130150",
+      "name": "PORTOVIEJO",
+      "canton": "1301",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "130151",
+      "name": "ABDÓN CALDERÓN",
+      "canton": "1301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130152",
+      "name": "ALHAJUELA",
+      "canton": "1301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130153",
+      "name": "CRUCITA",
+      "canton": "1301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130154",
+      "name": "PUEBLO NUEVO",
+      "canton": "1301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130155",
+      "name": "RIOCHICO",
+      "canton": "1301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130156",
+      "name": "SAN PLÁCIDO",
+      "canton": "1301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130157",
+      "name": "CHIRIJOS",
+      "canton": "1301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130250",
+      "name": "CALCETA",
+      "canton": "1302",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "130251",
+      "name": "MEMBRILLO",
+      "canton": "1302",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130252",
+      "name": "QUIROGA",
+      "canton": "1302",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130350",
+      "name": "CHONE",
+      "canton": "1303",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "130351",
+      "name": "BOYACÁ",
+      "canton": "1303",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130352",
+      "name": "CANUTO",
+      "canton": "1303",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130353",
+      "name": "CONVENTO",
+      "canton": "1303",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130354",
+      "name": "CHIBUNGA",
+      "canton": "1303",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130355",
+      "name": "ELOY ALFARO",
+      "canton": "1303",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130356",
+      "name": "RICAURTE",
+      "canton": "1303",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130357",
+      "name": "SAN ANTONIO",
+      "canton": "1303",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130450",
+      "name": "EL CARMEN",
+      "canton": "1304",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "130451",
+      "name": "WILFRIDO LOOR MOREIRA",
+      "canton": "1304",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130452",
+      "name": "SAN PEDRO DE SUMA",
+      "canton": "1304",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130453",
+      "name": "SANTA MARÍA",
+      "canton": "1304",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130454",
+      "name": "EL PARAÍSO LA 14",
+      "canton": "1304",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130550",
+      "name": "FLAVIO ALFARO",
+      "canton": "1305",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "130551",
+      "name": "SAN FRANCISCO DE NOVILLO",
+      "canton": "1305",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130552",
+      "name": "ZAPALLO",
+      "canton": "1305",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130650",
+      "name": "JIPIJAPA",
+      "canton": "1306",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "130651",
+      "name": "AMÉRICA",
+      "canton": "1306",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130652",
+      "name": "EL ANEGADO",
+      "canton": "1306",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130653",
+      "name": "JULCUY",
+      "canton": "1306",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130654",
+      "name": "LA UNIÓN",
+      "canton": "1306",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130656",
+      "name": "MEMBRILLAL",
+      "canton": "1306",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130657",
+      "name": "PEDRO PABLO GÓMEZ",
+      "canton": "1306",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130658",
+      "name": "PUERTO CAYO",
+      "canton": "1306",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130750",
+      "name": "JUNÍN",
+      "canton": "1307",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "130850",
+      "name": "MANTA",
+      "canton": "1308",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "130851",
+      "name": "SAN LORENZO",
+      "canton": "1308",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130852",
+      "name": "SANTA MARIANITA",
+      "canton": "1308",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "130950",
+      "name": "MONTECRISTI",
+      "canton": "1309",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "130952",
+      "name": "LA PILA",
+      "canton": "1309",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131050",
+      "name": "PAJÁN",
+      "canton": "1310",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "131051",
+      "name": "CAMPOZANO",
+      "canton": "1310",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131052",
+      "name": "CASCOL",
+      "canton": "1310",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131053",
+      "name": "GUALE",
+      "canton": "1310",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131054",
+      "name": "LASCANO",
+      "canton": "1310",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131150",
+      "name": "PICHINCHA",
+      "canton": "1311",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "131151",
+      "name": "BARRAGANETE",
+      "canton": "1311",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131152",
+      "name": "SAN SEBASTIÁN",
+      "canton": "1311",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131250",
+      "name": "ROCAFUERTE",
+      "canton": "1312",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "131251",
+      "name": "SOSOTE",
+      "canton": "1312",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131350",
+      "name": "SANTA ANA DE VUELTA LARGA",
+      "canton": "1313",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "131351",
+      "name": "AYACUCHO",
+      "canton": "1313",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131352",
+      "name": "HONORATO VÁSQUEZ",
+      "canton": "1313",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131353",
+      "name": "LA UNIÓN",
+      "canton": "1313",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131355",
+      "name": "SAN PABLO",
+      "canton": "1313",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131450",
+      "name": "BAHIA DE CARÁQUEZ",
+      "canton": "1314",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "131453",
+      "name": "CHARAPOTÓ",
+      "canton": "1314",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131457",
+      "name": "SAN ISIDRO",
+      "canton": "1314",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131550",
+      "name": "TOSAGUA",
+      "canton": "1315",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "131551",
+      "name": "BACHILLERO",
+      "canton": "1315",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131552",
+      "name": "ÁNGEL PEDRO GILER",
+      "canton": "1315",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131650",
+      "name": "SUCRE",
+      "canton": "1316",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "131651",
+      "name": "BELLAVISTA",
+      "canton": "1316",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131652",
+      "name": "NOBOA",
+      "canton": "1316",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131653",
+      "name": "ARQUITECTO SIXTO DURÁN BALLÉN",
+      "canton": "1316",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131750",
+      "name": "PEDERNALES",
+      "canton": "1317",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "131751",
+      "name": "COJIMÍES",
+      "canton": "1317",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131752",
+      "name": "DIEZ DE AGOSTO",
+      "canton": "1317",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131753",
+      "name": "ATAHUALPA",
+      "canton": "1317",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131850",
+      "name": "OLMEDO",
+      "canton": "1318",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "131950",
+      "name": "PUERTO LÓPEZ",
+      "canton": "1319",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "131951",
+      "name": "MACHALILLA",
+      "canton": "1319",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "131952",
+      "name": "SALANGO",
+      "canton": "1319",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "132050",
+      "name": "JAMA",
+      "canton": "1320",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "132150",
+      "name": "JARAMIJÓ",
+      "canton": "1321",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "132250",
+      "name": "SAN VICENTE",
+      "canton": "1322",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "132251",
+      "name": "CANOA",
+      "canton": "1322",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140150",
+      "name": "MACAS",
+      "canton": "1401",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "140151",
+      "name": "ALSHI",
+      "canton": "1401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140153",
+      "name": "GENERAL PROAÑO",
+      "canton": "1401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140156",
+      "name": "SAN ISIDRO",
+      "canton": "1401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140158",
+      "name": "SINAÍ",
+      "canton": "1401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140160",
+      "name": "ZUÑA",
+      "canton": "1401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140162",
+      "name": "CUCHAENTZA",
+      "canton": "1401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140164",
+      "name": "RÍO BLANCO",
+      "canton": "1401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140190",
+      "name": "ZONA EN ESTUDIO \"SINAÍ-CUCHAENTZA\"",
+      "canton": "1401",
+      "kind": "ZONA EN ESTUDIO"
+    },
+    {
+      "code": "140250",
+      "name": "GUALAQUIZA",
+      "canton": "1402",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "140251",
+      "name": "AMAZONAS",
+      "canton": "1402",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140252",
+      "name": "BERMEJOS",
+      "canton": "1402",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140253",
+      "name": "BOMBOÍZA",
+      "canton": "1402",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140254",
+      "name": "CHIGÜINDA",
+      "canton": "1402",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140255",
+      "name": "EL ROSARIO",
+      "canton": "1402",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140256",
+      "name": "NUEVA TARQUI",
+      "canton": "1402",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140257",
+      "name": "SAN MIGUEL DE CUYES",
+      "canton": "1402",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140258",
+      "name": "EL IDEAL",
+      "canton": "1402",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140350",
+      "name": "GRAL. LEONIDAS PLAZA GUTIÉRREZ",
+      "canton": "1403",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "140351",
+      "name": "INDANZA",
+      "canton": "1403",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140353",
+      "name": "SAN ANTONIO",
+      "canton": "1403",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140356",
+      "name": "SAN MIGUEL DE CONCHAY",
+      "canton": "1403",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140357",
+      "name": "SANTA SUSANA DE CHIVIAZA",
+      "canton": "1403",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140358",
+      "name": "YUNGANZA",
+      "canton": "1403",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140450",
+      "name": "PALORA",
+      "canton": "1404",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "140451",
+      "name": "ARAPICOS",
+      "canton": "1404",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140452",
+      "name": "CUMANDÁ",
+      "canton": "1404",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140454",
+      "name": "SANGAY",
+      "canton": "1404",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140455",
+      "name": "16 DE AGOSTO",
+      "canton": "1404",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140550",
+      "name": "SANTIAGO DE MÉNDEZ",
+      "canton": "1405",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "140551",
+      "name": "COPAL",
+      "canton": "1405",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140552",
+      "name": "CHUPIANZA",
+      "canton": "1405",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140553",
+      "name": "PATUCA",
+      "canton": "1405",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140554",
+      "name": "SAN LUIS DE EL ACHO",
+      "canton": "1405",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140556",
+      "name": "TAYUZA",
+      "canton": "1405",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140557",
+      "name": "SAN FRANCISCO DE CHINIMBIMI",
+      "canton": "1405",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140650",
+      "name": "SUCÚA",
+      "canton": "1406",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "140651",
+      "name": "ASUNCIÓN",
+      "canton": "1406",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140652",
+      "name": "HUAMBI",
+      "canton": "1406",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140655",
+      "name": "SANTA MARIANITA DE JESÚS",
+      "canton": "1406",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140750",
+      "name": "HUAMBOYA",
+      "canton": "1407",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "140751",
+      "name": "CHIGUAZA",
+      "canton": "1407",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140850",
+      "name": "SAN JUAN BOSCO",
+      "canton": "1408",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "140851",
+      "name": "PAN DE AZÚCAR",
+      "canton": "1408",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140852",
+      "name": "SAN CARLOS DE LIMÓN",
+      "canton": "1408",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140853",
+      "name": "SAN JACINTO DE WAKAMBEIS",
+      "canton": "1408",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140854",
+      "name": "SANTIAGO DE PANANZA",
+      "canton": "1408",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140950",
+      "name": "TAISHA",
+      "canton": "1409",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "140951",
+      "name": "HUASAGA",
+      "canton": "1409",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140952",
+      "name": "MACUMA",
+      "canton": "1409",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140953",
+      "name": "TUUTINENTSA",
+      "canton": "1409",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "140954",
+      "name": "PUMPUENTSA",
+      "canton": "1409",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "141050",
+      "name": "LOGROÑO",
+      "canton": "1410",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "141051",
+      "name": "YAUPI",
+      "canton": "1410",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "141052",
+      "name": "SHIMPIS",
+      "canton": "1410",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "141150",
+      "name": "PABLO SEXTO",
+      "canton": "1411",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "141250",
+      "name": "SANTIAGO",
+      "canton": "1412",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "141251",
+      "name": "SAN JOSÉ DE MORONA",
+      "canton": "1412",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "141350",
+      "name": "SEVILLA DON BOSCO",
+      "canton": "1413",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "150150",
+      "name": "TENA",
+      "canton": "1501",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "150151",
+      "name": "AHUANO",
+      "canton": "1501",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150153",
+      "name": "CHONTAPUNTA",
+      "canton": "1501",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150154",
+      "name": "PANO",
+      "canton": "1501",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150155",
+      "name": "PUERTO MISAHUALLÍ",
+      "canton": "1501",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150156",
+      "name": "PUERTO NAPO",
+      "canton": "1501",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150157",
+      "name": "TÁLAG",
+      "canton": "1501",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150158",
+      "name": "SAN JUAN DE MUYUNA",
+      "canton": "1501",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150350",
+      "name": "ARCHIDONA",
+      "canton": "1503",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "150352",
+      "name": "COTUNDO",
+      "canton": "1503",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150354",
+      "name": "SAN PABLO DE USHPAYACU",
+      "canton": "1503",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150356",
+      "name": "HATUN SUMAKU",
+      "canton": "1503",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150450",
+      "name": "EL CHACO",
+      "canton": "1504",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "150451",
+      "name": "GONZALO DÍAZ DE PINEDA",
+      "canton": "1504",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150452",
+      "name": "LINARES",
+      "canton": "1504",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150453",
+      "name": "OYACACHI",
+      "canton": "1504",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150454",
+      "name": "SANTA ROSA",
+      "canton": "1504",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150455",
+      "name": "SARDINAS",
+      "canton": "1504",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150750",
+      "name": "BAEZA",
+      "canton": "1507",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "150751",
+      "name": "COSANGA",
+      "canton": "1507",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150752",
+      "name": "CUYUJA",
+      "canton": "1507",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150753",
+      "name": "PAPALLACTA",
+      "canton": "1507",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150754",
+      "name": "SAN FRANCISCO DE BORJA",
+      "canton": "1507",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150756",
+      "name": "SUMACO",
+      "canton": "1507",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "150950",
+      "name": "CARLOS JULIO AROSEMENA TOLA",
+      "canton": "1509",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "160150",
+      "name": "PUYO",
+      "canton": "1601",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "160152",
+      "name": "CANELOS",
+      "canton": "1601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "160154",
+      "name": "DIEZ DE AGOSTO",
+      "canton": "1601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "160155",
+      "name": "FÁTIMA",
+      "canton": "1601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "160156",
+      "name": "MONTALVO",
+      "canton": "1601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "160157",
+      "name": "POMONA",
+      "canton": "1601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "160158",
+      "name": "RÍO CORRIENTES",
+      "canton": "1601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "160159",
+      "name": "RÍO TIGRE",
+      "canton": "1601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "160161",
+      "name": "SARAYACU",
+      "canton": "1601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "160162",
+      "name": "SIMÓN BOLÍVAR",
+      "canton": "1601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "160163",
+      "name": "TARQUI",
+      "canton": "1601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "160164",
+      "name": "TENIENTE HUGO ORTIZ",
+      "canton": "1601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "160165",
+      "name": "VERACRUZ",
+      "canton": "1601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "160166",
+      "name": "EL TRIUNFO",
+      "canton": "1601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "160167",
+      "name": "SHUAR PASTAZA",
+      "canton": "1601",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "160250",
+      "name": "MERA",
+      "canton": "1602",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "160251",
+      "name": "MADRE TIERRA",
+      "canton": "1602",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "160252",
+      "name": "SHELL",
+      "canton": "1602",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "160350",
+      "name": "SANTA CLARA",
+      "canton": "1603",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "160351",
+      "name": "SAN JOSÉ",
+      "canton": "1603",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "160450",
+      "name": "ARAJUNO",
+      "canton": "1604",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "160451",
+      "name": "CURARAY",
+      "canton": "1604",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170150",
+      "name": "QUITO",
+      "canton": "1701",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "170151",
+      "name": "ALANGASÍ",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170152",
+      "name": "AMAGUAÑA",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170153",
+      "name": "ATAHUALPA",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170154",
+      "name": "CALACALÍ",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170155",
+      "name": "CALDERÓN",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170156",
+      "name": "CONOCOTO",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170157",
+      "name": "CUMBAYÁ",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170158",
+      "name": "CHAVEZPAMBA",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170159",
+      "name": "CHECA",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170160",
+      "name": "EL QUINCHE",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170161",
+      "name": "GUALEA",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170162",
+      "name": "GUANGOPOLO",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170163",
+      "name": "GUAYLLABAMBA",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170164",
+      "name": "LA MERCED",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170165",
+      "name": "LLANO CHICO",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170166",
+      "name": "LLOA",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170168",
+      "name": "NANEGAL",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170169",
+      "name": "NANEGALITO",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170170",
+      "name": "NAYÓN",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170171",
+      "name": "NONO",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170172",
+      "name": "PACTO",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170174",
+      "name": "PERUCHO",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170175",
+      "name": "PIFO",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170176",
+      "name": "PÍNTAG",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170177",
+      "name": "POMASQUI",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170178",
+      "name": "PUÉLLARO",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170179",
+      "name": "PUEMBO",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170180",
+      "name": "SAN ANTONIO",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170181",
+      "name": "SAN JOSÉ DE MINAS",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170183",
+      "name": "TABABELA",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170184",
+      "name": "TUMBACO",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170185",
+      "name": "YARUQUÍ",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170186",
+      "name": "ZÁMBIZA",
+      "canton": "1701",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170250",
+      "name": "CAYAMBE",
+      "canton": "1702",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "170251",
+      "name": "ASCÁZUBI",
+      "canton": "1702",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170252",
+      "name": "CANGAHUA",
+      "canton": "1702",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170253",
+      "name": "OLMEDO",
+      "canton": "1702",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170254",
+      "name": "OTÓN",
+      "canton": "1702",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170255",
+      "name": "SANTA ROSA DE CUZUBAMBA",
+      "canton": "1702",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170256",
+      "name": "SAN JOSÉ DE AYORA",
+      "canton": "1702",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170257",
+      "name": "JUAN MONTALVO",
+      "canton": "1702",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170350",
+      "name": "MACHACHI",
+      "canton": "1703",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "170351",
+      "name": "ALOAG",
+      "canton": "1703",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170352",
+      "name": "ALOASÍ",
+      "canton": "1703",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170353",
+      "name": "CUTUGLAHUA",
+      "canton": "1703",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170354",
+      "name": "EL CHAUPI",
+      "canton": "1703",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170355",
+      "name": "MANUEL CORNEJO ASTORGA",
+      "canton": "1703",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170356",
+      "name": "TAMBILLO",
+      "canton": "1703",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170357",
+      "name": "UYUMBICHO",
+      "canton": "1703",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170450",
+      "name": "TABACUNDO",
+      "canton": "1704",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "170451",
+      "name": "LA ESPERANZA",
+      "canton": "1704",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170452",
+      "name": "MALCHINGUÍ",
+      "canton": "1704",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170453",
+      "name": "TOCACHI",
+      "canton": "1704",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170454",
+      "name": "TUPIGACHI",
+      "canton": "1704",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170550",
+      "name": "SANGOLQUÍ",
+      "canton": "1705",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "170551",
+      "name": "COTOGCHOA",
+      "canton": "1705",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170552",
+      "name": "RUMIPAMBA",
+      "canton": "1705",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170750",
+      "name": "SAN MIGUEL DE LOS BANCOS",
+      "canton": "1707",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "170751",
+      "name": "MINDO",
+      "canton": "1707",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "170850",
+      "name": "PEDRO VICENTE MALDONADO",
+      "canton": "1708",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "170950",
+      "name": "PUERTO QUITO",
+      "canton": "1709",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "180150",
+      "name": "AMBATO",
+      "canton": "1801",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "180151",
+      "name": "AMBATILLO",
+      "canton": "1801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180152",
+      "name": "ATAHUALPA",
+      "canton": "1801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180153",
+      "name": "AUGUSTO N. MARTÍNEZ",
+      "canton": "1801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180154",
+      "name": "CONSTANTINO FERNÁNDEZ",
+      "canton": "1801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180155",
+      "name": "HUACHI GRANDE",
+      "canton": "1801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180156",
+      "name": "IZAMBA",
+      "canton": "1801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180157",
+      "name": "JUAN BENIGNO VELA",
+      "canton": "1801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180158",
+      "name": "MONTALVO",
+      "canton": "1801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180159",
+      "name": "PASA",
+      "canton": "1801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180160",
+      "name": "PICAIHUA",
+      "canton": "1801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180161",
+      "name": "PILAGÜÍN",
+      "canton": "1801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180162",
+      "name": "QUISAPINCHA",
+      "canton": "1801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180163",
+      "name": "SAN BARTOLOMÉ DE PINLLO",
+      "canton": "1801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180164",
+      "name": "SAN FERNANDO",
+      "canton": "1801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180165",
+      "name": "SANTA ROSA",
+      "canton": "1801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180166",
+      "name": "TOTORAS",
+      "canton": "1801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180167",
+      "name": "CUNCHIBAMBA",
+      "canton": "1801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180168",
+      "name": "UNAMUNCHO",
+      "canton": "1801",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180250",
+      "name": "BAÑOS",
+      "canton": "1802",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "180251",
+      "name": "LLIGUA",
+      "canton": "1802",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180252",
+      "name": "RÍO NEGRO",
+      "canton": "1802",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180253",
+      "name": "RÍO VERDE",
+      "canton": "1802",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180254",
+      "name": "ULBA",
+      "canton": "1802",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180350",
+      "name": "CEVALLOS",
+      "canton": "1803",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "180450",
+      "name": "MOCHA",
+      "canton": "1804",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "180451",
+      "name": "PINGUILÍ",
+      "canton": "1804",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180550",
+      "name": "PATATE",
+      "canton": "1805",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "180551",
+      "name": "EL TRIUNFO",
+      "canton": "1805",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180552",
+      "name": "LOS ANDES",
+      "canton": "1805",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180553",
+      "name": "SUCRE",
+      "canton": "1805",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180650",
+      "name": "QUERO",
+      "canton": "1806",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "180651",
+      "name": "RUMIPAMBA",
+      "canton": "1806",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180652",
+      "name": "YANAYACU MOCHAPATA",
+      "canton": "1806",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180750",
+      "name": "PELILEO",
+      "canton": "1807",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "180751",
+      "name": "BENÍTEZ",
+      "canton": "1807",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180752",
+      "name": "BOLÍVAR",
+      "canton": "1807",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180753",
+      "name": "COTALÓ",
+      "canton": "1807",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180754",
+      "name": "CHIQUICHA",
+      "canton": "1807",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180755",
+      "name": "EL ROSARIO",
+      "canton": "1807",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180756",
+      "name": "GARCÍA MORENO",
+      "canton": "1807",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180757",
+      "name": "GUAMBALÓ",
+      "canton": "1807",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180758",
+      "name": "SALASACA",
+      "canton": "1807",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180850",
+      "name": "PÍLLARO",
+      "canton": "1808",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "180851",
+      "name": "BAQUERIZO MORENO",
+      "canton": "1808",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180852",
+      "name": "EMILIO MARÍA TERÁN",
+      "canton": "1808",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180853",
+      "name": "MARCOS ESPINEL",
+      "canton": "1808",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180854",
+      "name": "PRESIDENTE URBINA",
+      "canton": "1808",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180855",
+      "name": "SAN ANDRÉS",
+      "canton": "1808",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180856",
+      "name": "SAN JOSÉ DE POALÓ",
+      "canton": "1808",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180857",
+      "name": "SAN MIGUELITO",
+      "canton": "1808",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "180950",
+      "name": "TISALEO",
+      "canton": "1809",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "180951",
+      "name": "QUINCHICOTO",
+      "canton": "1809",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190150",
+      "name": "ZAMORA",
+      "canton": "1901",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "190151",
+      "name": "CUMBARATZA",
+      "canton": "1901",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190152",
+      "name": "GUADALUPE",
+      "canton": "1901",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190153",
+      "name": "IMBANA",
+      "canton": "1901",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190155",
+      "name": "SABANILLA",
+      "canton": "1901",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190156",
+      "name": "TIMBARA",
+      "canton": "1901",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190158",
+      "name": "SAN CARLOS DE LAS MINAS",
+      "canton": "1901",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190250",
+      "name": "ZUMBA",
+      "canton": "1902",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "190251",
+      "name": "CHITO",
+      "canton": "1902",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190252",
+      "name": "EL CHORRO",
+      "canton": "1902",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190254",
+      "name": "LA CHONTA",
+      "canton": "1902",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190256",
+      "name": "PUCAPAMBA",
+      "canton": "1902",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190259",
+      "name": "SAN ANDRÉS",
+      "canton": "1902",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190350",
+      "name": "GUAYZIMI",
+      "canton": "1903",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "190351",
+      "name": "ZURMI",
+      "canton": "1903",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190352",
+      "name": "NUEVO PARAÍSO",
+      "canton": "1903",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190353",
+      "name": "NANKAIS",
+      "canton": "1903",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190450",
+      "name": "28 DE MAYO",
+      "canton": "1904",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "190451",
+      "name": "LA PAZ",
+      "canton": "1904",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190452",
+      "name": "TUTUPALI",
+      "canton": "1904",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190550",
+      "name": "YANTZAZA",
+      "canton": "1905",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "190551",
+      "name": "CHICAÑA",
+      "canton": "1905",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190553",
+      "name": "LOS ENCUENTROS",
+      "canton": "1905",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190650",
+      "name": "EL PANGUI",
+      "canton": "1906",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "190651",
+      "name": "EL GUISME",
+      "canton": "1906",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190652",
+      "name": "PACHICUTZA",
+      "canton": "1906",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190653",
+      "name": "TUNDAYME",
+      "canton": "1906",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190750",
+      "name": "ZUMBI",
+      "canton": "1907",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "190752",
+      "name": "TRIUNFO DORADO",
+      "canton": "1907",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190753",
+      "name": "PANGUINTZA",
+      "canton": "1907",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190850",
+      "name": "PALANDA",
+      "canton": "1908",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "190851",
+      "name": "EL PORVENIR DEL CARMEN",
+      "canton": "1908",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190852",
+      "name": "SAN FRANCISCO DEL VERGEL",
+      "canton": "1908",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190853",
+      "name": "VALLADOLID",
+      "canton": "1908",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190854",
+      "name": "LA CANELA",
+      "canton": "1908",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190950",
+      "name": "PAQUISHA",
+      "canton": "1909",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "190951",
+      "name": "BELLAVISTA",
+      "canton": "1909",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "190952",
+      "name": "NUEVO QUITO",
+      "canton": "1909",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "200150",
+      "name": "PUERTO BAQUERIZO MORENO",
+      "canton": "2001",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "200151",
+      "name": "EL PROGRESO",
+      "canton": "2001",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "200152",
+      "name": "ISLA SANTA MARÍA FLOREANA",
+      "canton": "2001",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "200250",
+      "name": "PUERTO VILLAMIL",
+      "canton": "2002",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "200251",
+      "name": "TOMÁS DE BERLANGA",
+      "canton": "2002",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "200350",
+      "name": "PUERTO AYORA",
+      "canton": "2003",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "200351",
+      "name": "BELLA VISTA",
+      "canton": "2003",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "200352",
+      "name": "SANTA ROSA",
+      "canton": "2003",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210150",
+      "name": "NUEVA LOJA",
+      "canton": "2101",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "210152",
+      "name": "DURENO",
+      "canton": "2101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210153",
+      "name": "GENERAL FARFÁN",
+      "canton": "2101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210155",
+      "name": "EL ENO",
+      "canton": "2101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210156",
+      "name": "PACAYACU",
+      "canton": "2101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210157",
+      "name": "JAMBELÍ",
+      "canton": "2101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210158",
+      "name": "SANTA CECILIA",
+      "canton": "2101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210160",
+      "name": "10 DE AGOSTO",
+      "canton": "2101",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210250",
+      "name": "LUMBAQUÍ",
+      "canton": "2102",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "210251",
+      "name": "EL REVENTADOR",
+      "canton": "2102",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210252",
+      "name": "GONZALO PIZARRO",
+      "canton": "2102",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210254",
+      "name": "PUERTO LIBRE",
+      "canton": "2102",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210350",
+      "name": "PUERTO EL CARMEN DE PUTUMAYO",
+      "canton": "2103",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "210351",
+      "name": "PALMA ROJA",
+      "canton": "2103",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210352",
+      "name": "PUERTO BOLÍVAR",
+      "canton": "2103",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210353",
+      "name": "PUERTO RODRÍGUEZ",
+      "canton": "2103",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210354",
+      "name": "SANTA ELENA",
+      "canton": "2103",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210355",
+      "name": "SANSAHUARI",
+      "canton": "2103",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210450",
+      "name": "SHUSHUFINDI",
+      "canton": "2104",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "210451",
+      "name": "LIMONCOCHA",
+      "canton": "2104",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210452",
+      "name": "PAÑACOCHA",
+      "canton": "2104",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210453",
+      "name": "SAN ROQUE",
+      "canton": "2104",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210454",
+      "name": "SAN PEDRO DE LOS COFÁNES",
+      "canton": "2104",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210455",
+      "name": "SIETE DE JULIO",
+      "canton": "2104",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210456",
+      "name": "LA MAGDALENA",
+      "canton": "2104",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210457",
+      "name": "LA PRIMAVERA",
+      "canton": "2104",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210550",
+      "name": "LA BONITA",
+      "canton": "2105",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "210551",
+      "name": "EL PLAYÓN DE SAN FRANCISCO",
+      "canton": "2105",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210552",
+      "name": "LA SOFÍA",
+      "canton": "2105",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210553",
+      "name": "ROSA FLORIDA",
+      "canton": "2105",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210554",
+      "name": "SANTA BÁRBARA",
+      "canton": "2105",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210650",
+      "name": "EL DORADO DE CASCALES",
+      "canton": "2106",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "210651",
+      "name": "SANTA ROSA DE SUCUMBÍOS",
+      "canton": "2106",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210652",
+      "name": "SEVILLA",
+      "canton": "2106",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210653",
+      "name": "NUEVA TRONCAL",
+      "canton": "2106",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210750",
+      "name": "TARAPOA",
+      "canton": "2107",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "210751",
+      "name": "CUYABENO",
+      "canton": "2107",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "210752",
+      "name": "AGUAS NEGRAS",
+      "canton": "2107",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220150",
+      "name": "EL COCA",
+      "canton": "2201",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "220151",
+      "name": "DAYUMA",
+      "canton": "2201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220152",
+      "name": "TARACOA",
+      "canton": "2201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220153",
+      "name": "ALEJANDRO LABAKA",
+      "canton": "2201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220154",
+      "name": "EL DORADO",
+      "canton": "2201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220155",
+      "name": "EL EDÉN",
+      "canton": "2201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220156",
+      "name": "GARCÍA MORENO",
+      "canton": "2201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220157",
+      "name": "INÉS ARANGO",
+      "canton": "2201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220158",
+      "name": "LA BELLEZA",
+      "canton": "2201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220159",
+      "name": "NUEVO PARAÍSO",
+      "canton": "2201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220160",
+      "name": "SAN JOSÉ DE GUAYUSA",
+      "canton": "2201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220161",
+      "name": "SAN LUIS DE ARMENIA",
+      "canton": "2201",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220250",
+      "name": "NUEVO ROCAFUERTE",
+      "canton": "2202",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "220251",
+      "name": "CAPITÁN AUGUSTO RIVADENEYRA",
+      "canton": "2202",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220252",
+      "name": "CONONACO",
+      "canton": "2202",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220253",
+      "name": "SANTA MARÍA DE HUIRIRIMA",
+      "canton": "2202",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220255",
+      "name": "YASUNÍ",
+      "canton": "2202",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220350",
+      "name": "LA JOYA DE LOS SACHAS",
+      "canton": "2203",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "220351",
+      "name": "ENOKANQUI",
+      "canton": "2203",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220352",
+      "name": "POMPEYA",
+      "canton": "2203",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220353",
+      "name": "SAN CARLOS",
+      "canton": "2203",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220354",
+      "name": "SAN SEBASTIÁN DEL COCA",
+      "canton": "2203",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220355",
+      "name": "LAGO SAN PEDRO",
+      "canton": "2203",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220356",
+      "name": "RUMIPAMBA",
+      "canton": "2203",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220357",
+      "name": "TRES DE NOVIEMBRE",
+      "canton": "2203",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220358",
+      "name": "UNIÓN MILAGREÑA",
+      "canton": "2203",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220450",
+      "name": "LORETO",
+      "canton": "2204",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "220451",
+      "name": "ÁVILA",
+      "canton": "2204",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220452",
+      "name": "PUERTO MURIALDO",
+      "canton": "2204",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220453",
+      "name": "SAN JOSÉ DE PAYAMINO",
+      "canton": "2204",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220454",
+      "name": "SAN JOSÉ DE DAHUANO",
+      "canton": "2204",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "220455",
+      "name": "SAN VICENTE DE HUATICOCHA",
+      "canton": "2204",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "230150",
+      "name": "SANTO DOMINGO DE LOS COLORADOS",
+      "canton": "2301",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "230151",
+      "name": "ALLURIQUÍN",
+      "canton": "2301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "230152",
+      "name": "PUERTO LIMÓN",
+      "canton": "2301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "230153",
+      "name": "LUZ DE AMÉRICA",
+      "canton": "2301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "230154",
+      "name": "SAN JACINTO DEL BÚA",
+      "canton": "2301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "230155",
+      "name": "VALLE HERMOSO",
+      "canton": "2301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "230156",
+      "name": "EL ESFUERZO",
+      "canton": "2301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "230157",
+      "name": "SANTA MARÍA DEL TOACHI",
+      "canton": "2301",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "230250",
+      "name": "LA CONCORDIA",
+      "canton": "2302",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "230251",
+      "name": "MONTERREY",
+      "canton": "2302",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "230252",
+      "name": "LA VILLEGAS",
+      "canton": "2302",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "230253",
+      "name": "PLAN PILOTO",
+      "canton": "2302",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "240150",
+      "name": "SANTA ELENA",
+      "canton": "2401",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "240151",
+      "name": "ATAHUALPA",
+      "canton": "2401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "240152",
+      "name": "COLONCHE",
+      "canton": "2401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "240153",
+      "name": "CHANDUY",
+      "canton": "2401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "240154",
+      "name": "MANGLARALTO",
+      "canton": "2401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "240155",
+      "name": "SIMÓN BOLÍVAR",
+      "canton": "2401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "240156",
+      "name": "SAN JOSÉ DE ANCÓN",
+      "canton": "2401",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "240250",
+      "name": "LA LIBERTAD",
+      "canton": "2402",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "240350",
+      "name": "SALINAS",
+      "canton": "2403",
+      "kind": "CABECERA CANTONAL"
+    },
+    {
+      "code": "240351",
+      "name": "ANCONCITO",
+      "canton": "2403",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "240352",
+      "name": "JOSÉ LUIS TAMAYO",
+      "canton": "2403",
+      "kind": "PARROQUIA RURAL"
+    },
+    {
+      "code": "900651",
+      "name": "ZONA EN ESTUDIO: JUVAL (CAÑAR-CHIMBORAZO)",
+      "canton": "9006",
+      "kind": "ZONA EN ESTUDIO"
+    }
+  ]
+}

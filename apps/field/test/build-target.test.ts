@@ -191,8 +191,12 @@ describe("the native build identity", () => {
      * The photograph hold (ADR-032: a capture taken before its visit was started said nothing
      * about why it could not be sent) makes each of those a new artefact again, so each code
      * moves once more and the floor moves with it.
+     *
+     * 10 December 2026: staging moves to **13** for the three sheets in one project (ADR-026 as
+     * amended). The floor follows the committed number, and the artefact published that day is
+     * read back with `tooling/scripts/verify-field-apk.mjs --expect-version-code 13`.
      */
-    expect(staging.android?.versionCode).toBeGreaterThanOrEqual(12);
+    expect(staging.android?.versionCode).toBeGreaterThanOrEqual(13);
     expect(demo.android?.versionCode).toBeGreaterThanOrEqual(4);
     expect(production.android?.versionCode).toBeGreaterThanOrEqual(4);
   });

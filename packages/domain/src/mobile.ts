@@ -30,6 +30,38 @@ export {
 } from "./field/answers";
 export type { AnswerInput } from "./field/answers";
 
+/* What a question asks for beyond its type, and the list a technician works through (ADR-042). */
+export {
+  ANSWER_ISSUE_CODES,
+  DEFAULT_CONSTRAINTS,
+  incompatibleTerritorialAnswers,
+  isApplicable,
+  isRealDate,
+  reviewSubmission,
+} from "./field/review";
+export type {
+  AnswerFormat,
+  AnswerIssue,
+  AnswerIssueCode,
+  CatalogKind,
+  QuestionApplicability,
+  QuestionCatalog,
+  QuestionConstraints,
+  ReviewableQuestion,
+  ReviewOptions,
+  TerritoryLookup,
+} from "./field/review";
+
+export {
+  buildTerritoryIndex,
+  isStudyZone,
+  normaliseForSearch,
+  TERRITORY_LEVELS,
+  TERRITORY_STUDY_ZONE,
+  territoryOptionLabel,
+} from "./field/territory";
+export type { TerritoryCatalogue, TerritoryIndex, TerritoryOption } from "./field/territory";
+
 export {
   CHOICE_QUESTION_TYPES,
   isChoiceQuestion,

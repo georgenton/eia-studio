@@ -16,6 +16,8 @@ import { z } from "zod";
 import { recordAudit } from "../audit/record";
 import { withFieldContext } from "./context";
 
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * Deciding who goes where.
  *
@@ -136,7 +138,21 @@ export interface AssignmentBoard {
   readonly campaignId: string;
   readonly campaignName: string;
   readonly campaignStatus: string;
+  /** Which sheet this campaign asks. A project runs one campaign per instrument (0065). */
+  readonly instrumentName: string;
+  readonly surveyVersionLabel: string;
   readonly rows: ReadonlyArray<AssignmentBoardRow>;
+  /** Every campaign of the project, so the surface can say which instrument is being assigned. */
+  readonly choices: ReadonlyArray<CampaignChoice>;
+}
+
+/** One instrument a coordinator can switch the board to. */
+export interface CampaignChoice {
+  readonly campaignId: string;
+  readonly campaignName: string;
+  readonly campaignStatus: string;
+  readonly instrumentName: string;
+  readonly assignedCount: number;
 }
 
 /**
@@ -157,14 +173,24 @@ export async function loadAssignmentBoard(
   const projectId = requireProject(ctx);
 
   return withFieldContext(db, ctx, async (tx) => {
-    const campaigns = await tx.execute<{ id: string; name: string; status: string }>(sql`
-      select id, name, status::text as status
-        from app.survey_campaign
-       where tenant_id = ${ctx.tenantId} and project_id = ${projectId} and id = ${campaignId}
+    const campaigns = await tx.execute<{
+      id: string;
+      name: string;
+      status: string;
+      instrument_name: string;
+      version_label: string;
+    }>(sql`
+      select c.id, c.name, c.status::text as status,
+             t.name as instrument_name, v.version_label
+        from app.survey_campaign c
+        join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+        join app.survey_template t on t.tenant_id = v.tenant_id and t.id = v.template_id
+       where c.tenant_id = ${ctx.tenantId} and c.project_id = ${projectId} and c.id = ${campaignId}
        limit 1
     `);
     const campaign = campaigns.rows[0];
     if (!campaign) throw new NotFound("survey campaign");
+    const choices = await readCampaignChoices(tx, ctx.tenantId, projectId);
 
     const rows = await tx.execute<{
       parcel_id: string;
@@ -210,6 +236,9 @@ export async function loadAssignmentBoard(
       campaignId: campaign.id,
       campaignName: campaign.name,
       campaignStatus: campaign.status,
+      instrumentName: campaign.instrument_name,
+      surveyVersionLabel: campaign.version_label,
+      choices,
       rows: rows.rows.map((row) => ({
         parcelId: row.parcel_id,
         parcelCode: row.parcel_code,
@@ -510,20 +539,77 @@ async function readTechnician(
 export async function loadCurrentAssignmentBoard(
   db: Database,
   ctx: RequestContext,
+  /**
+   * Which instrument to assign, when the surface has been told.
+   *
+   * A project runs one campaign per sheet (migration 0065), so «the current campaign» is no longer
+   * a single row and a surface that picked one for the coordinator would quietly hide the other
+   * two — which is how three published questionnaires came to have one reachable. An id that is
+   * not this project's is ignored rather than trusted (`loadAssignmentBoard` would 404 on it, and
+   * the honest outcome of a stale link is the default board).
+   */
+  campaignId?: string | null,
 ): Promise<AssignmentBoard | null> {
   requireCapability(ctx, "field.surveys");
   requirePermission(ctx, "field.assignments.manage");
   const projectId = requireProject(ctx);
 
-  const campaignId = await withFieldContext(db, ctx, async (tx) => {
+  const resolved = await withFieldContext(db, ctx, async (tx) => {
+    if (campaignId !== null && campaignId !== undefined && UUID_SHAPE.test(campaignId)) {
+      const named = await tx.execute<{ id: string }>(sql`
+        select id from app.survey_campaign
+         where tenant_id = ${ctx.tenantId} and project_id = ${projectId} and id = ${campaignId}
+         limit 1
+      `);
+      const found = named.rows[0]?.id;
+      if (found !== undefined) return found;
+    }
     const rows = await tx.execute<{ id: string }>(sql`
       select id from app.survey_campaign
        where tenant_id = ${ctx.tenantId} and project_id = ${projectId}
-       order by (status = 'ACTIVE') desc, activated_at desc nulls last, created_at desc
+       order by (status = 'ACTIVE') desc, activated_at asc nulls last, created_at desc
        limit 1
     `);
     return rows.rows[0]?.id ?? null;
   });
-  if (campaignId === null) return null;
-  return loadAssignmentBoard(db, ctx, campaignId);
+  if (resolved === null) return null;
+  return loadAssignmentBoard(db, ctx, resolved);
+}
+
+/**
+ * Every campaign of the project, current ones first, each with how much work it already carries.
+ *
+ * `assignedCount` excludes cancellations and correction revisits for the same reason the board's
+ * rows do: it answers *how much of this sheet has been handed out*, and a revisit is a different
+ * act with its own surface (ADR-038).
+ */
+async function readCampaignChoices(
+  tx: DbTx,
+  tenantId: string,
+  projectId: string,
+): Promise<ReadonlyArray<CampaignChoice>> {
+  const rows = await tx.execute<{
+    id: string;
+    name: string;
+    status: string;
+    instrument_name: string;
+    assigned: number;
+  }>(sql`
+    select c.id, c.name, c.status::text as status, t.name as instrument_name,
+           (select count(*)::int from app.field_assignment fa
+             where fa.tenant_id = c.tenant_id and fa.campaign_id = c.id
+               and fa.status <> 'CANCELLED' and fa.corrects_assignment_id is null) as assigned
+      from app.survey_campaign c
+      join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+      join app.survey_template t on t.tenant_id = v.tenant_id and t.id = v.template_id
+     where c.tenant_id = ${tenantId} and c.project_id = ${projectId}
+     order by (c.status = 'ACTIVE') desc, c.activated_at asc nulls last, c.created_at desc
+  `);
+  return rows.rows.map((row) => ({
+    campaignId: row.id,
+    campaignName: row.name,
+    campaignStatus: row.status,
+    instrumentName: row.instrument_name,
+    assignedCount: row.assigned,
+  }));
 }

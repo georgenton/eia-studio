@@ -123,3 +123,23 @@
   line-height: 1.45;
   color: var(--eia-warn-text);
 }
+
+/* The sheet a group of cards belongs to; drawn only when a technician holds more than one. */
+.instrument {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-text);
+  text-transform: none;
+}
+
+.instrumentCount {
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--color-text-muted);
+}

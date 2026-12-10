@@ -194,6 +194,8 @@ export const messages = {
     myWorkEmptyNote:
       "No tienes asignaciones en campañas activas. Cuando el coordinador te asigne predios, aparecerán aquí.",
     myWorkSummary: "{total} asignaciones · {pending} por completar",
+    myWorkInstrumentCount: "{count} fichas distintas",
+    myWorkGroupSummary: "{total} predios · {pending} por completar",
     viewSubmittedForm: "Ver ficha enviada",
     continueForm: "Continuar ficha",
     continueVisit: "Continuar visita",
@@ -216,7 +218,74 @@ export const messages = {
     saveDraft: "Guardar borrador",
     submitting: "Enviando…",
     submitForm: "Enviar ficha",
-    questionRequired: "Esta pregunta es obligatoria.",
+    questionCount: "{count} preguntas",
+    /* ---- Qué falta, pregunta por pregunta (Bloque 4 del encargo de campo) ---- */
+    issue: {
+      required: "Falta responder esta pregunta.",
+      required_blank: "Escribe una respuesta: lo que hay son sólo espacios.",
+      required_choice: "Selecciona al menos una opción.",
+      expected_text: "Esta pregunta espera texto.",
+      expected_number: "Escribe un número.",
+      expected_integer: "Escribe un número entero, sin decimales (escribiste {value}).",
+      expected_date: "«{value}» no es una fecha real. Elige el día en el calendario.",
+      expected_option: "Elige una de las opciones de la ficha.",
+      unknown_option: "«{option}» no es una opción de esta versión del cuestionario.",
+      duplicate_option: "«{option}» está seleccionada dos veces.",
+      too_long: "La respuesta supera el máximo de {max} caracteres (tiene {length}).",
+      below_min: "El valor mínimo de esta pregunta es {min}.",
+      above_max: "El valor máximo de esta pregunta es {max}.",
+      before_min_date: "La fecha no puede ser anterior al {min}.",
+      after_max_date: "La fecha no puede ser posterior al {max}.",
+      future_date: "La fecha no puede ser posterior a hoy ({today}).",
+      identifier_not_digits:
+        "Escribe sólo dígitos, sin puntos ni guiones. Los ceros iniciales se conservan.",
+      phone_not_digits: "Escribe el teléfono con dígitos; se admiten espacios, + y guiones.",
+      catalog_unknown_code: "Esa opción no está en el catálogo oficial.",
+      catalog_parent_missing: "Elige primero {parent}.",
+      catalog_parent_mismatch: "Esta opción no pertenece a {parent}. Vuelve a elegirla.",
+      unknown_question: "Esta pregunta ya no existe en la versión vigente del cuestionario.",
+      evaluation_answer_missing:
+        "Esta ficha todavía no registra nada observado en la visita. Responde al menos una " +
+        "pregunta de la evaluación; «NO» y un cero también son respuestas.",
+    },
+    /* ---- El resumen al enviar ---- */
+    review: {
+      one: "Hay 1 campo por revisar",
+      many: "Hay {count} campos por revisar",
+      lead: "La ficha y todas sus respuestas se conservan. Toca cada punto para ir a la pregunta.",
+      goTo: "Ir a la pregunta",
+      keepEditing: "Seguir editando",
+      saveDraftInstead: "Guardar borrador",
+      close: "Cerrar",
+      allClear: "No queda nada por revisar.",
+      inSection: "en {section}",
+      noSection: "sin apartado",
+      serverRejected:
+        "El servidor no aceptó la ficha. Las respuestas y las fotografías se conservan; corrige lo indicado y vuelve a enviar.",
+    },
+    /* ---- Navegación por apartados ---- */
+    sections: {
+      index: "Apartados",
+      indexHint: "Toca un apartado para ir a él. Las respuestas se conservan al moverte.",
+      position: "Apartado {current} de {total}",
+      previous: "Apartado anterior",
+      next: "Apartado siguiente",
+      all: "Ver toda la ficha",
+      withIssues: "{count} por revisar",
+      answered: "{answered} de {total} respondidas",
+      ungrouped: "Sin apartado",
+    },
+    /* ---- Despliegues geográficos ---- */
+    territory: {
+      chooseFirst: "Elige primero {parent}.",
+      search: "Escribe para buscar…",
+      noMatches: "Ningún resultado.",
+      cleared: "Cambiaste {parent}, así que {child} ya no corresponde. Vuelve a elegirlo.",
+      catalogSource: "Catálogo oficial {source} · edición {edition}",
+      missingCatalog:
+        "El catálogo territorial no está descargado en este teléfono. Conéctate y pulsa «Actualizar trabajo asignado»; lo que ya escribiste se conserva.",
+      notApplicable: "No aplica según la respuesta anterior; se conserva lo que ya escribiste.",
+    },
     /* ---- Abrir la operación de campo ---- */
     campaign: {
       createTitle: "Abrir campaña",
@@ -246,6 +315,8 @@ export const messages = {
     },
     /* ---- Asignación de levantamientos (bloque 3) ---- */
     assignments: {
+      instrumentPicker: "Ficha que se está asignando",
+      instrumentAssigned: "{count} predios asignados",
       title: "Asignación de predios",
       lead: "Quién levanta cada predio de la campaña. Se decide aquí; no hay reparto automático.",
       parcel: "Predio",
@@ -1075,6 +1146,8 @@ export const messages = {
       "El cuestionario de esta campaña todavía no está publicado. Sólo se captura contra una versión publicada, porque un borrador aún puede cambiar bajo las respuestas ya dadas.",
     campaignNotActivatableNoAssignments:
       "Esta campaña no tiene predios asignados, así que no se le ha pedido trabajo a nadie. Asigna al menos un predio y vuelve a activarla.",
+    campaignNotActivatableSameInstrument:
+      "Este proyecto ya tiene una campaña vigente con esta misma ficha. Ciérrala antes de activar otra, para que la campaña que se ejecutó conserve su propio registro. Las campañas de las demás fichas no se ven afectadas.",
     noAssignmentAccess: "No tienes acceso a esta asignación.",
     checkPayload: "Revisa los datos enviados.",
     qualityRun: "Revisión ejecutada: {parts}.",
@@ -1972,6 +2045,27 @@ export const messages = {
     },
   },
   mobile: {
+    /* ---- El calendario, y lo que no hace ---- */
+    date: {
+      choose: "Elegir fecha",
+      hint: "Abre el calendario. Cancelar conserva la respuesta anterior.",
+      previousMonth: "Mes anterior",
+      nextMonth: "Mes siguiente",
+      chooseYear: "Tocar para elegir el año",
+      clear: "Quitar la fecha",
+      weekday: { mon: "L", tue: "M", wed: "X", thu: "J", fri: "V", sat: "S", sun: "D" },
+    },
+    /* ---- Lo que falta, en el teléfono ---- */
+    review: {
+      submitBlocked: "No se envió: hay respuestas por revisar.",
+      goToSection: "Ir al apartado",
+    },
+    /* ---- Elegir de un catálogo oficial ---- */
+    pick: {
+      choose: "Elegir",
+      clear: "Quitar",
+      title: "Elegir de la lista oficial",
+    },
     appName: "EIA Field",
     /* ---- Socializaciones (bloque 3.1, ADR-041) ---- */
     invitations: "Invitaciones",
@@ -2126,6 +2220,7 @@ export const messages = {
     lastSync: "Última sincronización: {when}",
     neverSynced: "Todavía no se ha sincronizado desde este dispositivo.",
     pendingCount: "{count} por sincronizar",
+    pendingOfTotal: "{pending} de {total} por completar",
     allSynced: "Todo sincronizado",
     noPending: "Sin pendientes",
     settings: "Ajustes",

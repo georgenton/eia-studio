@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 
 import { useI18n } from "@/components/i18n/locale-provider";
 import { assignParcelAction, reassignAssignmentAction } from "@/lib/field-work-actions";
+import { campaignStatusLabel } from "@/lib/labels";
 
 import styles from "./field-work.module.css";
 
@@ -54,8 +55,39 @@ export function AssignmentBoardSurface({
       <Panel>
         <PanelHeader label={t("field.assignments.title")} note={t("field.assignments.lead")} />
         <PanelBody>
+          {/*
+            One campaign per delivered sheet (migración 0065), so the board says which sheet is
+            being handed out and offers the others. Links rather than a control with state: a board
+            is a page, so the selection lives in the URL and can be sent to somebody.
+           */}
+          {board.choices.length > 1 ? (
+            <nav
+              aria-label={t("field.assignments.instrumentPicker")}
+              className={styles.instruments}
+            >
+              {board.choices.map((option) => (
+                <a
+                  aria-current={option.campaignId === board.campaignId ? "page" : undefined}
+                  className={
+                    option.campaignId === board.campaignId ? styles.instrumentCurrent : undefined
+                  }
+                  href={`/t/${tenant}/p/${project}/field/assignments?campaign=${option.campaignId}`}
+                  key={option.campaignId}
+                >
+                  {option.instrumentName}
+                  <small>
+                    {campaignStatusLabel(t, option.campaignStatus)} ·{" "}
+                    {t("field.assignments.instrumentAssigned", {
+                      count: String(option.assignedCount),
+                    })}
+                  </small>
+                </a>
+              ))}
+            </nav>
+          ) : null}
           <p className={styles.muted}>
-            {board.campaignName} · {board.campaignStatus}
+            {board.instrumentName} · {board.campaignName} ·{" "}
+            {campaignStatusLabel(t, board.campaignStatus)} · {board.surveyVersionLabel}
           </p>
 
           {board.rows.map((row) => {

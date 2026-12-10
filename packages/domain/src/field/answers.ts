@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { InvalidInput } from "../core/errors";
 import { isChoiceQuestion, type QuestionType, type SurveyQuestionDefinition } from "./survey";
+import { isRealDate, reviewSubmission, type ReviewOptions } from "./review";
 
 /**
  * Typed answers (design v0.2 §05).
@@ -143,8 +144,8 @@ export function validateAnswer(question: SurveyQuestionDefinition, input: Answer
       if (input.kind !== "date") {
         throw new AnswerTypeMismatch(question.code, "DATE expects an ISO date, YYYY-MM-DD");
       }
-      const parsed = new Date(`${input.value}T00:00:00.000Z`);
-      if (Number.isNaN(parsed.getTime())) {
+      // The same round-trip the review uses: 31 February parses, and rolls into March.
+      if (!isRealDate(input.value)) {
         throw new AnswerTypeMismatch(question.code, `"${input.value}" is not a real date`);
       }
       return;
@@ -195,24 +196,42 @@ export function validateAnswer(question: SurveyQuestionDefinition, input: Answer
 export function assertSubmissionComplete(
   questions: ReadonlyArray<SurveyQuestionDefinition>,
   answers: ReadonlyMap<string, AnswerInput>,
+  options: ReviewOptions = {},
 ): void {
-  const byCode = new Map(questions.map((question) => [question.code, question]));
+  /*
+   * One implementation of the rules, two shapes of answer.
+   *
+   * `reviewSubmission` lists every problem for a person to work through; this function turns that
+   * list into the first exception a boundary can refuse with. They cannot drift apart, because
+   * there is nothing here to drift: the checks all live there (`review.ts`).
+   */
+  const issues = reviewSubmission(questions, answers, options);
+  if (issues.length === 0) return;
 
-  for (const [code, input] of answers) {
-    const question = byCode.get(code);
-    if (!question) {
-      throw new AnswerTypeMismatch(code, "this question does not exist in this survey version");
-    }
-    validateAnswer(question, input);
+  const unknown = issues.find((issue) => issue.code === "unknown_question");
+  if (unknown) {
+    throw new AnswerTypeMismatch(
+      unknown.questionCode,
+      "this question does not exist in this survey version",
+    );
   }
 
-  const missing = questions
-    .filter((question) => {
-      if (!question.required) return false;
-      const input = answers.get(question.code);
-      return input === undefined || isBlank(input);
-    })
-    .map((question) => question.code);
+  const missing = issues
+    .filter(
+      (issue) =>
+        issue.code === "required" ||
+        issue.code === "required_blank" ||
+        issue.code === "required_choice",
+    )
+    .map((issue) => issue.questionCode);
+
+  const other = issues.find(
+    (issue) =>
+      issue.code !== "required" &&
+      issue.code !== "required_blank" &&
+      issue.code !== "required_choice",
+  );
+  if (other) throw new AnswerTypeMismatch(other.questionCode, other.code);
 
   if (missing.length > 0) throw new RequiredAnswerMissing(missing);
 }

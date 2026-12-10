@@ -1,9 +1,18 @@
 import type { PackQuestion, WireAnswer } from "@eia/field-sync-contract";
+import {
+  buildTerritoryIndex,
+  isApplicable,
+  type ReviewableQuestion,
+  type TerritoryIndex,
+} from "@eia/domain/mobile";
 import * as Crypto from "expo-crypto";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
 
-import { validateSubmission, type FieldIssue } from "../core/answers";
+import { CatalogField } from "../components/catalog-field";
+import { DateField } from "../components/date-field";
+import { reviewAnswers, toReviewableQuestion, type ReviewedIssue } from "../core/answers";
+import { parseWrittenNumber } from "../core/numbers";
 import { localizedSections, type LocalizedQuestion } from "../core/localized-question";
 import { surveyDraftCommand, surveySubmitCommand } from "../core/commands";
 import { fieldConfig } from "../config";
@@ -17,16 +26,36 @@ import { Body, Button, Card, Chip, Heading, Label, Notice, Screen, Title } from 
 /**
  * The questionnaire, rendered from the downloaded version and validated with the server's rules.
  *
+ * ## What the November field test changed here
+ *
+ * A technician filled the official affectations sheet — seventy-nine questions — as one unbroken
+ * scroll, typed dates into a plain line, and could not find out why a submit did not go through.
+ * So: the sheet is walked **one apartado at a time** with its position on screen, a date is tapped
+ * on a calendar, a number keeps what was typed when it cannot be read as one, and a refused submit
+ * opens the list of everything that needs attention, each entry a control that jumps to the
+ * question it names.
+ *
  * ## Two buttons, two different promises
  *
  * *Guardar borrador* means **this device will not lose it**: every answer is already in the
  * encrypted local database as it is typed, and the draft survives the app being killed.
  *
  * *Enviar en el dispositivo* means **the technician is finished**. It runs the domain's own
- * `assertSubmissionComplete`, freezes the answers, and queues the submit. It does *not* mean the
- * server has it, and the screen never says it does — that sentence is reserved for an
- * acknowledgement.
+ * review — the same rules the server runs — freezes the answers and queues the submit. It does
+ * *not* mean the server has it, and the screen never says it does.
  */
+/**
+ * The packed rows counted by territorial type.
+ *
+ * The catalogue's own artefact carries this breakdown; a pack carries the rows, so the phone
+ * recounts them rather than being told a total it cannot check.
+ */
+function tally(rows: ReadonlyArray<{ readonly kind: string }>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const row of rows) out[row.kind] = (out[row.kind] ?? 0) + 1;
+  return out;
+}
+
 export function SurveyScreen({
   assignmentId,
   onBack,
@@ -36,16 +65,65 @@ export function SurveyScreen({
 }) {
   const t = useT();
   const { locale } = useLocaleState();
-  const { db, pack, assignments, refresh } = useField();
+  const { db, packForAssignment, workPack, assignments, refresh } = useField();
   const assignment = assignments.find((row) => row.id === assignmentId);
+  /*
+   * The questionnaire of **this** assignment, not «the» questionnaire (migración 0065). A project
+   * can run one campaign per delivered sheet, and filling in precio comercial against the
+   * afectaciones form would store answers to questions nobody was asked.
+   */
+  const pack = packForAssignment(assignmentId);
   const [answers, setAnswers] = useState<Record<string, WireAnswer>>({});
-  const [issues, setIssues] = useState<ReadonlyArray<FieldIssue>>([]);
+  const [raw, setRaw] = useState<Record<string, string>>({});
+  const [reviewing, setReviewing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [sectionIndex, setSectionIndex] = useState(0);
+  const [focusCode, setFocusCode] = useState<string | null>(null);
+  const scrollRef = useRef<ScrollView | null>(null);
+  const offsets = useRef<Record<string, number>>({});
 
   const surveyId = assignment?.localSurveyId ?? null;
-  const questions = pack?.campaign.surveyVersion.questions ?? [];
+  const questions = useMemo(() => pack?.campaign.surveyVersion.questions ?? [], [pack]);
   const editable = assignment ? isLocallyEditable(assignment.surveyState) : false;
+
+  const territory = useMemo<TerritoryIndex | null>(() => {
+    const catalogue = workPack?.catalogues?.territory ?? null;
+    if (!catalogue) return null;
+    // The pack carries the lists; the index is the domain's own reader of them.
+    return buildTerritoryIndex({
+      catalogue: "ec-dpa",
+      edition: catalogue.edition,
+      source: {
+        publisher: catalogue.sourceLabel,
+        dataset: catalogue.sourceLabel,
+        portal: "https://www.datosabiertos.gob.ec",
+        resourceUrl: "",
+        retrievedOn: "1970-01-01",
+        fileSha256: "0".repeat(64),
+        fileName: "pack",
+      },
+      counts: {
+        provinces: catalogue.provinces.length,
+        cantons: catalogue.cantons.length,
+        parishes: catalogue.parishes.length,
+      },
+      breakdown: {
+        provinces: tally(catalogue.provinces),
+        cantons: tally(catalogue.cantons),
+        parishes: tally(catalogue.parishes),
+      },
+      provinces: [...catalogue.provinces],
+      cantons: [...catalogue.cantons],
+      parishes: [...catalogue.parishes],
+    });
+  }, [workPack]);
+
+  const reviewable = useMemo<ReadonlyArray<ReviewableQuestion>>(
+    () => questions.map(toReviewableQuestion),
+    [questions],
+  );
+  const sections = useMemo(() => localizedSections(questions, locale), [questions, locale]);
 
   useEffect(() => {
     if (!db || !surveyId) return;
@@ -55,11 +133,27 @@ export function SurveyScreen({
     });
   }, [db, surveyId]);
 
+  /*
+   * Recomputed as answers change once the technician has asked to send, so corrections visibly
+   * clear the list. Derived rather than stored: a list of problems held in state is a list that
+   * can disagree with the answers it describes.
+   */
+  const issues = useMemo<ReadonlyArray<ReviewedIssue>>(
+    () => (reviewing ? reviewAnswers(questions, answers, raw, t, territory) : []),
+    [reviewing, questions, answers, raw, t, territory],
+  );
+
   // Plain function rather than `useCallback`: the React Compiler memoizes it, and a manual
   // dependency list here fights it for no benefit.
-  const setAnswer = async (question: PackQuestion, answer: WireAnswer) => {
+  const setAnswer = async (question: PackQuestion, answer: WireAnswer, rawText?: string) => {
     if (!db || !surveyId) return;
     setAnswers((current) => ({ ...current, [question.code]: answer }));
+    setRaw((current) => {
+      const next = { ...current };
+      if (rawText === undefined) delete next[question.code];
+      else next[question.code] = rawText;
+      return next;
+    });
     // Written as it is typed. A draft that only exists in React state is a draft that a phone
     // call, a battery, or the OS reclaiming memory can take away.
     await saveAnswer(db, surveyId, question.code, answer);
@@ -105,8 +199,8 @@ export function SurveyScreen({
 
   const submitLocally = async () => {
     if (!db) return;
-    const found = validateSubmission(questions, answers);
-    setIssues(found);
+    setReviewing(true);
+    const found = reviewAnswers(questions, answers, raw, t, territory);
     if (found.length > 0) {
       setMessage(null);
       return;
@@ -135,53 +229,142 @@ export function SurveyScreen({
     await refresh();
   };
 
+  /** Take the technician to a question: its apartado, then its place on the screen. */
+  const goToQuestion = (code: string) => {
+    const index = sections.findIndex((group) =>
+      group.questions.some((question) => question.code === code),
+    );
+    if (index >= 0) setSectionIndex(index);
+    setFocusCode(code);
+    // The layout for that section has not happened yet; the offset is read after it does.
+    setTimeout(() => {
+      const offset = offsets.current[code];
+      if (offset !== undefined)
+        scrollRef.current?.scrollTo({ y: Math.max(offset - 80, 0), animated: true });
+    }, 120);
+  };
+
+  const current = sections[Math.min(sectionIndex, Math.max(sections.length - 1, 0))];
+  const issuesBySection = sections.map(
+    (group) =>
+      issues.filter((issue) => group.questions.some((q) => q.code === issue.questionCode)).length,
+  );
+
   return (
     <Screen>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        ref={scrollRef}
+      >
         <View style={styles.header}>
-          <Label>
-            {t("mobile.parcel")} {assignment.parcelCode}
-          </Label>
+          <Label>{pack.campaign.name}</Label>
           <Title>{pack.campaign.surveyVersion.templateName}</Title>
-          <Chip text={`${t("common.version")} ${pack.campaign.surveyVersion.versionLabel}`} />
+          <View style={styles.headerFacts}>
+            <Chip text={`${t("common.version")} ${pack.campaign.surveyVersion.versionLabel}`} />
+            <Chip text={`${t("mobile.parcel")} ${assignment.parcelCode}`} />
+            <Chip text={t("field.questionCount", { count: questions.length })} />
+          </View>
         </View>
 
         {!editable ? <Notice text={t("mobile.readOnlyNotice")} tone="warn" /> : null}
         {message ? <Notice text={message} tone="ok" /> : null}
-        {issues.length > 0 ? (
-          <Notice
-            text={t("mobile.validationFailed", {
-              details: issues.map((issue) => issue.message).join(" "),
-            })}
-            tone="crit"
-          />
+
+        {reviewing && issues.length > 0 ? (
+          <Card>
+            <Heading>
+              {issues.length === 1
+                ? t("field.review.one")
+                : t("field.review.many", { count: issues.length })}
+            </Heading>
+            <Body muted>{t("field.review.lead")}</Body>
+            <View style={styles.issueList}>
+              {issues.map((issue) => (
+                <Pressable
+                  accessibilityHint={t("field.review.goTo")}
+                  accessibilityRole="button"
+                  key={`${issue.questionCode}:${issue.code}`}
+                  onPress={() => goToQuestion(issue.questionCode)}
+                  style={styles.issue}
+                >
+                  <Body>{issue.prompt}</Body>
+                  <Label>{issue.message}</Label>
+                </Pressable>
+              ))}
+            </View>
+          </Card>
         ) : null}
 
-        {/*
-            Grouped by heading (ADR-037), derived from the questions rather than sent as a
-            structure. A long form reads as a form; the order, the codes and what an answer means
-            are exactly what they were before headings existed.
-        */}
-        {loaded
-          ? localizedSections(questions, locale).map((group, index) => (
-              <View key={group.section ?? `__ungrouped_${index}`} style={styles.section}>
-                {group.section !== null ? <Heading>{group.section}</Heading> : null}
-                {group.questions.map((localized) => {
-                  const question = questions.find((entry) => entry.code === localized.code)!;
-                  return (
-                    <QuestionField
-                      answer={answers[question.code]}
-                      editable={editable}
-                      key={question.code}
-                      localized={localized}
-                      onChange={(value) => void setAnswer(question, value)}
-                      question={question}
-                    />
-                  );
+        {loaded && current ? (
+          <>
+            <View style={styles.sectionBar}>
+              <Label>
+                {t("field.sections.position", {
+                  current: sectionIndex + 1,
+                  total: sections.length,
                 })}
-              </View>
-            ))
-          : null}
+              </Label>
+              <Heading>{current.section ?? t("field.sections.ungrouped")}</Heading>
+              {issuesBySection[sectionIndex] ? (
+                <Label>
+                  {t("field.sections.withIssues", { count: issuesBySection[sectionIndex] ?? 0 })}
+                </Label>
+              ) : null}
+            </View>
+
+            {current.questions.map((localized) => {
+              const question = questions.find((entry) => entry.code === localized.code)!;
+              const definition = reviewable.find((entry) => entry.code === localized.code);
+              const applicable =
+                definition === undefined || isApplicable(definition, toMap(answers));
+              return (
+                <View
+                  key={question.code}
+                  onLayout={(event) => {
+                    offsets.current[question.code] = event.nativeEvent.layout.y;
+                  }}
+                >
+                  <QuestionField
+                    answer={answers[question.code]}
+                    applicable={applicable}
+                    editable={editable}
+                    focused={focusCode === question.code}
+                    issue={issues.find((entry) => entry.questionCode === question.code)}
+                    locale={locale}
+                    localized={localized}
+                    onChange={(value, rawText) => void setAnswer(question, value, rawText)}
+                    prompts={questions}
+                    question={question}
+                    raw={raw[question.code]}
+                    territory={territory}
+                    territoryParent={parentCodeOf(question, answers)}
+                  />
+                </View>
+              );
+            })}
+
+            <View style={styles.sectionNav}>
+              <Button
+                disabled={sectionIndex === 0}
+                label={t("field.sections.previous")}
+                onPress={() => {
+                  setSectionIndex((index) => Math.max(index - 1, 0));
+                  scrollRef.current?.scrollTo({ y: 0, animated: true });
+                }}
+                tone="secondary"
+              />
+              <Button
+                disabled={sectionIndex >= sections.length - 1}
+                label={t("field.sections.next")}
+                onPress={() => {
+                  setSectionIndex((index) => Math.min(index + 1, sections.length - 1));
+                  scrollRef.current?.scrollTo({ y: 0, animated: true });
+                }}
+                tone="secondary"
+              />
+            </View>
+          </>
+        ) : null}
 
         {editable ? (
           <View style={styles.actions}>
@@ -203,38 +386,123 @@ export function SurveyScreen({
   );
 }
 
+function toMap(answers: Record<string, WireAnswer>) {
+  return new Map(Object.entries(answers));
+}
+
+/** The code the level above this one holds, so a cascade can narrow its list. */
+function parentCodeOf(question: PackQuestion, answers: Record<string, WireAnswer>): string | null {
+  const parent = question.catalog?.parentQuestionCode ?? null;
+  if (parent === null) return null;
+  const answer = answers[parent];
+  if (answer === undefined || answer.kind !== "text") return null;
+  return answer.value.trim() === "" ? null : answer.value.trim();
+}
+
 function QuestionField({
   question,
+  prompts,
   localized,
   answer,
+  raw,
+  issue,
+  applicable,
+  focused,
   editable,
+  locale,
+  territory,
+  territoryParent,
   onChange,
 }: {
   question: PackQuestion;
+  prompts: ReadonlyArray<PackQuestion>;
   localized: LocalizedQuestion;
   answer: WireAnswer | undefined;
+  raw: string | undefined;
+  issue: ReviewedIssue | undefined;
+  applicable: boolean;
+  focused: boolean;
   editable: boolean;
-  onChange: (answer: WireAnswer) => void;
+  locale: string;
+  territory: TerritoryIndex | null;
+  territoryParent: string | null;
+  onChange: (answer: WireAnswer, raw?: string) => void;
 }) {
+  const t = useT();
   return (
     <Card>
-      <Heading>
-        {localized.prompt}
-        {question.required ? " *" : ""}
-      </Heading>
-      {localized.helpText ? <Body muted>{localized.helpText}</Body> : null}
-      {renderControl(question, localized, answer, editable, onChange)}
+      <View style={[focused ? styles.focused : null, applicable ? null : styles.inactive]}>
+        <Heading>
+          {localized.prompt}
+          {question.required ? " *" : ""}
+        </Heading>
+        {localized.helpText ? <Body muted>{localized.helpText}</Body> : null}
+        {applicable ? null : <Label>{t("field.territory.notApplicable")}</Label>}
+        {renderControl({
+          question,
+          prompts,
+          localized,
+          answer,
+          raw,
+          editable: editable && applicable,
+          locale,
+          territory,
+          territoryParent,
+          onChange,
+        })}
+        {question.constraints?.unit ? <Label>{question.constraints.unit}</Label> : null}
+        {issue ? <Notice text={issue.message} tone="crit" /> : null}
+      </View>
     </Card>
   );
 }
 
-function renderControl(
-  question: PackQuestion,
-  localized: LocalizedQuestion,
-  answer: WireAnswer | undefined,
-  editable: boolean,
-  onChange: (answer: WireAnswer) => void,
-) {
+function renderControl({
+  question,
+  prompts,
+  localized,
+  answer,
+  raw,
+  editable,
+  locale,
+  territory,
+  territoryParent,
+  onChange,
+}: {
+  question: PackQuestion;
+  prompts: ReadonlyArray<PackQuestion>;
+  localized: LocalizedQuestion;
+  answer: WireAnswer | undefined;
+  raw: string | undefined;
+  editable: boolean;
+  locale: string;
+  territory: TerritoryIndex | null;
+  territoryParent: string | null;
+  onChange: (answer: WireAnswer, raw?: string) => void;
+}) {
+  const catalog = question.catalog ?? null;
+  if (catalog && catalog.kind !== "country") {
+    const parentPrompt =
+      catalog.parentQuestionCode === null
+        ? null
+        : (prompts.find((entry) => entry.code === catalog.parentQuestionCode)?.prompt ??
+          catalog.parentQuestionCode);
+    return (
+      <CatalogField
+        accessibilityLabel={localized.prompt}
+        editable={editable}
+        index={territory}
+        kind={catalog.kind}
+        onChange={(code) =>
+          onChange(code === null ? { kind: "blank" } : { kind: "text", value: code })
+        }
+        parentCode={territoryParent}
+        parentPrompt={parentPrompt}
+        value={answer?.kind === "text" ? answer.value : ""}
+      />
+    );
+  }
+
   switch (question.type) {
     case "BOOLEAN":
       return (
@@ -247,21 +515,24 @@ function renderControl(
       );
     case "INTEGER":
     case "DECIMAL":
+      /*
+       * What was typed stays typed. The previous version turned anything it could not read into a
+       * blank as the person wrote it, so `2,5` in a whole-number question erased itself and the
+       * correction they were about to make had nothing left to correct.
+       */
       return (
         <TextInput
           accessibilityLabel={localized.prompt}
           editable={editable}
-          inputMode="numeric"
+          inputMode={question.type === "INTEGER" ? "numeric" : "decimal"}
           onChangeText={(text) => {
-            const value = Number(text.replace(",", "."));
-            onChange(
-              text.trim() === "" || !Number.isFinite(value)
-                ? { kind: "blank" }
-                : { kind: "number", value },
-            );
+            const parsed = parseWrittenNumber(text);
+            if (parsed.kind === "blank") return onChange({ kind: "blank" });
+            if (parsed.kind === "unparseable") return onChange({ kind: "blank" }, text);
+            onChange({ kind: "number", value: parsed.value }, text);
           }}
           style={styles.input}
-          value={answer?.kind === "number" ? String(answer.value) : ""}
+          value={raw ?? (answer?.kind === "number" ? String(answer.value) : "")}
         />
       );
     case "SINGLE_CHOICE":
@@ -315,14 +586,19 @@ function renderControl(
     }
     case "DATE":
       return (
-        <TextInput
-          accessibilityLabel={`${localized.prompt} (AAAA-MM-DD)`}
+        <DateField
+          accessibilityLabel={localized.prompt}
           editable={editable}
-          onChangeText={(text) =>
-            onChange(text.trim() === "" ? { kind: "blank" } : { kind: "date", value: text.trim() })
+          locale={locale}
+          maxDate={
+            question.constraints?.maxDateIsToday
+              ? new Date().toISOString().slice(0, 10)
+              : (question.constraints?.maxDate ?? null)
           }
-          placeholder="AAAA-MM-DD"
-          style={styles.input}
+          minDate={question.constraints?.minDate ?? null}
+          onChange={(value) =>
+            onChange(value === null ? { kind: "blank" } : { kind: "date", value })
+          }
           value={answer?.kind === "date" ? answer.value : ""}
         />
       );
@@ -331,6 +607,13 @@ function renderControl(
         <TextInput
           accessibilityLabel={localized.prompt}
           editable={editable}
+          inputMode={
+            question.constraints?.format === "identifier" ||
+            question.constraints?.format === "phone"
+              ? "numeric"
+              : "text"
+          }
+          maxLength={question.constraints?.maxLength ?? undefined}
           multiline={question.type === "LONG_TEXT"}
           onChangeText={(text) => onChange({ kind: "text", value: text })}
           style={[styles.input, question.type === "LONG_TEXT" ? styles.inputLong : null]}
@@ -343,8 +626,22 @@ function renderControl(
 const styles = StyleSheet.create({
   content: { padding: theme.space.lg, gap: theme.space.md },
   header: { gap: theme.space.xs },
+  headerFacts: { flexDirection: "row", flexWrap: "wrap", gap: theme.space.xs },
+  sectionBar: { gap: 2, paddingTop: theme.space.sm },
+  sectionNav: { flexDirection: "row", gap: theme.space.sm },
   actions: { gap: theme.space.sm, marginTop: theme.space.md },
-  section: { gap: theme.space.md },
+  issueList: { gap: theme.space.xs, marginTop: theme.space.sm },
+  issue: {
+    minHeight: theme.touch,
+    justifyContent: "center",
+    paddingVertical: theme.space.xs,
+    paddingHorizontal: theme.space.sm,
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderRadius: theme.radius,
+  },
+  focused: { borderLeftWidth: 3, borderLeftColor: theme.accent, paddingLeft: theme.space.sm },
+  inactive: { opacity: 0.62 },
   input: {
     minHeight: theme.touch,
     borderWidth: 1,

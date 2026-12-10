@@ -190,6 +190,8 @@ export const messages: Messages = {
     myWorkEmptyNote:
       "You have no assignments in active campaigns. When the coordinator assigns you parcels, they will appear here.",
     myWorkSummary: "{total} assignments · {pending} to complete",
+    myWorkInstrumentCount: "{count} different sheets",
+    myWorkGroupSummary: "{total} parcels · {pending} to complete",
     viewSubmittedForm: "View the submitted form",
     continueForm: "Continue the form",
     continueVisit: "Continue the visit",
@@ -212,7 +214,73 @@ export const messages: Messages = {
     saveDraft: "Save draft",
     submitting: "Submitting…",
     submitForm: "Submit form",
-    questionRequired: "This question is required.",
+    questionCount: "{count} questions",
+    /* ---- What is missing, question by question ---- */
+    issue: {
+      required: "This question has no answer yet.",
+      required_blank: "Write an answer: what is there is only spaces.",
+      required_choice: "Select at least one option.",
+      expected_text: "This question expects text.",
+      expected_number: "Write a number.",
+      expected_integer: "Write a whole number, with no decimals (you wrote {value}).",
+      expected_date: "\u201c{value}\u201d is not a real date. Pick the day in the calendar.",
+      expected_option: "Choose one of the sheet's options.",
+      unknown_option: "\u201c{option}\u201d is not an option of this questionnaire version.",
+      duplicate_option: "\u201c{option}\u201d is selected twice.",
+      too_long: "The answer is over the maximum of {max} characters (it has {length}).",
+      below_min: "The lowest value for this question is {min}.",
+      above_max: "The highest value for this question is {max}.",
+      before_min_date: "The date cannot be earlier than {min}.",
+      after_max_date: "The date cannot be later than {max}.",
+      future_date: "The date cannot be later than today ({today}).",
+      identifier_not_digits: "Write digits only, with no dots or dashes. Leading zeros are kept.",
+      phone_not_digits: "Write the phone number in digits; spaces, + and dashes are allowed.",
+      catalog_unknown_code: "That entry is not in the official catalogue.",
+      catalog_parent_missing: "Choose {parent} first.",
+      catalog_parent_mismatch: "This entry does not belong to {parent}. Choose it again.",
+      unknown_question: "This question no longer exists in the current questionnaire version.",
+      evaluation_answer_missing:
+        "This sheet records nothing observed during the visit yet. Answer at least one question " +
+        'of the assessment; "no" and a true zero are answers too.',
+    },
+    /* ---- The summary on submit ---- */
+    review: {
+      one: "1 field to check",
+      many: "{count} fields to check",
+      lead: "The sheet and every answer are kept. Tap each entry to go to the question.",
+      goTo: "Go to the question",
+      keepEditing: "Keep editing",
+      saveDraftInstead: "Save draft",
+      close: "Close",
+      allClear: "Nothing left to check.",
+      inSection: "in {section}",
+      noSection: "no section",
+      serverRejected:
+        "The server did not accept the sheet. Answers and photographs are kept; fix what is listed and send it again.",
+    },
+    /* ---- Section navigation ---- */
+    sections: {
+      index: "Sections",
+      indexHint: "Tap a section to go to it. Answers are kept as you move.",
+      position: "Section {current} of {total}",
+      previous: "Previous section",
+      next: "Next section",
+      all: "Show the whole sheet",
+      withIssues: "{count} to check",
+      answered: "{answered} of {total} answered",
+      ungrouped: "No section",
+    },
+    /* ---- Geographic selects ---- */
+    territory: {
+      chooseFirst: "Choose {parent} first.",
+      search: "Type to search\u2026",
+      noMatches: "No matches.",
+      cleared: "You changed {parent}, so {child} no longer belongs. Choose it again.",
+      catalogSource: "Official catalogue {source} \u00b7 edition {edition}",
+      missingCatalog:
+        "The territorial catalogue is not downloaded on this phone. Go online and tap \u201cUpdate assigned work\u201d; what you wrote is kept.",
+      notApplicable: "Does not apply given the previous answer; what you wrote is kept.",
+    },
     /* ---- Survey assignment (block 3) ---- */
     campaign: {
       createTitle: "Open a campaign",
@@ -241,6 +309,8 @@ export const messages: Messages = {
       goToAssignments: "Go to parcel assignment",
     },
     assignments: {
+      instrumentPicker: "Sheet being assigned",
+      instrumentAssigned: "{count} parcels assigned",
       title: "Parcel assignment",
       lead: "Who surveys each parcel of the campaign. Decided here; there is no automatic split.",
       parcel: "Parcel",
@@ -1062,6 +1132,8 @@ export const messages: Messages = {
       "This campaign's questionnaire is not published yet. Answers are only captured against a published version, because a draft can still change under the answers already given.",
     campaignNotActivatableNoAssignments:
       "This campaign has no parcels assigned, so nobody has been asked to do anything. Assign at least one parcel and activate it again.",
+    campaignNotActivatableSameInstrument:
+      "This project already has a current campaign for this same sheet. Close it before activating another, so the campaign that ran keeps its own record. Campaigns for the other sheets are unaffected.",
     noAssignmentAccess: "You do not have access to this assignment.",
     checkPayload: "Check the data you sent.",
     qualityRun: "Check completed: {parts}.",
@@ -1958,6 +2030,27 @@ export const messages: Messages = {
     },
   },
   mobile: {
+    /* ---- The calendar, and what it does not do ---- */
+    date: {
+      choose: "Choose a date",
+      hint: "Opens the calendar. Cancelling keeps the previous answer.",
+      previousMonth: "Previous month",
+      nextMonth: "Next month",
+      chooseYear: "Tap to choose the year",
+      clear: "Remove the date",
+      weekday: { mon: "M", tue: "T", wed: "W", thu: "T", fri: "F", sat: "S", sun: "S" },
+    },
+    /* ---- What is missing, on the phone ---- */
+    review: {
+      submitBlocked: "Not sent: there are answers to check.",
+      goToSection: "Go to the section",
+    },
+    /* ---- Choosing from an official list ---- */
+    pick: {
+      choose: "Choose",
+      clear: "Remove",
+      title: "Choose from the official list",
+    },
     /* ---- Socializations (block 3.1, ADR-041) ---- */
     invitations: "Invitations",
     surveys: "Surveys",
@@ -2110,6 +2203,7 @@ export const messages: Messages = {
     lastSync: "Last sync: {when}",
     neverSynced: "This device has not synced yet.",
     pendingCount: "{count} pending",
+    pendingOfTotal: "{pending} of {total} to complete",
     allSynced: "Everything synced",
     noPending: "Nothing pending",
     settings: "Settings",

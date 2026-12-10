@@ -145,3 +145,34 @@
   gap: 12px;
   max-width: 420px;
 }
+
+/* Which delivered sheet is being handed out; drawn only when the project runs more than one. */
+.instruments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.instruments a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.instruments a small {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.instrumentCurrent {
+  border-color: var(--color-accent) !important;
+  background: var(--color-surface-raised);
+  font-weight: 600;
+}

@@ -5,13 +5,15 @@
   "description": "Zod schemas shared by web and worker: environment configuration, DTOs, payloads",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./territory": "./src/territory/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "zod": "4.5.4"
+    "zod": "4.5.4",
+    "@eia/domain": "workspace:*"
   },
   "devDependencies": {
     "@eia/config": "workspace:*",

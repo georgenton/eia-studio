@@ -26,6 +26,7 @@ import {
   v4CommandResultSchema,
   type V4CommandResult,
   type V4SyncPushResponse,
+  type PullSurveyChanges,
 } from "@eia/field-sync-contract";
 import { and, desc, eq, sql } from "drizzle-orm";
 
@@ -522,32 +523,24 @@ export async function pullFieldChanges(
   const now = options.now ?? new Date();
 
   return withFieldContext(db, ctx, async (tx) => {
-    const campaignRows = await tx.execute(sql`
-      select c.id, c.status, c.survey_version_id
-        from app.survey_campaign c
-       where c.tenant_id = ${ctx.tenantId} and c.project_id = ${projectId} and c.status = 'ACTIVE'
-       order by c.activated_at desc nulls last
-       limit 1
-    `);
-    const campaign = campaignRows.rows[0] as
-      { id: string; status: "ACTIVE"; survey_version_id: string } | undefined;
-    if (!campaign) return null;
+    const changes = await readSurveyChanges(tx, ctx, projectId);
+    const first = changes[0];
+    if (first === undefined) return null;
 
-    const assignments = await readAssignmentsForPull(
-      tx,
-      ctx,
-      projectId,
-      campaign.id,
-      campaign.survey_version_id,
-    );
-    const currentIds = new Set(assignments.map((assignment) => assignment.id));
+    /*
+     * Revocation is computed over **every** current instrument, not over the one this response
+     * carries. A project running three campaigns would otherwise answer a device holding all
+     * three with "the other two are no longer yours", and the device would mark a day of real
+     * work *requiere revisión* — over a figure that was never about it (migration 0065).
+     */
+    const currentIds = new Set(changes.flatMap((c) => c.assignments.map((a) => a.id)));
     const revoked = input.knownAssignmentIds.filter((id) => !currentIds.has(id));
 
     return {
       protocolVersion: FIELD_SYNC_PROTOCOL_VERSION,
-      campaignStatus: campaign.status,
-      surveyVersionId: campaign.survey_version_id,
-      assignments: [...assignments],
+      campaignStatus: first.campaignStatus,
+      surveyVersionId: first.surveyVersionId,
+      assignments: [...first.assignments],
       revokedAssignmentIds: revoked,
       // A successful pull is server contact, so it renews the offline window on the same terms
       // the pack was issued under — which is why syncing is what a technician does before driving
@@ -561,6 +554,75 @@ export async function pullFieldChanges(
         };
       })(),
       cursor: encodeCursor(now),
+    };
+  });
+}
+
+/**
+ * What this technician's work looks like right now, one entry per current instrument.
+ *
+ * Ordered **earliest activated first**, like the pack, so an installed APK that reads one entry
+ * keeps reading the sheet it already read (`readActiveSurveyWorks` says why at length).
+ */
+async function readSurveyChanges(
+  tx: DbTx,
+  ctx: RequestContext,
+  projectId: string,
+): Promise<ReadonlyArray<PullSurveyChanges>> {
+  const campaignRows = await tx.execute(sql`
+    select c.id, c.status, c.survey_version_id
+      from app.survey_campaign c
+     where c.tenant_id = ${ctx.tenantId} and c.project_id = ${projectId} and c.status = 'ACTIVE'
+     order by c.activated_at asc nulls last, c.id asc
+  `);
+  const campaigns = (campaignRows.rows ?? []) as unknown as ReadonlyArray<{
+    id: string;
+    status: "ACTIVE";
+    survey_version_id: string;
+  }>;
+  const changes: PullSurveyChanges[] = [];
+  for (const campaign of campaigns) {
+    const assignments = await readAssignmentsForPull(
+      tx,
+      ctx,
+      projectId,
+      campaign.id,
+      campaign.survey_version_id,
+    );
+    changes.push({
+      campaignStatus: campaign.status,
+      surveyVersionId: campaign.survey_version_id,
+      assignments: [...assignments],
+    });
+  }
+  return changes;
+}
+
+/**
+ * The v4 pull's survey half: **every** current instrument, and what is no longer this
+ * technician's across all of them.
+ *
+ * Separate from `pullFieldChanges` rather than widening it, because v3's response can carry one
+ * campaign and must keep carrying exactly that — its schema is `.strict()` on the device.
+ */
+export async function pullWorkSurveyChanges(
+  db: Database,
+  ctx: RequestContext,
+  input: { readonly knownAssignmentIds: ReadonlyArray<string> },
+): Promise<{
+  readonly changes: ReadonlyArray<PullSurveyChanges>;
+  readonly revokedAssignmentIds: ReadonlyArray<string>;
+}> {
+  requireCapability(ctx, "field.surveys");
+  requirePermission(ctx, "field.assignments.read_own");
+  if (ctx.projectId === null) throw new Error("pullWorkSurveyChanges requires a project context");
+  const projectId = ctx.projectId;
+  return withFieldContext(db, ctx, async (tx) => {
+    const changes = await readSurveyChanges(tx, ctx, projectId);
+    const currentIds = new Set(changes.flatMap((c) => c.assignments.map((a) => a.id)));
+    return {
+      changes,
+      revokedAssignmentIds: input.knownAssignmentIds.filter((id) => !currentIds.has(id)),
     };
   });
 }

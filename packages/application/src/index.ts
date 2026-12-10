@@ -134,6 +134,7 @@ export {
   loadAssignmentDetail,
   loadFieldOverview,
   loadFieldProgress,
+  loadFieldProgressByInstrument,
   loadMyWork,
   loadParcelFieldProgress,
   loadParcelVisits,

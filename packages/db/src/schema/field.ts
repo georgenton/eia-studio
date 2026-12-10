@@ -220,6 +220,34 @@ export const surveyVersion = app.table(
   ],
 );
 
+/**
+ * The three control shapes a question may carry, mirrored from `@eia/domain`.
+ *
+ * Duplicated on purpose, for the reason `quality.ts` gives at length: `@eia/db` must not depend on
+ * `@eia/domain`. `packages/application/test/schema-alignment.integration-free.test.ts` assigns the
+ * domain's own types to these, so a divergence fails the suite rather than a technician's phone.
+ */
+export interface QuestionConstraintsJson {
+  readonly minNumber: number | null;
+  readonly maxNumber: number | null;
+  readonly maxLength: number | null;
+  readonly minDate: string | null;
+  readonly maxDate: string | null;
+  readonly maxDateIsToday: boolean;
+  readonly format: "plain" | "identifier" | "phone" | "chainage";
+  readonly unit: string | null;
+}
+
+export interface QuestionApplicabilityJson {
+  readonly whenQuestionCode: string;
+  readonly anyOfOptionCodes: ReadonlyArray<string>;
+}
+
+export interface QuestionCatalogJson {
+  readonly kind: "country" | "ec_province" | "ec_canton" | "ec_parish";
+  readonly parentQuestionCode: string | null;
+}
+
 export const surveyQuestion = app.table(
   "survey_question",
   {
@@ -241,8 +269,28 @@ export const surveyQuestion = app.table(
      */
     section: text("section"),
     required: boolean("required").notNull().default(false),
+    /**
+     * This question is one of the sheet's own findings, not its header (migración 0064).
+     *
+     * A submission must carry at least one answer among the questions of a version that declare
+     * it, which is the one rule that cannot be written per field: every required field of these
+     * sheets can be satisfied from what the assignment already said.
+     */
+    countsAsEvaluation: boolean("counts_as_evaluation").notNull().default(false),
     /** Classification for a future retention/export policy; it authorizes nothing today. */
     sensitivity: questionSensitivity("sensitivity").notNull().default("NON_PERSONAL"),
+    /**
+     * What the delivered sheet asks for beyond the type (migración 0063, ADR-042).
+     *
+     * `constraints` carries bounds, a length, a printed unit and the format a string holds — a
+     * cédula is digits with its leading zeros, not a number. `appliesWhen` carries the one
+     * condition the sheets print. `catalog` binds the answer to an official list and names the
+     * question above it in the cascade. All three are null on every version published before
+     * them, which is exactly what keeps those versions reading as they did.
+     */
+    constraints: jsonb("constraints").$type<QuestionConstraintsJson>(),
+    appliesWhen: jsonb("applies_when").$type<QuestionApplicabilityJson>(),
+    catalog: jsonb("catalog").$type<QuestionCatalogJson>(),
     createdAt: createdAt(),
   },
   (t) => [

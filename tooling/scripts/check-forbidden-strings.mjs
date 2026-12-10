@@ -32,6 +32,11 @@ const ALLOWLIST = [
   /packages\/domain\/src\/core\/profiles\//,
   /packages\/i18n\/src\/messages\//,
   /\.test\.ts$/,
+  // The state's own territorial division: 25 provinces, 223 cantons and 1 049 parishes, generated
+  // from CONALI's workbook by tooling/scripts/build-territory-catalogue.mjs. One of those
+  // provinces is called Zamora Chinchipe, which is a fact about Ecuador and not a pilot constant —
+  // removing it would leave a cascade that cannot reach a quarter of the country's south.
+  /packages\/contracts\/src\/territory\/ec-dpa\.generated\.json$/,
 ];
 
 function walk(dir, out) {

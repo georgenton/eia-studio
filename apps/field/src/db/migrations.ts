@@ -404,6 +404,36 @@ export const LOCAL_MIGRATIONS: ReadonlyArray<LocalMigration> = [
        )`,
     ],
   },
+  {
+    /*
+     * Which sheet an assignment is for (migración 0065).
+     *
+     * A project can now run one campaign per delivered instrument, so a technician can hold
+     * afectaciones and precio comercial for the same parcel on the same morning. Until this
+     * migration an assignment row named neither: the screens read the questionnaire from
+     * `field_pack`, of which there is one, so a second instrument would have been filled in with
+     * the first one's questions. That is the worst available failure — answers stored against a
+     * questionnaire nobody asked.
+     *
+     * Nullable, and backfilled from the single campaign the device already holds, because that is
+     * what those rows **are**: every assignment on a device that has not synced since the upgrade
+     * belongs to the one campaign its pack carried.
+     */
+    version: 8,
+    name: "assignment_instrument",
+    statements: [
+      `alter table local_assignment add column campaign_id text`,
+      `alter table local_assignment add column survey_version_id text`,
+      `alter table local_assignment add column instrument_name text`,
+      `update local_assignment
+          set campaign_id = (select campaign_id from field_pack where id = 1),
+              survey_version_id = (select survey_version_id from field_pack where id = 1)
+        where campaign_id is null
+          and exists (select 1 from field_pack where id = 1)`,
+      `create index if not exists local_assignment_campaign_idx
+         on local_assignment (campaign_id)`,
+    ],
+  },
 ];
 
 export const LOCAL_SCHEMA_VERSION = LOCAL_MIGRATIONS[LOCAL_MIGRATIONS.length - 1]!.version;

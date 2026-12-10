@@ -33,6 +33,15 @@ export interface LocalAssignmentRow {
   readonly correctsAssignmentId: string | null;
   readonly correctionReason: string | null;
   readonly correctionRequestedAt: string | null;
+  /**
+   * Which sheet this assignment is for (migración 0065), and the version of it.
+   *
+   * Null only on a row written before the device learned the difference; the screens then fall
+   * back to the pack's single campaign, which is what such a row belongs to.
+   */
+  readonly campaignId: string | null;
+  readonly surveyVersionId: string | null;
+  readonly instrumentName: string | null;
   /** Local survey state, joined; `NOT_STARTED` when no local survey row exists yet. */
   readonly surveyState: LocalSurveyState;
   readonly localSurveyId: string | null;
@@ -130,15 +139,36 @@ export async function applyAssignments(
   db: SQLite.SQLiteDatabase,
   assignments: FieldPack["assignments"],
   revokedIds: ReadonlyArray<string>,
+  /**
+   * Which sheet these assignments are for (migración 0065).
+   *
+   * A pack can carry three instruments, and an assignment that does not name its own would be
+   * filled in against whichever questionnaire the screens happened to read — answers stored
+   * against a form nobody asked. Optional because the v3 pull has one campaign and the row already
+   * names it; passing it again from there would change nothing.
+   */
+  instrument?: {
+    readonly campaignId: string;
+    readonly surveyVersionId: string;
+    readonly instrumentName: string;
+  } | null,
 ): Promise<void> {
   for (const assignment of assignments) {
     await db.runAsync(
       `insert into local_assignment
          (id, parcel_code, sector_label, chainage_label, side, server_status, open_visit_id,
           instance_id, instance_status, revision, revoked_at, conflict_reason, updated_at,
-          corrects_assignment_id, correction_reason, correction_requested_at)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, ?, ?, ?, ?)
+          corrects_assignment_id, correction_reason, correction_requested_at,
+          campaign_id, survey_version_id, instrument_name)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, ?, ?, ?, ?,
+               coalesce(?, (select campaign_id from field_pack where id = 1)),
+               coalesce(?, (select survey_version_id from field_pack where id = 1)),
+               ?)
        on conflict(id) do update set
+         campaign_id = coalesce(excluded.campaign_id, local_assignment.campaign_id),
+         survey_version_id =
+           coalesce(excluded.survey_version_id, local_assignment.survey_version_id),
+         instrument_name = coalesce(excluded.instrument_name, local_assignment.instrument_name),
          parcel_code = excluded.parcel_code, sector_label = excluded.sector_label,
          chainage_label = excluded.chainage_label, side = excluded.side,
          server_status = excluded.server_status, open_visit_id = excluded.open_visit_id,
@@ -161,6 +191,9 @@ export async function applyAssignments(
       assignment.correction?.correctsAssignmentId ?? null,
       assignment.correction?.reason ?? null,
       assignment.correction?.requestedAt ?? null,
+      instrument?.campaignId ?? null,
+      instrument?.surveyVersionId ?? null,
+      instrument?.instrumentName ?? null,
     );
   }
   for (const id of revokedIds) {
@@ -198,10 +231,14 @@ export async function listAssignments(
     survey_state: string | null;
     survey_id: string | null;
     visit_id: string | null;
+    campaign_id: string | null;
+    survey_version_id: string | null;
+    instrument_name: string | null;
   }>(
     `select a.id, a.parcel_code, a.sector_label, a.chainage_label, a.side, a.server_status,
             a.open_visit_id, a.instance_id, a.instance_status, a.revoked_at, a.conflict_reason,
             a.corrects_assignment_id, a.correction_reason, a.correction_requested_at,
+            a.campaign_id, a.survey_version_id, a.instrument_name,
             s.state as survey_state, s.id as survey_id, v.id as visit_id
        from local_assignment a
        left join local_survey s on s.assignment_id = a.id
@@ -226,6 +263,9 @@ export async function listAssignments(
     surveyState: (row.survey_state ?? "NOT_STARTED") as LocalSurveyState,
     localSurveyId: row.survey_id,
     localVisitId: row.visit_id,
+    campaignId: row.campaign_id,
+    surveyVersionId: row.survey_version_id,
+    instrumentName: row.instrument_name,
   }));
 }
 

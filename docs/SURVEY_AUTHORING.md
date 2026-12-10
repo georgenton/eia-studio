@@ -167,3 +167,117 @@ fixture and no SQL.
 - It does not decide that a question may lawfully be asked. `sensitivity` is a classification the
   author records; it authorizes nothing, and marking a question `SENSITIVE` asserts nothing about
   whether collecting it is lawful (SECURITY.md §10a).
+
+## 11. A printed sheet, loaded by an operator (27 November 2026)
+
+A consultancy does not type its own form into a screen question by question when it already has the
+sheet its technicians have been filling in on paper for a year. `pnpm survey:import-official` reads a
+**specification of a delivered sheet** — the printed labels, their order, the alternatives the paper
+prints, and the notes about what the paper leaves undefined — and turns it into a `SurveyVersion`.
+
+It writes nothing of its own. `plan` builds the definition, prints it with the counts, the sections,
+the graphic areas it left out and a fingerprint; `apply` writes it only with that fingerprint, and
+only through `createSurveyTemplate`, `saveSurveyDefinition` and `publishSurveyVersion` — the three
+use-cases a coordinator's browser calls, under that coordinator's own `RequestContext`, with
+`field.instruments.author` and `field.instruments.publish` resolved as usual. A phone cannot write a
+row a browser could not, and neither can this.
+
+**Idempotent by comparison, not by a stored hash.** A second `apply` reads the published definition
+back and compares it question by question — code, type, prompt, help text, required, sensitivity,
+section, options — and answers *already published as v1*. A definition that differs is refused rather
+than published as a quiet second version: a correction is the next version, and asking for one is
+explicit (`--new-version`).
+
+**What it refuses to do** is the part worth keeping. It does not invent a unit the sheet does not
+print, a cardinality it does not declare, a UTM zone it does not name, a currency or a calculation —
+each of those is an error that stops the import, not a default. It does not load the completed
+example's handwritten answers as initial values. It does not make a field required because that would
+be tidier: the sheets mark none, so empty, zero, "NO" and unanswered stay four different things. It
+does not represent a drawing area or a signature area as a question — those are photographed evidence
+of a visit (ADR-032), and a typed name is not a signature. And it truncates nothing: a composed
+heading or help text over the engine's limit fails the import instead of being cut.
+
+Where the sheet contradicts itself, the contradiction is shown rather than resolved. The tenure
+question prints *"select one option"* above rows that each carry SI and NO; the imported question is a
+single selection whose help text says exactly that, in the specification's own words.
+
+The specification file is the consultancy's delivery and is **not** committed: the sheets it
+describes are completed and signed.
+
+## 12. Lo que una pregunta pide, además de su tipo (9 de diciembre de 2026)
+
+ADR-042 añade tres declaraciones opcionales a una pregunta, y la razón de cada una está en una
+ficha oficial que un técnico no pudo enviar:
+
+| Declaración | Qué resuelve | Ejemplo |
+|---|---|---|
+| `constraints` | límites, longitud, **unidad impresa** y el formato de una cadena | una cédula es `identifier`: dígitos con sus ceros iniciales, nunca un número |
+| `appliesWhen` | la única condición que las hojas imprimen | «2.2 … (SOLO SI TIENE ESCRITURAS)» |
+| `catalog` | la lista oficial de la que se toma la respuesta | provincia → cantón → parroquia, del catálogo del Estado |
+
+Y una función, `reviewSubmission`, que devuelve **todos** los problemas de una ficha —no el primero—
+con su pregunta y un código que el catálogo de mensajes convierte en una frase. Es la misma que
+ejecutan el navegador, el teléfono y el servidor: `assertSubmissionComplete` se la pregunta a ella.
+
+**Lo que esto no hace.** No hace obligatoria ninguna pregunta: las hojas entregadas no marcan
+ninguna, así que el producto tampoco. No oculta una pregunta que deja de aplicar —la atenúa,
+explica por qué y conserva lo escrito—. No inventa un límite: el *overlay* que traduce cada hoja
+(`packages/application/scripts/official-survey-controls.ts`) obliga a declarar el fundamento de
+cada control, y un fundamento `pending` no impone nada: existe para que la decisión que falta se
+pueda listar en vez de colarse como regla.
+
+**Publicar una versión con controles comprueba más cosas.** Una condición debe nombrar una pregunta
+y unas opciones que existan en esa misma versión; no puede haber ciclos; un nivel de catálogo debe
+colgar de otro que la hoja pregunte antes. Lo que una fila sola no puede saber se comprueba donde
+se ve la definición entera, que es la publicación.
+
+## 13. El mínimo operativo de Visión Ambiental (10 de diciembre de 2026)
+
+Las tres fichas entregadas no marcan ningún campo como obligatorio. Eso es un hecho de la fuente y
+se conserva. Lo que sigue son **reglas de operación** que Visión Ambiental fijó para la prueba en
+staging (instrucción del 18 sep 2026, bloque B), aplicadas mediante una nueva versión publicada de
+cada instrumento y declaradas en `packages/application/scripts/official-survey-controls.ts`.
+
+### 13.1 Qué queda obligatorio, por instrumento
+
+| Instrumento | Obligatorio para enviar | Por qué |
+|---|---|---|
+| Afectaciones (`levantamiento_areas_afectadas`) | `a_date`, `a_parcel_parcel_number`, `a_parcel_province`, `a_parcel_canton`, `a_parcel_parish`, y **al menos una** respuesta del conjunto de evaluación | fecha + identificación del predio + ubicación válida; y algo observado |
+| Precio comercial (`precio_comercial_predios`) | `c_date`, `c_parcel_parcel_number`, `c_parcel_province`, `c_parcel_canton`, `c_parcel_parish`, `c_price_per_m2`, `c_value_source`, y `c_value_source_other` **cuando** se marque «Otro» | el precio y su fuente son el propósito de la ficha |
+| Servicios ecosistémicos (`servicios_ecosistemicos`) | `eco_date`, `eco_community`, `eco_location_province`, `eco_location_canton`, `eco_location_parish`, y **al menos una** respuesta del conjunto de evaluación | la comunidad es la unidad de trabajo de esta ficha |
+
+Proyecto, instrumento, versión, responsable y unidad de trabajo **no** se piden: el producto los
+conoce por la asignación contra la que se abre la captura, y pedirle a un técnico que reteclee lo
+que el servidor ya tiene es como la ficha de noviembre acabó con «asdasd» escrito a mano.
+
+### 13.2 Qué cuenta como «respuesta propia de la evaluación»
+
+Declarado por apartado, en la numeración de la propia hoja, y expandido a identificadores por el
+importador —que falla si un patrón no coincide con nada, así que un campo renombrado no puede vaciar
+el conjunto en silencio.
+
+- **Afectaciones**: 2.1 tenencia · 2.2 registral · 2.3 actividad económica · 2.5 linderos y
+  coordenadas · 3 tipo de afectación · 4 afectaciones del terreno.
+  Fuera a propósito: la cabecera, 1.1 y 1.2 (quién es el propietario y el entrevistado), 2.- (dónde
+  está el predio: identificación, y ya obligatoria), 5 comentarios y 6 firmas. Un comentario libre
+  no es un hallazgo sobre el predio.
+- **Servicios ecosistémicos**: A provisión · B regulación · C culturales · D percepción. Fuera: la
+  identificación y las firmas.
+- **Precio comercial**: ningún conjunto, deliberadamente. Su evaluación *es* el precio y su fuente,
+  y ambos ya son obligatorios.
+
+Un «NO» cuenta. Un cero verdadero cuenta. Una pregunta que no aplica no cuenta ni como respuesta ni
+como falta.
+
+### 13.3 Lo que esto no dice
+
+No dice que un levantamiento esté completo, ni aprobado, ni conforme. Dice que una captura tiene lo
+mínimo para ser enviada y revisada. **El criterio de negocio para considerar aprobado o completo un
+levantamiento no está escrito**, y no lo escribe este producto: lo fija Visión Ambiental y, cuando lo
+fije, se registrará aquí.
+
+Los campos personales, las firmas y las autorizaciones siguen su propio tratamiento: la ficha no
+recoge firmas (son evidencia gráfica, no respuestas — §11), y los campos personales conservan su
+`sensitivity`. Nada de esto es obligatorio y nada de esto cambió. Un técnico puede dejar información
+pendiente y guardar el borrador: la revisión del borrador informa sólo de lo que está mal con lo
+escrito, nunca de lo que falta.
