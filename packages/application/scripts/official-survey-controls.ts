@@ -498,7 +498,17 @@ export const OPERATIONAL_ADDITIONS: Record<
           "La hoja imprime «CULTIVOS (SI APLICA)» y no imprime la pregunta que lo decide. Esta " +
           "pregunta es una adaptación operativa, no una transcripción. Mientras no se responda, " +
           "el apartado queda pendiente por determinar y sus campos siguen disponibles.",
-        section: "5. PRECIO COMERCIAL ESTIMADO",
+        /*
+         * Under the sheet's own *CULTIVOS (SI APLICA)* heading, and not under its parent.
+         *
+         * A heading groups a contiguous run of questions — the rule the authoring surface enforces
+         * since ADR-037 — and section 5 has already run and been interrupted by *QUE INCLUYE LA
+         * PROPIEDAD* and *CASA* by the time this question arrives. Putting it back under the
+         * parent made section 5 appear twice, which the product refuses rather than reorders.
+         * Under the crops heading it is also where a reader expects it: the heading, the question
+         * that says whether the block applies, and then the block.
+         */
+        section: "5. PRECIO COMERCIAL ESTIMADO · CULTIVOS (SI APLICA)",
         options: [
           { code: "si_aplica", label: "Sí, el predio tiene cultivos" },
           { code: "no_aplica", label: "No, el predio no tiene cultivos" },

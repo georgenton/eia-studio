@@ -17,6 +17,10 @@ export interface EiaStagingDatabase {
   readonly runtimeUrl: string;
   readonly runtimeRole: string;
   readonly label: string;
+  /** The name the certificate carries, when the database is reached through a tunnel. */
+  readonly tlsServername?: string | undefined;
+  /** The CA that signed it; unset means the system trust store decides. */
+  readonly tlsCaPath?: string | undefined;
 }
 
 declare module "vitest" {
@@ -44,9 +48,22 @@ export default async function setup(project: TestProject): Promise<void> {
     );
   }
 
+  /*
+   * Since ADR-040 the environment this suite verifies is self-hosted and not published, so it is
+   * reached through an SSH tunnel — and a tunnel hides the very name `sslmode=verify-full` checks.
+   * These two optional variables supply it, exactly as the operator scripts' `--tls-servername`
+   * and `--tls-ca` do. They relax nothing: Node's identity check still runs against the declared
+   * name and still refuses a certificate for any other (`tunnelTlsOptions`, with its negative
+   * control in `apps/web/test/bootstrap-tunnel-tls.test.ts`). Unset, the URLs decide as before.
+   */
+  const tlsServername = process.env.EIA_STAGING_TLS_SERVERNAME;
+  const tlsCaPath = process.env.EIA_STAGING_TLS_CA;
+
   project.provide("eiaStagingDatabase", {
     migratorUrl,
     runtimeUrl,
+    tlsServername,
+    tlsCaPath,
     runtimeRole: decodeURIComponent(runtime.username),
     // Host and database name only: never the credential, and never printed by a passing test.
     label: `${runtime.hostname}${runtime.pathname}`,

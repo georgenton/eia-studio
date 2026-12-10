@@ -12,6 +12,8 @@ export interface PublishedVersionOption {
   readonly id: string;
   readonly label: string;
   readonly templateName: string;
+  /** The campaign that already holds this sheet's only current slot, when there is one. */
+  readonly currentCampaignName: string | null;
 }
 
 /**
@@ -48,8 +50,15 @@ export function CampaignOpener({
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /*
+   * One campaign per sheet (migración 0065), so a sheet that already has a current campaign is not
+   * offered — the database would refuse it — and is named below instead. Opening the second and
+   * third sheets of a project is exactly what this list is for.
+   */
+  const openable = versions.filter((v) => v.currentCampaignName === null);
+  const taken = versions.filter((v) => v.currentCampaignName !== null);
   const [name, setName] = useState("");
-  const [versionId, setVersionId] = useState(versions[0]?.id ?? "");
+  const [versionId, setVersionId] = useState(openable[0]?.id ?? "");
   const [startsOn, setStartsOn] = useState("");
   const [targetOn, setTargetOn] = useState("");
 
@@ -99,8 +108,12 @@ export function CampaignOpener({
       <PanelHeader label={t("field.campaign.createTitle")} />
       <PanelBody>
         <p className={styles.lead}>{t("field.campaign.createLead")}</p>
-        {versions.length === 0 ? (
-          <p data-testid="campaign-no-versions">{t("field.campaign.noVersions")}</p>
+        {openable.length === 0 ? (
+          <p data-testid="campaign-no-versions">
+            {versions.length === 0
+              ? t("field.campaign.noVersions")
+              : t("field.campaign.allInstrumentsTaken")}
+          </p>
         ) : (
           <div className={styles.form}>
             <label className={styles.field}>
@@ -120,7 +133,7 @@ export function CampaignOpener({
                 onChange={(e) => setVersionId(e.target.value)}
                 value={versionId}
               >
-                {versions.map((v) => (
+                {openable.map((v) => (
                   <option key={v.id} value={v.id}>
                     {v.templateName} · {v.label}
                   </option>
@@ -169,6 +182,18 @@ export function CampaignOpener({
               {t("field.campaign.create")}
             </button>
           </div>
+        )}
+        {taken.length > 0 && (
+          <ul className={styles.muted} data-testid="campaign-taken">
+            {taken.map((v) => (
+              <li key={v.id}>
+                {t("field.campaign.instrumentTaken", {
+                  instrument: v.templateName,
+                  campaign: v.currentCampaignName ?? "",
+                })}
+              </li>
+            ))}
+          </ul>
         )}
         {message !== null && <p data-testid="campaign-ok">{message}</p>}
         {error !== null && <p data-testid="campaign-error">{error}</p>}

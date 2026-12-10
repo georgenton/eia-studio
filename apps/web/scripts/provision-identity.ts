@@ -5,7 +5,7 @@ import {
   migratorDatabaseEnvSchema,
   runtimeDatabaseEnvSchema,
 } from "@eia/contracts";
-import { appSchema, authSchema, createDatabase, createPool } from "@eia/db";
+import { appSchema, authSchema, createDatabase, createPool, tunnelTlsOptions } from "@eia/db";
 import { PROJECT_ROLES, TENANT_ROLES } from "@eia/domain";
 import { betterAuth } from "better-auth";
 import { config as loadDotenv } from "dotenv";
@@ -97,12 +97,38 @@ const runtime = loadEnv("database", runtimeDatabaseEnvSchema);
 const migrator = loadEnv("migrator", migratorDatabaseEnvSchema);
 const auth = loadEnv("auth", authEnvSchema);
 
-const runtimePool = createPool(runtime.DATABASE_URL, { max: 1, applicationName: "eia-provision" });
-const migratorPool = createPool(migrator.DATABASE_MIGRATOR_URL, {
-  max: 1,
-  applicationName: "eia-provision",
-  statementTimeoutMs: null,
-});
+/*
+ * Reaching a persistent database through an SSH tunnel, exactly as `bootstrap-owner.ts` and the
+ * two import scripts already do. The certificate names the database container; the socket dialled
+ * `localhost`, so `verify-full` has to be told which name the tunnel leads to. It is not a
+ * relaxation — Node's own identity check runs unchanged against the stated name, and a
+ * certificate for any other name is still refused (`tunnelTlsOptions`, and the negative control
+ * in `apps/web/test/bootstrap-tunnel-tls.test.ts`).
+ *
+ * Without the flags nothing changes: the ordinary pool, with the URL's own `sslmode`.
+ */
+const tlsServername = arg("tls-servername");
+const tlsCaPath = arg("tls-ca");
+function connect(connectionString: string, statementTimeoutMs: number | null) {
+  if (tlsServername === undefined) {
+    return createPool(connectionString, {
+      max: 1,
+      applicationName: "eia-provision",
+      statementTimeoutMs,
+    });
+  }
+  const url = new URL(connectionString);
+  url.searchParams.delete("sslmode");
+  return createPool(url.toString(), {
+    max: 1,
+    applicationName: "eia-provision",
+    statementTimeoutMs,
+    ssl: tunnelTlsOptions(tlsServername, tlsCaPath),
+  });
+}
+
+const runtimePool = connect(runtime.DATABASE_URL, 20_000);
+const migratorPool = connect(migrator.DATABASE_MIGRATOR_URL, null);
 const runtimeDb = createDatabase(runtimePool);
 const migratorDb = createDatabase(migratorPool);
 

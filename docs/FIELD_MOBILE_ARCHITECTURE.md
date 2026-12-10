@@ -150,3 +150,28 @@ schema chooses to hold.
 
 There is still **no** way to reopen a submitted response from the device, and `SYNCED` is still
 terminal. A correction is a different work item, not a door back into an old one.
+
+## Varias fichas en el mismo teléfono (10 de diciembre de 2026)
+
+Un proyecto puede tener una campaña vigente **por instrumento** (ADR-026 enmendada), así que el
+dispositivo puede llevar más de un cuestionario a la vez. Tres consecuencias locales y ninguna más.
+
+**La asignación dice de qué ficha es.** `local_assignment` gana `campaign_id`, `survey_version_id` e
+`instrument_name` (**migración local 8**), retrollenadas desde la única campaña que ese dispositivo
+ya tenía. Sin eso, abrir una captura de precio comercial habría escrito respuestas contra el
+formulario de afectaciones — el peor fallo disponible aquí, porque nada en la pantalla lo delataría.
+
+**Las definiciones ya convivían.** `local_question` y `local_option` están indexadas por
+`survey_version_id` desde su primera versión, de modo que tres cuestionarios caben sin cambiar la
+forma de ninguna tabla. `field_pack` sigue siendo una sola fila: de ella se leen el cursor, la
+ventana de validez y el proyecto, que son del dispositivo y no de la ficha.
+
+**Las pantallas resuelven su pack desde la asignación** (`packForAssignment`), no desde «el pack».
+Una fila escrita antes de la migración 8 no nombra versión y cae en la única campaña a la que podía
+pertenecer. *Mi trabajo* agrupa por ficha cuando hay más de una y no dibuja encabezado cuando hay
+una sola.
+
+El protocolo no cambia de número: `surveyWorks` y `surveyChangesList` viajan sólo para quien declara
+`supports.multiInstrument`, igual que los controles de ADR-042 viajan con `supports.controls`
+(`docs/OFFLINE_SYNC_PROTOCOL.md` §11). Un APK anterior conserva su ficha, sus borradores, su bandeja
+de salida y sus fotografías, y ve una sola hasta actualizarse.
