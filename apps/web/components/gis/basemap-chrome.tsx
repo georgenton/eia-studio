@@ -121,7 +121,8 @@ export function useBasemap(catalogue: BasemapCatalogue): BasemapState {
    * parcel, because the hover tooltip is state — tore the ground out and put it back.
    *
    * That is what a reader saw as the map flickering. It also sent one tile request to the provider
-   * per render, which on a metered key is a cost nobody authorised (TD-150).
+   * per render. On a metered key that is consumption nobody authorised: the staging key is
+   * MapTiler Free, whose allowance nothing in this product can enforce (`docs/BASEMAP_POLICY.md` §7).
    */
   return useMemo(
     () => ({ mode, failed, effectiveMode: failed ? "none" : mode, choose, apply }),
