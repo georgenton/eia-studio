@@ -2261,6 +2261,10 @@ export const messages = {
     assignmentRevoked:
       "Esta asignación ya no aparece en tu trabajo del servidor. Lo que capturaste aquí se conservó y la coordinación debe revisarlo.",
     surveyUnavailable: "Ficha no disponible",
+    /** La asignación nombra un cuestionario que este teléfono todavía no tiene. */
+    surveyDefinitionMissing: "Falta el cuestionario de esta ficha",
+    surveyDefinitionMissingBody:
+      "Esta asignación corresponde a un instrumento que este teléfono todavía no ha descargado. Sincroniza con señal y vuelve a abrirla. No se abre otra ficha en su lugar: las respuestas quedarían guardadas contra un formulario que nadie pidió.",
     surveyUnavailableBody: "Inicia la visita desde el predio para abrir la ficha.",
     parcelUnavailable: "Predio no disponible",
     storageFailedTitle: "No se pudo abrir el almacenamiento local",

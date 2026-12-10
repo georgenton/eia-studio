@@ -159,6 +159,25 @@ export function SurveyScreen({
     await saveAnswer(db, surveyId, question.code, answer);
   };
 
+  /*
+   * Two different absences, and they must not share one sentence.
+   *
+   * The assignment exists and names a questionnaire this device does not hold: a *recoverable*
+   * state with an action — synchronise. It is deliberately not "open the first sheet instead",
+   * which is what the device used to do, and which recorded answers against a form nobody asked.
+   */
+  if (assignment && !pack) {
+    return (
+      <Screen>
+        <ScrollView contentContainerStyle={styles.content}>
+          <Title>{t("mobile.surveyDefinitionMissing")}</Title>
+          <Body muted>{t("mobile.surveyDefinitionMissingBody")}</Body>
+          <Button label={t("common.back")} onPress={onBack} tone="secondary" />
+        </ScrollView>
+      </Screen>
+    );
+  }
+
   if (!assignment || !pack || !surveyId) {
     return (
       <Screen>

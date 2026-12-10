@@ -4,6 +4,7 @@ import { PermissionDenied, type SessionUser } from "@eia/domain";
 import {
   FIELD_PACK_SCHEMA_VERSION,
   FIELD_SYNC_PROTOCOL_VERSION,
+  workPullRequestSchema,
   type SyncCommand,
 } from "@eia/field-sync-contract";
 import {
@@ -33,6 +34,7 @@ import {
   loadTabulation,
   processSyncCommands,
   publishSurveyVersion,
+  pullWorkChanges,
   saveSurveyDefinition,
 } from "../src/index";
 
@@ -722,5 +724,72 @@ describe("5 · a sheet with no finding, and a canton of another province", () =>
     expect(result.message ?? null).toBeNull();
     expect(result.outcome).toBe("applied");
     expect(result.instanceStatus).toBe("SUBMITTED");
+  });
+});
+
+/**
+ * 6 · the pull answers about every instrument, or about one, and the client decides which.
+ *
+ * The pack already honoured `supports.multiInstrument` and put all three delivered sheets on a
+ * phone. The **pull** — the ordinary update, the one that runs every time a technician taps
+ * *Sincronizar* — had no field for that capability at all, so it answered about the first
+ * campaign and nothing else. A device that downloaded three instruments and then synchronised
+ * normally stopped hearing about two of them: new assignments never arrived, withdrawn ones never
+ * disappeared, and the screen said *sincronizado* throughout.
+ *
+ * By this point in the file project X runs three campaigns on three different questionnaires
+ * (migración 0065), all assigned to the same technician, so the difference is visible.
+ */
+describe("6 · an ordinary update covers every instrument the device holds", () => {
+  const options = {
+    sessionExpiresAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
+    technician: { email: "tecnico@example.invalid", name: null },
+  };
+
+  it("answers about all three when the client says it can read them", async () => {
+    const ctx = await contextFor(technician);
+    const pulled = await pullWorkChanges(
+      db.runtime,
+      ctx,
+      { knownAssignmentIds: [], knownInvitationIds: [] },
+      { ...options, supports: { controls: true, multiInstrument: true } },
+    );
+    const versions = (pulled.surveyChangesList ?? []).map((work) => work.surveyVersionId);
+    expect(versions.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(versions).size).toBe(versions.length);
+    // The singular field still carries the first, so an installed build reads what it always did.
+    expect(pulled.surveyChanges?.surveyVersionId).toBe(versions[0]);
+  });
+
+  it("answers about one when the client says nothing, and says so by omission", async () => {
+    const ctx = await contextFor(technician);
+    const pulled = await pullWorkChanges(
+      db.runtime,
+      ctx,
+      { knownAssignmentIds: [], knownInvitationIds: [] },
+      options,
+    );
+    expect(pulled.surveyChanges).not.toBeNull();
+    // Absent rather than empty: an empty list would mean "no instruments", which is a different
+    // statement and the one a client would act on by dropping the work it holds.
+    expect(pulled.surveyChangesList ?? null).toBeNull();
+  });
+
+  /*
+   * The wire itself. The route parses this schema and the device sends it; while the field was
+   * missing from a `.strict()` object, a client that tried to declare the capability got a 400.
+   */
+  it("the shared request schema accepts the capability", () => {
+    const parsed = workPullRequestSchema.parse({
+      tenantSlug: "t",
+      projectSlug: "p",
+      knownAssignmentIds: [],
+      knownInvitationIds: [],
+      supports: { controls: true, multiInstrument: true },
+    });
+    expect(parsed.supports?.multiInstrument).toBe(true);
+    expect(workPullRequestSchema.safeParse({ tenantSlug: "t", projectSlug: "p" }).success).toBe(
+      true,
+    );
   });
 });

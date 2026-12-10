@@ -2244,6 +2244,10 @@ export const messages: Messages = {
     assignmentRevoked:
       "This assignment is no longer in your work on the server. What you captured here was kept, and the coordinator has to review it.",
     surveyUnavailable: "Form not available",
+    /** The assignment names a questionnaire this phone does not hold yet. */
+    surveyDefinitionMissing: "This sheet's questionnaire is missing",
+    surveyDefinitionMissingBody:
+      "This assignment belongs to an instrument this phone has not downloaded yet. Synchronise where there is signal and open it again. No other form is opened in its place: the answers would be stored against a questionnaire nobody asked.",
     surveyUnavailableBody: "Start the visit from the parcel to open the form.",
     parcelUnavailable: "Parcel not available",
     storageFailedTitle: "Local storage could not be opened",

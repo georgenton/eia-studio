@@ -49,6 +49,10 @@ export async function POST(request: Request) {
       {
         sessionExpiresAt: auth.sessionExpiresAt,
         technician: { email: auth.user.email, name: auth.user.name },
+        // Honoured here exactly as the pack route honours it: a client that says it reads more
+        // than one instrument is answered about all of them, and one that says nothing is
+        // answered about the first, which is what it has always parsed.
+        supports: parsed.data.supports ?? {},
       },
     );
     return NextResponse.json(result, { headers: { "cache-control": "no-store" } });

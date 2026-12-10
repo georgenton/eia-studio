@@ -292,10 +292,19 @@ export function FieldProvider({ children }: { children: ReactNode }) {
       const versionId = row?.surveyVersionId ?? null;
       if (versionId !== null) {
         const matched = packs.find((entry) => entry.campaign.surveyVersion.id === versionId);
-        if (matched !== undefined) return matched;
+        /*
+         * `null` when the row names a version this device does not hold — never the first pack.
+         *
+         * Falling back here used to look harmless and was the worst outcome in this file: an
+         * assignment for the commercial sheet would open the afectaciones questionnaire, the
+         * technician would fill in 79 questions, and the answers would be recorded against a
+         * form nobody asked. A missing definition is a state the screen can recover from —
+         * synchronise and it arrives; a silently substituted questionnaire is not.
+         */
+        return matched ?? null;
       }
       // A row from before migration 8 names no version, and belongs to the one campaign the
-      // device held when it was written.
+      // device held when it was written. That, and only that, is what the fallback is for.
       return packs[0] ?? pack;
     },
     [assignments, packs, pack],

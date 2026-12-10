@@ -35,6 +35,7 @@ import {
   supersedeResolvedCommands,
 } from "../db/repo";
 import { decideProjectSwitch, type PendingKind } from "../core/project-switch";
+import { changedWorks, heldWorks, reconcileWorks } from "../core/work-reconcile";
 import {
   applyInvitations,
   ensureWorkPack,
@@ -350,15 +351,31 @@ export async function synchronise(db: SQLite.SQLiteDatabase): Promise<SyncOutcom
      * believed in.
      */
     const known = await listInvitations(db);
+    /*
+     * Every instrument the device holds, not the first.
+     *
+     * `knownAssignmentIds` is how the device asks *«are these still mine?»*, and the server
+     * answers the ones that are not in `revokedAssignmentIds`. Taken from `surveyWork` alone it
+     * named a third of a three-sheet project, so assignments of the other two could neither be
+     * confirmed nor withdrawn — they simply sat there, stale, with nothing on screen saying so.
+     */
+    const held = heldWorks(pack);
     const changes = await pullWork({
       ...scope,
-      knownAssignmentIds: pack.surveyWork?.assignments.map((a) => a.id) ?? [],
+      knownAssignmentIds: held.flatMap((work) => work.assignments.map((a) => a.id)),
       knownInvitationIds: known.map((invitation) => invitation.id),
     });
 
     await applyInvitations(db, changes.socializationWork.invitations, changes.revokedInvitationIds);
-    if (changes.surveyChanges !== null) {
-      await applyAssignments(db, changes.surveyChanges.assignments, changes.revokedAssignmentIds);
+    /*
+     * One list of assignments across every instrument, written once: `applyAssignments`
+     * reconciles against what it is given, so calling it per instrument would make each call
+     * treat the other instruments' rows as absent.
+     */
+    const changed = changedWorks(changes);
+    const reconciled = reconcileWorks(held, changed);
+    if (changed.length > 0) {
+      await applyAssignments(db, [...reconciled.assignments], changes.revokedAssignmentIds);
     }
 
     /*
@@ -367,26 +384,47 @@ export async function synchronise(db: SQLite.SQLiteDatabase): Promise<SyncOutcom
      * standing as current work**. `saveWorkPack` clears `field_pack` in that case; a device that
      * kept it would show a technician a campaign nobody is running.
      */
-    await saveWorkPack(
-      db,
-      {
-        ...pack,
-        surveyWork:
-          changes.surveyChanges === null
-            ? null
-            : pack.surveyWork === null
-              ? null
-              : {
-                  campaign: pack.surveyWork.campaign,
-                  assignments: changes.surveyChanges.assignments,
-                },
-        socializationWork: changes.socializationWork,
-        validity: changes.validity,
-        cursor: changes.cursor,
-      },
-      "download",
-    );
-    await setCursor(db, changes.cursor);
+    /*
+     * The stored pack is rewritten per instrument, matched by **survey version** rather than by
+     * position. A list zipped by index would hand one campaign another campaign's assignments
+     * the first time the server returned them in a different order, which is the kind of mistake
+     * nobody notices until a technician is looking at the wrong sheet.
+     *
+     * An instrument the pull no longer mentions is dropped: its campaign is closed, and a device
+     * that kept it would show a technician work nobody is running.
+     */
+    /*
+     * A version the pull names and this device does not hold is a **new questionnaire**, and the
+     * pull cannot deliver one: it carries `surveyVersionId` and assignments, deliberately, because
+     * a questionnaire is large and unchanged between pulls. So the pack is fetched again.
+     *
+     * This is what makes a third instrument opened by coordination *appear* on a phone that is
+     * already set up, without reinstalling and without erasing anything. Without it the
+     * assignments arrived and had no sheet behind them.
+     */
+    if (reconciled.needsDefinitions) {
+      const response = await downloadWorkPack(scope);
+      if (response.kind === "pack") {
+        await saveWorkPack(db, response.pack, "download");
+        await setCursor(db, response.pack.cursor);
+        pulled = true;
+      }
+    }
+    if (!reconciled.needsDefinitions || !pulled) {
+      await saveWorkPack(
+        db,
+        {
+          ...pack,
+          surveyWork: reconciled.works[0] ?? null,
+          surveyWorks: reconciled.works.length > 0 ? [...reconciled.works] : null,
+          socializationWork: changes.socializationWork,
+          validity: changes.validity,
+          cursor: changes.cursor,
+        },
+        "download",
+      );
+      await setCursor(db, changes.cursor);
+    }
     pulled = true;
   } catch (cause) {
     const detail = cause instanceof Error ? cause.message : "error desconocido";
