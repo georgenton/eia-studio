@@ -242,7 +242,11 @@ export function ParcelGeometryMap({
     const node = container.current;
     if (!map || !node || !builtRef.current) return;
     return basemapState.apply(map, node);
-  }, [basemapState]);
+    // The same correction as in `parcel-map.tsx`: `apply` rather than the whole state object, so
+    // the background is attached when the reader changes it and not on every render. This is the
+    // individual parcel's map, which re-renders whenever its tabs or its surroundings do.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [basemapState.apply]);
 
   const frame = useCallback((box: readonly [number, number, number, number] | null) => {
     const map = mapRef.current;

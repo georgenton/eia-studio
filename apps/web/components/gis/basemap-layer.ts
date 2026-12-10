@@ -49,9 +49,35 @@ export function attachBasemap(
   catalogue: BasemapCatalogue,
   mode: BasemapMode,
 ): BasemapTileSource | null {
-  detachBasemap(map);
   const source = basemapSourceFor(catalogue, mode);
-  if (!source) return null;
+  if (!source) {
+    detachBasemap(map);
+    return null;
+  }
+
+  /*
+   * Already showing exactly this? Then do nothing at all.
+   *
+   * The dependency fix in `parcel-map.tsx` is what stopped this function being called on every
+   * render; this is the second line, and it is the one that makes a repeat call *harmless* rather
+   * than merely rare. Removing a raster layer and adding it back is a visible flash of the neutral
+   * ground even when the tiles are warm in the browser's cache, so "attach the background that is
+   * already attached" must not be a redraw — it must be nothing.
+   *
+   * Compared by the tile template, which is what actually determines the picture: the mode alone
+   * would not notice a provider or key change, and MapLibre keeps no record of why a source was
+   * added.
+   */
+  const existing = map.getSource(BASEMAP_SOURCE_ID);
+  if (map.getLayer(BASEMAP_LAYER_ID) && existing) {
+    const attached = (existing as { tiles?: ReadonlyArray<string> }).tiles ?? [];
+    const same =
+      attached.length === source.tiles.length &&
+      attached.every((url, index) => url === source.tiles[index]);
+    if (same) return source;
+  }
+
+  detachBasemap(map);
 
   map.addSource(BASEMAP_SOURCE_ID, {
     type: "raster",

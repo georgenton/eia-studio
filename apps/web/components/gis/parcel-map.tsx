@@ -690,7 +690,27 @@ export function ParcelMap({
     return () => {
       applyBasemapRef.current = null;
     };
-  }, [basemapState, view]);
+    /*
+     * `basemapState.apply` and nothing else, which is two corrections.
+     *
+     * `basemapState` was the whole object, and the hook did not memoise it — so this effect ran on
+     * every render, and what it runs **re-attaches the background**: the raster layer and its
+     * source are removed and added again. The map re-renders on every pointer move over a parcel
+     * (the hover tooltip is state), so the ground was being torn out and put back several times a
+     * second. That is the flicker.
+     *
+     * `view` was the second half, and it was wrong on its own terms: the background has nothing to
+     * do with which parcels are filtered in, so re-framing or filtering re-fetched a provider tile
+     * for no reason. It is not needed for the rebuild either — when `view` changes the map itself
+     * is rebuilt, and its `load` handler calls `applyBasemapRef.current`, which reads the map from
+     * a ref rather than from this closure.
+     *
+     * `apply` is memoised on `[catalogue, failed, mode]`: exactly the three things that change
+     * what the ground should be. Attaching now happens when the reader chooses a background, and
+     * not otherwise.
+     */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [basemapState.apply]);
 
   /*
    * How the study's layers are drawn against whatever ended up underneath.

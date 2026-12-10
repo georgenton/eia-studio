@@ -8,7 +8,7 @@ import {
   type BasemapMode,
 } from "@eia/domain";
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useI18n } from "@/components/i18n/locale-provider";
 import { basemapModeLabel } from "@/lib/labels";
@@ -111,7 +111,22 @@ export function useBasemap(catalogue: BasemapCatalogue): BasemapState {
     [catalogue, failed, mode],
   );
 
-  return { mode, failed, effectiveMode: failed ? "none" : mode, choose, apply };
+  /*
+   * Memoised, and this is load-bearing rather than tidy.
+   *
+   * A fresh object here is a fresh dependency for every effect that watches this state, and the
+   * effect in `parcel-map.tsx` that watches it **re-attaches the background**: `attachBasemap`
+   * detaches the raster layer and its source before adding them again. So an unmemoised return
+   * meant that every React render of the map — and the map re-renders on every pointer move over a
+   * parcel, because the hover tooltip is state — tore the ground out and put it back.
+   *
+   * That is what a reader saw as the map flickering. It also sent one tile request to the provider
+   * per render, which on a metered key is a cost nobody authorised (TD-150).
+   */
+  return useMemo(
+    () => ({ mode, failed, effectiveMode: failed ? "none" : mode, choose, apply }),
+    [mode, failed, choose, apply],
+  );
 }
 
 /**
