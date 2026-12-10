@@ -168,3 +168,61 @@ pnpm e2e              # includes the full upload → worker → citation → dow
 
 That is the same topology staging has — two processes, one bucket — which is why the pipeline test
 is worth having (ADR-034 §6).
+
+---
+
+## 12. Staging después de Coolify (10 de diciembre de 2026)
+
+Las secciones anteriores describen la etapa de Railway. Desde ADR-040 la base de datos es nuestra y
+staging vive en el host de OVH a través de Coolify, así que el *destino* y el *procedimiento*
+cambiaron. Esto es lo que son hoy, comprobado y no recordado.
+
+### 12.1 El destino, comprobado antes de tocar nada
+
+| | Valor | Cómo se comprobó |
+|---|---|---|
+| Servicio | `eia-staging` (`vih786wuduzmldekoq3zdies`), contenedores `web-…` y `worker-…` | API de Coolify |
+| Aplicación | `APP_ENV=staging`, `PUBLIC_APP_URL=https://eia-staging.syntavera.dev` | `docker inspect` del contenedor web |
+| Base de datos | contenedor `jdcqxkyx3v5gkd1uatrvzet7` (recurso *eia-staging-postgres-v2*), **base `eia_studio_staging_3437c386`**, PostgreSQL 17.6 | el `DATABASE_URL` del propio contenedor web, leído con la contraseña enmascarada |
+| Migraciones aplicadas | **63** de 66 entradas del diario | `select count(*) from drizzle.__drizzle_migrations` |
+
+El detalle que importa: el mismo contenedor sirve una base `eia_studio_staging` **que la aplicación
+no usa**, y que está trece migraciones por detrás. Contar migraciones contra el nombre obvio habría
+dado una respuesta falsa y tranquilizadora. El destino se lee del contenedor que sirve, no del
+nombre del recurso.
+
+### 12.2 El respaldo, comprobado antes de migrar
+
+- Respaldo programado: `pg_dumpall` diario (`0 3 * * *`), 7 copias locales **y** copia a S3.
+- Últimas cuatro ejecuciones: `success`. La más reciente, 10 dic 2026 08:00 UTC, 879 868 bytes.
+- Además, **un volcado inmediatamente anterior a esta migración**, tomado a mano y verificado:
+  `/data/coolify/backups/eia-staging-pre-0063-0065-20261210T154230Z.sql.gz`, 751 037 bytes,
+  `gzip -t` correcto, 85 `CREATE TABLE` dentro.
+
+### 12.3 El plan de recuperación
+
+Las migraciones son hacia adelante. Revertir la **aplicación** es volver a `EIA_IMAGE` al digest
+anterior y redesplegar; revertir el **esquema** es restaurar, no redesplegar
+(`docs/EIA_BACKUP_RECOVERY.md`). Para estas tres en concreto, 0063 y 0064 añaden columnas
+anulables y 0065 añade una función y un disparador, así que la reversión dirigida es
+`DROP TRIGGER survey_campaign_one_active_per_instrument ON app.survey_campaign` y
+`DROP FUNCTION app.survey_campaign_one_active_per_instrument()`; ninguna de las tres borra ni
+reescribe una fila.
+
+### 12.4 Cómo se aplican
+
+El contenedor que sirve **no** lleva `DATABASE_MIGRATOR_URL` —el compose no se lo pasa, a
+propósito—, así que la migración es una invocación de un solo uso de la **misma imagen**, en el
+host, con el fichero de entorno del servicio y en la red donde el certificado del servidor coincide
+con el nombre que se marca:
+
+```
+docker run --rm --network coolify \
+  --env-file /data/coolify/services/<servicio>/.env \
+  -v /data/coolify/services/<servicio>/run/eia-ca:/run/eia-ca:ro \
+  ghcr.io/georgenton/eia-studio@sha256:<digest> \
+  node packages/db/dist/migrate.js
+```
+
+Ninguna credencial sale del host. Después se vuelve a contar el diario y se compara con
+`jq '.entries | length' packages/db/migrations/meta/_journal.json`.
