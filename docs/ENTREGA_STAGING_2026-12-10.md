@@ -1,0 +1,190 @@
+# Entrega de las correcciones en staging — 10 de diciembre de 2026
+
+> Qué hay en staging y en el APK descargable, qué se comprobó y cómo, y qué queda pendiente.
+> Instrucción que la gobierna: la de Visión Ambiental del 18 de septiembre de 2026 (bloques A–G).
+> Las reglas de operación que introduce **no** son exigencias de las hojas entregadas: la fuente
+> original sigue describiendo su propia obligatoriedad, que es ninguna, y las dos cosas se
+> imprimen en columnas distintas (`requiredBySource` frente a `requiredForOperation`).
+
+## 1. Estados: qué significa cada palabra en este informe
+
+| Palabra | Qué afirma |
+|---|---|
+| **Implementado** | existe en el código de `main` y sus pruebas pasan |
+| **Integrado** | está en `main` por una solicitud de cambios revisada y con CI en verde |
+| **Desplegado** | el contenedor que sirve `eia-staging.syntavera.dev` corre esa imagen, por digest |
+| **Verificado desde el APK publicado** | se hizo desde el archivo que se descarga del enlace público, no desde una compilación local |
+
+## 2. Dónde está cada cosa
+
+- Servidor: **https://eia-staging.syntavera.dev**
+- Proyecto: *Vía Puente del Amor – Los Hachos* (`vision-ambiental` / `puente-del-amor-los-hachos`)
+- Página de descarga del APK: **https://eia-staging.syntavera.dev/android.html**
+
+## 3. Los campos mínimos para poder enviar una ficha (bloque B)
+
+La hoja entregada no marca **ningún** campo como obligatorio, y el importador lo registra así:
+`requiredBySource: 0` en las tres. Lo que exige el producto es una regla de operación declarada
+aparte, con su origen escrito en el propio código
+(`packages/application/scripts/official-survey-controls.ts`), y viaja con la versión del
+cuestionario: es la **v2** de cada instrumento, publicada el 10 de diciembre de 2026. Las
+respuestas ya dadas conservan la versión con la que se preguntaron (ADR-006).
+
+Cada lista tiene la misma forma: **fecha + identificación de la unidad de trabajo + ubicación
+territorial válida**, y después lo que hace que esa hoja diga algo.
+
+### 3.1 Ficha de levantamiento para áreas afectadas / adquisición de tierras (v2, 79 preguntas)
+
+| Pregunta | Por qué |
+|---|---|
+| `a_date` — FECHA | una ficha se llena durante la visita; sin fecha no se sabe a qué visita pertenece |
+| `a_parcel_parcel_number` — N.º DE PREDIO | es la unidad de trabajo: sin ella la ficha no se puede unir a un predio |
+| `a_parcel_province` — PROVINCIA | catálogo del Estado; noviembre llegó con *«asdasd»* en los tres niveles |
+| `a_parcel_canton` — CANTÓN | depende de la provincia elegida |
+| `a_parcel_parish` — PARROQUIA | depende del cantón elegido |
+
+Además: **al menos una respuesta de la evaluación misma** (57 preguntas marcadas
+`countsAsEvaluation`). Todo lo anterior puede rellenarse con lo que la asignación ya le dijo al
+técnico; sin esta regla una ficha vacía sería enviable.
+
+### 3.2 Análisis de precio comercial de predios afectados (v2, 38 preguntas)
+
+| Pregunta | Por qué |
+|---|---|
+| `c_date` — FECHA | igual que arriba |
+| `c_parcel_parcel_number` — N.º DE PREDIO | unidad de trabajo |
+| `c_parcel_province` · `c_parcel_canton` · `c_parcel_parish` | catálogo del Estado, en cascada |
+| `c_price_per_m2` — PRECIO COMERCIAL POR m² | es el propósito entero de la hoja |
+| `c_value_source` — FUENTE DEL VALOR | un precio sin fuente no es un avalúo |
+| `c_value_source_other` | obligatorio **sólo cuando se elige «Otro»**: la condición y la obligatoriedad viven en el mismo sitio |
+
+Esta hoja no exige respuesta de evaluación: el precio y su fuente ya son la evaluación.
+
+### 3.3 Formulario de identificación y valoración de servicios ecosistémicos (v2, 57 preguntas)
+
+| Pregunta | Por qué |
+|---|---|
+| `eco_date` — FECHA | igual que arriba |
+| `eco_community` — COMUNIDAD | es la unidad de trabajo de esta hoja |
+| `eco_location_province` · `eco_location_canton` · `eco_location_parish` | catálogo del Estado, en cascada |
+
+Más **al menos una respuesta de la evaluación** (49 preguntas).
+
+### 3.4 Lo que deliberadamente **no** se exige
+
+`proyecto`, `instrumento`, `versión`, `responsable` y la unidad de trabajo no están en ninguna
+lista: el producto conoce las cinco por la asignación contra la que se abre la captura. Pedirle a
+un técnico que vuelva a teclear lo que el servidor ya tiene es exactamente cómo la ficha de
+noviembre acabó con *«asdasd»* escrito a mano.
+
+## 4. Las condiciones simples (bloque D)
+
+| Condición | Qué controla | Origen |
+|---|---|---|
+| `a_tenure = propietario_posee_escrituras` | el apartado **2.2 datos registrales** | **impreso**: la hoja ya lo dice |
+| `c_crops_apply = si_aplica` | el bloque **CULTIVOS (SI APLICA)** | **operativa**: la hoja imprime la condición y no imprime la pregunta que la decide, así que este producto la añade y lo dice |
+| `c_value_source = otro` | el campo *Otro:* junto a las casillas de fuente del valor | **impreso** |
+
+`c_crops_apply` es la **única** pregunta que este producto añade a una hoja entregada. Está
+declarada bajo el encabezado *CULTIVOS (SI APLICA)*, que es donde un lector la espera, y nunca se
+presenta como una transcripción. Mientras no se responde, el bloque queda **aplicable** y no se
+exige nada de él: *pendiente por determinar* y *no aplica* no son la misma cosa.
+
+Una pregunta que no aplica no se pide, no se cuenta y tampoco puede culparse de que falte una
+respuesta de evaluación.
+
+## 5. El catálogo territorial (bloque C)
+
+| | |
+|---|---|
+| Fuente | CONALI · Consejo Nacional de Límites Internos — *Organización Territorial del Estado* |
+| Portal | https://www.datosabiertos.gob.ec/dataset/organizacion-territorial-del-estado |
+| Edición | 2026 |
+| Obtenido | 9 de diciembre de 2026 |
+| SHA-256 del libro leído | `4be891339beb3cc0c0727420485016cd4d1b93369a4ce9c305534404c7bed836` |
+| Cobertura | **25** provincias · **223** cantones · **1 049** parroquias |
+
+Desglose, tal y como lo publica el Estado y sin reescribirlo:
+
+| Nivel | Clases |
+|---|---|
+| Provincias | PROVINCIA 24 · **ZONA EN ESTUDIO 1** |
+| Cantones | CANTÓN 222 · **ZONA EN ESTUDIO 1** |
+| Parroquias | CABECERA CANTONAL 222 · PARROQUIA RURAL 825 · **ZONA EN ESTUDIO 2** |
+
+Las *zonas en estudio* son límites internos no resueltos que el propio catálogo publica. Se
+conservan y se muestran con su clase: quitarlas daría una lista más redonda y menos cierta.
+
+Los nombres se muestran como el Estado los escribe, en mayúsculas y con sus tildes, porque **una
+respuesta es un código y una etiqueta es una cita**. El proyecto de la prueba cae en
+`19 ZAMORA CHINCHIPE › 1905 YANTZAZA`, cuyas parroquias son `190550 YANTZAZA` (cabecera),
+`190551 CHICAÑA` y `190553 LOS ENCUENTROS`.
+
+El catálogo viaja en el Field Pack, así que los tres selectores funcionan **sin conexión**
+(ADR-042). Si el catálogo no llegó, el control lo dice y conserva lo que el técnico ya había
+escrito, en lugar de presentarse vacío.
+
+El resumen de errores conduce a la **parroquia** igual que a los otros dos niveles: los tres son
+preguntas obligatorias de pleno derecho y cada entrada del resumen lleva a su pregunta.
+
+## 6. Compatibilidad del Field Pack con los APK ya instalados
+
+`FIELD_SYNC_PROTOCOL_VERSION` sigue siendo **3**, y no hubo que subirlo. Los controles nuevos
+—`constraints`, `appliesWhen`, `catalog`, `countsAsEvaluation`— viajan sólo hacia un cliente que
+dice entenderlos (`supports.controls` en la petición del paquete) y son opcionales en el esquema.
+
+Esto importa porque el esquema del paquete es `.strict()` en el teléfono: una clave que nunca ha
+oído es un rechazo, no un campo que ignora. Un servidor que simplemente empezara a enviarlos
+dejaría a todos los equipos instalados sin poder descargar trabajo. Con la negociación, una
+aplicación anterior pide lo de siempre y recibe exactamente el paquete que ya sabía leer.
+
+Comprobado en el emulador: la instalación de **código 12**, de 27 nov, sigue abriendo su trabajo
+contra el servidor desplegado hoy.
+
+## 7. Las tres campañas, y por qué una de ellas sigue en v1
+
+Desde la migración 0065 hay **una campaña vigente por instrumento** en el mismo proyecto, y el
+escritorio alcanza las tres: *Asignación de predios* ofrece abrir campaña para las fichas sin
+campaña vigente y nombra la campaña que ocupa el turno en las demás.
+
+| Ficha | Campaña | Versión |
+|---|---|---|
+| Áreas afectadas / adquisición de tierras | la del ensayo, en curso | **v1** |
+| Análisis de precio comercial | abierta para esta entrega | **v2** |
+| Servicios ecosistémicos | abierta para esta entrega | **v2** |
+
+Una campaña fija la versión del cuestionario contra la que se responde y **no se puede mover a
+otra**: una respuesta conserva para siempre el cuestionario con el que se preguntó (ADR-006). La
+campaña de afectaciones lleva 20 asignaciones y capturas en curso del ensayo de noviembre, así que
+**se deja como está**, por decisión de Visión Ambiental del 10 de diciembre de 2026.
+
+Consecuencia, dicha sin rodeos: **la ficha que falló en noviembre se sigue pidiendo con la v1**, es
+decir sin campos mínimos, sin catálogo territorial y sin las condiciones. La v2 está publicada y
+lista; ponerla en campo es cerrar la campaña actual y abrir una sobre la v2 — las respuestas ya
+enviadas se conservan, los borradores que haya en los teléfonos quedan marcados *requiere revisión*
+con sus respuestas intactas, y las asignaciones pendientes se vuelven a crear. Es una decisión de
+operación, y queda abierta.
+
+Las correcciones se demuestran, por tanto, sobre las otras dos fichas, que llevan exactamente los
+mismos mecanismos: los tres selectores territoriales en cascada, los campos mínimos y las
+condiciones (`c_crops_apply` y *Otro* en precio comercial).
+
+## 10. Cómo repetir esta prueba
+
+1. **Descargue el APK** desde https://eia-staging.syntavera.dev/android.html (tarjeta *Staging*).
+   Ábralo en el teléfono y acepte instalar desde esa fuente. Si ya tenía una versión instalada, se
+   instala encima: la firma es la misma y Android la trata como actualización.
+2. **Entre** con la cuenta de técnico que le haya dado coordinación. Hace falta señal **una vez**;
+   a partir de ahí el trabajo descargado dura hasta que caduque (como mucho siete días).
+3. En *Mi trabajo* elija un predio. Si el proyecto tiene varias fichas vigentes, el predio abre la
+   que corresponde a su asignación.
+4. **Pruebe el envío incompleto**: deje en blanco la fecha o la provincia y pulse enviar. Debe
+   aparecer un resumen que diga cuántas faltan y que lleve, tocándolo, a cada pregunta — incluida
+   la parroquia.
+5. **Complete y envíe**. La ficha pasa a *por sincronizar*; con señal, a *sincronizada*.
+6. **En la web**, entre como coordinación en
+   `/t/vision-ambiental/p/puente-del-amor-los-hachos/field/assignments`, abra esa asignación y lea
+   las mismas respuestas.
+7. Para probar sin conexión: ponga el teléfono en modo avión antes del paso 3 y vuelva a activar la
+   señal antes del 5.
+

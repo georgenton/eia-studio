@@ -20,7 +20,7 @@ import {
   type InstanceStatus,
   type LocationOutcome,
   type RequestContext,
-  type SurveyQuestionDefinition,
+  type ReviewableQuestion,
   type SurveyVersionStatus,
 } from "@eia/domain";
 import { and, eq, sql } from "drizzle-orm";
@@ -609,12 +609,24 @@ export interface InstanceResult {
   readonly alreadySubmitted: boolean;
 }
 
+/**
+ * The questions of one version, in the shape the checks actually need.
+ *
+ * Every field a rule reads travels with the definition — the condition, the constraints, the
+ * catalogue and whether the question counts as a finding — because the server runs the *same*
+ * `reviewSubmission` the phone and the browser run, and a field dropped here is a rule the server
+ * silently stops applying. It did: until this function carried `appliesWhen`, a question whose
+ * condition was false was still *required* on the server, so a sheet the device had declared
+ * complete was refused with `these required questions have no answer`, naming a question the
+ * product itself had just said did not apply. The technician could not resolve that from the
+ * device, and waiting did not help (observed on staging, 10 December 2026; TD-147).
+ */
 async function questionsFor(
   tx: DbTx,
   ctx: RequestContext,
   versionId: string,
 ): Promise<{
-  definitions: ReadonlyArray<SurveyQuestionDefinition>;
+  definitions: ReadonlyArray<ReviewableQuestion>;
   optionIdByCode: Map<string, string>;
   questionIdByCode: Map<string, string>;
 }> {
@@ -632,12 +644,17 @@ async function questionsFor(
       helpText: view.helpText,
       required: view.required,
       sensitivity: view.sensitivity,
+      section: view.section,
+      constraints: view.constraints,
+      appliesWhen: view.appliesWhen,
+      catalog: view.catalog,
+      countsAsEvaluation: view.countsAsEvaluation,
       options: view.options.map((option) => ({
         code: option.code,
         label: option.label,
         ordinal: option.ordinal,
       })),
-    } satisfies SurveyQuestionDefinition;
+    } satisfies ReviewableQuestion;
   });
   return { definitions, optionIdByCode, questionIdByCode };
 }
@@ -649,7 +666,7 @@ async function writeAnswers(
   input: {
     instanceId: string;
     answers: ReadonlyMap<string, AnswerInput>;
-    definitions: ReadonlyArray<SurveyQuestionDefinition>;
+    definitions: ReadonlyArray<ReviewableQuestion>;
     optionIdByCode: Map<string, string>;
     questionIdByCode: Map<string, string>;
   },

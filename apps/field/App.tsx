@@ -4,10 +4,12 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { authClient } from "./src/auth/client";
+import { decideDeviceOwner } from "./src/core/device-owner";
 import { countPendingWork, retryableNow } from "./src/core/project-switch";
 import { AssignmentScreen } from "./src/screens/assignment";
 import { InvitationDeliveryScreen } from "./src/screens/invitation-delivery";
 import { MyWorkScreen } from "./src/screens/my-work";
+import { OtherTechnicianScreen } from "./src/screens/other-technician";
 import { ParcelMapScreen } from "./src/screens/parcel-map";
 import { ProjectSelectorScreen } from "./src/screens/project-selector";
 import { SettingsScreen } from "./src/screens/settings";
@@ -57,10 +59,19 @@ function Root() {
   );
 }
 
+/** The session's technician, when the client has resolved one. */
+function sessionUserId(session: unknown): string | null {
+  if (typeof session !== "object" || session === null) return null;
+  const user = (session as { user?: unknown }).user;
+  if (typeof user !== "object" || user === null) return null;
+  const id = (user as { id?: unknown }).id;
+  return typeof id === "string" && id !== "" ? id : null;
+}
+
 function Routed({ session, sessionPending }: { session: unknown; sessionPending: boolean }) {
   const t = useT();
   const [route, setRoute] = useState<Route>({ name: "my-work" });
-  const { db, openError, sync, online, pendingWork } = useField();
+  const { db, openError, sync, online, pendingWork, localOwnerUserId, refresh } = useField();
   /*
    * The fifth place this was counted differently.
    *
@@ -82,6 +93,11 @@ function Routed({ session, sessionPending }: { session: unknown; sessionPending:
    * and ending re-ran it. Observed on the emulator on 19 November 2026 with one saved draft.
    */
   const deliverable = retryableNow(pendingWork);
+  const owner = decideDeviceOwner({
+    sessionUserId: sessionUserId(session),
+    localUserId: localOwnerUserId,
+    pending: pendingWork,
+  });
 
   /*
    * The guaranteed synchronisation pathways: opening the application, and connectivity returning
@@ -141,6 +157,31 @@ function Routed({ session, sessionPending }: { session: unknown; sessionPending:
     return (
       <SafeAreaView style={styles.centre}>
         <ActivityIndicator color={theme.accent} size="large" />
+      </SafeAreaView>
+    );
+  }
+
+  /*
+   * Whose phone is this? (`core/device-owner.ts`)
+   *
+   * Between the session gate above and the screens below, because the screens read the local
+   * database and the whole point is that a second technician never sees what is in it. Signing
+   * out already deletes the database; what was missing is that nothing stopped somebody else
+   * signing *in* on top of it, and on 10 December 2026 a test account was shown another
+   * technician's assignments and offered *Continuar ficha* on their draft.
+   */
+  if (owner.kind !== "same") {
+    return (
+      <SafeAreaView style={styles.flex}>
+        <StatusBar style="dark" />
+        <OtherTechnicianScreen
+          decision={owner}
+          onCleared={() => {
+            setRoute({ name: "my-work" });
+            void refresh();
+          }}
+          onSignedOut={() => setRoute({ name: "my-work" })}
+        />
       </SafeAreaView>
     );
   }

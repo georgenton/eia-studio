@@ -423,3 +423,144 @@ describe("3 · a questionnaire belongs to its project", () => {
     expect((rows.rows[0] as { n: number }).n).toBe(0);
   });
 });
+
+/**
+ * 4 · the server applies the same condition the device applied.
+ *
+ * Observed on staging on 10 December 2026, on the commercial-value sheet: the device declared a
+ * response complete — *«Otro:» no aplica según la respuesta anterior* — and the server answered
+ * `these required questions have no answer: c_value_source_other`, naming the very question the
+ * product had just said did not apply. The technician could do nothing about it from the device,
+ * and the sync centre's advice ("no se resuelven esperando") was correct: the submission would
+ * have been refused for ever.
+ *
+ * The cause was not two implementations of the rule — there is one, `reviewSubmission`. It was
+ * that the submit path built its question definitions by hand and dropped `appliesWhen`, so the
+ * server ran the same function over a definition with the condition removed. These tests hold the
+ * field in place: the one that would have failed is the first.
+ */
+describe("4 · a condition the device applied is a condition the server applies", () => {
+  let conditionalVersionId: string;
+  let conditionalAssignmentId: string;
+
+  beforeAll(async () => {
+    const ctx = await contextFor(coordinator);
+    const template = await createSurveyTemplate(db.runtime, ctx, {
+      key: "ficha_condicional",
+      name: "Ficha con condición",
+      description: null,
+    });
+    // Creating the questionnaire opens its first draft; there is no second one to open.
+    conditionalVersionId = template.versionId;
+
+    await saveSurveyDefinition(db.runtime, ctx, {
+      versionId: conditionalVersionId,
+      definition: {
+        questions: [
+          {
+            code: "value_source",
+            ordinal: 0,
+            type: "SINGLE_CHOICE" as const,
+            prompt: "Fuente del valor",
+            helpText: null,
+            required: true,
+            sensitivity: "NON_PERSONAL" as const,
+            section: "Valor",
+            options: [
+              { code: "avaluo", label: "Avalúo catastral", ordinal: 0, translations: {} },
+              { code: "otro", label: "Otro", ordinal: 1, translations: {} },
+            ],
+            translations: {},
+          },
+          {
+            code: "value_source_other",
+            ordinal: 1,
+            type: "SHORT_TEXT" as const,
+            prompt: "Otro",
+            helpText: null,
+            // Required **and** conditional: the combination the field test broke on.
+            required: true,
+            sensitivity: "NON_PERSONAL" as const,
+            section: "Valor",
+            appliesWhen: { whenQuestionCode: "value_source", anyOfOptionCodes: ["otro"] },
+            options: [],
+            translations: {},
+          },
+        ],
+      },
+    });
+    await publishSurveyVersion(db.runtime, ctx, { versionId: conditionalVersionId });
+
+    const campaign = await createCampaign(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+      provenanceId: prov,
+      surveyVersionId: conditionalVersionId,
+      captureChannel: "EIA_FIELD_MOBILE",
+    });
+    const assignment = await createAssignment(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+      provenanceId: prov,
+      campaignId: campaign.id,
+      parcelId,
+      assigneeMembershipId: technician.membershipId,
+      assigneeUserId: technician.id,
+    });
+    conditionalAssignmentId = assignment.id;
+  });
+
+  it("accepts a response whose conditional question does not apply", async () => {
+    const ctx = await contextFor(technician);
+    const result = await processSyncCommands(db.runtime, ctx, [
+      command("survey.submit", {
+        assignmentId: conditionalAssignmentId,
+        visitId: null,
+        surveyVersionId: conditionalVersionId,
+        answers: { value_source: { kind: "option", optionCode: "avaluo" } },
+      }),
+    ]);
+    expect(result.results[0]!.message ?? null).toBeNull();
+    expect(result.results[0]!.outcome).toBe("applied");
+    expect(result.results[0]!.instanceStatus).toBe("SUBMITTED");
+  });
+
+  it("still refuses it when the condition is met and the answer is absent", async () => {
+    const ctx = await contextFor(technician);
+    // The project's one active dataset version: a second would violate the active-version index.
+    const datasets = await db.migrator.execute(sql`
+      select id from app.spatial_dataset_version
+      where project_id = ${w.projectX.id} and is_active
+    `);
+    const other = await createParcelWithGeometry(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+      datasetVersionId: (datasets.rows[0] as { id: string }).id,
+      provenanceId: prov,
+      parcelCode: "002",
+    });
+    const campaign = await db.migrator.execute(sql`
+      select id from app.survey_campaign where survey_version_id = ${conditionalVersionId}
+    `);
+    const assignment = await createAssignment(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+      provenanceId: prov,
+      campaignId: (campaign.rows[0] as { id: string }).id,
+      parcelId: other.parcelId,
+      assigneeMembershipId: technician.membershipId,
+      assigneeUserId: technician.id,
+    });
+
+    const result = await processSyncCommands(db.runtime, ctx, [
+      command("survey.submit", {
+        assignmentId: assignment.id,
+        visitId: null,
+        surveyVersionId: conditionalVersionId,
+        answers: { value_source: { kind: "option", optionCode: "otro" } },
+      }),
+    ]);
+    expect(result.results[0]!.outcome).toBe("rejected");
+    expect(result.results[0]!.message).toContain("value_source_other");
+  });
+});

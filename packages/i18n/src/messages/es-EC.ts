@@ -2248,6 +2248,13 @@ export const messages = {
     signOutBlocked:
       "Hay {count} elemento(s) sin sincronizar. Sincroniza antes de cerrar sesión: al cerrarla se borra el trabajo guardado en este dispositivo.",
     signOutHint: "Borra la sesión y los datos guardados en este dispositivo.",
+    otherTechnicianTitle: "Este teléfono tiene trabajo de otra persona",
+    otherTechnicianBlocked:
+      "Quedan {count} elemento(s) sin enviar del técnico anterior. Esa persona debe entrar con su cuenta y sincronizar antes de que este teléfono pueda usarse con otra. Nada se ha borrado.",
+    otherTechnicianClearable:
+      "Todo lo que había ya está en el servidor, así que puedes empezar limpio. Al continuar se borra la descarga anterior de este dispositivo.",
+    otherTechnicianClear: "Empezar limpio",
+    otherTechnicianSignOut: "Salir para que entre la otra persona",
     offlineExpired:
       "El trabajo descargado venció. Conéctate para renovarlo; lo que ya capturaste sigue guardado y se sincronizará.",
     offlineExpiring: "El trabajo descargado vence pronto. Conéctate antes de salir a campo.",

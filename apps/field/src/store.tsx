@@ -69,6 +69,14 @@ export interface FieldState {
    */
   readonly packs: ReadonlyArray<FieldPack>;
   readonly packForAssignment: (assignmentId: string) => FieldPack | null;
+  /**
+   * Whose work this device is holding, as the server wrote it into the pack.
+   *
+   * `null` on a device that holds no pack at all. Read by the owner gate in `App.tsx`
+   * (`core/device-owner.ts`) so a second technician signing in is not shown the first one's
+   * assignments.
+   */
+  readonly localOwnerUserId: string | null;
   readonly assignments: ReadonlyArray<LocalAssignmentRow>;
   readonly invitations: ReadonlyArray<LocalInvitationRow>;
   readonly pending: number;
@@ -261,6 +269,17 @@ export function FieldProvider({ children }: { children: ReactNode }) {
     [workPack],
   );
 
+  /**
+   * The pack's technician, from the **active project** and then from the v3 pack behind it.
+   *
+   * Same reasoning as `offlineState` above: a socialization-only project has no `field_pack`, so
+   * asking `pack` alone would answer `null` on a device that is plainly somebody's.
+   */
+  const localOwnerUserId = useMemo<string | null>(
+    () => workPack?.technician.userId ?? pack?.technician.userId ?? null,
+    [workPack, pack],
+  );
+
   /** Every instrument the device holds, projected into the shape the survey screens read. */
   const packs = useMemo<ReadonlyArray<FieldPack>>(
     () => (workPack ? fieldPacksFromWorkPack(workPack) : pack ? [pack] : []),
@@ -289,6 +308,7 @@ export function FieldProvider({ children }: { children: ReactNode }) {
       pack,
       packs,
       packForAssignment,
+      localOwnerUserId,
       assignments,
       invitations,
       pending,
@@ -311,6 +331,7 @@ export function FieldProvider({ children }: { children: ReactNode }) {
       pack,
       packs,
       packForAssignment,
+      localOwnerUserId,
       assignments,
       invitations,
       pending,
