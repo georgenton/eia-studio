@@ -225,18 +225,46 @@ export async function createSurveyCampaign(
   });
 }
 
-/** Published versions of this project, for the surface that opens a campaign. */
+/**
+ * Published versions of this project, for the surface that opens a campaign.
+ *
+ * Each one says whether its **sheet** already has a current campaign, because since migration 0065
+ * that is exactly what decides whether another can be opened: one ACTIVE campaign per instrument,
+ * refused by trigger. Offering a version the database would refuse is how a surface teaches
+ * somebody to distrust it, and the name of the campaign that holds the slot is the answer to the
+ * question they would otherwise have to go looking for.
+ */
 export async function listPublishableSurveyVersions(
   db: Database,
   ctx: RequestContext,
-): Promise<ReadonlyArray<{ id: string; label: string; templateName: string }>> {
+): Promise<
+  ReadonlyArray<{
+    id: string;
+    label: string;
+    templateName: string;
+    currentCampaignName: string | null;
+  }>
+> {
   requireCapability(ctx, "field.surveys");
   requirePermission(ctx, "field.read");
   if (ctx.projectId === null) throw new Error("listPublishableSurveyVersions requires a project");
   const projectId = ctx.projectId;
   return withFieldContext(db, ctx, async (tx) => {
-    const rows = await tx.execute<{ id: string; label: string; template_name: string }>(
-      sql`select v.id, v.version_label as label, t.name as template_name
+    const rows = await tx.execute<{
+      id: string;
+      label: string;
+      template_name: string;
+      current_campaign_name: string | null;
+    }>(
+      sql`select v.id, v.version_label as label, t.name as template_name,
+                 (select c.name
+                    from app.survey_campaign c
+                    join app.survey_version cv
+                      on cv.tenant_id = c.tenant_id and cv.id = c.survey_version_id
+                   where c.tenant_id = v.tenant_id and c.project_id = v.project_id
+                     and cv.template_id = t.id and c.status = 'ACTIVE'
+                   order by c.activated_at
+                   limit 1) as current_campaign_name
             from app.survey_version v
             join app.survey_template t on t.tenant_id = v.tenant_id and t.id = v.template_id
            where v.tenant_id = ${ctx.tenantId} and v.project_id = ${projectId}
@@ -247,6 +275,7 @@ export async function listPublishableSurveyVersions(
       id: r.id,
       label: r.label,
       templateName: r.template_name,
+      currentCampaignName: r.current_campaign_name,
     }));
   });
 }

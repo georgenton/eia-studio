@@ -106,6 +106,7 @@ export default async function AssignmentsPage({
 
   const technicians = await listEligibleTechnicians(getDb(), ctx, board.campaignId);
   const assigned = board.rows.filter((row) => row.assigneeMembershipId !== null).length;
+  const versions = await listPublishableSurveyVersions(getDb(), ctx);
 
   return (
     <WorkspaceShell {...shell}>
@@ -124,6 +125,16 @@ export default async function AssignmentsPage({
         technicians={technicians}
         tenant={tenant}
       />
+      {/*
+        The other sheets. A project may now run one campaign per instrument (migración 0065), and
+        until this was here the control to open the second one appeared only while the project had
+        none at all: with the afectaciones campaign in the field there was no way, in the product,
+        to open precio comercial. It offers the sheets with no current campaign and names the ones
+        that have one.
+       */}
+      {board.campaignStatus !== "DRAFT" && (
+        <CampaignOpener draft={null} project={project} tenant={tenant} versions={versions} />
+      )}
     </WorkspaceShell>
   );
 }

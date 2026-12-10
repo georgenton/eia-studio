@@ -291,6 +291,9 @@ export const messages: Messages = {
       version: "Published questionnaire",
       noVersions:
         "This project has no published questionnaire yet. One is written and published in Prepare project › Forms.",
+      allInstrumentsTaken:
+        "Every published sheet in this project already has a current campaign. To open another on the same sheet, close the one in the field first.",
+      instrumentTaken: "{instrument} — current campaign: {campaign}",
       channel: "Capture channel",
       channelMobile: "EIA Field (phone)",
       channelWeb: "Web form",

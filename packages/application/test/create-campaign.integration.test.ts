@@ -617,6 +617,38 @@ describe("M · opening a campaign touches nothing else", () => {
     expect(list).toHaveLength(1);
     expect(list[0]?.templateName).toBe("Ficha ficha_pub");
   });
+
+  /*
+   * The surface that opens a campaign has to know which sheets it may still offer, because since
+   * migration 0065 the database refuses a second current campaign on a sheet that already has one.
+   * A list that offered it anyway would be teaching somebody to distrust the screen.
+   */
+  it("says which sheet already has a current campaign, and names it", async () => {
+    const ctx = coordinator();
+    const takenVersion = await publishedVersion("ficha_taken");
+    const [parcelId] = await synthParcels(1);
+    const tech = await technicianMembership();
+    const opened = await createSurveyCampaign(db.runtime, ctx, {
+      name: "Afectaciones en campo",
+      surveyVersionId: takenVersion,
+      captureChannel: "EIA_FIELD_MOBILE",
+    });
+    await assignParcel(db.runtime, ctx, {
+      campaignId: opened.campaignId,
+      parcelId: parcelId!,
+      assigneeMembershipId: tech.membershipId,
+      note: null,
+    });
+    await activateCampaign(db.runtime, ctx, opened.campaignId);
+    await publishedVersion("ficha_free");
+
+    const list = await listPublishableSurveyVersions(db.runtime, coordinator());
+    const taken = list.find((row) => row.templateName === "Ficha ficha_taken");
+    const free = list.find((row) => row.templateName === "Ficha ficha_free");
+
+    expect(taken?.currentCampaignName).toBe("Afectaciones en campo");
+    expect(free?.currentCampaignName).toBeNull();
+  });
 });
 
 /**

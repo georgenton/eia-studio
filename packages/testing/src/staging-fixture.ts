@@ -1,4 +1,11 @@
-import { createDatabase, createPool, type Database, type DbTx, type Pool } from "@eia/db";
+import {
+  createDatabase,
+  createPool,
+  tunnelTlsOptions,
+  type Database,
+  type DbTx,
+  type Pool,
+} from "@eia/db";
 import { sql } from "drizzle-orm";
 import { inject } from "vitest";
 
@@ -30,14 +37,26 @@ let cached: StagingDatabase | null = null;
 export function getStagingDatabase(): StagingDatabase {
   if (cached) return cached;
   const info = inject("eiaStagingDatabase");
-  const migratorPool = createPool(info.migratorUrl, {
-    max: 2,
-    applicationName: "eia-staging-verify-migrator",
-  });
-  const runtimePool = createPool(info.runtimeUrl, {
-    max: 2,
-    applicationName: "eia-staging-verify-runtime",
-  });
+  /*
+   * Through a tunnel the socket dials `localhost` and the certificate names the database
+   * container, so `verify-full` has to be told which name the tunnel leads to. Nothing is
+   * relaxed — see the note in `staging-setup.ts`. Without the variables this is the ordinary
+   * pool and the URL's own `sslmode` decides.
+   */
+  const tunnelled = (connectionString: string, applicationName: string): Pool => {
+    if (info.tlsServername === undefined) {
+      return createPool(connectionString, { max: 2, applicationName });
+    }
+    const url = new URL(connectionString);
+    url.searchParams.delete("sslmode");
+    return createPool(url.toString(), {
+      max: 2,
+      applicationName,
+      ssl: tunnelTlsOptions(info.tlsServername, info.tlsCaPath),
+    });
+  };
+  const migratorPool = tunnelled(info.migratorUrl, "eia-staging-verify-migrator");
+  const runtimePool = tunnelled(info.runtimeUrl, "eia-staging-verify-runtime");
   cached = {
     info,
     migratorPool,

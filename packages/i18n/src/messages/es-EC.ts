@@ -296,6 +296,9 @@ export const messages = {
       version: "Cuestionario publicado",
       noVersions:
         "Este proyecto todavía no tiene ningún cuestionario publicado. Se escribe y se publica en Preparar proyecto › Formularios.",
+      allInstrumentsTaken:
+        "Cada ficha publicada de este proyecto ya tiene una campaña vigente. Para abrir otra sobre la misma ficha, primero se cierra la que está en campo.",
+      instrumentTaken: "{instrument} — campaña vigente: {campaign}",
       channel: "Canal de captura",
       channelMobile: "EIA Field (teléfono)",
       channelWeb: "Formulario web",
