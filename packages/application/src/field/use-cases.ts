@@ -21,8 +21,10 @@ import {
   type LocationOutcome,
   type RequestContext,
   type ReviewableQuestion,
+  buildTerritoryIndex,
   type SurveyVersionStatus,
 } from "@eia/domain";
+import { EC_TERRITORY } from "@eia/contracts/territory";
 import { and, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -610,6 +612,37 @@ export interface InstanceResult {
 }
 
 /**
+ * What the server checks a submission against, beyond the definition itself.
+ *
+ * ## The catalogue
+ *
+ * A territorial answer is a **code**, and a code is only right in relation to its parent: a
+ * four-digit canton belongs to exactly one province, and to no other. Until this existed the server ran
+ * `reviewSubmission` with no lookup at all, so the whole `catalog_*` family of rules — unknown
+ * code, missing parent, parent mismatch — was skipped, and a sheet naming a canton of another
+ * province was accepted and stored. The device checks it; a device is not the authority.
+ *
+ * The edition is the one this deployment ships (`@eia/contracts/territory`), which is also the one
+ * the Field Pack sends, so the phone and the server read the same list.
+ *
+ * ## Today
+ *
+ * `maxDateIsToday` needs a day, and the server's day is UTC. Ecuador is UTC-5, so between 19:00
+ * and midnight local the server's "today" is already tomorrow, and a visit dated tomorrow would be
+ * accepted as though it had happened. The project's own calendar decides, not the host's.
+ */
+const TERRITORY_INDEX = buildTerritoryIndex(EC_TERRITORY);
+
+/** Ecuador's civil date, which is UTC-5 all year: the country keeps no daylight saving. */
+export function projectToday(now: Date = new Date()): string {
+  return new Date(now.getTime() - 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function serverReviewOptions(): { today: string; territory: typeof TERRITORY_INDEX.lookup } {
+  return { today: projectToday(), territory: TERRITORY_INDEX.lookup };
+}
+
+/**
  * The questions of one version, in the shape the checks actually need.
  *
  * Every field a rule reads travels with the definition — the condition, the constraints, the
@@ -859,8 +892,9 @@ export async function submitSurveyInstance(
     );
     const answers = new Map(Object.entries(input.answers));
 
-    // Types, option membership and required-ness, all against the version the campaign names.
-    assertSubmissionComplete(definitions, answers);
+    // Types, option membership, required-ness, constraints, conditions and the territorial
+    // hierarchy — all against the version the campaign names, and the catalogue it ships with.
+    assertSubmissionComplete(definitions, answers, serverReviewOptions());
 
     await writeAnswers(tx, ctx, {
       instanceId: instance.id,

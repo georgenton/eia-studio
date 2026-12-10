@@ -1,10 +1,17 @@
 # Entrega de las correcciones en staging — 10 de diciembre de 2026
 
 > Qué hay en staging y en el APK descargable, qué se comprobó y cómo, y qué queda pendiente.
-> Instrucción que la gobierna: la de Visión Ambiental del 18 de septiembre de 2026 (bloques A–G).
-> Las reglas de operación que introduce **no** son exigencias de las hojas entregadas: la fuente
-> original sigue describiendo su propia obligatoriedad, que es ninguna, y las dos cosas se
-> imprimen en columnas distintas (`requiredBySource` frente a `requiredForOperation`).
+> Instrucción que la gobierna: la de Visión Ambiental recibida el 9 de diciembre de 2026
+> (bloques A–G). **Corrección de atribución:** una versión anterior de este informe y del fichero
+> `official-survey-controls.ts` fechaban esa instrucción el 18 de septiembre de 2026. No existe
+> respaldo documental de tal fecha —el repositorio no guarda ninguna instrucción de ese día, y el
+> 18 de septiembre es la fecha de la ola de preparación para producción, no de una decisión de la
+> consultora—. Los campos mínimos son, por tanto, **decisiones operativas del equipo de desarrollo
+> para esta prueba en staging, pendientes de confirmación por Visión Ambiental** (TD-144).
+>
+> No son exigencias de las hojas entregadas: la fuente original sigue describiendo su propia
+> obligatoriedad, que es ninguna, y las dos cosas se imprimen en columnas distintas
+> (`requiredBySource` frente a `requiredForOperation`).
 
 ## 1. Estados: qué significa cada palabra en este informe
 

@@ -564,3 +564,163 @@ describe("4 · a condition the device applied is a condition the server applies"
     expect(result.results[0]!.message).toContain("value_source_other");
   });
 });
+
+/**
+ * 5 · the server checks what the server is responsible for.
+ *
+ * Two more rules that existed, were written, were tested in the domain, were applied by the phone
+ * and the browser — and were **not applied by the server**, for two different reasons:
+ *
+ * - *at least one finding* (`countsAsEvaluation`) was lost with the rest of the definition, the
+ *   same way the condition of section 4 was;
+ * - the **territorial hierarchy** was lost differently and more quietly: `reviewSubmission` was
+ *   called with no catalogue, so the whole `catalog_*` family simply did not run. A sheet naming
+ *   a canton of another province was accepted and stored.
+ *
+ * The device checks both. A device is not the authority: a request reaches these use-cases from a
+ * phone, from the browser, and from anything else that holds a session.
+ */
+describe("5 · a sheet with no finding, and a canton of another province", () => {
+  let versionId: string;
+  let campaignId: string;
+  const assignments: string[] = [];
+
+  beforeAll(async () => {
+    const ctx = await contextFor(coordinator);
+    const template = await createSurveyTemplate(db.runtime, ctx, {
+      key: "ficha_territorio",
+      name: "Ficha con territorio y hallazgo",
+      description: null,
+    });
+    versionId = template.versionId;
+
+    await saveSurveyDefinition(db.runtime, ctx, {
+      versionId,
+      definition: {
+        questions: [
+          {
+            code: "visit_province",
+            ordinal: 0,
+            type: "SHORT_TEXT" as const,
+            prompt: "Provincia",
+            helpText: null,
+            required: true,
+            sensitivity: "NON_PERSONAL" as const,
+            section: "Ubicación",
+            catalog: { kind: "ec_province", parentQuestionCode: null },
+            options: [],
+            translations: {},
+          },
+          {
+            code: "visit_canton",
+            ordinal: 1,
+            type: "SHORT_TEXT" as const,
+            prompt: "Cantón",
+            helpText: null,
+            required: true,
+            sensitivity: "NON_PERSONAL" as const,
+            section: "Ubicación",
+            catalog: { kind: "ec_canton", parentQuestionCode: "visit_province" },
+            options: [],
+            translations: {},
+          },
+          {
+            code: "damage_observed",
+            ordinal: 2,
+            type: "BOOLEAN" as const,
+            prompt: "¿Se observa afectación?",
+            helpText: null,
+            // Not `required`: the rule is "at least one of the sheet's findings", which is a
+            // different statement from "this one in particular".
+            required: false,
+            sensitivity: "NON_PERSONAL" as const,
+            section: "Hallazgos",
+            countsAsEvaluation: true,
+            options: [],
+            translations: {},
+          },
+        ],
+      },
+    });
+    await publishSurveyVersion(db.runtime, ctx, { versionId });
+
+    const campaign = await createCampaign(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+      provenanceId: prov,
+      surveyVersionId: versionId,
+      captureChannel: "EIA_FIELD_MOBILE",
+    });
+    campaignId = campaign.id;
+
+    const datasets = await db.migrator.execute(sql`
+      select id from app.spatial_dataset_version
+      where project_id = ${w.projectX.id} and is_active
+    `);
+    const datasetVersionId = (datasets.rows[0] as { id: string }).id;
+    for (const parcelCode of ["101", "102", "103"]) {
+      const parcel = await createParcelWithGeometry(db.migrator, {
+        tenantId: w.tenantA.id,
+        projectId: w.projectX.id,
+        datasetVersionId,
+        provenanceId: prov,
+        parcelCode,
+      });
+      const assignment = await createAssignment(db.migrator, {
+        tenantId: w.tenantA.id,
+        projectId: w.projectX.id,
+        provenanceId: prov,
+        campaignId,
+        parcelId: parcel.parcelId,
+        assigneeMembershipId: technician.membershipId,
+        assigneeUserId: technician.id,
+      });
+      assignments.push(assignment.id);
+    }
+  });
+
+  async function submit(assignmentId: string, answers: Record<string, unknown>) {
+    const ctx = await contextFor(technician);
+    const result = await processSyncCommands(db.runtime, ctx, [
+      command("survey.submit", {
+        assignmentId,
+        visitId: null,
+        surveyVersionId: versionId,
+        answers,
+      }),
+    ]);
+    return result.results[0]!;
+  }
+
+  // 1905 is Yantzaza, a canton of 19 Zamora Chinchipe. Both codes are real; the pair is not.
+  it("refuses a canton that does not belong to the province answered", async () => {
+    const result = await submit(assignments[0]!, {
+      visit_province: { kind: "text", value: "17" },
+      visit_canton: { kind: "text", value: "1905" },
+      damage_observed: { kind: "boolean", value: true },
+    });
+    expect(result.outcome).toBe("rejected");
+    expect(result.message).toContain("visit_canton");
+  });
+
+  it("refuses a sheet whose only answers are its header", async () => {
+    const result = await submit(assignments[1]!, {
+      visit_province: { kind: "text", value: "19" },
+      visit_canton: { kind: "text", value: "1905" },
+    });
+    expect(result.outcome).toBe("rejected");
+    expect(result.message).toContain("damage_observed");
+  });
+
+  it("accepts the pair that is real, with one finding — and a false one counts", async () => {
+    const result = await submit(assignments[2]!, {
+      visit_province: { kind: "text", value: "19" },
+      visit_canton: { kind: "text", value: "1905" },
+      // *No* is something somebody looked at and recorded, so it discharges the rule.
+      damage_observed: { kind: "boolean", value: false },
+    });
+    expect(result.message ?? null).toBeNull();
+    expect(result.outcome).toBe("applied");
+    expect(result.instanceStatus).toBe("SUBMITTED");
+  });
+});
