@@ -15,1223 +15,1486 @@
     "cantons": 223,
     "parishes": 1049
   },
+  "breakdown": {
+    "provinces": {
+      "PROVINCIA": 24,
+      "ZONA EN ESTUDIO": 1
+    },
+    "cantons": {
+      "CANTÓN": 222,
+      "ZONA EN ESTUDIO": 1
+    },
+    "parishes": {
+      "CABECERA CANTONAL": 222,
+      "PARROQUIA RURAL": 825,
+      "ZONA EN ESTUDIO": 2
+    }
+  },
   "provinces": [
     {
       "code": "01",
-      "name": "AZUAY"
+      "name": "AZUAY",
+      "kind": "PROVINCIA"
     },
     {
       "code": "02",
-      "name": "BOLÍVAR"
+      "name": "BOLÍVAR",
+      "kind": "PROVINCIA"
     },
     {
       "code": "03",
-      "name": "CAÑAR"
+      "name": "CAÑAR",
+      "kind": "PROVINCIA"
     },
     {
       "code": "04",
-      "name": "CARCHI"
+      "name": "CARCHI",
+      "kind": "PROVINCIA"
     },
     {
       "code": "05",
-      "name": "COTOPAXI"
+      "name": "COTOPAXI",
+      "kind": "PROVINCIA"
     },
     {
       "code": "06",
-      "name": "CHIMBORAZO"
+      "name": "CHIMBORAZO",
+      "kind": "PROVINCIA"
     },
     {
       "code": "07",
-      "name": "EL ORO"
+      "name": "EL ORO",
+      "kind": "PROVINCIA"
     },
     {
       "code": "08",
-      "name": "ESMERALDAS"
+      "name": "ESMERALDAS",
+      "kind": "PROVINCIA"
     },
     {
       "code": "09",
-      "name": "GUAYAS"
+      "name": "GUAYAS",
+      "kind": "PROVINCIA"
     },
     {
       "code": "10",
-      "name": "IMBABURA"
+      "name": "IMBABURA",
+      "kind": "PROVINCIA"
     },
     {
       "code": "11",
-      "name": "LOJA"
+      "name": "LOJA",
+      "kind": "PROVINCIA"
     },
     {
       "code": "12",
-      "name": "LOS RÍOS"
+      "name": "LOS RÍOS",
+      "kind": "PROVINCIA"
     },
     {
       "code": "13",
-      "name": "MANABÍ"
+      "name": "MANABÍ",
+      "kind": "PROVINCIA"
     },
     {
       "code": "14",
-      "name": "MORONA SANTIAGO"
+      "name": "MORONA SANTIAGO",
+      "kind": "PROVINCIA"
     },
     {
       "code": "15",
-      "name": "NAPO"
+      "name": "NAPO",
+      "kind": "PROVINCIA"
     },
     {
       "code": "16",
-      "name": "PASTAZA"
+      "name": "PASTAZA",
+      "kind": "PROVINCIA"
     },
     {
       "code": "17",
-      "name": "PICHINCHA"
+      "name": "PICHINCHA",
+      "kind": "PROVINCIA"
     },
     {
       "code": "18",
-      "name": "TUNGURAHUA"
+      "name": "TUNGURAHUA",
+      "kind": "PROVINCIA"
     },
     {
       "code": "19",
-      "name": "ZAMORA CHINCHIPE"
+      "name": "ZAMORA CHINCHIPE",
+      "kind": "PROVINCIA"
     },
     {
       "code": "20",
-      "name": "GALÁPAGOS"
+      "name": "GALÁPAGOS",
+      "kind": "PROVINCIA"
     },
     {
       "code": "21",
-      "name": "SUCUMBÍOS"
+      "name": "SUCUMBÍOS",
+      "kind": "PROVINCIA"
     },
     {
       "code": "22",
-      "name": "ORELLANA"
+      "name": "ORELLANA",
+      "kind": "PROVINCIA"
     },
     {
       "code": "23",
-      "name": "SANTO DOMINGO DE LOS TSÁCHILAS"
+      "name": "SANTO DOMINGO DE LOS TSÁCHILAS",
+      "kind": "PROVINCIA"
     },
     {
       "code": "24",
-      "name": "SANTA ELENA"
+      "name": "SANTA ELENA",
+      "kind": "PROVINCIA"
     },
     {
       "code": "90",
-      "name": "ZONA EN ESTUDIO: JUVAL (CAÑAR-CHIMBORAZO)"
+      "name": "ZONA EN ESTUDIO: JUVAL (CAÑAR-CHIMBORAZO)",
+      "kind": "ZONA EN ESTUDIO"
     }
   ],
   "cantons": [
     {
       "code": "0101",
       "name": "CUENCA",
-      "province": "01"
+      "province": "01",
+      "kind": "CANTÓN"
     },
     {
       "code": "0102",
       "name": "GIRÓN",
-      "province": "01"
+      "province": "01",
+      "kind": "CANTÓN"
     },
     {
       "code": "0103",
       "name": "GUALACEO",
-      "province": "01"
+      "province": "01",
+      "kind": "CANTÓN"
     },
     {
       "code": "0104",
       "name": "NABÓN",
-      "province": "01"
+      "province": "01",
+      "kind": "CANTÓN"
     },
     {
       "code": "0105",
       "name": "PAUTE",
-      "province": "01"
+      "province": "01",
+      "kind": "CANTÓN"
     },
     {
       "code": "0106",
       "name": "PUCARÁ",
-      "province": "01"
+      "province": "01",
+      "kind": "CANTÓN"
     },
     {
       "code": "0107",
       "name": "SAN FERNANDO",
-      "province": "01"
+      "province": "01",
+      "kind": "CANTÓN"
     },
     {
       "code": "0108",
       "name": "SANTA ISABEL",
-      "province": "01"
+      "province": "01",
+      "kind": "CANTÓN"
     },
     {
       "code": "0109",
       "name": "SÍGSIG",
-      "province": "01"
+      "province": "01",
+      "kind": "CANTÓN"
     },
     {
       "code": "0110",
       "name": "OÑA",
-      "province": "01"
+      "province": "01",
+      "kind": "CANTÓN"
     },
     {
       "code": "0111",
       "name": "CHORDELEG",
-      "province": "01"
+      "province": "01",
+      "kind": "CANTÓN"
     },
     {
       "code": "0112",
       "name": "EL PAN",
-      "province": "01"
+      "province": "01",
+      "kind": "CANTÓN"
     },
     {
       "code": "0113",
       "name": "SEVILLA DE ORO",
-      "province": "01"
+      "province": "01",
+      "kind": "CANTÓN"
     },
     {
       "code": "0114",
       "name": "GUACHAPALA",
-      "province": "01"
+      "province": "01",
+      "kind": "CANTÓN"
     },
     {
       "code": "0115",
       "name": "CAMILO PONCE ENRÍQUEZ",
-      "province": "01"
+      "province": "01",
+      "kind": "CANTÓN"
     },
     {
       "code": "0201",
       "name": "GUARANDA",
-      "province": "02"
+      "province": "02",
+      "kind": "CANTÓN"
     },
     {
       "code": "0202",
       "name": "CHILLANES",
-      "province": "02"
+      "province": "02",
+      "kind": "CANTÓN"
     },
     {
       "code": "0203",
       "name": "CHIMBO",
-      "province": "02"
+      "province": "02",
+      "kind": "CANTÓN"
     },
     {
       "code": "0204",
       "name": "ECHEANDÍA",
-      "province": "02"
+      "province": "02",
+      "kind": "CANTÓN"
     },
     {
       "code": "0205",
       "name": "SAN MIGUEL",
-      "province": "02"
+      "province": "02",
+      "kind": "CANTÓN"
     },
     {
       "code": "0206",
       "name": "CALUMA",
-      "province": "02"
+      "province": "02",
+      "kind": "CANTÓN"
     },
     {
       "code": "0207",
       "name": "LAS NAVES",
-      "province": "02"
+      "province": "02",
+      "kind": "CANTÓN"
     },
     {
       "code": "0301",
       "name": "AZOGUES",
-      "province": "03"
+      "province": "03",
+      "kind": "CANTÓN"
     },
     {
       "code": "0302",
       "name": "BIBLIÁN",
-      "province": "03"
+      "province": "03",
+      "kind": "CANTÓN"
     },
     {
       "code": "0303",
       "name": "CAÑAR",
-      "province": "03"
+      "province": "03",
+      "kind": "CANTÓN"
     },
     {
       "code": "0304",
       "name": "LA TRONCAL",
-      "province": "03"
+      "province": "03",
+      "kind": "CANTÓN"
     },
     {
       "code": "0305",
       "name": "EL TAMBO",
-      "province": "03"
+      "province": "03",
+      "kind": "CANTÓN"
     },
     {
       "code": "0306",
       "name": "DÉLEG",
-      "province": "03"
+      "province": "03",
+      "kind": "CANTÓN"
     },
     {
       "code": "0307",
       "name": "SUSCAL",
-      "province": "03"
+      "province": "03",
+      "kind": "CANTÓN"
     },
     {
       "code": "0401",
       "name": "TULCÁN",
-      "province": "04"
+      "province": "04",
+      "kind": "CANTÓN"
     },
     {
       "code": "0402",
       "name": "BOLÍVAR",
-      "province": "04"
+      "province": "04",
+      "kind": "CANTÓN"
     },
     {
       "code": "0403",
       "name": "ESPEJO",
-      "province": "04"
+      "province": "04",
+      "kind": "CANTÓN"
     },
     {
       "code": "0404",
       "name": "MIRA",
-      "province": "04"
+      "province": "04",
+      "kind": "CANTÓN"
     },
     {
       "code": "0405",
       "name": "MONTÚFAR",
-      "province": "04"
+      "province": "04",
+      "kind": "CANTÓN"
     },
     {
       "code": "0406",
       "name": "SAN PEDRO DE HUACA",
-      "province": "04"
+      "province": "04",
+      "kind": "CANTÓN"
     },
     {
       "code": "0501",
       "name": "LATACUNGA",
-      "province": "05"
+      "province": "05",
+      "kind": "CANTÓN"
     },
     {
       "code": "0502",
       "name": "LA MANÁ",
-      "province": "05"
+      "province": "05",
+      "kind": "CANTÓN"
     },
     {
       "code": "0503",
       "name": "PANGUA",
-      "province": "05"
+      "province": "05",
+      "kind": "CANTÓN"
     },
     {
       "code": "0504",
       "name": "PUJILÍ",
-      "province": "05"
+      "province": "05",
+      "kind": "CANTÓN"
     },
     {
       "code": "0505",
       "name": "SALCEDO",
-      "province": "05"
+      "province": "05",
+      "kind": "CANTÓN"
     },
     {
       "code": "0506",
       "name": "SAQUISILÍ",
-      "province": "05"
+      "province": "05",
+      "kind": "CANTÓN"
     },
     {
       "code": "0507",
       "name": "SIGCHOS",
-      "province": "05"
+      "province": "05",
+      "kind": "CANTÓN"
     },
     {
       "code": "0601",
       "name": "RIOBAMBA",
-      "province": "06"
+      "province": "06",
+      "kind": "CANTÓN"
     },
     {
       "code": "0602",
       "name": "ALAUSÍ",
-      "province": "06"
+      "province": "06",
+      "kind": "CANTÓN"
     },
     {
       "code": "0603",
       "name": "COLTA",
-      "province": "06"
+      "province": "06",
+      "kind": "CANTÓN"
     },
     {
       "code": "0604",
       "name": "CHAMBO",
-      "province": "06"
+      "province": "06",
+      "kind": "CANTÓN"
     },
     {
       "code": "0605",
       "name": "CHUNCHI",
-      "province": "06"
+      "province": "06",
+      "kind": "CANTÓN"
     },
     {
       "code": "0606",
       "name": "GUAMOTE",
-      "province": "06"
+      "province": "06",
+      "kind": "CANTÓN"
     },
     {
       "code": "0607",
       "name": "GUANO",
-      "province": "06"
+      "province": "06",
+      "kind": "CANTÓN"
     },
     {
       "code": "0608",
       "name": "PALLATANGA",
-      "province": "06"
+      "province": "06",
+      "kind": "CANTÓN"
     },
     {
       "code": "0609",
       "name": "PENIPE",
-      "province": "06"
+      "province": "06",
+      "kind": "CANTÓN"
     },
     {
       "code": "0610",
       "name": "CUMANDÁ",
-      "province": "06"
+      "province": "06",
+      "kind": "CANTÓN"
     },
     {
       "code": "0701",
       "name": "MACHALA",
-      "province": "07"
+      "province": "07",
+      "kind": "CANTÓN"
     },
     {
       "code": "0702",
       "name": "ARENILLAS",
-      "province": "07"
+      "province": "07",
+      "kind": "CANTÓN"
     },
     {
       "code": "0703",
       "name": "ATAHUALPA",
-      "province": "07"
+      "province": "07",
+      "kind": "CANTÓN"
     },
     {
       "code": "0704",
       "name": "BALSAS",
-      "province": "07"
+      "province": "07",
+      "kind": "CANTÓN"
     },
     {
       "code": "0705",
       "name": "CHILLA",
-      "province": "07"
+      "province": "07",
+      "kind": "CANTÓN"
     },
     {
       "code": "0706",
       "name": "EL GUABO",
-      "province": "07"
+      "province": "07",
+      "kind": "CANTÓN"
     },
     {
       "code": "0707",
       "name": "HUAQUILLAS",
-      "province": "07"
+      "province": "07",
+      "kind": "CANTÓN"
     },
     {
       "code": "0708",
       "name": "MARCABELÍ",
-      "province": "07"
+      "province": "07",
+      "kind": "CANTÓN"
     },
     {
       "code": "0709",
       "name": "PASAJE",
-      "province": "07"
+      "province": "07",
+      "kind": "CANTÓN"
     },
     {
       "code": "0710",
       "name": "PIÑAS",
-      "province": "07"
+      "province": "07",
+      "kind": "CANTÓN"
     },
     {
       "code": "0711",
       "name": "PORTOVELO",
-      "province": "07"
+      "province": "07",
+      "kind": "CANTÓN"
     },
     {
       "code": "0712",
       "name": "SANTA ROSA",
-      "province": "07"
+      "province": "07",
+      "kind": "CANTÓN"
     },
     {
       "code": "0713",
       "name": "ZARUMA",
-      "province": "07"
+      "province": "07",
+      "kind": "CANTÓN"
     },
     {
       "code": "0714",
       "name": "LAS LAJAS",
-      "province": "07"
+      "province": "07",
+      "kind": "CANTÓN"
     },
     {
       "code": "0801",
       "name": "ESMERALDAS",
-      "province": "08"
+      "province": "08",
+      "kind": "CANTÓN"
     },
     {
       "code": "0802",
       "name": "ELOY ALFARO",
-      "province": "08"
+      "province": "08",
+      "kind": "CANTÓN"
     },
     {
       "code": "0803",
       "name": "MUISNE",
-      "province": "08"
+      "province": "08",
+      "kind": "CANTÓN"
     },
     {
       "code": "0804",
       "name": "QUININDÉ",
-      "province": "08"
+      "province": "08",
+      "kind": "CANTÓN"
     },
     {
       "code": "0805",
       "name": "SAN LORENZO",
-      "province": "08"
+      "province": "08",
+      "kind": "CANTÓN"
     },
     {
       "code": "0806",
       "name": "ATACAMES",
-      "province": "08"
+      "province": "08",
+      "kind": "CANTÓN"
     },
     {
       "code": "0807",
       "name": "RIOVERDE",
-      "province": "08"
+      "province": "08",
+      "kind": "CANTÓN"
     },
     {
       "code": "0901",
       "name": "GUAYAQUIL",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0902",
       "name": "ALFREDO BAQUERIZO MORENO (JUJÁN)",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0903",
       "name": "BALAO",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0904",
       "name": "BALZAR",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0905",
       "name": "COLIMES",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0906",
       "name": "DAULE",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0907",
       "name": "DURÁN",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0908",
       "name": "EL EMPALME",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0909",
       "name": "EL TRIUNFO",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0910",
       "name": "MILAGRO",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0911",
       "name": "NARANJAL",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0912",
       "name": "NARANJITO",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0913",
       "name": "PALESTINA",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0914",
       "name": "PEDRO CARBO",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0916",
       "name": "SAMBORONDÓN",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0918",
       "name": "SANTA LUCÍA",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0919",
       "name": "SALITRE",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0920",
       "name": "SAN JACINTO DE YAGUACHI",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0921",
       "name": "PLAYAS",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0922",
       "name": "SIMÓN BOLÍVAR",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0923",
       "name": "CORONEL MARCELINO MARIDUEÑA",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0924",
       "name": "LOMAS DE SARGENTILLO",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0925",
       "name": "NOBOL",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0927",
       "name": "GENERAL  ANTONIO ELIZALDE",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "0928",
       "name": "ISIDRO AYORA",
-      "province": "09"
+      "province": "09",
+      "kind": "CANTÓN"
     },
     {
       "code": "1001",
       "name": "IBARRA",
-      "province": "10"
+      "province": "10",
+      "kind": "CANTÓN"
     },
     {
       "code": "1002",
       "name": "ANTONIO ANTE",
-      "province": "10"
+      "province": "10",
+      "kind": "CANTÓN"
     },
     {
       "code": "1003",
       "name": "COTACACHI",
-      "province": "10"
+      "province": "10",
+      "kind": "CANTÓN"
     },
     {
       "code": "1004",
       "name": "OTAVALO",
-      "province": "10"
+      "province": "10",
+      "kind": "CANTÓN"
     },
     {
       "code": "1005",
       "name": "PIMAMPIRO",
-      "province": "10"
+      "province": "10",
+      "kind": "CANTÓN"
     },
     {
       "code": "1006",
       "name": "SAN MIGUEL DE URCUQUÍ",
-      "province": "10"
+      "province": "10",
+      "kind": "CANTÓN"
     },
     {
       "code": "1101",
       "name": "LOJA",
-      "province": "11"
+      "province": "11",
+      "kind": "CANTÓN"
     },
     {
       "code": "1102",
       "name": "CALVAS",
-      "province": "11"
+      "province": "11",
+      "kind": "CANTÓN"
     },
     {
       "code": "1103",
       "name": "CATAMAYO",
-      "province": "11"
+      "province": "11",
+      "kind": "CANTÓN"
     },
     {
       "code": "1104",
       "name": "CELICA",
-      "province": "11"
+      "province": "11",
+      "kind": "CANTÓN"
     },
     {
       "code": "1105",
       "name": "CHAGUARPAMBA",
-      "province": "11"
+      "province": "11",
+      "kind": "CANTÓN"
     },
     {
       "code": "1106",
       "name": "ESPÍNDOLA",
-      "province": "11"
+      "province": "11",
+      "kind": "CANTÓN"
     },
     {
       "code": "1107",
       "name": "GONZANAMÁ",
-      "province": "11"
+      "province": "11",
+      "kind": "CANTÓN"
     },
     {
       "code": "1108",
       "name": "MACARÁ",
-      "province": "11"
+      "province": "11",
+      "kind": "CANTÓN"
     },
     {
       "code": "1109",
       "name": "PALTAS",
-      "province": "11"
+      "province": "11",
+      "kind": "CANTÓN"
     },
     {
       "code": "1110",
       "name": "PUYANGO",
-      "province": "11"
+      "province": "11",
+      "kind": "CANTÓN"
     },
     {
       "code": "1111",
       "name": "SARAGURO",
-      "province": "11"
+      "province": "11",
+      "kind": "CANTÓN"
     },
     {
       "code": "1112",
       "name": "SOZORANGA",
-      "province": "11"
+      "province": "11",
+      "kind": "CANTÓN"
     },
     {
       "code": "1113",
       "name": "ZAPOTILLO",
-      "province": "11"
+      "province": "11",
+      "kind": "CANTÓN"
     },
     {
       "code": "1114",
       "name": "PINDAL",
-      "province": "11"
+      "province": "11",
+      "kind": "CANTÓN"
     },
     {
       "code": "1115",
       "name": "QUILANGA",
-      "province": "11"
+      "province": "11",
+      "kind": "CANTÓN"
     },
     {
       "code": "1116",
       "name": "OLMEDO",
-      "province": "11"
+      "province": "11",
+      "kind": "CANTÓN"
     },
     {
       "code": "1201",
       "name": "BABAHOYO",
-      "province": "12"
+      "province": "12",
+      "kind": "CANTÓN"
     },
     {
       "code": "1202",
       "name": "BABA",
-      "province": "12"
+      "province": "12",
+      "kind": "CANTÓN"
     },
     {
       "code": "1203",
       "name": "MONTALVO",
-      "province": "12"
+      "province": "12",
+      "kind": "CANTÓN"
     },
     {
       "code": "1204",
       "name": "PUEBLOVIEJO",
-      "province": "12"
+      "province": "12",
+      "kind": "CANTÓN"
     },
     {
       "code": "1205",
       "name": "QUEVEDO",
-      "province": "12"
+      "province": "12",
+      "kind": "CANTÓN"
     },
     {
       "code": "1206",
       "name": "URDANETA",
-      "province": "12"
+      "province": "12",
+      "kind": "CANTÓN"
     },
     {
       "code": "1207",
       "name": "VENTANAS",
-      "province": "12"
+      "province": "12",
+      "kind": "CANTÓN"
     },
     {
       "code": "1208",
       "name": "VINCES",
-      "province": "12"
+      "province": "12",
+      "kind": "CANTÓN"
     },
     {
       "code": "1209",
       "name": "PALENQUE",
-      "province": "12"
+      "province": "12",
+      "kind": "CANTÓN"
     },
     {
       "code": "1210",
       "name": "BUENA FE",
-      "province": "12"
+      "province": "12",
+      "kind": "CANTÓN"
     },
     {
       "code": "1211",
       "name": "VALENCIA",
-      "province": "12"
+      "province": "12",
+      "kind": "CANTÓN"
     },
     {
       "code": "1212",
       "name": "MOCACHE",
-      "province": "12"
+      "province": "12",
+      "kind": "CANTÓN"
     },
     {
       "code": "1213",
       "name": "QUINSALOMA",
-      "province": "12"
+      "province": "12",
+      "kind": "CANTÓN"
     },
     {
       "code": "1301",
       "name": "PORTOVIEJO",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1302",
       "name": "BOLÍVAR",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1303",
       "name": "CHONE",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1304",
       "name": "EL CARMEN",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1305",
       "name": "FLAVIO ALFARO",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1306",
       "name": "JIPIJAPA",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1307",
       "name": "JUNÍN",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1308",
       "name": "MANTA",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1309",
       "name": "MONTECRISTI",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1310",
       "name": "PAJÁN",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1311",
       "name": "PICHINCHA",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1312",
       "name": "ROCAFUERTE",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1313",
       "name": "SANTA ANA",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1314",
       "name": "SUCRE",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1315",
       "name": "TOSAGUA",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1316",
       "name": "24 DE MAYO",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1317",
       "name": "PEDERNALES",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1318",
       "name": "OLMEDO",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1319",
       "name": "PUERTO LÓPEZ",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1320",
       "name": "JAMA",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1321",
       "name": "JARAMIJÓ",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1322",
       "name": "SAN VICENTE",
-      "province": "13"
+      "province": "13",
+      "kind": "CANTÓN"
     },
     {
       "code": "1401",
       "name": "MORONA",
-      "province": "14"
+      "province": "14",
+      "kind": "CANTÓN"
     },
     {
       "code": "1402",
       "name": "GUALAQUIZA",
-      "province": "14"
+      "province": "14",
+      "kind": "CANTÓN"
     },
     {
       "code": "1403",
       "name": "LIMÓN INDANZA",
-      "province": "14"
+      "province": "14",
+      "kind": "CANTÓN"
     },
     {
       "code": "1404",
       "name": "PALORA",
-      "province": "14"
+      "province": "14",
+      "kind": "CANTÓN"
     },
     {
       "code": "1405",
       "name": "SANTIAGO",
-      "province": "14"
+      "province": "14",
+      "kind": "CANTÓN"
     },
     {
       "code": "1406",
       "name": "SUCÚA",
-      "province": "14"
+      "province": "14",
+      "kind": "CANTÓN"
     },
     {
       "code": "1407",
       "name": "HUAMBOYA",
-      "province": "14"
+      "province": "14",
+      "kind": "CANTÓN"
     },
     {
       "code": "1408",
       "name": "SAN JUAN BOSCO",
-      "province": "14"
+      "province": "14",
+      "kind": "CANTÓN"
     },
     {
       "code": "1409",
       "name": "TAISHA",
-      "province": "14"
+      "province": "14",
+      "kind": "CANTÓN"
     },
     {
       "code": "1410",
       "name": "LOGROÑO",
-      "province": "14"
+      "province": "14",
+      "kind": "CANTÓN"
     },
     {
       "code": "1411",
       "name": "PABLO SEXTO",
-      "province": "14"
+      "province": "14",
+      "kind": "CANTÓN"
     },
     {
       "code": "1412",
       "name": "TIWINTZA",
-      "province": "14"
+      "province": "14",
+      "kind": "CANTÓN"
     },
     {
       "code": "1413",
       "name": "SEVILLA DON BOSCO",
-      "province": "14"
+      "province": "14",
+      "kind": "CANTÓN"
     },
     {
       "code": "1501",
       "name": "TENA",
-      "province": "15"
+      "province": "15",
+      "kind": "CANTÓN"
     },
     {
       "code": "1503",
       "name": "ARCHIDONA",
-      "province": "15"
+      "province": "15",
+      "kind": "CANTÓN"
     },
     {
       "code": "1504",
       "name": "EL CHACO",
-      "province": "15"
+      "province": "15",
+      "kind": "CANTÓN"
     },
     {
       "code": "1507",
       "name": "QUIJOS",
-      "province": "15"
+      "province": "15",
+      "kind": "CANTÓN"
     },
     {
       "code": "1509",
       "name": "CARLOS JULIO AROSEMENA TOLA",
-      "province": "15"
+      "province": "15",
+      "kind": "CANTÓN"
     },
     {
       "code": "1601",
       "name": "PASTAZA",
-      "province": "16"
+      "province": "16",
+      "kind": "CANTÓN"
     },
     {
       "code": "1602",
       "name": "MERA",
-      "province": "16"
+      "province": "16",
+      "kind": "CANTÓN"
     },
     {
       "code": "1603",
       "name": "SANTA CLARA",
-      "province": "16"
+      "province": "16",
+      "kind": "CANTÓN"
     },
     {
       "code": "1604",
       "name": "ARAJUNO",
-      "province": "16"
+      "province": "16",
+      "kind": "CANTÓN"
     },
     {
       "code": "1701",
       "name": "DISTRITO METROPOLITANO DE QUITO",
-      "province": "17"
+      "province": "17",
+      "kind": "CANTÓN"
     },
     {
       "code": "1702",
       "name": "CAYAMBE",
-      "province": "17"
+      "province": "17",
+      "kind": "CANTÓN"
     },
     {
       "code": "1703",
       "name": "MEJÍA",
-      "province": "17"
+      "province": "17",
+      "kind": "CANTÓN"
     },
     {
       "code": "1704",
       "name": "PEDRO MONCAYO",
-      "province": "17"
+      "province": "17",
+      "kind": "CANTÓN"
     },
     {
       "code": "1705",
       "name": "RUMIÑAHUI",
-      "province": "17"
+      "province": "17",
+      "kind": "CANTÓN"
     },
     {
       "code": "1707",
       "name": "SAN MIGUEL DE LOS BANCOS",
-      "province": "17"
+      "province": "17",
+      "kind": "CANTÓN"
     },
     {
       "code": "1708",
       "name": "PEDRO VICENTE MALDONADO",
-      "province": "17"
+      "province": "17",
+      "kind": "CANTÓN"
     },
     {
       "code": "1709",
       "name": "PUERTO QUITO",
-      "province": "17"
+      "province": "17",
+      "kind": "CANTÓN"
     },
     {
       "code": "1801",
       "name": "AMBATO",
-      "province": "18"
+      "province": "18",
+      "kind": "CANTÓN"
     },
     {
       "code": "1802",
       "name": "BAÑOS DE AGUA SANTA",
-      "province": "18"
+      "province": "18",
+      "kind": "CANTÓN"
     },
     {
       "code": "1803",
       "name": "CEVALLOS",
-      "province": "18"
+      "province": "18",
+      "kind": "CANTÓN"
     },
     {
       "code": "1804",
       "name": "MOCHA",
-      "province": "18"
+      "province": "18",
+      "kind": "CANTÓN"
     },
     {
       "code": "1805",
       "name": "PATATE",
-      "province": "18"
+      "province": "18",
+      "kind": "CANTÓN"
     },
     {
       "code": "1806",
       "name": "QUERO",
-      "province": "18"
+      "province": "18",
+      "kind": "CANTÓN"
     },
     {
       "code": "1807",
       "name": "SAN PEDRO DE PELILEO",
-      "province": "18"
+      "province": "18",
+      "kind": "CANTÓN"
     },
     {
       "code": "1808",
       "name": "SANTIAGO DE PÍLLARO",
-      "province": "18"
+      "province": "18",
+      "kind": "CANTÓN"
     },
     {
       "code": "1809",
       "name": "TISALEO",
-      "province": "18"
+      "province": "18",
+      "kind": "CANTÓN"
     },
     {
       "code": "1901",
       "name": "ZAMORA",
-      "province": "19"
+      "province": "19",
+      "kind": "CANTÓN"
     },
     {
       "code": "1902",
       "name": "CHINCHIPE",
-      "province": "19"
+      "province": "19",
+      "kind": "CANTÓN"
     },
     {
       "code": "1903",
       "name": "NANGARITZA",
-      "province": "19"
+      "province": "19",
+      "kind": "CANTÓN"
     },
     {
       "code": "1904",
       "name": "YACUAMBI",
-      "province": "19"
+      "province": "19",
+      "kind": "CANTÓN"
     },
     {
       "code": "1905",
       "name": "YANTZAZA",
-      "province": "19"
+      "province": "19",
+      "kind": "CANTÓN"
     },
     {
       "code": "1906",
       "name": "EL PANGUI",
-      "province": "19"
+      "province": "19",
+      "kind": "CANTÓN"
     },
     {
       "code": "1907",
       "name": "CENTINELA DEL CÓNDOR",
-      "province": "19"
+      "province": "19",
+      "kind": "CANTÓN"
     },
     {
       "code": "1908",
       "name": "PALANDA",
-      "province": "19"
+      "province": "19",
+      "kind": "CANTÓN"
     },
     {
       "code": "1909",
       "name": "PAQUISHA",
-      "province": "19"
+      "province": "19",
+      "kind": "CANTÓN"
     },
     {
       "code": "2001",
       "name": "SAN CRISTÓBAL",
-      "province": "20"
+      "province": "20",
+      "kind": "CANTÓN"
     },
     {
       "code": "2002",
       "name": "ISABELA",
-      "province": "20"
+      "province": "20",
+      "kind": "CANTÓN"
     },
     {
       "code": "2003",
       "name": "SANTA CRUZ",
-      "province": "20"
+      "province": "20",
+      "kind": "CANTÓN"
     },
     {
       "code": "2101",
       "name": "LAGO AGRIO",
-      "province": "21"
+      "province": "21",
+      "kind": "CANTÓN"
     },
     {
       "code": "2102",
       "name": "GONZALO PIZARRO",
-      "province": "21"
+      "province": "21",
+      "kind": "CANTÓN"
     },
     {
       "code": "2103",
       "name": "PUTUMAYO",
-      "province": "21"
+      "province": "21",
+      "kind": "CANTÓN"
     },
     {
       "code": "2104",
       "name": "SHUSHUFINDI",
-      "province": "21"
+      "province": "21",
+      "kind": "CANTÓN"
     },
     {
       "code": "2105",
       "name": "SUCUMBÍOS",
-      "province": "21"
+      "province": "21",
+      "kind": "CANTÓN"
     },
     {
       "code": "2106",
       "name": "CASCALES",
-      "province": "21"
+      "province": "21",
+      "kind": "CANTÓN"
     },
     {
       "code": "2107",
       "name": "CUYABENO",
-      "province": "21"
+      "province": "21",
+      "kind": "CANTÓN"
     },
     {
       "code": "2201",
       "name": "FRANCISCO DE ORELLANA",
-      "province": "22"
+      "province": "22",
+      "kind": "CANTÓN"
     },
     {
       "code": "2202",
       "name": "AGUARICO",
-      "province": "22"
+      "province": "22",
+      "kind": "CANTÓN"
     },
     {
       "code": "2203",
       "name": "LA JOYA DE LOS SACHAS",
-      "province": "22"
+      "province": "22",
+      "kind": "CANTÓN"
     },
     {
       "code": "2204",
       "name": "LORETO",
-      "province": "22"
+      "province": "22",
+      "kind": "CANTÓN"
     },
     {
       "code": "2301",
       "name": "SANTO DOMINGO",
-      "province": "23"
+      "province": "23",
+      "kind": "CANTÓN"
     },
     {
       "code": "2302",
       "name": "LA CONCORDIA",
-      "province": "23"
+      "province": "23",
+      "kind": "CANTÓN"
     },
     {
       "code": "2401",
       "name": "SANTA ELENA",
-      "province": "24"
+      "province": "24",
+      "kind": "CANTÓN"
     },
     {
       "code": "2402",
       "name": "LA LIBERTAD",
-      "province": "24"
+      "province": "24",
+      "kind": "CANTÓN"
     },
     {
       "code": "2403",
       "name": "SALINAS",
-      "province": "24"
+      "province": "24",
+      "kind": "CANTÓN"
     },
     {
       "code": "9006",
       "name": "ZONA EN ESTUDIO: JUVAL (CAÑAR-CHIMBORAZO)",
-      "province": "90"
+      "province": "90",
+      "kind": "ZONA EN ESTUDIO"
     }
   ],
   "parishes": [

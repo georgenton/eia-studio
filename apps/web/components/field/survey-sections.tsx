@@ -1,6 +1,6 @@
 "use client";
 
-import type { TerritoryIndex } from "@eia/domain";
+import { territoryOptionLabel, type TerritoryIndex } from "@eia/domain";
 import type { Translator } from "@eia/i18n";
 import { useId, useMemo, useState } from "react";
 
@@ -221,11 +221,11 @@ export function TerritorySelect({
             and the next save would send an empty answer nobody asked for.
         */}
         {value !== "" && !options.some((option) => option.code === value) ? (
-          <option value={value}>{index.labelOf(kind, value) ?? value}</option>
+          <option value={value}>{index.readingOf(kind, value) ?? value}</option>
         ) : null}
         {options.map((option) => (
           <option key={option.code} value={option.code}>
-            {option.name}
+            {territoryOptionLabel(option)}
           </option>
         ))}
       </select>

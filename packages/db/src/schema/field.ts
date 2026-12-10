@@ -269,6 +269,14 @@ export const surveyQuestion = app.table(
      */
     section: text("section"),
     required: boolean("required").notNull().default(false),
+    /**
+     * This question is one of the sheet's own findings, not its header (migración 0064).
+     *
+     * A submission must carry at least one answer among the questions of a version that declare
+     * it, which is the one rule that cannot be written per field: every required field of these
+     * sheets can be satisfied from what the assignment already said.
+     */
+    countsAsEvaluation: boolean("counts_as_evaluation").notNull().default(false),
     /** Classification for a future retention/export policy; it authorizes nothing today. */
     sensitivity: questionSensitivity("sensitivity").notNull().default("NON_PERSONAL"),
     /**

@@ -1,4 +1,4 @@
-import type { CatalogKind, TerritoryIndex } from "@eia/domain/mobile";
+import { territoryOptionLabel, type CatalogKind, type TerritoryIndex } from "@eia/domain/mobile";
 import { useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 
@@ -57,7 +57,7 @@ export function CatalogField({
     return <Notice text={t("field.territory.chooseFirst", { parent: parentPrompt })} tone="warn" />;
   }
 
-  const label = value === "" ? t("mobile.pick.choose") : (index.labelOf(kind, value) ?? value);
+  const label = value === "" ? t("mobile.pick.choose") : (index.readingOf(kind, value) ?? value);
 
   return (
     <View>
@@ -101,7 +101,7 @@ export function CatalogField({
                     }}
                     style={[styles.option, option.code === value ? styles.optionSelected : null]}
                   >
-                    <Body>{option.name}</Body>
+                    <Body>{territoryOptionLabel(option)}</Body>
                   </Pressable>
                 ))
               )}

@@ -135,9 +135,20 @@ export type PackSocializationWork = z.infer<typeof packSocializationWorkSchema>;
  * a valid and operable pack. In v3 it could not — `campaign` was required — so the device was
  * told `no_active_campaign` and had nothing to do in a project where it had plenty.
  */
-/** An entry of an official list: the code an answer stores and the name a screen shows. */
+/**
+ * An entry of an official list: the code an answer stores, the name a screen shows, and the word
+ * the publisher uses for it.
+ *
+ * `kind` travels because *YANTZAZA · Cabecera cantonal* and *CHICAÑA · Parroquia rural* are the
+ * same level of the same cascade and not the same kind of place, and a phone with no signal has no
+ * second source to ask. Defaulted rather than required so a pack built before this field parses.
+ */
 export const packTerritoryEntrySchema = z
-  .object({ code: z.string().min(1).max(12), name: z.string().min(1).max(160) })
+  .object({
+    code: z.string().min(1).max(12),
+    name: z.string().min(1).max(160),
+    kind: z.string().max(60).default(""),
+  })
   .strict();
 
 export const packCataloguesSchema = z

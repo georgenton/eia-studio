@@ -113,13 +113,36 @@ const parishRows = read("xl/worksheets/sheet3.xml").slice(1);
 /* The workbook ends with three TOTAL rows; a total is not a parish. */
 const isCode = (value, length) => new RegExp(`^\\d{${length}}$`).test((value ?? "").trim());
 
+/*
+ * The territorial type of each row, and where it comes from.
+ *
+ * The parish sheet publishes it in a column of its own, named `TXT`: *CABECERA CANTONAL*,
+ * *PARROQUIA RURAL*, *ZONA EN ESTUDIO*. The province and canton sheets publish **no such column**
+ * — they carry a code and a name and nothing else — so for those two levels the type is derived
+ * from the published name, which is the only signal the file gives: a row called
+ * *ZONA EN ESTUDIO: JUVAL (CAÑAR-CHIMBORAZO)* is an area whose limits are being decided and not a
+ * province like the other twenty-four. Derived, and recorded as derived, rather than asserted.
+ */
+const STUDY_ZONE = "ZONA EN ESTUDIO";
+const typeOf = (name, ordinary) =>
+  name.trim().toUpperCase().startsWith(STUDY_ZONE) ? STUDY_ZONE : ordinary;
+
 const provinces = provinceRows
   .filter((row) => isCode(row[0], 2) && (row[1] ?? "").trim() !== "")
-  .map((row) => ({ code: row[0].trim(), name: row[1].trim() }));
+  .map((row) => ({
+    code: row[0].trim(),
+    name: row[1].trim(),
+    kind: typeOf(row[1], "PROVINCIA"),
+  }));
 
 const cantons = cantonRows
   .filter((row) => isCode(row[2], 4) && (row[3] ?? "").trim() !== "")
-  .map((row) => ({ code: row[2].trim(), name: row[3].trim(), province: row[0].trim() }));
+  .map((row) => ({
+    code: row[2].trim(),
+    name: row[3].trim(),
+    province: row[0].trim(),
+    kind: typeOf(row[3], "CANTÓN"),
+  }));
 
 const parishes = parishRows
   .filter((row) => isCode(row[4], 6) && (row[5] ?? "").trim() !== "")
@@ -129,6 +152,12 @@ const parishes = parishRows
     canton: row[2].trim(),
     kind: (row[6] ?? "").trim(),
   }));
+
+const tally = (rows) => {
+  const out = {};
+  for (const row of rows) out[row.kind] = (out[row.kind] ?? 0) + 1;
+  return out;
+};
 
 /* Every child must name a parent the catalogue holds, or the cascade is a lie. */
 const provinceCodes = new Set(provinces.map((entry) => entry.code));
@@ -155,6 +184,44 @@ if (provinces.length < 24 || cantons.length < 200 || parishes.length < 1000) {
   );
 }
 
+/*
+ * Every parish row must carry a type, and the types must be the three the sheet publishes. A
+ * fourth value is not a bug in this script: it is an edition that changed its vocabulary, and the
+ * screen shows the word, so somebody has to read it before it reaches a technician.
+ */
+const KNOWN_PARISH_KINDS = new Set(["CABECERA CANTONAL", "PARROQUIA RURAL", STUDY_ZONE]);
+for (const parish of parishes) {
+  if (!KNOWN_PARISH_KINDS.has(parish.kind)) {
+    throw new Error(
+      `parish ${parish.code} (${parish.name}) is published as "${parish.kind}", which this ` +
+        "edition's vocabulary does not contain. Read the column before shipping it.",
+    );
+  }
+}
+
+/*
+ * What this catalogue does **not** contain, asserted so it cannot be claimed later.
+ *
+ * In the state's own coding scheme the parishes of a canton are numbered 01…49 for the urban ones
+ * and 50 for the *cabecera cantonal*, with the rural ones from 51. This edition holds no code
+ * below 50 at all: the urban parishes are absent by construction and each canton's urban area is
+ * represented by its single cabecera row. CUENCA has fifteen urban parishes and one row here.
+ * So a cabecera cantonal must never be presented as *the* urban parish of an address, and a form
+ * that needs that level needs another source (`docs/TERRITORY_CATALOGUE.md` §4).
+ */
+const urban = parishes.filter((parish) => parish.code.slice(-2) < "50");
+if (urban.length > 0) {
+  throw new Error(
+    `${urban.length} parish codes below …50 appeared (e.g. ${urban[0].code} ${urban[0].name}). ` +
+      "This edition is documented as holding no urban parishes; it now holds some, and the " +
+      "scope statement in docs/TERRITORY_CATALOGUE.md is wrong until somebody rereads it.",
+  );
+}
+const heads = parishes.filter((parish) => parish.kind === "CABECERA CANTONAL");
+if (heads.some((parish) => parish.code.slice(-2) !== "50")) {
+  throw new Error("a cabecera cantonal is coded other than …50; the scope statement assumes it");
+}
+
 const catalogue = {
   catalogue: "ec-dpa",
   edition: flag("edition", "2026"),
@@ -172,6 +239,11 @@ const catalogue = {
     cantons: cantons.length,
     parishes: parishes.length,
   },
+  breakdown: {
+    provinces: tally(provinces),
+    cantons: tally(cantons),
+    parishes: tally(parishes),
+  },
   provinces,
   cantons,
   parishes,
@@ -179,6 +251,14 @@ const catalogue = {
 
 const out = resolve("packages/contracts/src/territory/ec-dpa.generated.json");
 writeFileSync(out, `${JSON.stringify(catalogue, null, 1)}\n`, "utf8");
+const describe = (counted) =>
+  Object.entries(counted)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([kind, n]) => `${n} ${kind}`)
+    .join(" + ");
 console.error(
-  `territory: ${provinces.length} provincias · ${cantons.length} cantones · ${parishes.length} parroquias → ${out}`,
+  `territory → ${out}\n` +
+    `  provincias ${provinces.length}: ${describe(catalogue.breakdown.provinces)}\n` +
+    `  cantones   ${cantons.length}: ${describe(catalogue.breakdown.cantons)}\n` +
+    `  parroquias ${parishes.length}: ${describe(catalogue.breakdown.parishes)}`,
 );

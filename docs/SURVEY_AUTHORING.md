@@ -230,3 +230,54 @@ pueda listar en vez de colarse como regla.
 y unas opciones que existan en esa misma versión; no puede haber ciclos; un nivel de catálogo debe
 colgar de otro que la hoja pregunte antes. Lo que una fila sola no puede saber se comprueba donde
 se ve la definición entera, que es la publicación.
+
+## 13. El mínimo operativo de Visión Ambiental (10 de diciembre de 2026)
+
+Las tres fichas entregadas no marcan ningún campo como obligatorio. Eso es un hecho de la fuente y
+se conserva. Lo que sigue son **reglas de operación** que Visión Ambiental fijó para la prueba en
+staging (instrucción del 18 sep 2026, bloque B), aplicadas mediante una nueva versión publicada de
+cada instrumento y declaradas en `packages/application/scripts/official-survey-controls.ts`.
+
+### 13.1 Qué queda obligatorio, por instrumento
+
+| Instrumento | Obligatorio para enviar | Por qué |
+|---|---|---|
+| Afectaciones (`levantamiento_areas_afectadas`) | `a_date`, `a_parcel_parcel_number`, `a_parcel_province`, `a_parcel_canton`, `a_parcel_parish`, y **al menos una** respuesta del conjunto de evaluación | fecha + identificación del predio + ubicación válida; y algo observado |
+| Precio comercial (`precio_comercial_predios`) | `c_date`, `c_parcel_parcel_number`, `c_parcel_province`, `c_parcel_canton`, `c_parcel_parish`, `c_price_per_m2`, `c_value_source`, y `c_value_source_other` **cuando** se marque «Otro» | el precio y su fuente son el propósito de la ficha |
+| Servicios ecosistémicos (`servicios_ecosistemicos`) | `eco_date`, `eco_community`, `eco_location_province`, `eco_location_canton`, `eco_location_parish`, y **al menos una** respuesta del conjunto de evaluación | la comunidad es la unidad de trabajo de esta ficha |
+
+Proyecto, instrumento, versión, responsable y unidad de trabajo **no** se piden: el producto los
+conoce por la asignación contra la que se abre la captura, y pedirle a un técnico que reteclee lo
+que el servidor ya tiene es como la ficha de noviembre acabó con «asdasd» escrito a mano.
+
+### 13.2 Qué cuenta como «respuesta propia de la evaluación»
+
+Declarado por apartado, en la numeración de la propia hoja, y expandido a identificadores por el
+importador —que falla si un patrón no coincide con nada, así que un campo renombrado no puede vaciar
+el conjunto en silencio.
+
+- **Afectaciones**: 2.1 tenencia · 2.2 registral · 2.3 actividad económica · 2.5 linderos y
+  coordenadas · 3 tipo de afectación · 4 afectaciones del terreno.
+  Fuera a propósito: la cabecera, 1.1 y 1.2 (quién es el propietario y el entrevistado), 2.- (dónde
+  está el predio: identificación, y ya obligatoria), 5 comentarios y 6 firmas. Un comentario libre
+  no es un hallazgo sobre el predio.
+- **Servicios ecosistémicos**: A provisión · B regulación · C culturales · D percepción. Fuera: la
+  identificación y las firmas.
+- **Precio comercial**: ningún conjunto, deliberadamente. Su evaluación *es* el precio y su fuente,
+  y ambos ya son obligatorios.
+
+Un «NO» cuenta. Un cero verdadero cuenta. Una pregunta que no aplica no cuenta ni como respuesta ni
+como falta.
+
+### 13.3 Lo que esto no dice
+
+No dice que un levantamiento esté completo, ni aprobado, ni conforme. Dice que una captura tiene lo
+mínimo para ser enviada y revisada. **El criterio de negocio para considerar aprobado o completo un
+levantamiento no está escrito**, y no lo escribe este producto: lo fija Visión Ambiental y, cuando lo
+fije, se registrará aquí.
+
+Los campos personales, las firmas y las autorizaciones siguen su propio tratamiento: la ficha no
+recoge firmas (son evidencia gráfica, no respuestas — §11), y los campos personales conservan su
+`sensitivity`. Nada de esto es obligatorio y nada de esto cambió. Un técnico puede dejar información
+pendiente y guardar el borrador: la revisión del borrador informa sólo de lo que está mal con lo
+escrito, nunca de lo que falta.

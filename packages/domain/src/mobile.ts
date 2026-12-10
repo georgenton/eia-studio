@@ -52,7 +52,14 @@ export type {
   TerritoryLookup,
 } from "./field/review";
 
-export { buildTerritoryIndex, normaliseForSearch, TERRITORY_LEVELS } from "./field/territory";
+export {
+  buildTerritoryIndex,
+  isStudyZone,
+  normaliseForSearch,
+  TERRITORY_LEVELS,
+  TERRITORY_STUDY_ZONE,
+  territoryOptionLabel,
+} from "./field/territory";
 export type { TerritoryCatalogue, TerritoryIndex, TerritoryOption } from "./field/territory";
 
 export {

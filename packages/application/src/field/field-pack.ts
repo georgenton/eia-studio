@@ -50,6 +50,15 @@ export interface FieldPackOptions {
    */
   readonly technician: { readonly email: string; readonly name: string | null };
   readonly now?: Date;
+  /**
+   * What this client says it understands (ADR-042).
+   *
+   * Absent means an application built before the controls existed. Its pack schema is `.strict()`,
+   * so a key it has never heard of is a refusal rather than a field it ignores — and a refusal
+   * here is a technician who cannot download work at all. It therefore receives exactly the pack
+   * it parsed yesterday, and a client that asks receives the controls as well.
+   */
+  readonly supports?: { readonly controls?: boolean | undefined } | undefined;
 }
 
 export async function buildFieldPack(
@@ -157,6 +166,23 @@ export async function buildFieldPack(
             required: question.required,
             sensitivity: question.sensitivity,
             section: question.section,
+            /*
+             * What the sheet asks for beyond the type, to a client that said it can read it.
+             *
+             * Spread rather than set to `null`, because `null` is itself a key an older schema has
+             * never seen: the object a pre-ADR-042 device receives must have no such property at
+             * all. `usesTerritory` reads `catalog` back off these questions to decide whether the
+             * territorial catalogue travels, so omitting them here would also silently leave a
+             * cascade with nothing to cascade over.
+             */
+            ...(options.supports?.controls === true
+              ? {
+                  constraints: question.constraints,
+                  appliesWhen: question.appliesWhen,
+                  catalog: question.catalog,
+                  countsAsEvaluation: question.countsAsEvaluation,
+                }
+              : {}),
             options: question.options.map((option) => ({
               code: option.code,
               label: option.label,

@@ -230,10 +230,12 @@ async function readDefinition(
     section: string | null;
     constraints: AuthoredQuestion["constraints"];
     applies_when: AuthoredQuestion["appliesWhen"];
+    counts_as_evaluation: boolean;
     catalog: AuthoredQuestion["catalog"];
   }>(sql`
     select id, code, ordinal, type::text as type, prompt, help_text, required,
-           sensitivity::text as sensitivity, section, constraints, applies_when, catalog
+           sensitivity::text as sensitivity, section, constraints, applies_when, catalog,
+           counts_as_evaluation
       from app.survey_question
      where tenant_id = ${ctx.tenantId} and version_id = ${versionId}
      order by ordinal
@@ -306,6 +308,7 @@ async function readDefinition(
       section: question.section,
       constraints: question.constraints ?? null,
       appliesWhen: question.applies_when ?? null,
+      countsAsEvaluation: question.counts_as_evaluation,
       catalog: question.catalog ?? null,
       options: optionRows.rows
         .filter((option) => option.question_id === question.id)
@@ -704,6 +707,7 @@ async function writeDefinition(
       constraints: question.constraints ?? null,
       appliesWhen: question.appliesWhen ?? null,
       catalog: question.catalog ?? null,
+      countsAsEvaluation: question.countsAsEvaluation === true,
     });
 
     for (const [locale, words] of Object.entries(question.translations)) {

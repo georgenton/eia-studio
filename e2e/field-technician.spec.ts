@@ -117,9 +117,18 @@ test.describe("FieldFlow · technician", () => {
       page.getByRole("textbox", { name: /descríbalo en sus propias palabras/ }),
     ).toHaveValue(concernText);
 
-    // 7 · submitting without the remaining required answer fails, in place, with a field message.
+    /*
+     * 7 · submitting without the remaining required answer fails **in place**, and says what is
+     * missing rather than only refusing. Both halves are asserted, because the November field test
+     * failed on exactly the gap between them: the submission was refused and nothing said why.
+     */
     await page.getByRole("button", { name: "Enviar ficha" }).click();
-    await expect(page.getByText("Esta pregunta es obligatoria.").first()).toBeVisible();
+    const summary = page.getByTestId("survey-issue-summary");
+    await expect(summary).toBeVisible();
+    await expect(summary).toContainText("Hay 1 campo por revisar");
+    await expect(page.getByText("Falta responder esta pregunta.").first()).toBeVisible();
+    // and the summary's entry is a control that reaches the question.
+    await summary.getByRole("button").first().click();
 
     // 8 · complete it and submit for real.
     await choose(page, "Sí");

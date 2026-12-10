@@ -44,6 +44,18 @@ import { Body, Button, Card, Chip, Heading, Label, Notice, Screen, Title } from 
  * review — the same rules the server runs — freezes the answers and queues the submit. It does
  * *not* mean the server has it, and the screen never says it does.
  */
+/**
+ * The packed rows counted by territorial type.
+ *
+ * The catalogue's own artefact carries this breakdown; a pack carries the rows, so the phone
+ * recounts them rather than being told a total it cannot check.
+ */
+function tally(rows: ReadonlyArray<{ readonly kind: string }>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const row of rows) out[row.kind] = (out[row.kind] ?? 0) + 1;
+  return out;
+}
+
 export function SurveyScreen({
   assignmentId,
   onBack,
@@ -90,9 +102,14 @@ export function SurveyScreen({
         cantons: catalogue.cantons.length,
         parishes: catalogue.parishes.length,
       },
+      breakdown: {
+        provinces: tally(catalogue.provinces),
+        cantons: tally(catalogue.cantons),
+        parishes: tally(catalogue.parishes),
+      },
       provinces: [...catalogue.provinces],
       cantons: [...catalogue.cantons],
-      parishes: catalogue.parishes.map((entry) => ({ ...entry, kind: "" })),
+      parishes: [...catalogue.parishes],
     });
   }, [workPack]);
 

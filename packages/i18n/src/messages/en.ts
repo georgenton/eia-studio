@@ -212,7 +212,6 @@ export const messages: Messages = {
     saveDraft: "Save draft",
     submitting: "Submitting…",
     submitForm: "Submit form",
-    questionRequired: "This question is required.",
     questionCount: "{count} questions",
     /* ---- What is missing, question by question ---- */
     issue: {
@@ -238,6 +237,9 @@ export const messages: Messages = {
       catalog_parent_missing: "Choose {parent} first.",
       catalog_parent_mismatch: "This entry does not belong to {parent}. Choose it again.",
       unknown_question: "This question no longer exists in the current questionnaire version.",
+      evaluation_answer_missing:
+        "This sheet records nothing observed during the visit yet. Answer at least one question " +
+        'of the assessment; "no" and a true zero are answers too.',
     },
     /* ---- The summary on submit ---- */
     review: {

@@ -404,6 +404,8 @@ export interface SurveyQuestionView {
    */
   readonly constraints: QuestionConstraints | null;
   readonly appliesWhen: QuestionApplicability | null;
+  /** One of the sheet's own findings, rather than its header or identification (migración 0064). */
+  readonly countsAsEvaluation: boolean;
   readonly catalog: QuestionCatalog | null;
   readonly options: ReadonlyArray<{ id: string; code: string; label: string; ordinal: number }>;
   /**
@@ -603,7 +605,7 @@ export async function loadSurveyQuestions(
    */
   const rows = await tx.execute(sql`
     select q.id, q.code, q.ordinal, q.type, q.prompt, q.help_text, q.required, q.sensitivity,
-           q.section, q.constraints, q.applies_when, q.catalog,
+           q.section, q.constraints, q.applies_when, q.catalog, q.counts_as_evaluation,
            coalesce(
              json_agg(distinct
                jsonb_build_object('id', o.id, 'code', o.code, 'label', o.label, 'ordinal', o.ordinal)
@@ -634,7 +636,8 @@ export async function loadSurveyQuestions(
     left join app.survey_option o on o.tenant_id = q.tenant_id and o.question_id = q.id
     where q.tenant_id = ${ctx.tenantId} and q.version_id = ${versionId}
     group by q.id, q.tenant_id, q.code, q.ordinal, q.type, q.prompt, q.help_text, q.required,
-             q.sensitivity, q.section, q.constraints, q.applies_when, q.catalog
+             q.sensitivity, q.section, q.constraints, q.applies_when, q.catalog,
+             q.counts_as_evaluation
     order by q.ordinal
   `);
   return (
@@ -650,6 +653,7 @@ export async function loadSurveyQuestions(
       section: string | null;
       constraints: QuestionConstraints | null;
       applies_when: QuestionApplicability | null;
+      counts_as_evaluation: boolean;
       catalog: QuestionCatalog | null;
       options: ReadonlyArray<{ id: string; code: string; label: string; ordinal: number }>;
       translations: Record<
@@ -670,6 +674,7 @@ export async function loadSurveyQuestions(
     section: row.section,
     constraints: row.constraints ?? null,
     appliesWhen: row.applies_when ?? null,
+    countsAsEvaluation: row.counts_as_evaluation === true,
     catalog: row.catalog ?? null,
     options: [...row.options].sort((a, b) => a.ordinal - b.ordinal),
     translations: row.translations,

@@ -115,6 +115,7 @@ export function toReviewableQuestion(question: PackQuestion): ReviewableQuestion
     constraints: question.constraints ?? null,
     appliesWhen: question.appliesWhen ?? null,
     catalog: question.catalog ?? null,
+    countsAsEvaluation: question.countsAsEvaluation ?? false,
   };
 }
 

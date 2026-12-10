@@ -152,6 +152,8 @@ export const packQuestionSchema = z
     constraints: packQuestionConstraintsSchema.nullish(),
     appliesWhen: packQuestionApplicabilitySchema.nullish(),
     catalog: packQuestionCatalogSchema.nullish(),
+    /** One of the sheet's own findings, rather than its header or identification (0064). */
+    countsAsEvaluation: z.boolean().nullish(),
     translations: z.record(z.string().min(2).max(10), packQuestionTranslationSchema),
   })
   .strict();

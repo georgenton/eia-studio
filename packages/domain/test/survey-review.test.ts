@@ -42,6 +42,9 @@ const constraints = (overrides: Partial<QuestionConstraints>): QuestionConstrain
 const answers = (entries: Record<string, AnswerInput>): ReadonlyMap<string, AnswerInput> =>
   new Map(Object.entries(entries));
 
+const text = (value: string): AnswerInput => ({ kind: "text", value });
+const option = (optionCode: string): AnswerInput => ({ kind: "option", optionCode });
+
 /** Zamora Chinchipe → Yantzaza → a parish of it, as the DPA codes nest. */
 const ecuador: TerritoryLookup = {
   parentOf(kind: CatalogKind, code: string) {
@@ -345,10 +348,17 @@ describe("the territorial cascade", () => {
       canton: { kind: "text", value: "1906" },
       parroquia: { kind: "text", value: "190650" },
     });
-    // The canton no longer belongs to the province; the parish still belongs to the canton, so it
-    // is the canton the technician is asked to choose again.
-    expect(incompatibleTerritorialAnswers(all, given, ecuador)).toEqual(["canton"]);
+    /*
+     * The canton no longer belongs to the province, and the parish hangs under that canton — so
+     * **both** have to be chosen again, and the summary says so in one pass. Reporting only the
+     * canton would show one entry where two answers are wrong, and the second would appear only
+     * after the first was corrected (Bloque C: *«el resumen debe conducir también a la parroquia
+     * si resulta afectada»*).
+     */
+    expect(incompatibleTerritorialAnswers(all, given, ecuador)).toEqual(["canton", "parroquia"]);
+    // And rewrites neither: the technician chose them, and only they can choose again.
     expect(given.get("canton")).toEqual({ kind: "text", value: "1906" });
+    expect(given.get("parroquia")).toEqual({ kind: "text", value: "190650" });
   });
 
   it("checks nothing about territory when no catalogue is supplied", () => {
@@ -530,5 +540,108 @@ describe("publishing a questionnaire that carries controls", () => {
         ],
       }),
     ).toThrow(/stores a code/);
+  });
+});
+
+/**
+ * *«Al menos una respuesta propia de la evaluación, fuera de la cabecera y de los datos
+ * prellenados»* — Visión Ambiental's operating rule of 18 September 2026, Bloque B.
+ *
+ * The rule exists because every other required field of these sheets can be satisfied from what
+ * the assignment already told the technician: a date, a parcel number and three territorial
+ * levels. A sheet carrying only those has recorded nothing anybody looked at.
+ */
+describe("at least one of the sheet's own findings", () => {
+  const header = question({
+    code: "a_parcel_parcel_number",
+    type: "SHORT_TEXT",
+    ordinal: 0,
+    required: true,
+  });
+  const tenure = question({
+    code: "a_tenure",
+    type: "SINGLE_CHOICE",
+    ordinal: 1,
+    countsAsEvaluation: true,
+    options: [
+      { code: "posesionario", label: "POSESIONARIO", ordinal: 0 },
+      { code: "propietario_posee_escrituras", label: "PROPIETARIO POSEE ESCRITURAS", ordinal: 1 },
+    ],
+  });
+  const affected = question({
+    code: "a_land_affected",
+    type: "SINGLE_CHOICE",
+    ordinal: 2,
+    countsAsEvaluation: true,
+    options: [
+      { code: "si", label: "SI", ordinal: 0 },
+      { code: "no", label: "NO", ordinal: 1 },
+    ],
+  });
+  const measure = question({
+    code: "a_land_measure",
+    type: "DECIMAL",
+    ordinal: 3,
+    countsAsEvaluation: true,
+  });
+  const sheet = [header, tenure, affected, measure];
+
+  it("refuses a sheet whose only answers are its header", () => {
+    const issues = reviewSubmission(sheet, answers({ a_parcel_parcel_number: text("041") }));
+    expect(issues.map((issue) => issue.code)).toEqual(["evaluation_answer_missing"]);
+    // Anchored on the first evaluative question, so the summary's entry leads somewhere useful.
+    expect(issues[0]?.questionCode).toBe("a_tenure");
+  });
+
+  it("counts an answer of «NO» as an answer", () => {
+    const issues = reviewSubmission(
+      sheet,
+      answers({ a_parcel_parcel_number: text("041"), a_land_affected: option("no") }),
+    );
+    expect(issues).toEqual([]);
+  });
+
+  it("counts a true zero as an answer", () => {
+    const issues = reviewSubmission(
+      sheet,
+      answers({
+        a_parcel_parcel_number: text("041"),
+        a_land_measure: { kind: "number", value: 0 },
+      }),
+    );
+    expect(issues).toEqual([]);
+  });
+
+  it("does not let a question that no longer applies discharge the rule", () => {
+    const registryArea = question({
+      code: "a_registry_area",
+      type: "DECIMAL",
+      ordinal: 4,
+      countsAsEvaluation: true,
+      appliesWhen: {
+        whenQuestionCode: "a_tenure",
+        anyOfOptionCodes: ["propietario_posee_escrituras"],
+      },
+    });
+    const issues = reviewSubmission(
+      [header, tenure, registryArea],
+      answers({
+        a_parcel_parcel_number: text("041"),
+        // A tenure that is not «posee escrituras», so the registral block does not apply …
+        a_tenure: option("posesionario"),
+      }),
+    );
+    // … and the sheet is sendable, because answering the tenure *is* an evaluation answer.
+    expect(issues).toEqual([]);
+  });
+
+  it("says nothing when the version declares no evaluation set", () => {
+    const plain = [question({ code: "q1", type: "SHORT_TEXT" })];
+    expect(reviewSubmission(plain, answers({}))).toEqual([]);
+  });
+
+  it("is silent while a draft is being saved", () => {
+    const issues = reviewSubmission(sheet, answers({}), { requireComplete: false });
+    expect(issues).toEqual([]);
   });
 });

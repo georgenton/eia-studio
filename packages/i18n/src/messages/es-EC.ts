@@ -216,7 +216,6 @@ export const messages = {
     saveDraft: "Guardar borrador",
     submitting: "Enviando…",
     submitForm: "Enviar ficha",
-    questionRequired: "Esta pregunta es obligatoria.",
     questionCount: "{count} preguntas",
     /* ---- Qué falta, pregunta por pregunta (Bloque 4 del encargo de campo) ---- */
     issue: {
@@ -243,6 +242,9 @@ export const messages = {
       catalog_parent_missing: "Elige primero {parent}.",
       catalog_parent_mismatch: "Esta opción no pertenece a {parent}. Vuelve a elegirla.",
       unknown_question: "Esta pregunta ya no existe en la versión vigente del cuestionario.",
+      evaluation_answer_missing:
+        "Esta ficha todavía no registra nada observado en la visita. Responde al menos una " +
+        "pregunta de la evaluación; «NO» y un cero también son respuestas.",
     },
     /* ---- El resumen al enviar ---- */
     review: {

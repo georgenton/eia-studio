@@ -1,4 +1,4 @@
-import { buildTerritoryIndex } from "@eia/domain";
+import { buildTerritoryIndex, isStudyZone, territoryOptionLabel } from "@eia/domain";
 import { describe, expect, it } from "vitest";
 
 import { EC_TERRITORY, EC_TERRITORY_EDITION } from "../src/territory/index";
@@ -64,6 +64,68 @@ describe("the Ecuadorian territorial catalogue", () => {
     expect(index.search("ec_province", null, "canar").map((o) => o.name)).toContain("CAÑAR");
     expect(index.search("ec_province", null, "BOLIVAR").map((o) => o.name)).toContain("BOLÍVAR");
     expect(index.search("ec_canton", "19", "yantzaza").length).toBe(1);
+  });
+
+  /**
+   * The audit of 9 December counted this same file by territorial type, and these are its figures.
+   *
+   * A total hides what it is made of: *1 049 parroquias* is 825 rurales, 222 cabeceras cantonales
+   * and 2 zonas en estudio, and reporting the total alone is how this product first described the
+   * catalogue. The breakdown is asserted exactly, not with `toBeGreaterThan`, because a change in
+   * any of the three is an edition change somebody has to read before it reaches a technician.
+   */
+  it("counts itself by territorial type, exactly as the audited edition does", () => {
+    expect(EC_TERRITORY.source.fileSha256).toBe(
+      "4be891339beb3cc0c0727420485016cd4d1b93369a4ce9c305534404c7bed836",
+    );
+    expect(EC_TERRITORY.breakdown.provinces).toEqual({ PROVINCIA: 24, "ZONA EN ESTUDIO": 1 });
+    expect(EC_TERRITORY.breakdown.cantons).toEqual({ CANTÓN: 222, "ZONA EN ESTUDIO": 1 });
+    expect(EC_TERRITORY.breakdown.parishes).toEqual({
+      "PARROQUIA RURAL": 825,
+      "CABECERA CANTONAL": 222,
+      "ZONA EN ESTUDIO": 2,
+    });
+  });
+
+  /**
+   * What this edition does **not** hold, so it cannot be claimed later.
+   *
+   * In the state's coding scheme a canton's urban parishes are numbered 01…49 and its *cabecera
+   * cantonal* is 50. This file holds no code below 50: the urban parishes are absent and each
+   * canton's urban area is one cabecera row. CUENCA has fifteen urban parishes and one row here.
+   * A cabecera cantonal is therefore never *the* urban parish of an address.
+   */
+  it("holds cabeceras cantonales and rural parishes, and no urban parish at all", () => {
+    expect(EC_TERRITORY.parishes.some((entry) => entry.code.slice(-2) < "50")).toBe(false);
+    const heads = EC_TERRITORY.parishes.filter((entry) => entry.kind === "CABECERA CANTONAL");
+    expect(heads.every((entry) => entry.code.slice(-2) === "50")).toBe(true);
+    const cuenca = EC_TERRITORY.parishes.filter((entry) => entry.canton === "0101");
+    expect(cuenca.filter((entry) => entry.kind === "CABECERA CANTONAL")).toHaveLength(1);
+  });
+
+  it("marks a zone under study as one, at every level it appears", () => {
+    const provinces = EC_TERRITORY.provinces.filter(isStudyZone);
+    expect(provinces.map((entry) => entry.code)).toEqual(["90"]);
+    expect(EC_TERRITORY.cantons.filter(isStudyZone).map((entry) => entry.code)).toEqual(["9006"]);
+    // One of the two sits under an ordinary canton: MORONA, in Morona Santiago.
+    const parishes = EC_TERRITORY.parishes.filter(isStudyZone);
+    expect(parishes.map((entry) => entry.canton).sort()).toEqual(["1401", "9006"]);
+  });
+
+  it("reads a parish with the word the state uses for it", () => {
+    const index = buildTerritoryIndex(EC_TERRITORY);
+    const yantzaza = index.options("ec_canton", "19").find((option) => option.name === "YANTZAZA");
+    const parishes = index.options("ec_parish", yantzaza!.code);
+    const seat = parishes.find((option) => option.kind === "CABECERA CANTONAL");
+    const rural = parishes.find((option) => option.kind === "PARROQUIA RURAL");
+    expect(territoryOptionLabel(seat!)).toBe(`${seat!.name} · Cabecera cantonal`);
+    expect(territoryOptionLabel(rural!)).toBe(`${rural!.name} · Parroquia rural`);
+    // A province says nothing extra: nobody needs «AZUAY · Provincia».
+    const azuay = index.options("ec_province", null).find((option) => option.name === "AZUAY");
+    expect(territoryOptionLabel(azuay!)).toBe("AZUAY");
+    // And a zone under study already says so in its published name.
+    const zone = index.options("ec_province", null).find((option) => option.studyZone);
+    expect(territoryOptionLabel(zone!)).toBe(zone!.name);
   });
 
   it("says nothing about a code it does not hold", () => {

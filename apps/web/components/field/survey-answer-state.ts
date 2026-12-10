@@ -51,6 +51,7 @@ export function toReviewable(question: SurveyQuestionView): ReviewableQuestion {
     constraints: question.constraints,
     appliesWhen: question.appliesWhen,
     catalog: question.catalog,
+    countsAsEvaluation: question.countsAsEvaluation,
     options: question.options.map((option) => ({
       code: option.code,
       label: option.label,

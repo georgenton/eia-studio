@@ -19,7 +19,16 @@ import {
   saveSurveyDefinition,
 } from "../src/field/authoring";
 import { buildRequestContext } from "../src/tenancy/request-context";
-import { OFFICIAL_SURVEY_CONTROLS, type FieldControls } from "./official-survey-controls";
+import {
+  EVALUATION_QUESTIONS,
+  OFFICIAL_SURVEY_CONTROLS,
+  OPERATIONAL_ADDITIONS,
+  OPERATIONAL_RULE_ORIGIN,
+  REQUIRED_FOR_OPERATION,
+  SPLIT_FIELDS,
+  type AddedQuestion,
+  type FieldControls,
+} from "./official-survey-controls";
 
 /**
  * Operator-assisted import of a consultancy's **printed** questionnaire into a `SurveyVersion`.
@@ -299,6 +308,7 @@ interface AuthoredQuestion {
   readonly appliesWhen: Record<string, unknown> | null;
   readonly catalog: Record<string, unknown> | null;
   readonly required: boolean;
+  readonly countsAsEvaluation: boolean;
   readonly sensitivity: "NON_PERSONAL" | "PERSONAL" | "SENSITIVE";
   readonly section: string;
   readonly options: ReadonlyArray<{
@@ -336,8 +346,73 @@ function build(document: Json): Built {
   const graphicEvidence: Built["graphicEvidence"] = [];
   const codes = new Set<string>();
 
+  const splits = SPLIT_FIELDS[documentId] ?? {};
+  const additions = OPERATIONAL_ADDITIONS[documentId] ?? [];
+  const usedSplits = new Set<string>();
+  const usedAdditions = new Set<string>();
+
+  /** A question this product adds or substitutes, built in the same shape as a printed one. */
+  const pushAdded = (added: AddedQuestion): void => {
+    if (codes.has(added.code)) throw new Error(`added question collides: ${added.code}`);
+    codes.add(added.code);
+    questions.push({
+      code: added.code,
+      ordinal: questions.length,
+      type: added.type,
+      prompt: added.prompt,
+      helpText: added.helpText,
+      constraints:
+        added.constraints === undefined
+          ? null
+          : {
+              minNumber: added.constraints.minNumber ?? null,
+              maxNumber: added.constraints.maxNumber ?? null,
+              maxLength: added.constraints.maxLength ?? null,
+              minDate: added.constraints.minDate ?? null,
+              maxDate: added.constraints.maxDate ?? null,
+              maxDateIsToday: added.constraints.maxDateIsToday ?? false,
+              format: added.constraints.format ?? ("plain" as const),
+              unit: added.constraints.unit ?? null,
+            },
+      appliesWhen: added.appliesWhen ?? null,
+      catalog: added.catalog ?? null,
+      /* The paper demands nothing of a question the paper does not print. */
+      required: false,
+      countsAsEvaluation: false,
+      sensitivity: "NON_PERSONAL",
+      section: added.section,
+      options: (added.options ?? []).map((option, ordinal) => ({
+        code: option.code,
+        ordinal,
+        label: option.label,
+        translations: {},
+      })),
+      translations: {},
+    });
+  };
+
   for (const item of place(document)) {
     const { field, section, promptPrefix, rowOrdinalOnly, context } = item;
+
+    for (const addition of additions) {
+      if (addition.before === field.id && !usedAdditions.has(addition.question.code)) {
+        usedAdditions.add(addition.question.code);
+        pushAdded(addition.question);
+      }
+    }
+
+    /*
+     * A printed blank that became several controls (`SPLIT_FIELDS`). The printed field itself is
+     * not emitted: emitting both would ask a technician for the same datum twice, once in a form
+     * the product cannot check.
+     */
+    const replacement = splits[field.id];
+    if (replacement !== undefined) {
+      usedSplits.add(field.id);
+      codes.add(field.id);
+      for (const added of replacement) pushAdded(added);
+      continue;
+    }
     if (GRAPHIC_KINDS.has(field.source_response_kind)) {
       (graphicEvidence as Array<{ id: string; label: string; section: string; kind: string }>).push(
         {
@@ -460,7 +535,13 @@ function build(document: Json): Built {
       constraints,
       appliesWhen: declared?.appliesWhen ?? null,
       catalog: declared?.catalog ?? null,
+      /*
+       * What the **paper** demands, which for these three sheets is nothing: `required_in_source`
+       * is null on every printed field. The operating minimum is applied afterwards, as its own
+       * pass, so the two claims never get mixed up in one assignment.
+       */
       required: field.required_in_source === true,
+      countsAsEvaluation: false,
       sensitivity:
         typeof field.personal_data === "string" && PERSONAL_KINDS.has(field.personal_data)
           ? "PERSONAL"
@@ -469,6 +550,56 @@ function build(document: Json): Built {
       options,
       translations: {},
     });
+  }
+
+  for (const [printed] of Object.entries(splits)) {
+    if (!usedSplits.has(printed)) {
+      throw new Error(`SPLIT_FIELDS names ${printed}, which this specification does not print`);
+    }
+  }
+  for (const addition of additions) {
+    if (!usedAdditions.has(addition.question.code)) {
+      throw new Error(
+        `OPERATIONAL_ADDITIONS places ${addition.question.code} before ${addition.before}, ` +
+          "which this specification does not print",
+      );
+    }
+  }
+
+  /*
+   * Visión Ambiental's operating minimum, applied as its own pass over the built definition.
+   *
+   * Two rules, and both fail the import rather than being skipped when they name something that
+   * is not there: a required field nobody can answer, or an evaluation set that silently resolved
+   * to nothing, would each produce a questionnaire whose behaviour nobody declared.
+   */
+  const byCode = new Map(questions.map((question, index) => [question.code, index]));
+  for (const code of REQUIRED_FOR_OPERATION[documentId] ?? []) {
+    const index = byCode.get(code);
+    if (index === undefined) {
+      throw new Error(
+        `REQUIRED_FOR_OPERATION names ${code}, which this definition has no question for`,
+      );
+    }
+    const question = questions[index];
+    if (question !== undefined) questions[index] = { ...question, required: true };
+  }
+  for (const pattern of EVALUATION_QUESTIONS[documentId] ?? []) {
+    const matches = pattern.endsWith("*")
+      ? questions.filter((question) => question.code.startsWith(pattern.slice(0, -1)))
+      : questions.filter((question) => question.code === pattern);
+    if (matches.length === 0) {
+      throw new Error(
+        `EVALUATION_QUESTIONS pattern "${pattern}" matched no question of ${documentId}`,
+      );
+    }
+    for (const match of matches) {
+      const index = byCode.get(match.code);
+      const question = index === undefined ? undefined : questions[index];
+      if (index !== undefined && question !== undefined) {
+        questions[index] = { ...question, countsAsEvaluation: true };
+      }
+    }
   }
 
   const staticTexts: Array<{ section: string; text: string }> = [];
@@ -587,6 +718,7 @@ function sameDefinition(published: Json): boolean {
       other["prompt"] === mine.prompt &&
       (other["helpText"] ?? null) === mine.helpText &&
       other["required"] === mine.required &&
+      (other["countsAsEvaluation"] ?? false) === mine.countsAsEvaluation &&
       other["sensitivity"] === mine.sensitivity &&
       JSON.stringify(other["constraints"] ?? null) === JSON.stringify(mine.constraints) &&
       JSON.stringify(other["appliesWhen"] ?? null) === JSON.stringify(mine.appliesWhen) &&
@@ -646,7 +778,25 @@ try {
         return acc;
       }, {}),
       personal: built.questions.filter((q) => q.sensitivity !== "NON_PERSONAL").length,
-      required: built.questions.filter((q) => q.required).length,
+      requiredBySource: 0,
+      requiredForOperation: built.questions.filter((q) => q.required).length,
+      countsAsEvaluation: built.questions.filter((q) => q.countsAsEvaluation).length,
+    },
+    operationalRules: {
+      origin: OPERATIONAL_RULE_ORIGIN,
+      required: built.questions
+        .filter((q) => q.required)
+        .map((q) => ({ code: q.code, section: q.section, prompt: q.prompt })),
+      evaluationSet: built.questions.filter((q) => q.countsAsEvaluation).map((q) => q.code),
+      added: (OPERATIONAL_ADDITIONS[built.documentId] ?? []).map((a) => ({
+        code: a.question.code,
+        before: a.before,
+        because: a.question.because,
+      })),
+      split: Object.entries(SPLIT_FIELDS[built.documentId] ?? {}).map(([printed, into]) => ({
+        printed,
+        into: into.map((q) => q.code),
+      })),
     },
     sections: [...new Set(built.questions.map((q) => q.section))],
     controls: built.questions

@@ -147,6 +147,20 @@ export interface ReviewableQuestion extends SurveyQuestionDefinition {
   readonly constraints?: QuestionConstraints | null | undefined;
   readonly appliesWhen?: QuestionApplicability | null | undefined;
   readonly catalog?: QuestionCatalog | null | undefined;
+  /**
+   * This question is one of the sheet's own findings, rather than its header or its identification.
+   *
+   * A sheet whose only answers are the date, the parcel number and the three territorial levels is
+   * a sheet nobody filled: every one of those is either copied from the assignment the product
+   * already holds or written before the gate is opened. So a submission must carry **at least one**
+   * answer to a question marked here — a *NO* and a true zero both count, because both are things
+   * somebody looked at and recorded (migración 0064).
+   *
+   * Which questions those are is declared per instrument, by field identifier, in
+   * `official-survey-controls.ts`; the flag travels with the definition so the phone, the browser
+   * and the server reach the same verdict.
+   */
+  readonly countsAsEvaluation?: boolean | null | undefined;
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -182,6 +196,7 @@ export const ANSWER_ISSUE_CODES = [
   "catalog_parent_missing",
   "catalog_parent_mismatch",
   "unknown_question",
+  "evaluation_answer_missing",
 ] as const;
 export const answerIssueCodeSchema = z.enum(ANSWER_ISSUE_CODES);
 export type AnswerIssueCode = z.infer<typeof answerIssueCodeSchema>;
@@ -409,6 +424,35 @@ export function reviewSubmission(
     }
   }
 
+  /*
+   * At least one of the sheet's own findings, when the definition declares which those are.
+   *
+   * Anchored on the first such question in printed order, so the summary's entry leads somewhere a
+   * technician can act: the top of the first section that evaluates anything. Only **applicable**
+   * questions are counted — a conditional block that does not apply cannot discharge the rule, and
+   * cannot be blamed for it either.
+   */
+  if (requireComplete) {
+    const evaluative = [...questions]
+      .sort((a, b) => a.ordinal - b.ordinal)
+      .filter(
+        (question) => question.countsAsEvaluation === true && isApplicable(question, answers),
+      );
+    if (
+      evaluative.length > 0 &&
+      evaluative.every((question) => isBlankAnswer(answers.get(question.code)))
+    ) {
+      const first = evaluative[0];
+      if (first !== undefined) {
+        issues.push({
+          questionCode: first.code,
+          code: "evaluation_answer_missing",
+          params: { count: evaluative.length },
+        });
+      }
+    }
+  }
+
   for (const question of [...questions].sort((a, b) => a.ordinal - b.ordinal)) {
     const input = answers.get(question.code);
     const constraints = question.constraints ?? DEFAULT_CONSTRAINTS;
@@ -524,8 +568,15 @@ export function incompatibleTerritorialAnswers(
   answers: ReadonlyMap<string, AnswerInput>,
   lookup: TerritoryLookup,
 ): ReadonlyArray<string> {
+  /*
+   * Walked in printed order, and **transitively**: a parish sitting under a canton that no longer
+   * belongs to the chosen province is wrong now, not after the canton is fixed. Reporting only the
+   * canton would make the summary lead to one question when two have to be answered again, and the
+   * second would appear only after the first was corrected.
+   */
   const dangling: string[] = [];
-  for (const question of questions) {
+  const broken = new Set<string>();
+  for (const question of [...questions].sort((a, b) => a.ordinal - b.ordinal)) {
     const catalog = question.catalog ?? null;
     if (catalog === null || catalog.parentQuestionCode === null) continue;
     const input = answers.get(question.code);
@@ -534,8 +585,12 @@ export function incompatibleTerritorialAnswers(
     const parentCode =
       parentAnswer !== undefined && parentAnswer.kind === "text" ? parentAnswer.value.trim() : "";
     if (parentCode === "") continue;
-    if (lookup.parentOf(catalog.kind, input.value.trim()) !== parentCode) {
+    if (
+      broken.has(catalog.parentQuestionCode) ||
+      lookup.parentOf(catalog.kind, input.value.trim()) !== parentCode
+    ) {
       dangling.push(question.code);
+      broken.add(question.code);
     }
   }
   return dangling;

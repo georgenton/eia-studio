@@ -240,15 +240,21 @@ function packedTerritory() {
     catalogue: "ec-dpa" as const,
     edition: EC_TERRITORY.edition,
     sourceLabel: `${EC_TERRITORY.source.publisher} · ${EC_TERRITORY.source.dataset}`,
-    provinces: EC_TERRITORY.provinces.map((entry) => ({ code: entry.code, name: entry.name })),
+    provinces: EC_TERRITORY.provinces.map((entry) => ({
+      code: entry.code,
+      name: entry.name,
+      kind: entry.kind,
+    })),
     cantons: EC_TERRITORY.cantons.map((entry) => ({
       code: entry.code,
       name: entry.name,
+      kind: entry.kind,
       province: entry.province,
     })),
     parishes: EC_TERRITORY.parishes.map((entry) => ({
       code: entry.code,
       name: entry.name,
+      kind: entry.kind,
       canton: entry.canton,
     })),
   };

@@ -128,6 +128,8 @@ export interface AuthoredQuestion {
   readonly appliesWhen?: QuestionApplicability | null | undefined;
   /** The official list the answer is drawn from, and the question above it in the cascade. */
   readonly catalog?: QuestionCatalog | null | undefined;
+  /** One of the sheet's own findings, rather than its header or its identification (0064). */
+  readonly countsAsEvaluation?: boolean | null | undefined;
   readonly translations: Readonly<
     Record<
       string,
@@ -174,6 +176,13 @@ const questionInput = z
     constraints: questionConstraintsSchema.nullable().optional(),
     appliesWhen: questionApplicabilitySchema.nullable().optional(),
     catalog: questionCatalogSchema.nullable().optional(),
+    /**
+     * Whether an answer here is one of the sheet's own findings (migración 0064).
+     *
+     * Absent and `false` mean the same thing — this question is not part of a declared evaluation
+     * set — and a version where nothing declares it is reviewed exactly as before.
+     */
+    countsAsEvaluation: z.boolean().optional(),
     translations: z.record(
       z.string(),
       z

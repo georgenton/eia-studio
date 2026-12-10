@@ -19,12 +19,21 @@ import type { QuestionApplicability, QuestionCatalog, QuestionConstraints } from
  *   `pending`  — somebody has to decide and nobody has. Nothing is enforced; the entry exists so
  *                the matrix can list it as an open question rather than silently inventing a rule.
  *
- * Nothing here makes a question **required**. The three sheets mark no field as obligatory, so the
- * product marks none: the minimum set is a decision the consultancy takes, and until it is taken a
- * submission is refused only for what is actually wrong with what was written.
+ * ## Obligatoriness, and the two things it must not confuse
+ *
+ * The three delivered sheets mark **no** field as obligatory (`required_in_source` is null on
+ * every one), and that fact is preserved: `requiredBySource` records what the paper demands, which
+ * is nothing. What the product enforces is separate and declared as `requiredForOperation`, with
+ * its own origin — Visión Ambiental's instruction of 18 September 2026 for the staging trial. The
+ * two are different claims and the matrix prints them in different columns, because *«la fuente
+ * original sigue describiendo su propia obligatoriedad»*.
+ *
+ * A minimum that makes a sheet sendable is also not a definition of a finished survey. Nothing
+ * here says a levantamiento is complete or approved; `docs/SURVEY_AUTHORING.md` §13 records that
+ * criterion as the consultancy's, and unwritten.
  */
 
-export type ControlBasis = "printed" | "product" | "pending";
+export type ControlBasis = "printed" | "product" | "pending" | "operational";
 
 export interface FieldControls {
   /** Overrides the type the importer derives from the printed response kind. */
@@ -34,6 +43,30 @@ export interface FieldControls {
   readonly catalog?: QuestionCatalog;
   readonly basis: ControlBasis;
   /** Why, in one line, quoting the sheet when the basis is `printed`. */
+  readonly because: string;
+}
+
+/**
+ * A question this product adds, which the delivered sheet does not print.
+ *
+ * There is exactly one reason to add one, and *CULTIVOS (SI APLICA)* is it: the sheet prints a
+ * condition and prints no question that decides it, so a technician on paper decides by leaving
+ * the block blank — and a blank block and an absent one are the same ink. On a screen they are not,
+ * and the difference has to be somebody's answer rather than the product's guess.
+ *
+ * Every added question is marked `operational` in the matrix and carries the instruction it comes
+ * from. None of them is a transcription, and none is ever presented as one.
+ */
+export interface AddedQuestion {
+  readonly code: string;
+  readonly type: "SHORT_TEXT" | "LONG_TEXT" | "INTEGER" | "DECIMAL" | "DATE" | "SINGLE_CHOICE";
+  readonly prompt: string;
+  readonly helpText: string | null;
+  readonly section: string;
+  readonly options?: ReadonlyArray<{ readonly code: string; readonly label: string }>;
+  readonly constraints?: Partial<QuestionConstraints>;
+  readonly appliesWhen?: QuestionApplicability;
+  readonly catalog?: QuestionCatalog;
   readonly because: string;
 }
 
@@ -62,6 +95,25 @@ const notInTheFuture: FieldControls = {
 const onlyWithDeeds: QuestionApplicability = {
   whenQuestionCode: "a_tenure",
   anyOfOptionCodes: ["propietario_posee_escrituras"],
+};
+
+/**
+ * The crops block of the commercial sheet, which the sheet makes conditional without asking.
+ *
+ * `c_crops_apply` is this product's own question (`OPERATIONAL_ADDITIONS`), so the condition it
+ * controls is marked `operational` rather than printed. Unanswered leaves the block **applicable**
+ * — the general rule in `isApplicable` — which is what *pendiente por determinar* means here: the
+ * fields stay available and nothing is required of them.
+ */
+const onlyWithCrops: QuestionApplicability = {
+  whenQuestionCode: "c_crops_apply",
+  anyOfOptionCodes: ["si_aplica"],
+};
+
+/** *Otro:* beside the value-source checkboxes applies when that box is the one ticked. */
+const onlyOtherValueSource: QuestionApplicability = {
+  whenQuestionCode: "c_value_source",
+  anyOfOptionCodes: ["otro"],
 };
 
 export const OFFICIAL_SURVEY_CONTROLS: Record<string, Record<string, FieldControls>> = {
@@ -191,11 +243,33 @@ export const OFFICIAL_SURVEY_CONTROLS: Record<string, Record<string, FieldContro
         "«AÑOS ANTIGÜEDAD» es un conteo de años. El máximo es un tope de teclado, no una " +
         "afirmación sobre la edad de las casas del corredor.",
     },
+    c_crop_type: {
+      appliesWhen: onlyWithCrops,
+      basis: "operational",
+      because:
+        "«CULTIVOS (SI APLICA)» — la condición está impresa; la pregunta que la decide la añade " +
+        "este producto (c_crops_apply).",
+    },
     c_crop_age: {
       type: "INTEGER",
       constraints: { minNumber: 0, maxNumber: 300 },
+      appliesWhen: onlyWithCrops,
       basis: "product",
       because: "«EDAD DEL CULTIVO (AÑOS)» es un conteo de años.",
+    },
+    c_crop_area: {
+      appliesWhen: onlyWithCrops,
+      basis: "operational",
+      because:
+        "«CULTIVOS (SI APLICA)». La hoja no imprime unidad para este campo y no se impone " +
+        "ninguna.",
+    },
+    c_value_source_other: {
+      appliesWhen: onlyOtherValueSource,
+      basis: "printed",
+      because:
+        "«Otro:» es el texto junto a la casilla «Otro» de «Fuente del valor»: aplica cuando esa " +
+        "casilla está marcada y no antes.",
     },
     c_other_age: {
       type: "INTEGER",
@@ -215,18 +289,19 @@ export const OFFICIAL_SURVEY_CONTROLS: Record<string, Record<string, FieldContro
         "«Edad» de una persona entrevistada. El rango es el de una vida humana; la hoja no lo " +
         "imprime porque nadie escribe 300 a mano.",
     },
-    eco_location: {
-      basis: "pending",
-      because:
-        "«Provincia – Cantón – Parroquia» es UN solo espacio en la hoja. Partirlo en tres " +
-        "preguntas cambiaría el formulario entregado; dejarlo como texto conserva la hoja. " +
-        "Decisión pendiente de Visión Ambiental.",
-    },
+    /*
+     * `eco_location` is not listed here because it no longer exists as a question: the single
+     * printed blank «Provincia – Cantón – Parroquia» became the three selectors declared in
+     * `SPLIT_FIELDS`, which is where its reasoning lives.
+     */
     eco_community: {
-      basis: "pending",
+      constraints: { maxLength: 120 },
+      basis: "operational",
       because:
-        "«Comunidad» no tiene catálogo verificable. Queda como texto hasta que Visión Ambiental " +
-        "entregue la lista de comunidades del proyecto.",
+        "«Comunidad» es la unidad de trabajo de esta ficha y sigue siendo texto: Visión Ambiental " +
+        "aprobó mantenerlo así en los instrumentos actuales. Se valida como texto — se exige, se " +
+        "limita su longitud y un espacio en blanco no cuenta como respuesta. Queda abierto si " +
+        "alguna vez se entrega una lista cerrada de comunidades del proyecto.",
     },
   },
 };
@@ -241,3 +316,197 @@ export function declaredControls(): ReadonlyArray<{
     Object.entries(fields).map(([field, controls]) => ({ document, field, controls })),
   );
 }
+
+/* ---------------------------------------------------------------------------------------------
+ * Visión Ambiental's operating rules for the staging trial (instruction of 18 September 2026)
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * The origin every rule below carries, so a reader can tell it from a transcription.
+ *
+ * Quoted once rather than repeated per entry, because it is the same instruction throughout and
+ * paraphrasing it twenty times would let the paraphrases drift apart.
+ */
+export const OPERATIONAL_RULE_ORIGIN =
+  "Regla operativa de Visión Ambiental para la prueba en staging (instrucción del 18 sep 2026, " +
+  "bloques B y D). No es una exigencia de la hoja entregada, que no marca ningún campo como " +
+  "obligatorio.";
+
+/**
+ * What a new capture must carry before it can be sent, per instrument.
+ *
+ * Read the shape of each list rather than its length. Each one is *date + identification of the
+ * unit of work + a valid territorial location*, and then whatever makes that particular sheet say
+ * something: for the commercial sheet the price and the source of the price, which is the sheet's
+ * entire purpose; for the other two, at least one answer from the evaluation itself
+ * (`EVALUATION_QUESTIONS`), because every field above can be satisfied from what the assignment
+ * already told the technician.
+ *
+ * `project`, `instrument`, `version`, `responsible` and the unit of work are **not** here: the
+ * product knows all five from the assignment the capture opens against, and asking a technician to
+ * retype what the server already holds is how the November sheet came to carry *«asdasd»*.
+ */
+export const REQUIRED_FOR_OPERATION: Record<string, ReadonlyArray<string>> = {
+  affected_areas_land_acquisition: [
+    "a_date",
+    "a_parcel_parcel_number",
+    "a_parcel_province",
+    "a_parcel_canton",
+    "a_parcel_parish",
+  ],
+  commercial_value_affected_parcels: [
+    "c_date",
+    "c_parcel_parcel_number",
+    "c_parcel_province",
+    "c_parcel_canton",
+    "c_parcel_parish",
+    "c_price_per_m2",
+    "c_value_source",
+    /*
+     * Required, and only reachable when *Otro* is ticked: `appliesWhen` below makes it
+     * inapplicable otherwise, and the review never asks for an answer to a question that does not
+     * apply. So this is "obligatorio cuando se elija «Otro»" in the one place both halves live.
+     */
+    "c_value_source_other",
+  ],
+  ecosystem_services: [
+    "eco_date",
+    "eco_community",
+    "eco_location_province",
+    "eco_location_canton",
+    "eco_location_parish",
+  ],
+};
+
+/**
+ * Which questions are the sheet's own findings, as opposed to its header or its identification.
+ *
+ * Declared by section, in the sheet's own numbering, and expanded to field identifiers by the
+ * importer — which fails if a pattern matches nothing, so a renamed field cannot quietly empty the
+ * set. An entry is either an exact identifier or a prefix ending in `*`.
+ *
+ * **Afectaciones**: 2.1 tenencia, 2.2 registral, 2.3 actividad económica, 2.5 linderos y
+ * coordenadas, 3 tipo de afectación, 4 afectaciones del terreno. Left out on purpose: the header,
+ * 1.1 and 1.2 (who the owner and the interviewee are), 2.- (where the parcel is — identification,
+ * and already required above), 5 comentarios and 6 firmas. A free comment is not a finding about
+ * the parcel, and a sheet whose only content is a comment has recorded no observation.
+ *
+ * **Servicios ecosistémicos**: A provisión, B regulación, C culturales, D percepción. Left out:
+ * the identification block and the signatures.
+ *
+ * **Precio comercial** declares no set at all, deliberately: its evaluation *is* the price and the
+ * source of the price, and both are in the required list, so a second rule saying "something must
+ * be evaluated" would have nothing left to add.
+ */
+export const EVALUATION_QUESTIONS: Record<string, ReadonlyArray<string>> = {
+  affected_areas_land_acquisition: [
+    "a_tenure",
+    "a_registry_date",
+    "a_registry_area",
+    "a_lien",
+    "a_economic_activity",
+    "a_boundary_*",
+    "a_vertex_*",
+    "a_impact_type",
+    "a_impact_notes",
+    "a_land_*",
+    "a_road_*",
+    "a_fence_*",
+    "a_house_*",
+    "a_trees_*",
+    "a_crops_*",
+    "a_other_*",
+  ],
+  ecosystem_services: [
+    "eco_provision_*",
+    "eco_regulation_*",
+    "eco_cultural_*",
+    "eco_changes",
+    "eco_changes_detail",
+    "eco_impacts",
+    "eco_impacts_detail",
+    "eco_measures",
+  ],
+};
+
+/**
+ * One printed field that becomes more than one control, and the correspondence written down.
+ *
+ * The ecosystem-services sheet prints **one** blank headed *«Provincia – Cantón – Parroquia»*. A
+ * person filling it by hand writes three names on one line; a screen that offers one text box gets
+ * *asdasd*, which is exactly what the November test produced in the other sheet's three separate
+ * boxes. So the one blank becomes the three dependent selectors the state's catalogue supports,
+ * and each one quotes the printed heading it comes from so the correspondence is on screen rather
+ * than in a changelog.
+ *
+ * Answers already given to the single field are **not** migrated or reinterpreted: they live under
+ * the version they were asked in, which is immutable, and are read there (ADR-006, ADR-037).
+ */
+export const SPLIT_FIELDS: Record<string, Record<string, ReadonlyArray<AddedQuestion>>> = {
+  ecosystem_services: {
+    eco_location: [
+      {
+        code: "eco_location_province",
+        type: "SHORT_TEXT",
+        prompt: "Provincia",
+        helpText:
+          "La hoja imprime un solo espacio, «Provincia – Cantón – Parroquia». Aquí se pide en " +
+          "tres selectores del catálogo oficial del Estado; el dato registrado es el mismo.",
+        section: "INFORMACIÓN GENERAL / Datos de identificación",
+        catalog: { kind: "ec_province", parentQuestionCode: null },
+        because: "Primer nivel de la línea «Provincia – Cantón – Parroquia» de la hoja.",
+      },
+      {
+        code: "eco_location_canton",
+        type: "SHORT_TEXT",
+        prompt: "Cantón",
+        helpText: "Segundo nivel de la línea «Provincia – Cantón – Parroquia» de la hoja.",
+        section: "INFORMACIÓN GENERAL / Datos de identificación",
+        catalog: { kind: "ec_canton", parentQuestionCode: "eco_location_province" },
+        because: "Segundo nivel de la línea «Provincia – Cantón – Parroquia» de la hoja.",
+      },
+      {
+        code: "eco_location_parish",
+        type: "SHORT_TEXT",
+        prompt: "Parroquia",
+        helpText: "Tercer nivel de la línea «Provincia – Cantón – Parroquia» de la hoja.",
+        section: "INFORMACIÓN GENERAL / Datos de identificación",
+        catalog: { kind: "ec_parish", parentQuestionCode: "eco_location_canton" },
+        because: "Tercer nivel de la línea «Provincia – Cantón – Parroquia» de la hoja.",
+      },
+    ],
+  },
+};
+
+/**
+ * Questions this product adds, placed immediately before a printed field.
+ *
+ * Only one, and it exists because the sheet asks a question of itself and never writes it down.
+ */
+export const OPERATIONAL_ADDITIONS: Record<
+  string,
+  ReadonlyArray<{ readonly before: string; readonly question: AddedQuestion }>
+> = {
+  commercial_value_affected_parcels: [
+    {
+      before: "c_crop_type",
+      question: {
+        code: "c_crops_apply",
+        type: "SINGLE_CHOICE",
+        prompt: "CULTIVOS (SI APLICA): ¿este apartado aplica al predio?",
+        helpText:
+          "La hoja imprime «CULTIVOS (SI APLICA)» y no imprime la pregunta que lo decide. Esta " +
+          "pregunta es una adaptación operativa, no una transcripción. Mientras no se responda, " +
+          "el apartado queda pendiente por determinar y sus campos siguen disponibles.",
+        section: "5. PRECIO COMERCIAL ESTIMADO",
+        options: [
+          { code: "si_aplica", label: "Sí, el predio tiene cultivos" },
+          { code: "no_aplica", label: "No, el predio no tiene cultivos" },
+        ],
+        because:
+          "«El bloque es condicional en el texto, pero no hay una pregunta Sí/No anterior sobre " +
+          "existencia de cultivos» — nota de implementación de la propia especificación.",
+      },
+    },
+  ],
+};
