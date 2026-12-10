@@ -169,6 +169,108 @@ Las correcciones se demuestran, por tanto, sobre las otras dos fichas, que lleva
 mismos mecanismos: los tres selectores territoriales en cascada, los campos mínimos y las
 condiciones (`c_crops_apply` y *Otro* en precio comercial).
 
+## 8. Lo que falló en la prueba, y qué se hizo con ello (bloque F)
+
+El bloque F pedía reproducir **el envío que se queda trabado** en un registro de ensayo, sobre la
+misma versión del instrumento. Se reprodujo, y no era el fallo que se esperaba.
+
+### 8.1 Qué se hizo
+
+En el teléfono (Pixel 8, 1080×2400, sesión de `tecnico.ensayo`), ficha de **precio comercial**
+sobre el **Predio 023**, campaña *Ensayo 10 dic 2026 — precio comercial (v2)*, 38 preguntas en 13
+apartados:
+
+| Pregunta | Respuesta |
+|---|---|
+| N° PREDIAL | `190550230001` |
+| PROVINCIA / CANTÓN / PARROQUIA | ZAMORA CHINCHIPE › YANTZAZA › YANTZAZA (los tres, en cascada) |
+| FECHA | 10 dic 2026 |
+| PRECIO POR m² | 12,50 |
+| Fuente del valor | **Avalúo catastral** |
+
+Con esa última respuesta el producto dijo en pantalla, correctamente, que **«Otro:» no aplica**, y
+dejó de pedirla sin borrar nada. El resumen de envío quedó en cero pendientes y la ficha se envió.
+
+### 8.2 Qué contestó el servidor
+
+```
+survey.submit · rejected
+these required questions have no answer: c_value_source_other
+```
+
+El servidor rechazó la ficha **nombrando la pregunta que el producto acababa de declarar no
+aplicable**. En el teléfono el efecto era el de la queja original: la ficha se queda en *sin
+enviar*, el Centro de sincronización avisa de «1 orden que el servidor rechazó» y añade —con razón—
+que *no se resuelven esperando*. El técnico no tenía nada que corregir, porque desde su lado no
+faltaba nada.
+
+El punto exacto donde se detenía: `app.field_sync_receipt`, orden `survey.submit`, resultado
+`rejected`, 10/12/2026 17:11:35 UTC.
+
+### 8.3 Por qué
+
+No eran dos implementaciones de la regla. Hay **una**, `reviewSubmission`, y el servidor la corre.
+Lo que fallaba es lo que le llegaba: `questionsFor`
+(`packages/application/src/field/use-cases.ts`) reconstruía las definiciones de preguntas a mano,
+campo por campo, y dejaba fuera `appliesWhen` —y con ella `constraints`, `catalog` y
+`countsAsEvaluation`—. La condición estaba bien guardada en la base de datos de staging:
+
+```
+c_value_source_other | required: t | applies_when: {"whenQuestionCode":"c_value_source",
+                                                    "anyOfOptionCodes":["otro"]}
+```
+
+Simplemente no llegaba a la función que la lee. El servidor aplicaba la regla correcta sobre una
+definición recortada, y por tanto consideraba obligatoria una pregunta condicional **siempre**.
+Dicho de otro modo: una regla que deja de aplicarse en silencio, cuyo único síntoma es un rechazo
+que el técnico no puede resolver.
+
+### 8.4 Qué se hizo
+
+Los cuatro campos viajan con la definición. Nada más: ni migración, ni regla nueva, ni cambio de
+contrato con el dispositivo. Dos pruebas de integración lo fijan, sobre un cuestionario redactado y
+publicado **dentro del producto**:
+
+- *acepta una respuesta cuya pregunta condicional no aplica* — reproduce el rechazo exacto y
+  **falla sin la corrección**, con el mismo mensaje que guardó el recibo de staging (comprobado
+  revirtiendo el cambio y volviendo a correr la prueba);
+- *sigue rechazándola cuando la condición se cumple y la respuesta falta* — la regla no se aflojó.
+
+Queda anotado como **TD-147**, aunque esté corregido, porque la causa sobrevive al arreglo:
+cualquier campo que se añada al cuestionario corre el mismo riesgo si no se le hace viajar.
+
+### 8.5 Un segundo hallazgo: el rechazo no se cura solo
+
+Arreglar el servidor no desatasca la ficha que ya se rechazó. `app.field_sync_receipt` guarda lo
+que produjo cada `commandId` y lo repite en cada reintento —también un `rejected`—, y el
+`commandId` se acuña una sola vez, en el momento de la intención, y no se vuelve a acuñar
+(ADR-028). Las dos piezas son correctas por separado: un rechazo verdadero debe ser definitivo, y
+repetir la respuesta guardada es justo lo que impide que un reintento duplique trabajo.
+
+Lo que no está resuelto es qué hace el técnico cuando el rechazo fue culpa nuestra. Hoy la salida
+existe —editar la ficha y volver a enviarla acuña una intención nueva— y **el producto no la dice
+en ninguna parte**: la pantalla sólo avisa de que hay una orden rechazada y que no se resuelve
+esperando. Queda anotado como **TD-149**.
+
+### 8.6 Los dos escenarios que pedía el bloque F
+
+| Escenario | Resultado |
+|---|---|
+| Ficha incompleta | Verificado desde el APK publicado. El resumen dice cuántas faltan y cada entrada lleva a su pregunta, **incluida la parroquia** (capturas `04` y `05`) |
+| Ficha válida | El dispositivo la dio por completa y la envió; **el servidor la rechazó por el defecto de 8.2**. Se vuelve a verificar contra el servidor con la corrección desplegada |
+
+## 9. Lo que queda pendiente
+
+| Pendiente | Qué implica | Qué hay que hacer |
+|---|---|---|
+| **La ficha de afectaciones sigue en v1** | Es la ficha que falló en noviembre, y se sigue pidiendo sin campos mínimos, sin catálogo territorial y sin condiciones. La v2 está publicada y lista. | Decisión de operación de Visión Ambiental: cerrar la campaña actual y abrir una sobre la v2. Las respuestas enviadas se conservan; los borradores de los teléfonos quedan *requiere revisión* con sus respuestas intactas; las asignaciones pendientes se vuelven a crear. |
+| **Ninguna pregunta es obligatoria según la hoja entregada** (TD-144) | Los campos mínimos que exige el producto son una regla de operación nuestra, no de la consultora. | Que Visión Ambiental marque la lista propuesta en §3. Entonces: una versión nueva de cada instrumento, y las capturas en curso siguen con la suya (ADR-006). |
+| **Un segundo técnico en el mismo teléfono ve el trabajo del primero** (TD-148) | Reproducido en dos emuladores distintos. La base local es una por instalación, no por persona. **La corrección está escrita y probada y no está en el APK v13.** La mitigación real: *Cerrar sesión* ya borra la base local y su clave, así que un teléfono entregado correctamente no arrastra nada. | APK con `versionCode` 14, verificado con dos identidades sobre la misma instalación. |
+| **No hay almacenamiento de objetos en staging** | Las fotografías se capturan y se declaran, pero no hay dónde subirlas. | Acción del propietario: crear el bucket y poner las credenciales (TD-090). |
+| **La clave de MapTiler de staging es gratuita** | El plan gratuito no permite uso comercial. Sirve para la prueba y no para operar. | Contratar una clave con uso comercial antes de poner proyectos reales. |
+| **Ningún modelo está habilitado** | `SOCIAL_CLASSIFIER`, `ASSISTANT_GENERATOR` y `DOCUMENT_REVIEWER` están sin fijar en todos los entornos. | Nada que hacer para esta prueba. Habilitarlos es una decisión que depende de la revisión de privacidad (SECURITY.md §10a). |
+| **El contrato del fixture de staging falla en 3 de 109 aserciones** (TD-146) | No es un defecto del producto: la aserción afirma del inquilino entero lo que sólo es cierto de la campaña de demostración, y en staging se practica. | Acotar la aserción por campaña y leer el recuento del propio manifiesto. |
+
 ## 10. Cómo repetir esta prueba
 
 1. **Descargue el APK** desde https://eia-staging.syntavera.dev/android.html (tarjeta *Staging*).

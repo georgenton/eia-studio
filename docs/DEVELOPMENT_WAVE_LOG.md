@@ -1545,3 +1545,49 @@ happened. The pin moved to `0.8.7-2.pgdg12+1`, deliberately and with a diff.
 
 **No model was called.** `SOCIAL_CLASSIFIER`, `ASSISTANT_GENERATOR` and `DOCUMENT_REVIEWER` remain
 unset everywhere. Storage is unchanged. No migration. `FIELD_SYNC_PROTOCOL_VERSION` stays 3.
+
+---
+
+## La prueba en staging del 10 de diciembre de 2026 — lo que encontró
+
+Esta entrega no añadió producto: ejecutó la instrucción de Visión Ambiental (bloques A–G) contra el
+servidor desplegado y el APK publicado, y encontró dos cosas que ninguna prueba de la casa había
+encontrado.
+
+### El servidor corría la regla correcta sobre una definición recortada
+
+La ficha de precio comercial del Predio 023 se llenó entera, se marcó *Fuente del valor = Avalúo
+catastral*, y el producto dijo en pantalla que **«Otro:» no aplica**. El dispositivo la dio por
+completa y la envió. El servidor contestó `these required questions have no answer:
+c_value_source_other` — rechazó la ficha nombrando la pregunta que acababa de declarar no
+aplicable.
+
+No eran dos implementaciones de la regla: hay una, `reviewSubmission`, y el servidor la corre. Lo
+que fallaba es lo que le llegaba. `questionsFor` reconstruía cada definición a mano, campo por
+campo, y dejaba fuera `appliesWhen`, `constraints`, `catalog` y `countsAsEvaluation`. La condición
+estaba guardada correctamente en la base; simplemente no llegaba a la función que la lee. **Una
+regla que deja de aplicarse en silencio**, cuyo único síntoma es un rechazo que el técnico no puede
+resolver.
+
+Lo que lo hace una lección y no una errata: la arquitectura ya decía lo correcto —una
+implementación, tres clientes— y aun así la regla se perdió, porque entre la base y la función
+había una copia escrita a mano. La prueba que lo fija reproduce el rechazo exacto y falla sin la
+corrección; la segunda comprueba que la condición cumplida sigue exigiendo la respuesta. TD-147.
+
+### Un rechazo causado por nuestro defecto no se cura arreglando el defecto
+
+`field_sync_receipt` repite lo que produjo cada `commandId`, y el `commandId` se acuña una sola
+vez. Las dos piezas son correctas por separado: un rechazo verdadero debe ser definitivo, y repetir
+la respuesta guardada es lo que impide que un reintento duplique trabajo. Juntas, dejan una ficha
+atascada para siempre cuando el rechazo fue culpa nuestra. La salida existe —editar y volver a
+enviar acuña una intención nueva— y el producto no la dice en ninguna parte. TD-149.
+
+### Y una que ya se sabía, confirmada en dos aparatos
+
+Un segundo técnico que inicia sesión en un teléfono que ya guarda trabajo descargado de otro ve ese
+trabajo: la base local es una por instalación y no por persona. La corrección está escrita y
+probada; no está en el APK v13 publicado. La mitigación real es que *Cerrar sesión* ya borra la base
+local y su clave. TD-148.
+
+**Ningún modelo participó.** Sin migración. `FIELD_SYNC_PROTOCOL_VERSION` sigue en 3, y el Field
+Pack sigue siendo compatible con la instalación de código 12.
