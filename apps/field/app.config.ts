@@ -89,7 +89,10 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     applicationId: "ec.eiastudio.field",
     name: "EIA Field Pruebas",
     scheme: "eiafield",
-    versionCode: 12,
+    // 13: las tres fichas en el mismo proyecto (ADR-026 enmendada, 10 dic 2026). Sube sobre la 12
+    // instalada, con el mismo paquete y el mismo certificado, así que es una **actualización**:
+    // conserva la base cifrada, los borradores, la bandeja de salida y las fotografías.
+    versionCode: 13,
   },
   production: {
     applicationId: "ec.eiastudio.field.prod",
