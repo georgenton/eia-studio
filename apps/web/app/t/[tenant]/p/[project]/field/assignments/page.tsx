@@ -29,10 +29,14 @@ export const dynamic = "force-dynamic";
  */
 export default async function AssignmentsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ tenant: string; project: string }>;
+  /** `?campaign=` names which instrument is being assigned (migration 0065). */
+  searchParams: Promise<{ campaign?: string }>;
 }) {
   const { tenant, project } = await params;
+  const { campaign: requestedCampaign } = await searchParams;
   const access = await resolveSurfaceAccess(tenant, project, "field");
 
   if (access.kind === "unauthenticated") redirect("/sign-in");
@@ -84,7 +88,7 @@ export default async function AssignmentsPage({
     );
   }
 
-  const board = await loadCurrentAssignmentBoard(getDb(), ctx);
+  const board = await loadCurrentAssignmentBoard(getDb(), ctx, requestedCampaign ?? null);
 
   /*
    * No campaign was the dead end this surface used to reach: an empty state, and nothing on any

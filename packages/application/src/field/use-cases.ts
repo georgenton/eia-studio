@@ -1,6 +1,5 @@
 import { appSchema, fieldSchema, type Database, type DbTx } from "@eia/db";
 import {
-  InvalidInput,
   answerInputSchema,
   assertAssignmentTransition,
   assertCampaignActivatable,
@@ -205,7 +204,7 @@ export async function activateCampaign(
   return withFieldContext(db, ctx, async (tx) => {
     const rows = await tx.execute(sql`
       select c.id, c.status, c.capture_channel,
-             v.status as version_status,
+             v.status as version_status, v.template_id,
              (select count(*)::int from app.field_assignment fa
                where fa.tenant_id = c.tenant_id and fa.campaign_id = c.id
                  and fa.status <> 'CANCELLED') as assignment_count,
@@ -223,6 +222,7 @@ export async function activateCampaign(
           status: CampaignStatus;
           capture_channel: CaptureChannel;
           version_status: SurveyVersionStatus;
+          template_id: string;
           assignment_count: number;
           offline_mode: string | null;
         }
@@ -232,32 +232,31 @@ export async function activateCampaign(
     const offlineMode = readFieldOfflineMode(row.offline_mode);
 
     /*
-     * One current operation per project (ADR-026). Two ACTIVE campaigns would give a technician's
-     * phone two answers to "what am I working on", and the analytics two denominators for the same
-     * corridor. The other campaign is **not** closed here: superseding one is a decision somebody
-     * makes on purpose, through `supersedeOtherCampaigns`, which records what the closed operation
-     * carried. Closing it as a side effect of activating another would end field work nobody said
-     * to end.
+     * One current operation per **instrument** (ADR-026 as amended, 10 dic 2026). Two ACTIVE
+     * campaigns over the same questionnaire would give a technician's phone two answers to "what
+     * am I working on", and the analytics two denominators for the same corridor — and three
+     * different sheets do neither. The other campaign is **not** closed here: superseding one is a
+     * decision somebody makes on purpose, through `supersedeOtherCampaigns`, which records what
+     * the closed operation carried. Closing it as a side effect of activating another would end
+     * field work nobody said to end.
      */
+    let otherActiveForSameInstrument: string | null = null;
     if (row.status !== "ACTIVE") {
       /*
        * The lock comes first. `FOR UPDATE` below locks the campaigns it returns, and the case
        * this guard exists for is the one where it returns none: two transactions activating two
-       * different drafts would each see zero and each write one.
+       * different drafts of the same questionnaire would each see zero and each write one.
        */
       await lockProjectForOperationChange(tx, ctx.tenantId, projectId);
       const others = await tx.execute<{ id: string; name: string }>(
-        sql`select id, name from app.survey_campaign
-             where tenant_id = ${ctx.tenantId} and project_id = ${projectId}
-               and status = 'ACTIVE' and id <> ${campaignId}`,
+        sql`select c.id, c.name
+              from app.survey_campaign c
+              join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+             where c.tenant_id = ${ctx.tenantId} and c.project_id = ${projectId}
+               and c.status = 'ACTIVE' and c.id <> ${campaignId}
+               and v.template_id = ${row.template_id}`,
       );
-      const other = (others.rows ?? [])[0];
-      if (other !== undefined) {
-        throw new InvalidInput(
-          `this project already has an active campaign («${other.name}»); close it before ` +
-            `activating another, so the operation that ran keeps its own record`,
-        );
-      }
+      otherActiveForSameInstrument = (others.rows ?? [])[0]?.name ?? null;
     }
 
     // Throws CampaignNotActivatable or OfflineCaptureUnsupported, both with a readable message.
@@ -267,6 +266,7 @@ export async function activateCampaign(
       assignmentCount: row.assignment_count,
       captureChannel: row.capture_channel,
       offlineMode,
+      otherActiveForSameInstrument,
     });
 
     await tx

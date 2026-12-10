@@ -464,11 +464,15 @@ async function openDraft(): Promise<string> {
     parcelCode: `PRED-VER-${String(drafts + 2).padStart(3, "0")}`,
     lon: -78.93 - drafts / 100,
   });
+  // DRAFT, because these assertions are about column constraints rather than about an operation,
+  // and a project runs **one** ACTIVE campaign per questionnaire (migration 0065). Three of these
+  // helpers' campaigns are three plans over the same sheet, which is exactly what is refused.
   const campaign = await createCampaign(db.migrator, {
     tenantId: w.tenantA.id,
     projectId: w.projectX.id,
     provenanceId: prov,
     surveyVersionId: v2.versionId,
+    status: "DRAFT",
   });
   const assignment = await createAssignment(db.migrator, {
     tenantId: w.tenantA.id,

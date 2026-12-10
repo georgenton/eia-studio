@@ -26,7 +26,14 @@ const requestSchema = z
      * on receiving exactly the shape they already read. A client that asks for `controls` gets the
      * question controls and the catalogues; one that does not, does not.
      */
-    supports: z.object({ controls: z.boolean().optional() }).strict().optional(),
+    supports: z
+      .object({
+        controls: z.boolean().optional(),
+        /** This client can read more than one current instrument (migration 0065). */
+        multiInstrument: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 

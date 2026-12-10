@@ -190,6 +190,8 @@ export const messages: Messages = {
     myWorkEmptyNote:
       "You have no assignments in active campaigns. When the coordinator assigns you parcels, they will appear here.",
     myWorkSummary: "{total} assignments · {pending} to complete",
+    myWorkInstrumentCount: "{count} different sheets",
+    myWorkGroupSummary: "{total} parcels · {pending} to complete",
     viewSubmittedForm: "View the submitted form",
     continueForm: "Continue the form",
     continueVisit: "Continue the visit",
@@ -307,6 +309,8 @@ export const messages: Messages = {
       goToAssignments: "Go to parcel assignment",
     },
     assignments: {
+      instrumentPicker: "Sheet being assigned",
+      instrumentAssigned: "{count} parcels assigned",
       title: "Parcel assignment",
       lead: "Who surveys each parcel of the campaign. Decided here; there is no automatic split.",
       parcel: "Parcel",
@@ -1128,6 +1132,8 @@ export const messages: Messages = {
       "This campaign's questionnaire is not published yet. Answers are only captured against a published version, because a draft can still change under the answers already given.",
     campaignNotActivatableNoAssignments:
       "This campaign has no parcels assigned, so nobody has been asked to do anything. Assign at least one parcel and activate it again.",
+    campaignNotActivatableSameInstrument:
+      "This project already has a current campaign for this same sheet. Close it before activating another, so the campaign that ran keeps its own record. Campaigns for the other sheets are unaffected.",
     noAssignmentAccess: "You do not have access to this assignment.",
     checkPayload: "Check the data you sent.",
     qualityRun: "Check completed: {parts}.",
@@ -2197,6 +2203,7 @@ export const messages: Messages = {
     lastSync: "Last sync: {when}",
     neverSynced: "This device has not synced yet.",
     pendingCount: "{count} pending",
+    pendingOfTotal: "{pending} of {total} to complete",
     allSynced: "Everything synced",
     noPending: "Nothing pending",
     settings: "Settings",

@@ -16,6 +16,7 @@ import {
   type FieldPack,
   type FieldPackResponse,
   type PackAssignment,
+  type PackSurveyWork,
 } from "@eia/field-sync-contract";
 import { and, eq, sql } from "drizzle-orm";
 
@@ -70,51 +71,148 @@ export async function buildFieldPack(
   requirePermission(ctx, "field.assignments.read_own");
   requirePermission(ctx, "field.capture");
   if (ctx.projectId === null) throw new Error("buildFieldPack requires a project context");
-  const projectId = ctx.projectId;
   const now = options.now ?? new Date();
 
+  const { project, works, activeCampaigns } = await buildSurveyWorks(db, ctx, options);
+  if (activeCampaigns === 0) {
+    return {
+      kind: "no_work",
+      reason: "no_active_campaign",
+      message:
+        "Este proyecto no tiene una campaña en campo ahora mismo. Cuando la coordinación " +
+        "active una, tu trabajo aparecerá aquí.",
+    };
+  }
+  /*
+   * v3 carries **one** instrument, and it is the earliest activated — see `readActiveSurveyWorks`
+   * for why ascending: an installed APK must keep reading the sheet it already read.
+   */
+  const first = works[0];
+  if (first === undefined) {
+    return {
+      kind: "no_work",
+      reason: "no_assignments",
+      message:
+        "No tienes predios asignados en la campaña actual. Habla con la coordinación del " +
+        "proyecto si crees que debería haberlos.",
+    };
+  }
+
+  const window = deriveOfflineWindow({ now, sessionExpiresAt: options.sessionExpiresAt });
+
+  const pack: FieldPack = {
+    schemaVersion: FIELD_PACK_SCHEMA_VERSION,
+    protocolVersion: FIELD_SYNC_PROTOCOL_VERSION,
+    technician: {
+      userId: ctx.userId,
+      email: options.technician.email,
+      name: options.technician.name,
+    },
+    project,
+    campaign: first.campaign,
+    assignments: [...first.assignments],
+    validity: {
+      issuedAt: window.issuedAt.toISOString(),
+      expiresAt: window.expiresAt.toISOString(),
+      basis: window.basis,
+    },
+    cursor: encodeCursor(now),
+  };
+
+  // Parsed on the way out, not only on the way in: a pack that does not satisfy its own contract
+  // is a bug we would otherwise discover on a phone in a valley.
+  return { kind: "pack", pack: fieldPackSchema.parse(pack) };
+}
+
+/**
+ * Every current instrument of this project, for this technician, in one transaction.
+ *
+ * Shared by the v3 pack — which can carry one — and the v4 pack, which carries them all. One
+ * reader, so "what is a technician working on?" has a single answer whatever asks it.
+ */
+export async function buildSurveyWorks(
+  db: Database,
+  ctx: RequestContext,
+  options: FieldPackOptions,
+): Promise<{
+  readonly project: FieldPack["project"];
+  readonly works: ReadonlyArray<PackSurveyWork>;
+  readonly activeCampaigns: number;
+}> {
+  requireCapability(ctx, "field.surveys");
+  requirePermission(ctx, "field.assignments.read_own");
+  requirePermission(ctx, "field.capture");
+  if (ctx.projectId === null) throw new Error("buildSurveyWorks requires a project context");
+  const projectId = ctx.projectId;
   return withFieldContext(db, ctx, async (tx) => {
     const project = await readProject(tx, ctx, projectId);
+    const { works, activeCampaigns } = await readActiveSurveyWorks(tx, ctx, projectId, options);
+    return { project, works, activeCampaigns };
+  });
+}
 
-    const campaignRows = await tx.execute(sql`
-      select c.id, c.name, c.status, c.capture_channel, c.offline_mode_at_activation,
-             v.id as version_id, v.version_label, v.status as version_status,
-             t.name as template_name
-        from app.survey_campaign c
-        join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
-        join app.survey_template t on t.tenant_id = v.tenant_id and t.id = v.template_id
-       where c.tenant_id = ${ctx.tenantId} and c.project_id = ${projectId} and c.status = 'ACTIVE'
-       order by c.activated_at desc nulls last
-       limit 1
-    `);
-    const campaign = campaignRows.rows[0] as
-      | {
-          id: string;
-          name: string;
-          status: "ACTIVE";
-          capture_channel: string;
-          offline_mode_at_activation: "disabled" | "optional" | "required" | null;
-          version_id: string;
-          version_label: string;
-          version_status: string;
-          template_name: string;
-        }
-      | undefined;
-    if (!campaign) {
-      return {
-        kind: "no_work",
-        reason: "no_active_campaign",
-        message:
-          "Este proyecto no tiene una campaña en campo ahora mismo. Cuando la coordinación " +
-          "active una, tu trabajo aparecerá aquí.",
-      };
-    }
+/**
+ * One `PackSurveyWork` per active campaign in which this technician has work.
+ *
+ * ## Why this is a list
+ *
+ * Visión Ambiental's study uses three delivered sheets — afectaciones, precio comercial, servicios
+ * ecosistémicos — and one parcel can need two of them on the same morning. Until migration 0065 a
+ * project could run only one ACTIVE campaign, so two of the three published questionnaires were
+ * unreachable from a phone (TD-143). The rule now holds per questionnaire, and this is the read
+ * side of that: every current instrument, each with its own assignments.
+ *
+ * ## The order matters, and it is the **earliest activated** first
+ *
+ * Ascending, not descending. An APK built before this change reads one `surveyWork` and must keep
+ * reading the same one: with `desc`, activating a second campaign would silently move an installed
+ * device onto a different sheet — a technician mid-parcel would find a different form. Ascending,
+ * what an old device sees is what it already saw, and the new instruments simply do not reach it
+ * until it is updated.
+ *
+ * A campaign in which the caller has **no** assignments is left out rather than sent empty: there
+ * is nothing to do in it, and an instrument on a phone with no parcel behind it is an invitation
+ * to start a capture nobody asked for.
+ */
+export async function readActiveSurveyWorks(
+  tx: DbTx,
+  ctx: RequestContext,
+  projectId: string,
+  options: { readonly supports?: { readonly controls?: boolean | undefined } | undefined },
+): Promise<{
+  readonly works: ReadonlyArray<PackSurveyWork>;
+  /** How many campaigns are running, whoever they are assigned to: `no_work` needs the reason. */
+  readonly activeCampaigns: number;
+}> {
+  const campaignRows = await tx.execute(sql`
+    select c.id, c.name, c.status, c.capture_channel, c.offline_mode_at_activation,
+           v.id as version_id, v.version_label, v.status as version_status,
+           t.name as template_name
+      from app.survey_campaign c
+      join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+      join app.survey_template t on t.tenant_id = v.tenant_id and t.id = v.template_id
+     where c.tenant_id = ${ctx.tenantId} and c.project_id = ${projectId} and c.status = 'ACTIVE'
+     order by c.activated_at asc nulls last, c.id asc
+  `);
+  const campaigns = (campaignRows.rows ?? []) as unknown as ReadonlyArray<{
+    id: string;
+    name: string;
+    status: "ACTIVE";
+    capture_channel: string;
+    offline_mode_at_activation: "disabled" | "optional" | "required" | null;
+    version_id: string;
+    version_label: string;
+    version_status: string;
+    template_name: string;
+  }>;
+
+  const works: PackSurveyWork[] = [];
+  for (const campaign of campaigns) {
     if (campaign.version_status !== "PUBLISHED") {
       // Not reachable through the product — activation refuses it — but a pack built against a
       // draft questionnaire would collect answers to questions that can still change.
       throw new Error("active campaign names a questionnaire that is not published");
     }
-
     const assignments = await readAssignmentsForPull(
       tx,
       ctx,
@@ -122,28 +220,9 @@ export async function buildFieldPack(
       campaign.id,
       campaign.version_id,
     );
-    if (assignments.length === 0) {
-      return {
-        kind: "no_work",
-        reason: "no_assignments",
-        message:
-          "No tienes predios asignados en la campaña actual. Habla con la coordinación del " +
-          "proyecto si crees que debería haberlos.",
-      };
-    }
-
+    if (assignments.length === 0) continue;
     const questions = await loadSurveyQuestions(tx, ctx, campaign.version_id);
-    const window = deriveOfflineWindow({ now, sessionExpiresAt: options.sessionExpiresAt });
-
-    const pack: FieldPack = {
-      schemaVersion: FIELD_PACK_SCHEMA_VERSION,
-      protocolVersion: FIELD_SYNC_PROTOCOL_VERSION,
-      technician: {
-        userId: ctx.userId,
-        email: options.technician.email,
-        name: options.technician.name,
-      },
-      project,
+    works.push({
       campaign: {
         id: campaign.id,
         name: campaign.name,
@@ -166,29 +245,11 @@ export async function buildFieldPack(
             required: question.required,
             sensitivity: question.sensitivity,
             section: question.section,
-            /*
-             * What the sheet asks for beyond the type, to a client that said it can read it.
-             *
-             * Spread rather than set to `null`, because `null` is itself a key an older schema has
-             * never seen: the object a pre-ADR-042 device receives must have no such property at
-             * all. `usesTerritory` reads `catalog` back off these questions to decide whether the
-             * territorial catalogue travels, so omitting them here would also silently leave a
-             * cascade with nothing to cascade over.
-             */
-            ...(options.supports?.controls === true
-              ? {
-                  constraints: question.constraints,
-                  appliesWhen: question.appliesWhen,
-                  catalog: question.catalog,
-                  countsAsEvaluation: question.countsAsEvaluation,
-                }
-              : {}),
             options: question.options.map((option) => ({
               code: option.code,
               label: option.label,
               ordinal: option.ordinal,
             })),
-            // Every language the version carries, so a technician can switch with no network.
             translations: Object.fromEntries(
               Object.entries(question.translations).map(([locale, translated]) => [
                 locale,
@@ -200,22 +261,30 @@ export async function buildFieldPack(
                 },
               ]),
             ),
+            /*
+             * What the sheet asks for beyond the type, to a client that said it can read it.
+             *
+             * Spread rather than set to `null`, because `null` is itself a key an older schema has
+             * never seen: the object a pre-ADR-042 device receives must have no such property at
+             * all. `usesTerritory` reads `catalog` back off these questions to decide whether the
+             * territorial catalogue travels, so omitting them here would also silently leave a
+             * cascade with nothing to cascade over — which is exactly the bug this spread fixes.
+             */
+            ...(options.supports?.controls === true
+              ? {
+                  constraints: question.constraints,
+                  appliesWhen: question.appliesWhen,
+                  catalog: question.catalog,
+                  countsAsEvaluation: question.countsAsEvaluation,
+                }
+              : {}),
           })),
         },
       },
       assignments: [...assignments],
-      validity: {
-        issuedAt: window.issuedAt.toISOString(),
-        expiresAt: window.expiresAt.toISOString(),
-        basis: window.basis,
-      },
-      cursor: encodeCursor(now),
-    };
-
-    // Parsed on the way out, not only on the way in: a pack that does not satisfy its own contract
-    // is a bug we would otherwise discover on a phone in a valley.
-    return { kind: "pack", pack: fieldPackSchema.parse(pack) };
-  });
+    });
+  }
+  return { works, activeCampaigns: campaigns.length };
 }
 
 async function readProject(

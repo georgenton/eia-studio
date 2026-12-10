@@ -108,3 +108,64 @@ a superseded target set. A campaign as a snapshot needs none of that.
 
 **Scope Social Intelligence by survey version alone.** It already was, and that is exactly how two
 campaigns on one published version came to share a denominator.
+
+---
+
+## Enmienda del 10 de diciembre de 2026 — una operación vigente **por instrumento**
+
+La regla de esta decisión era *una campaña ACTIVE por proyecto*. Se estrecha a **una campaña ACTIVE
+por cuestionario y proyecto**. La razón original queda intacta; el alcance era equivocado.
+
+### Por qué cambia
+
+El estudio de Visión Ambiental usa tres fichas entregadas —levantamiento de áreas afectadas, precio
+comercial de predios y servicios ecosistémicos—. Las tres están publicadas en el producto desde el 9
+de diciembre de 2026, y con esta regla un proyecto podía activar **una**: las otras dos eran
+cuestionarios publicados que ningún teléfono podía alcanzar (TD-143). Un predio necesita a veces dos
+de ellas la misma mañana.
+
+El argumento que sostenía la regla —*«dos campañas ACTIVE dan al teléfono dos respuestas a qué estoy
+levantando, y a la analítica dos denominadores del mismo corredor»*— sigue siendo verdadero de dos
+campañas **sobre la misma ficha**, y no lo es de tres fichas distintas: cada una tiene sus predios
+asignados, su propio avance y su propio denominador, y el técnico ve de cuál se trata antes de
+abrirla.
+
+### Cómo se sostiene
+
+| Capa | Mecanismo |
+|---|---|
+| Base de datos | `app.survey_campaign_one_active_per_instrument`, disparador BEFORE INSERT OR UPDATE cuando `NEW.status = 'ACTIVE'`. Lee la plantilla **a través de la versión**, que es la única copia de ese dato; una columna desnormalizada en la campaña sería un segundo lugar capaz de contradecir al primero |
+| Dominio | `assertCampaignActivatable` recibe `otherActiveForSameInstrument` y lanza `ANOTHER_ACTIVE_FOR_INSTRUMENT`, que el catálogo de mensajes traduce |
+| Aplicación | `activateCampaign` toma el cerrojo del proyecto **antes** de comprobar —dos transacciones activando dos borradores de la misma ficha verían ambas cero— y busca sólo campañas de la misma plantilla |
+
+Lo que **no** cambia: activar una campaña no cierra ninguna otra. Superponer una operación sigue
+siendo una decisión que alguien toma a propósito (`supersedeOtherCampaigns`), y cerrar como efecto
+secundario de activar terminaría trabajo de campo que nadie dijo terminar.
+
+### Lo que arrastra
+
+- **El Field Pack lleva una lista.** `surveyWorks` es cada instrumento vigente en el que el técnico
+  tiene asignaciones; `surveyWork` sigue existiendo y lleva **el primero**, porque un APK instalado
+  valida el objeto con un esquema estricto y una clave nueva le impediría descargar trabajo. El
+  orden es **por activación ascendente**: con orden descendente, activar una campaña nueva movería
+  en silencio a un dispositivo instalado a otra ficha, y un técnico a mitad de un predio encontraría
+  un formulario distinto.
+- **El pull revoca sobre la unión.** Un proyecto con tres campañas contestaría, si no, a un
+  dispositivo que tiene las tres: «las otras dos ya no son tuyas», y el dispositivo marcaría un día
+  de trabajo real *requiere revisión* por una cifra que no hablaba de él.
+- **El teléfono guarda la ficha de cada asignación** (migración local 8, retrollenada desde la única
+  campaña que el dispositivo ya tenía). Sin eso, abrir precio comercial habría escrito respuestas
+  contra el formulario de afectaciones, que es el peor fallo disponible.
+- **Las superficies dicen cuál.** *Mi trabajo* se agrupa por ficha cuando hay más de una, en la web
+  y en el teléfono; el tablero de asignaciones tiene selector de instrumento (`?campaign=`); el
+  Centro de control dibuja un bloque de avance por instrumento, nunca uno sumado — sumar tres
+  denominadores da un porcentaje de nada.
+- **La analítica no cambia.** Todas las lecturas sociales y el informe resuelven la campaña *por
+  versión de cuestionario* (`resolveCurrentCampaign`), y una versión pertenece a una plantilla: la
+  unicidad por ficha incluye la unicidad por versión.
+
+### Qué actualización necesita un APK anterior
+
+Sigue funcionando y conserva su ficha, sus borradores, su bandeja de salida y sus fotografías. No
+verá las otras dos hasta instalar la versión que declara `supports.multiInstrument`. Es decir: el
+APK del 10 de diciembre de 2026 en adelante.

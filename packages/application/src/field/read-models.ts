@@ -69,11 +69,12 @@ export interface FieldCampaignSummary {
   readonly provenanceId: string;
   readonly provenance: ProvenanceFacets;
   /**
-   * Whether this is the operation running now (ADR-026).
+   * Whether this is **an** operation running now (ADR-026, as amended by migration 0065).
    *
-   * A project accumulates campaigns and they are all worth keeping, but exactly one of them is
-   * what "pendientes" means today. The list says which, so the surface never has to guess and a
-   * closed operation is never mistaken for the current workload.
+   * A project accumulates campaigns and they are all worth keeping, but only some of them are what
+   * "pendientes" means today. One per instrument: a study using three delivered sheets has three
+   * current operations, each with its own parcels and its own denominator. The list says which, so
+   * the surface never has to guess and a closed operation is never mistaken for current workload.
    */
   readonly isCurrent: boolean;
 }
@@ -243,11 +244,22 @@ export async function loadFieldOverview(db: Database, ctx: RequestContext): Prom
       completed: row.completed,
     }));
 
-    // The current operation first, then the rest as history, newest first. The rule matches
-    // `resolveCurrentCampaign`, which is what every other surface consults.
-    const currentId = (campaigns.find((c) => c.status === "ACTIVE") ?? campaigns[0])?.id ?? null;
+    /*
+     * The current operations first, then the rest as history.
+     *
+     * **Every** ACTIVE campaign is current, not one of them. A project runs one campaign per
+     * instrument (migration 0065), so a study using three delivered sheets has three current
+     * operations; marking one and demoting the others to history would say something false about
+     * two campaigns technicians are working in today. When none is active the newest row is shown
+     * first, which is what a project with only a draft needs.
+     */
+    const anyActive = campaigns.some((campaign) => campaign.status === "ACTIVE");
+    const fallbackId = anyActive ? null : (campaigns[0]?.id ?? null);
     const ordered = campaigns
-      .map((campaign) => ({ ...campaign, isCurrent: campaign.id === currentId }))
+      .map((campaign) => ({
+        ...campaign,
+        isCurrent: anyActive ? campaign.status === "ACTIVE" : campaign.id === fallbackId,
+      }))
       .sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent));
 
     return { campaigns: ordered, workload };
@@ -900,6 +912,8 @@ export async function resolveCurrentCampaign(
 export interface FieldProgressSummary {
   readonly campaignId: string;
   readonly campaignName: string;
+  /** Which sheet this figure counts. Two instruments are two denominators, never one. */
+  readonly instrumentName: string;
   readonly status: CampaignStatus;
   readonly progress: CampaignProgress;
   readonly submittedCount: number;
@@ -916,25 +930,38 @@ export async function loadFieldProgress(
   db: Database,
   ctx: RequestContext,
 ): Promise<FieldProgressSummary | null> {
+  const all = await loadFieldProgressByInstrument(db, ctx);
+  return all[0] ?? null;
+}
+
+/**
+ * One progress figure per current instrument, never one summed across them.
+ *
+ * A project running three delivered sheets has three denominators — the parcels each sheet was
+ * handed out for — and adding them would produce a percentage of nothing. The Command Center
+ * therefore shows a block per instrument, each counted from its own campaign's assignments.
+ */
+export async function loadFieldProgressByInstrument(
+  db: Database,
+  ctx: RequestContext,
+): Promise<ReadonlyArray<FieldProgressSummary>> {
   requireCapability(ctx, "field.surveys");
   requirePermission(ctx, "field.read");
   if (ctx.projectId === null) throw new Error("loadFieldProgress requires a project context");
 
   const overview = await loadFieldOverview(db, ctx);
-  // Same order as `resolveCurrentCampaign`, over rows this read model already has in hand.
-  const current =
-    overview.campaigns.find((campaign) => campaign.status === "ACTIVE") ?? overview.campaigns[0];
-  if (!current) return null;
-  const active = current;
-  return {
-    campaignId: active.id,
-    campaignName: active.name,
-    status: active.status,
-    progress: active.progress,
-    submittedCount: active.submittedCount,
-    provenanceId: active.provenanceId,
-    provenance: active.provenance,
-  };
+  // `isCurrent` is the read model's own answer, and it now marks every active campaign.
+  const current = overview.campaigns.filter((campaign) => campaign.isCurrent);
+  return current.map((campaign) => ({
+    campaignId: campaign.id,
+    campaignName: campaign.name,
+    instrumentName: campaign.surveyTemplateName,
+    status: campaign.status,
+    progress: campaign.progress,
+    submittedCount: campaign.submittedCount,
+    provenanceId: campaign.provenanceId,
+    provenance: campaign.provenance,
+  }));
 }
 
 /**

@@ -28,6 +28,7 @@ import {
   type LocalInvitationRow,
 } from "./db/repo-v4";
 import { EMPTY_PENDING, type PendingWorkSummary } from "./core/project-switch";
+import { fieldPacksFromWorkPack } from "./core/pack-upgrade";
 import {
   discoverProjects,
   downloadProject,
@@ -58,6 +59,16 @@ export interface FieldState {
    * point: a closed campaign must not look like today's.
    */
   readonly pack: FieldPack | null;
+  /**
+   * One entry per current instrument, in the same v3 shape (migración 0065).
+   *
+   * A project can run a campaign per delivered sheet, so `pack` — the first — is no longer the
+   * whole answer to «which questionnaire?». The screens resolve theirs from the assignment with
+   * `packForAssignment`, and a row written before the device learned the difference falls back to
+   * `pack`, which is the campaign it belongs to.
+   */
+  readonly packs: ReadonlyArray<FieldPack>;
+  readonly packForAssignment: (assignmentId: string) => FieldPack | null;
   readonly assignments: ReadonlyArray<LocalAssignmentRow>;
   readonly invitations: ReadonlyArray<LocalInvitationRow>;
   readonly pending: number;
@@ -250,11 +261,34 @@ export function FieldProvider({ children }: { children: ReactNode }) {
     [workPack],
   );
 
+  /** Every instrument the device holds, projected into the shape the survey screens read. */
+  const packs = useMemo<ReadonlyArray<FieldPack>>(
+    () => (workPack ? fieldPacksFromWorkPack(workPack) : pack ? [pack] : []),
+    [workPack, pack],
+  );
+
+  const packForAssignment = useCallback(
+    (assignmentId: string): FieldPack | null => {
+      const row = assignments.find((entry) => entry.id === assignmentId);
+      const versionId = row?.surveyVersionId ?? null;
+      if (versionId !== null) {
+        const matched = packs.find((entry) => entry.campaign.surveyVersion.id === versionId);
+        if (matched !== undefined) return matched;
+      }
+      // A row from before migration 8 names no version, and belongs to the one campaign the
+      // device held when it was written.
+      return packs[0] ?? pack;
+    },
+    [assignments, packs, pack],
+  );
+
   const value = useMemo<FieldState>(
     () => ({
       db,
       workPack,
       pack,
+      packs,
+      packForAssignment,
       assignments,
       invitations,
       pending,
@@ -275,6 +309,8 @@ export function FieldProvider({ children }: { children: ReactNode }) {
       db,
       workPack,
       pack,
+      packs,
+      packForAssignment,
       assignments,
       invitations,
       pending,

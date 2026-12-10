@@ -194,6 +194,8 @@ export const messages = {
     myWorkEmptyNote:
       "No tienes asignaciones en campañas activas. Cuando el coordinador te asigne predios, aparecerán aquí.",
     myWorkSummary: "{total} asignaciones · {pending} por completar",
+    myWorkInstrumentCount: "{count} fichas distintas",
+    myWorkGroupSummary: "{total} predios · {pending} por completar",
     viewSubmittedForm: "Ver ficha enviada",
     continueForm: "Continuar ficha",
     continueVisit: "Continuar visita",
@@ -313,6 +315,8 @@ export const messages = {
     },
     /* ---- Asignación de levantamientos (bloque 3) ---- */
     assignments: {
+      instrumentPicker: "Ficha que se está asignando",
+      instrumentAssigned: "{count} predios asignados",
       title: "Asignación de predios",
       lead: "Quién levanta cada predio de la campaña. Se decide aquí; no hay reparto automático.",
       parcel: "Predio",
@@ -1142,6 +1146,8 @@ export const messages = {
       "El cuestionario de esta campaña todavía no está publicado. Sólo se captura contra una versión publicada, porque un borrador aún puede cambiar bajo las respuestas ya dadas.",
     campaignNotActivatableNoAssignments:
       "Esta campaña no tiene predios asignados, así que no se le ha pedido trabajo a nadie. Asigna al menos un predio y vuelve a activarla.",
+    campaignNotActivatableSameInstrument:
+      "Este proyecto ya tiene una campaña vigente con esta misma ficha. Ciérrala antes de activar otra, para que la campaña que se ejecutó conserve su propio registro. Las campañas de las demás fichas no se ven afectadas.",
     noAssignmentAccess: "No tienes acceso a esta asignación.",
     checkPayload: "Revisa los datos enviados.",
     qualityRun: "Revisión ejecutada: {parts}.",
@@ -2214,6 +2220,7 @@ export const messages = {
     lastSync: "Última sincronización: {when}",
     neverSynced: "Todavía no se ha sincronizado desde este dispositivo.",
     pendingCount: "{count} por sincronizar",
+    pendingOfTotal: "{pending} de {total} por completar",
     allSynced: "Todo sincronizado",
     noPending: "Sin pendientes",
     settings: "Ajustes",

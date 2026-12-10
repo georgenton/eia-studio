@@ -11,6 +11,29 @@ import type { LocalAssignmentRow } from "../db/repo";
 import type { LocalInvitationRow } from "../db/repo-v4";
 
 /**
+ * The visible rows, in the order they came, grouped by the sheet each is for.
+ *
+ * Insertion order rather than sorted: the list is already ordered by chainage and parcel code,
+ * which is the order a technician drives, and the groups follow the order their first parcel
+ * appears in. `showHeading` is false when there is only one group, so the single-instrument
+ * screen is exactly what it was.
+ */
+function groupByInstrument(rows: ReadonlyArray<LocalAssignmentRow>): ReadonlyArray<{
+  instrument: string | null;
+  items: ReadonlyArray<LocalAssignmentRow>;
+  showHeading: boolean;
+}> {
+  const groups: Array<{ instrument: string | null; items: LocalAssignmentRow[] }> = [];
+  for (const row of rows) {
+    const found = groups.find((group) => group.instrument === row.instrumentName);
+    if (found) found.items.push(row);
+    else groups.push({ instrument: row.instrumentName, items: [row] });
+  }
+  const showHeading = groups.length > 1;
+  return groups.map((group) => ({ ...group, showHeading }));
+}
+
+/**
  * *Mi trabajo* — the list a technician opens standing beside a road.
  *
  * It shows two states per row and never merges them: what the **server** thinks of the assignment,
@@ -146,8 +169,33 @@ export function MyWorkScreen({
             <Body muted>{t("mobile.noAssignmentsBody")}</Body>
           </Card>
         ) : (
-          visible.map((assignment) => (
-            <AssignmentRow assignment={assignment} key={assignment.id} onOpen={onOpen} />
+          /*
+           * Grouped by sheet, and **only** when the technician holds more than one (migración
+           * 0065). One parcel can need afectaciones and precio comercial on the same morning, and
+           * two rows reading *P-003* with nothing between them is the worst version of that: what
+           * is being opened has to be legible before it is opened. With a single instrument the
+           * heading would be furniture on a phone held in one hand, so it is not drawn.
+           */
+          groupByInstrument(visible).map((group) => (
+            <View key={group.instrument ?? "sin-ficha"}>
+              {group.showHeading ? (
+                <Label>
+                  {group.instrument ?? pack.campaign.surveyVersion.templateName} ·{" "}
+                  {t("mobile.pendingOfTotal", {
+                    pending: String(
+                      group.items.filter(
+                        (row) =>
+                          row.surveyState !== "SYNCED" && row.surveyState !== "READY_TO_SYNC",
+                      ).length,
+                    ),
+                    total: String(group.items.length),
+                  })}
+                </Label>
+              ) : null}
+              {group.items.map((assignment) => (
+                <AssignmentRow assignment={assignment} key={assignment.id} onOpen={onOpen} />
+              ))}
+            </View>
           ))
         )}
 

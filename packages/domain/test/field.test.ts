@@ -4,6 +4,7 @@ import {
   answerInputSchema,
   ASSIGNMENT_STATUSES,
   assertCampaignActivatable,
+  CampaignNotActivatable,
   assertCaptureChannelSatisfiesOfflineMode,
   assertInstanceEditable,
   assertAssignmentTransition,
@@ -346,5 +347,62 @@ describe("a visit's location is validated, and never invented", () => {
   it("rejects an accuracy that is not a positive distance", () => {
     expect(visitLocationSchema.safeParse({ ...base, accuracyM: 0 }).success).toBe(false);
     expect(visitLocationSchema.safeParse({ ...base, accuracyM: -5 }).success).toBe(false);
+  });
+});
+
+/**
+ * One current operation per **instrument**, not one per project (migración 0065).
+ *
+ * The study uses three delivered sheets, and a project that may run one campaign can put one of
+ * them on a phone. The reason ADR-026 gave survives at the narrower scope: two campaigns over the
+ * *same* sheet are still two answers to «what am I working on» and two denominators for one
+ * corridor.
+ */
+describe("a campaign is refused when its own sheet is already in the field", () => {
+  const activatable = {
+    status: "DRAFT",
+    surveyVersionStatus: "PUBLISHED",
+    assignmentCount: 3,
+    captureChannel: "EIA_FIELD_MOBILE",
+    offlineMode: "optional",
+  } as const;
+
+  it("refuses a second campaign over the same questionnaire, and names the first", () => {
+    try {
+      assertCampaignActivatable({
+        ...activatable,
+        otherActiveForSameInstrument: "Afectaciones · diciembre",
+      });
+      throw new Error("expected a refusal");
+    } catch (error) {
+      expect(error).toBeInstanceOf(CampaignNotActivatable);
+      const refusal = error as CampaignNotActivatable;
+      expect(refusal.reasonCode).toBe("ANOTHER_ACTIVE_FOR_INSTRUMENT");
+      // The surface translates the code; the message is for a log and names which campaign.
+      expect(refusal.message).toContain("Afectaciones · diciembre");
+    }
+  });
+
+  it("permits one whose sheet nobody is running, however many others are active", () => {
+    expect(() =>
+      assertCampaignActivatable({ ...activatable, otherActiveForSameInstrument: null }),
+    ).not.toThrow();
+    // Absent and null mean the same thing: nothing is running this sheet.
+    expect(() => assertCampaignActivatable({ ...activatable })).not.toThrow();
+  });
+
+  it("still refuses a draft questionnaire before it looks at anything else", () => {
+    // Order matters: an unpublished questionnaire is the more specific problem, and saying
+    // "another campaign is running" about it would send somebody to close the wrong thing.
+    try {
+      assertCampaignActivatable({
+        ...activatable,
+        surveyVersionStatus: "DRAFT",
+        otherActiveForSameInstrument: "Afectaciones · diciembre",
+      });
+      throw new Error("expected a refusal");
+    } catch (error) {
+      expect((error as CampaignNotActivatable).reasonCode).toBe("SURVEY_VERSION_NOT_PUBLISHED");
+    }
   });
 });

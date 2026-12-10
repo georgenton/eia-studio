@@ -90,7 +90,13 @@ export function CommandCenter({
   territory: TerritorialSummary | null;
   gisPath: string | null;
   /** Null when there is no campaign, or when `field.surveys` is not effective. */
-  fieldProgress: FieldProgressSummary | null;
+  /**
+   * One figure per current instrument (migration 0065), never one summed across them.
+   *
+   * A project running three delivered sheets has three denominators — the parcels each sheet was
+   * handed out for — and a single percentage over their sum would describe nothing.
+   */
+  fieldProgress: ReadonlyArray<FieldProgressSummary>;
   fieldPath: string | null;
 }) {
   const { t, fmt } = i18n;
@@ -434,14 +440,15 @@ export function CommandCenter({
             />
           ) : null}
 
-          {fieldProgress ? (
+          {fieldProgress.map((progress) => (
             <FieldProgressPanel
               basePath={basePath}
               fieldPath={fieldPath}
               i18n={i18n}
-              progress={fieldProgress}
+              key={progress.campaignId}
+              progress={progress}
             />
-          ) : null}
+          ))}
 
           <Panel>
             <PanelHeader label={t("commandCenter.scopeTitle")} />
@@ -567,7 +574,12 @@ function FieldProgressPanel({
   return (
     <Panel>
       <PanelHeader
-        label={t("commandCenter.fieldCampaignTitle")}
+        /*
+         * The sheet, beside the title. With one campaign per instrument the panel is drawn more
+         * than once, and two blocks headed only *Campaña de campo* would be two figures the reader
+         * cannot tell apart — which is the whole failure this change exists to prevent.
+         */
+        label={`${t("commandCenter.fieldCampaignTitle")} · ${progress.instrumentName}`}
         badge={<ProvenanceBadge facets={progress.provenance} t={t} />}
         action={
           fieldPath ? (

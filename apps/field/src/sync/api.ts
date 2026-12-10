@@ -204,7 +204,12 @@ export async function downloadWorkPack(input: {
    * numeric keypad and a territorial cascade.
    */
   return workPackResponseSchema.parse(
-    await post("/api/field/v4/pack", { ...input, supports: { controls: true } }),
+    await post("/api/field/v4/pack", {
+      ...input,
+      // What this build can read. `multiInstrument` is why a project running three delivered
+      // sheets puts all three on the phone rather than only the first (migración 0065).
+      supports: { controls: true, multiInstrument: true },
+    }),
   );
 }
 

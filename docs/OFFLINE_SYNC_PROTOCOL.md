@@ -174,3 +174,48 @@ create a duplicate.
 - It does not carry media. There is no media domain yet (TD-037).
 - It does not let the device assert identity, a tenant it is not on, or a questionnaire version the
   campaign does not name.
+
+## 11. Varias fichas en el mismo proyecto (10 de diciembre de 2026)
+
+Un proyecto puede tener una campaña vigente **por instrumento** (migración 0065, ADR-026
+enmendada). Eso cambia dos mensajes y nada más del protocolo.
+
+### 11.1 El pack lleva una lista
+
+| Campo | Qué lleva | Quién lo recibe |
+|---|---|---|
+| `surveyWork` | **el primer** instrumento vigente, en el que el técnico tiene trabajo | todo el mundo, como hasta ahora |
+| `surveyWorks` | todos los instrumentos vigentes en los que tiene trabajo | sólo quien envía `supports.multiInstrument: true` |
+
+El orden es **por fecha de activación ascendente**. Esa es la decisión que protege a los APK ya
+instalados: leen `surveyWork`, y activar una campaña nueva no les cambia la ficha que ya tenían. Con
+orden descendente, un técnico a mitad de un predio habría encontrado otro formulario.
+
+Una campaña en la que el técnico **no** tiene asignaciones no viaja. Un instrumento en el teléfono
+sin ningún predio detrás es una invitación a empezar una captura que nadie pidió.
+
+### 11.2 El pull revoca sobre la unión
+
+`revokedAssignmentIds` se calcula sobre **todas** las campañas vigentes, no sobre la que la
+respuesta lleva. Si no, un proyecto con tres campañas contestaría a un dispositivo que tiene las
+tres: *«las otras dos ya no son tuyas»*, y el dispositivo marcaría un día de trabajo real *requiere
+revisión* por una cifra que no hablaba de él. `surveyChangesList` acompaña a `surveyChanges` con la
+misma regla de compatibilidad que `surveyWorks`.
+
+### 11.3 En el dispositivo
+
+- `local_assignment` guarda `campaign_id`, `survey_version_id` e `instrument_name` (migración local
+  8, retrollenada desde la única campaña que el dispositivo ya tenía).
+- `local_question` y `local_option` están **ya** indexadas por versión de cuestionario, así que tres
+  definiciones conviven sin cambiar su forma.
+- `field_pack` sigue siendo una fila —la primera ficha—, porque el motor de sincronización lee de
+  ella el cursor y la validez.
+- Las pantallas resuelven su cuestionario **desde la asignación** (`packForAssignment`). Una fila
+  anterior a la migración 8 no nombra versión y cae en la única campaña a la que pertenece.
+- *Mi trabajo* se agrupa por ficha cuando hay más de una, y no dibuja encabezado cuando hay una.
+
+### 11.4 Qué necesita un APK anterior
+
+Sigue funcionando, con su ficha, sus borradores, su bandeja de salida y sus fotografías intactos. Ve
+una sola ficha hasta instalar una versión que declare `supports.multiInstrument` — el APK del 10 de
+diciembre de 2026 en adelante.

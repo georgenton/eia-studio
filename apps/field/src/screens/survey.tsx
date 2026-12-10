@@ -65,8 +65,14 @@ export function SurveyScreen({
 }) {
   const t = useT();
   const { locale } = useLocaleState();
-  const { db, pack, workPack, assignments, refresh } = useField();
+  const { db, packForAssignment, workPack, assignments, refresh } = useField();
   const assignment = assignments.find((row) => row.id === assignmentId);
+  /*
+   * The questionnaire of **this** assignment, not «the» questionnaire (migración 0065). A project
+   * can run one campaign per delivered sheet, and filling in precio comercial against the
+   * afectaciones form would store answers to questions nobody was asked.
+   */
+  const pack = packForAssignment(assignmentId);
   const [answers, setAnswers] = useState<Record<string, WireAnswer>>({});
   const [raw, setRaw] = useState<Record<string, string>>({});
   const [reviewing, setReviewing] = useState(false);

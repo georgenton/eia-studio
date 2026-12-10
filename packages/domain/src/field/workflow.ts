@@ -37,7 +37,7 @@ export type CampaignStatus = z.infer<typeof campaignStatusSchema>;
  * was shown verbatim on a Spanish screen.
  */
 export type CampaignNotActivatableReason =
-  "CLOSED" | "SURVEY_VERSION_NOT_PUBLISHED" | "NO_ASSIGNMENTS";
+  "CLOSED" | "SURVEY_VERSION_NOT_PUBLISHED" | "NO_ASSIGNMENTS" | "ANOTHER_ACTIVE_FOR_INSTRUMENT";
 
 export class CampaignNotActivatable extends InvalidInput {
   readonly reasonCode: CampaignNotActivatableReason;
@@ -62,6 +62,18 @@ export function assertCampaignActivatable(input: {
   readonly assignmentCount: number;
   readonly captureChannel: CaptureChannel;
   readonly offlineMode: FieldOfflineMode;
+  /**
+   * The name of another campaign already running **the same questionnaire** in this project.
+   *
+   * One current operation per *instrument*, not per project (ADR-026 as amended, 10 dic 2026).
+   * Two campaigns over the same sheet would give a technician's phone two answers to «what am I
+   * working on» and the analytics two denominators for the same corridor; three different sheets
+   * do neither, and a study that uses three of them must be able to run all three.
+   *
+   * Resolved by the caller, which holds the project, and checked again by the database trigger
+   * `app.survey_campaign_one_active_per_instrument`.
+   */
+  readonly otherActiveForSameInstrument?: string | null | undefined;
 }): void {
   if (input.status === "CLOSED") {
     throw new CampaignNotActivatable("CLOSED", "it is closed; a closed campaign is not reopened");
@@ -71,6 +83,14 @@ export function assertCampaignActivatable(input: {
       "SURVEY_VERSION_NOT_PUBLISHED",
       `its survey version is ${input.surveyVersionStatus}; answers may only be captured against a ` +
         "published version, because a draft can still change under them",
+    );
+  }
+  const clash = input.otherActiveForSameInstrument ?? null;
+  if (clash !== null) {
+    throw new CampaignNotActivatable(
+      "ANOTHER_ACTIVE_FOR_INSTRUMENT",
+      `this project already has an active campaign for the same questionnaire («${clash}»); ` +
+        "close it before activating another, so the operation that ran keeps its own record",
     );
   }
   if (input.assignmentCount < 1) {

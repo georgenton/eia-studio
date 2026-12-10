@@ -1,6 +1,6 @@
 import {
   loadCommandCenter,
-  loadFieldProgress,
+  loadFieldProgressByInstrument,
   loadWorkspaceHeader,
   loadTerritorialSummary,
 } from "@eia/application";
@@ -108,7 +108,7 @@ export default async function CommandCenterPage({
   // Center composes it rather than reaching into another module's tables.
   const fieldSurface = SURFACE_DEFINITIONS.field;
   const fieldEnabled = ctx.capabilities[fieldSurface.capability] && can(ctx, "field.read");
-  const fieldProgress = fieldEnabled ? await loadFieldProgress(getDb(), ctx) : null;
+  const fieldProgress = fieldEnabled ? await loadFieldProgressByInstrument(getDb(), ctx) : [];
   const fieldPath =
     fieldEnabled && fieldSurface.implemented
       ? projectPath(ctx.tenantSlug, project, fieldSurface.segment)

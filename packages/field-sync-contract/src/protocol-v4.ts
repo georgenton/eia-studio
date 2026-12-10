@@ -177,6 +177,20 @@ export const workPackSchema = z
       .strict(),
     project: packProjectSchema,
     surveyWork: packSurveyWorkSchema.nullable(),
+    /**
+     * **Every** current instrument, when the client said it can read more than one.
+     *
+     * A study uses more than one delivered sheet, and until migration 0065 a project could run one
+     * campaign, so only one of them reached a phone. This is the list; `surveyWork` above stays
+     * and carries the **first** of it, because an application built before this field parses this
+     * object strictly and a new key would stop it downloading work altogether — the opposite of
+     * what a correction is for. An old device therefore keeps the instrument it already had and
+     * sees no other until it is updated (ADR-028 §compatibility).
+     *
+     * Nullish rather than optional-with-default: a server that does not send it and a client that
+     * cannot read it must both behave exactly as they did yesterday.
+     */
+    surveyWorks: z.array(packSurveyWorkSchema).nullish(),
     socializationWork: packSocializationWorkSchema,
     /**
      * The closed lists a question draws its answer from, so the cascade works in airplane mode.
@@ -274,6 +288,14 @@ export const workPullResponseSchema = z
   .object({
     protocolVersion: z.literal(FIELD_SYNC_PROTOCOL_VERSION_V4),
     surveyChanges: pullSurveyChangesSchema.nullable(),
+    /**
+     * Every current instrument, for a client that said it can read more than one.
+     *
+     * `surveyChanges` above stays and carries the first, for the compatibility reason
+     * `surveyWorks` gives. Nullish, so a server that does not send it and a client that cannot
+     * read it both behave exactly as they did yesterday.
+     */
+    surveyChangesList: z.array(pullSurveyChangesSchema).nullish(),
     revokedAssignmentIds: z.array(uuid),
     socializationWork: packSocializationWorkSchema,
     revokedInvitationIds: z.array(uuid),
