@@ -329,6 +329,74 @@ export const messages: Messages = {
       saved: "Assignment saved.",
       noCampaign: "This campaign does not exist or takes no new work.",
     },
+    /* ---- Own-capture authorization (ADR-043) ---- */
+    captureAuthorization: {
+      title: "Own-capture authorization",
+      lead: "Coordination authorizes one named person to capture sheets in one operation, for a while. It changes their role and nobody else's permissions.",
+      scopeNote:
+        "An authorization reaches two things: starting the visit and submitting the sheet of their own assignments, and declaring the photograph of their own visit. It gives no access to other people's responses or photographs, none to other technicians' parcels, and it does not make them a candidate for ordinary parcel assignments.",
+      assemblyNote:
+        "Being charged with an assembly is a different thing, recorded on the invitation: authorizing the capture of a sheet authorizes nothing about a convocation, and the other way round.",
+      grantTitle: "Authorize a person",
+      person: "Person",
+      choosePerson: "Choose a person",
+      operationKind: "Kind of operation",
+      operationKindCampaign: "Parcel operation",
+      operationKindJornada: "Jornada with no campaign",
+      operation: "Operation",
+      chooseOperation: "Choose an operation",
+      operationLabel: "The jornada's name",
+      operationLabelPlaceholder: "Los Hachos assembly, 11 December",
+      operationLabelHelp:
+        "An interview captured before the cartography arrives belongs to no campaign: there is no parcel, no geometry and no assignment. The jornada is named in words, because there is no row to point at, and minting a campaign to hold the pointer would show an operation nobody opened.",
+      instruments: "Authorized sheets",
+      instrumentsHelp:
+        'Named one by one. There is no "every sheet of this project": one published next month would not join on its own.',
+      validFrom: "From",
+      validUntil: "Until",
+      reason: "Why is it authorized?",
+      reasonHelp:
+        "It stays in the record, attributed to whoever authorized it, and is never edited afterwards. A new authorization is another row; withdrawing one is a revocation.",
+      grant: "Authorize",
+      granting: "Authorizing…",
+      granted: "Authorization recorded.",
+      revoke: "Revoke",
+      revokeReason: "Why is it revoked?",
+      revoked: "Authorization revoked. It stops having effect immediately.",
+      listTitle: "This project's authorizations",
+      empty: "No authorizations in this project yet.",
+      noPeople:
+        "There is nobody to authorize: a field technician already captures by role, and nobody authorizes themselves.",
+      noOperations:
+        "There are no open parcel operations. An authorization may still name a jornada, which is the kind that needs no campaign.",
+      window: "From {from} to {until}",
+      grantedBy: "Authorized by {name}",
+      unknownPerson: "No name on record",
+      state: {
+        active: "In force",
+        scheduled: "Scheduled",
+        expired: "Lapsed",
+        revoked: "Revoked",
+        suspended: "Suspended — the person's membership is not active",
+      },
+      pendingEffect:
+        "A record and a check. Its effect on capture awaits confirmation of the scope and the window; until then this surface records the decision and lets it be checked, and widens nothing anybody can do today.",
+      checkTitle: "Check",
+      check: "Check this authorization",
+      checkAllowed: "Authorized right now.",
+      checkRefused: "Not authorized right now: {reason}",
+      refusal: {
+        none_granted: "there is no authorization for this person",
+        not_this_person: "the authorization belongs to another person",
+        not_this_operation:
+          "the authorization belongs to another operation: a parcel operation's does not answer for a capture with no campaign, nor a jornada's for a campaign's",
+        instrument_not_allowed: "the sheet is not on the authorized list",
+        not_yet_valid: "the window has not opened yet",
+        expired: "the window has closed",
+        revoked: "it was revoked",
+        membership_inactive: "the person's membership is not active",
+      },
+    },
     /* ---- Socializations (block 3, ADR-041) ---- */
     socializations: {
       title: "Socializations",

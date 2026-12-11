@@ -225,6 +225,24 @@ export type {
   LooseLinkRefusalCode,
 } from "./field/loose-capture-links";
 export { readsAllFieldResponses, withFieldContext } from "./field/context";
+/* Own-capture authorization: granting, revoking, reading and resolving one (ADR-043). */
+export {
+  CAPTURE_AUTHORIZATION_EFFECT,
+  grantCaptureAuthorization,
+  grantCaptureAuthorizationInputSchema,
+  hasCaptureAuthorizationInDatabase,
+  listCaptureAuthorizationOptions,
+  listCaptureAuthorizations,
+  resolveCaptureAuthorization,
+  revokeCaptureAuthorization,
+  revokeCaptureAuthorizationInputSchema,
+} from "./field/capture-authorization";
+export type {
+  CaptureAuthorizationListItem,
+  CaptureAuthorizationOptions,
+  GrantCaptureAuthorizationInput,
+  GrantedCaptureAuthorization,
+} from "./field/capture-authorization";
 export {
   assignParcel,
   assignParcelInputSchema,
