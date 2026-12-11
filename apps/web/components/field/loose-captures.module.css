@@ -170,3 +170,26 @@
   color: var(--eia-text-muted);
   font-size: var(--eia-size-label);
 }
+
+/* The photographs of one interview. Same treatment as the parcel ficha's media table, because it
+   is the same kind of list read by the same person. */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+.table th {
+  text-align: left;
+  font-size: var(--eia-size-label);
+  letter-spacing: var(--eia-tracking-label);
+  text-transform: uppercase;
+  color: var(--eia-text-muted);
+  font-weight: 600;
+  padding: 0 10px 7px 0;
+  border-bottom: 1px solid var(--eia-border);
+}
+.table td {
+  padding: 8px 10px 8px 0;
+  border-bottom: 1px solid var(--eia-hairline);
+  vertical-align: top;
+}

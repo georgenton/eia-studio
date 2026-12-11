@@ -420,9 +420,20 @@ export const messages: Messages = {
         "This interview has not been submitted yet, so no destination can be recorded for it: deciding one over answers nobody has finished giving would be deciding for the technician.",
       communityOnlyNotice:
         "This interview is linked to its community and its road. That is a complete destination: the sheet asks about a community, not about a parcel.",
-      photographs: "Photographs",
+      photographs: "Photographs of the interview",
       photographsNote:
-        "Field photographs are stored beside a visit, and an interview without a parcel has none. This product cannot yet store the photograph of an assembly; none being here does not mean the technician took none.",
+        "Photographs taken at the interview and stored beside its folio. They are not evidence of a visit to a parcel: nobody visited a parcel here. They are not published to the client, not sent to any model provider, not added to the document corpus and not drawn on the map; opening one is a deliberate act and is recorded.",
+      noPhotographs:
+        "No photographs are recorded for this interview. They appear here once the technician uploads them from EIA Field.",
+      photographsCount: "Photographs",
+      photographKind: "Kind",
+      photographCapturedAt: "Taken",
+      photographSize: "Size",
+      photographNote: "Technician's note",
+      photographFile: "File",
+      photographOpen: "Open",
+      photographHasLocation: "With the technician's position",
+      photographNoLocation: "No position",
       answersTitle: "The interview's answers",
       answersNote: "As they were submitted. Linking changes no answer.",
       noAnswers: "This interview was opened and has no saved answers yet.",

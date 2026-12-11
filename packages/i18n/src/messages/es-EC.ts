@@ -426,9 +426,20 @@ export const messages = {
         "Esta entrevista todavía no se ha enviado, así que no se le puede registrar un destino: decidirlo sobre respuestas que nadie ha terminado de dar sería decidir por el técnico.",
       communityOnlyNotice:
         "Esta entrevista está vinculada a su comunidad y a su vía. Es un destino completo: la ficha pregunta por una comunidad, no por un predio.",
-      photographs: "Fotografías",
+      photographs: "Fotografías de la entrevista",
       photographsNote:
-        "Las fotografías de campo se guardan junto a una visita, y una entrevista sin predio no tiene ninguna. Este producto todavía no puede guardar la fotografía de una asamblea; que no haya ninguna no significa que el técnico no la tomara.",
+        "Fotografías tomadas en la entrevista y guardadas junto a su folio. No son evidencia de una visita a un predio: nadie visitó un predio aquí. No se publican al cliente, no se envían a ningún proveedor de modelos, no entran al expediente documental y no se dibujan en el mapa; abrir una es una acción deliberada y queda registrada.",
+      noPhotographs:
+        "No hay fotografías registradas para esta entrevista. Aparecen aquí cuando el técnico las carga desde EIA Field.",
+      photographsCount: "Fotografías",
+      photographKind: "Tipo",
+      photographCapturedAt: "Captura",
+      photographSize: "Tamaño",
+      photographNote: "Nota del técnico",
+      photographFile: "Archivo",
+      photographOpen: "Abrir",
+      photographHasLocation: "Con ubicación del técnico",
+      photographNoLocation: "Sin ubicación",
       answersTitle: "Respuestas de la entrevista",
       answersNote: "Tal como se enviaron. Vincular no modifica ninguna respuesta.",
       noAnswers: "Esta entrevista se abrió y todavía no tiene respuestas guardadas.",

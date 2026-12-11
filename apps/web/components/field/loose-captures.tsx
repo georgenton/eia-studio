@@ -101,6 +101,16 @@ export function LooseCapturesSurface({
                   <span className={styles.muted}>
                     {t("field.looseCaptures.answers")}: {fmt.count(capture.answerCount)}
                   </span>
+                  {/*
+                    A real count, from `field_media` by folio. Printed only when there is one: a
+                    zero beside every line would read as *the technician took none*, and on an
+                    interview nobody photographed that is a statement the product cannot make.
+                  */}
+                  {capture.photoCount > 0 ? (
+                    <span className={styles.muted}>
+                      {t("field.looseCaptures.photographsCount")}: {fmt.count(capture.photoCount)}
+                    </span>
+                  ) : null}
                 </div>
               </div>
             ))

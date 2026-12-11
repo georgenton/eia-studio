@@ -2,8 +2,9 @@ import type { LooseCaptureDetail, LooseLinkChoices } from "@eia/application";
 import { Chip, EmptyState, Panel, PanelBody, PanelHeader, StatusChip } from "@eia/ui";
 import Link from "next/link";
 
-import { looseLinkKindLabel, looseLinkStateLabel } from "@/lib/labels";
+import { looseLinkKindLabel, looseLinkStateLabel, mediaKindLabel } from "@/lib/labels";
 import type { I18n } from "@/lib/locale";
+import { fieldMediaHref } from "@/lib/media-links";
 import { localizeQuestion } from "@/lib/survey-locale";
 
 import { LooseCaptureLinkFlow } from "./loose-capture-link-flow";
@@ -17,9 +18,11 @@ import styles from "./loose-captures.module.css";
  * reader must be able to see is that somebody decided one thing, somebody later decided another,
  * and both decisions are attributed.
  *
- * Photographs: there are none, and the panel says why rather than printing a zero. Field media
- * hangs from a visit, a loose interview has none by design, and *0 fotografías* would read as
- * "the technician took no photograph", which is a different and false statement (TD-152).
+ * Photographs hang from the folio (ADR-032, migración 0066) and are read here for display only;
+ * the rule about what they are — a photograph of an interview, never evidence of a visit — belongs
+ * to `declareLooseMedia`, and the copy says it rather than restating it in code. Each file is
+ * opened through the one download route, which mints a five-minute signature per file after
+ * reading the row under this caller's own context.
  */
 export function LooseCaptureDetailSurface({
   detail,
@@ -190,8 +193,61 @@ export function LooseCaptureDetailSurface({
       </Panel>
 
       <Panel>
-        <PanelHeader label={t("field.looseCaptures.photographs")} />
+        <PanelHeader
+          label={t("field.looseCaptures.photographs")}
+          note={
+            detail.media.length > 0
+              ? `${t("field.looseCaptures.photographsCount")}: ${fmt.count(detail.media.length)}`
+              : undefined
+          }
+        />
         <PanelBody>
+          {detail.media.length === 0 ? (
+            <p className={styles.note}>{t("field.looseCaptures.noPhotographs")}</p>
+          ) : (
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>{t("field.looseCaptures.photographKind")}</th>
+                  <th>{t("field.looseCaptures.photographCapturedAt")}</th>
+                  <th>{t("field.looseCaptures.photographNote")}</th>
+                  <th>{t("field.looseCaptures.photographSize")}</th>
+                  <th>{t("field.looseCaptures.photographFile")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {detail.media.map((item) => (
+                  <tr data-testid="loose-capture-photograph" key={item.mediaId}>
+                    <td>{mediaKindLabel(t, item.kind)}</td>
+                    <td>
+                      {fmt.dateTime(new Date(item.capturedAt))}
+                      <span className={styles.muted}>
+                        {" · "}
+                        {item.hasLocation
+                          ? t("field.looseCaptures.photographHasLocation")
+                          : t("field.looseCaptures.photographNoLocation")}
+                      </span>
+                    </td>
+                    <td>{item.note ?? t("common.missing")}</td>
+                    <td>{fmt.bytes(item.sizeBytes)}</td>
+                    <td>
+                      {/*
+                        No `target="_blank"`: the handler answers 303 to a link that lives for five
+                        minutes, and a tab left open on an expired credential is a tab showing an
+                        error nobody can act on.
+                      */}
+                      <a
+                        href={fieldMediaHref(tenant, project, item.mediaId, "field")}
+                        rel="noreferrer"
+                      >
+                        {t("field.looseCaptures.photographOpen")}
+                      </a>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
           <p className={styles.note}>{t("field.looseCaptures.photographsNote")}</p>
         </PanelBody>
       </Panel>

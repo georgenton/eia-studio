@@ -31,3 +31,18 @@ fecha y sus palabras, y sólo una queda vigente. Dos coordinaciones decidiendo a
 aviso con nombre —*ya existe un destino principal*— en lugar de dos destinos simultáneos. Registrar
 un destino requiere `field.corrections.request`; leer el buzón, `field.responses.read`, así que un
 técnico no ve el buzón del proyecto ni siquiera para la entrevista que levantó él.
+
+Las **fotografías de la entrevista** se leen en el detalle y se cuentan en el buzón (migración
+0066): cuelgan del folio, no de una visita —el CHECK `field_media_single_anchor` admite el par
+visita-asignación o el folio, nunca los dos— así que una de ellas no es, y no puede presentarse
+como, evidencia de que alguien fue a un predio. La lista devuelve descripciones y no enlaces, y
+dice *si* hay posición en lugar de la posición. El recuento sólo se imprime cuando hay alguna: un
+cero junto a cada línea se leería como *el técnico no tomó ninguna*.
+
+Abrir una fotografía sigue siendo una navegación (ADR-034) y sigue siendo **un solo** controlador,
+que sube de `/parcels/:parcelCode/media/:mediaId` a `/t/:tenant/p/:project/media/:mediaId?from=…`.
+El código de predio nunca resolvía nada —era la página desde la que se leía— y una entrevista sin
+predio no tiene ninguno, de modo que la alternativa era un marcador de posición en la URL o un
+segundo controlador con la misma autorización en dos sitios. `issueFieldMediaDownload` no cambia:
+`field.surveys`, la fila leída bajo el RLS de quien pregunta, la emisión auditada y los cinco
+minutos de firma.

@@ -13,19 +13,30 @@ import {
   type TwoTenantWorld,
 } from "@eia/testing";
 import { sql } from "drizzle-orm";
-import { beforeAll, describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { beforeAll, describe, expect, inject, it } from "vitest";
 
 import type { ProjectRole, SessionUser } from "@eia/domain";
 
 import {
   buildRequestContext,
   createLooseCapture,
+  createS3Storage,
+  createUploadIntent,
+  finalizeUpload,
   linkLooseCapture,
   listLooseCaptures,
   listLooseLinkChoices,
   loadLooseCaptureDetail,
+  loadParcelMedia,
   submitLooseSurvey,
 } from "../src/index";
+/*
+ * Imported from the module rather than the package index because that is where it is: the only
+ * caller is the device's sync handler, and this test files a photograph the way the phone does
+ * instead of inventing a row.
+ */
+import { declareLooseMedia } from "../src/field/media";
 
 /**
  * Giving an interview a destination, and the six things that must not happen while doing it.
@@ -56,6 +67,7 @@ let technician: Person;
 let coordinator: Person;
 let reviewer: Person;
 let parcelX: string;
+let storage: ReturnType<typeof createS3Storage>;
 let parcelY: string;
 let roadLabel: string;
 
@@ -127,6 +139,34 @@ async function submitCapture(captureId: string) {
     },
     "EIA_FIELD_MOBILE",
   );
+}
+
+/** The whole device path before a declaration: an intent, a PUT, a finalize (ADR-031). */
+const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
+
+async function photographOf(captureId: string, note: string | null = null) {
+  const ctx = await contextFor(technician);
+  const intent = await createUploadIntent(db.runtime, ctx, storage, {
+    namespace: "field-media",
+    filename: "asamblea.png",
+    mimeType: "image/png",
+    sizeBytes: PNG_BYTES.byteLength,
+  });
+  const put = await fetch(intent.url, { method: "PUT", headers: intent.headers, body: PNG_BYTES });
+  if (!put.ok) throw new Error(`upload failed: ${put.status}`);
+  const stored = await finalizeUpload(db.runtime, ctx, storage, {
+    intentId: intent.intentId,
+    objectKey: intent.key,
+  });
+  return declareLooseMedia(db.runtime, ctx, {
+    captureId,
+    localId: randomUUID(),
+    storedObjectId: stored.storedObjectId,
+    kind: "other",
+    capturedAt: new Date().toISOString(),
+    note,
+    location: null,
+  });
 }
 
 async function count(table: string, extra = sql`true`): Promise<number> {
@@ -208,6 +248,15 @@ beforeAll(async () => {
       parcelCode: "PRED-Y-001",
     })
   ).parcelId;
+
+  const storageConfig = inject("eiaTestStorage");
+  storage = createS3Storage({
+    bucket: storageConfig.bucket,
+    region: storageConfig.region,
+    endpoint: storageConfig.endpoint,
+    accessKeyId: storageConfig.accessKeyId,
+    secretAccessKey: storageConfig.secretAccessKey,
+  });
 
   technician = await member("tecnico-vinculos", "FIELD_TECHNICIAN");
   coordinator = await member("coordinacion-vinculos", "COORDINATOR");
@@ -496,6 +545,76 @@ describe("two coordinations deciding at the same time", () => {
     // duplicated, and without the extra reference becoming the destination.
     expect(detail.links.filter((link) => link.live).length).toBe(1);
     expect(detail.capture.destination?.kind).toBe("ROAD");
+  });
+});
+
+describe("the photographs of an interview", () => {
+  /**
+   * The count is real, so it is printed. What it counts is photographs of an **interview**: the
+   * single-anchor CHECK admits the visit-and-assignment pair or the folio, so a row counted here
+   * carries no visit at all and cannot be read as evidence that anybody went to a parcel.
+   */
+  it("counts them by folio, and the row carries no visit and no assignment", async () => {
+    const declared = await photographOf(ROAD_CAPTURE, "Vista de la casa comunal");
+    expect(declared.alreadyDeclared).toBe(false);
+
+    const ctx = await contextFor(coordinator);
+    const captures = await listLooseCaptures(db.runtime, ctx);
+    const row = captures.find((capture) => capture.captureId === ROAD_CAPTURE);
+    expect(row?.photoCount).toBe(1);
+    // And an interview nobody photographed keeps a zero that the surface does not print.
+    expect(captures.find((c) => c.captureId === PARCEL_CAPTURE)?.photoCount).toBe(0);
+
+    const anchors = await db.migrator.execute(sql`
+      select visit_id, assignment_id, loose_capture_id from app.field_media
+       where tenant_id = ${w.tenantA.id} and id = ${declared.mediaId}
+    `);
+    const anchor = anchors.rows[0] as unknown as {
+      visit_id: string | null;
+      assignment_id: string | null;
+      loose_capture_id: string | null;
+    };
+    expect(anchor.visit_id).toBeNull();
+    expect(anchor.assignment_id).toBeNull();
+    expect(anchor.loose_capture_id).toBe(ROAD_CAPTURE);
+    expect(await count("app.field_visit")).toBe(0);
+  });
+
+  it("describes them in the detail, with no coordinate and no signed link", async () => {
+    const ctx = await contextFor(coordinator);
+    const detail = await loadLooseCaptureDetail(db.runtime, ctx, ROAD_CAPTURE);
+
+    expect(detail.media.length).toBe(1);
+    const photograph = detail.media[0]!;
+    expect(photograph.note).toBe("Vista de la casa comunal");
+    expect(photograph.mimeType).toBe("image/png");
+    expect(photograph.sizeBytes).toBe(PNG_BYTES.byteLength);
+    // Whether a position was recorded, never the position; and no URL, because a link is a
+    // five-minute bearer credential minted one at a time by the download route.
+    expect(photograph.hasLocation).toBe(false);
+    expect(Object.keys(photograph).sort()).toEqual(
+      ["capturedAt", "hasLocation", "kind", "mediaId", "mimeType", "note", "sizeBytes"].sort(),
+    );
+  });
+
+  /**
+   * ADR-032 §3 asserted from the other side: a query written for the parcel ficha cannot reach a
+   * photograph of an assembly. `loadParcelMedia` joins through `assignment_id`, which this row
+   * does not have, so the isolation is the join rather than a rule somebody has to remember.
+   */
+  it("never appears among a parcel's visit photographs", async () => {
+    const ctx = await contextFor(coordinator);
+    const parcelMedia = await loadParcelMedia(db.runtime, ctx, parcelX);
+    expect(parcelMedia).toEqual([]);
+  });
+
+  it("is not readable by somebody who cannot read the interview", async () => {
+    const ctx = await contextFor(technician);
+    // The author can file a photograph and still cannot read the project's inbox: declaring is
+    // `media.upload` on one's own capture, reading is `field.responses.read` (SECURITY.md §10b).
+    await expect(loadLooseCaptureDetail(db.runtime, ctx, ROAD_CAPTURE)).rejects.toThrow(
+      /permission denied/i,
+    );
   });
 });
 

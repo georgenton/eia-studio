@@ -9,6 +9,7 @@ import {
   readLinkState,
   requireCapability,
   requirePermission,
+  type FieldMediaKind,
   type InstanceStatus,
   type LooseCaptureLinkKind,
   type LooseCaptureLinkState,
@@ -89,6 +90,14 @@ export interface LooseCaptureSummary {
   /** Null while no answer has been written at all: the interview was opened and nothing saved. */
   readonly responseStatus: InstanceStatus | null;
   readonly answerCount: number;
+  /**
+   * How many photographs hang from this folio (migración 0066).
+   *
+   * A count of *photographs of an interview*, never of a visit: `field_media`'s single-anchor CHECK
+   * admits the visit-and-assignment pair or the folio, so a row counted here cannot be evidence
+   * that anybody went to a parcel, and nothing on the surface says it is.
+   */
+  readonly photoCount: number;
   readonly linkState: LooseCaptureLinkState;
   /** What the live primary link names, in the words that were recorded. */
   readonly destination: LooseLinkDestinationView | null;
@@ -140,7 +149,10 @@ export async function listLooseCaptures(
                (select count(*)::int from app.survey_answer a
                  where a.tenant_id = i.tenant_id and a.instance_id = i.id),
                0
-             ) as answer_count
+             ) as answer_count,
+             (select count(*)::int from app.field_media m
+               where m.tenant_id = c.tenant_id and m.project_id = c.project_id
+                 and m.loose_capture_id = c.id) as photo_count
         from app.field_loose_capture c
         join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
         join app.survey_template st on st.tenant_id = v.tenant_id and st.id = v.template_id
@@ -192,6 +204,27 @@ export interface LooseCaptureDetail {
   readonly answers: Readonly<Record<string, AnswerView>>;
   /** Every link ever recorded, newest last, superseded ones included with actor and reason. */
   readonly links: ReadonlyArray<LooseLinkEntry>;
+  /** The photographs of the interview, oldest first. Descriptions; the link is minted per file. */
+  readonly media: ReadonlyArray<LooseCaptureMedia>;
+}
+
+/**
+ * One photograph of an interview (ADR-032, migración 0066).
+ *
+ * Deliberately **not** `VisitMedia`: that type carries a `visitId`, and a loose capture has no
+ * visit — the database's single-anchor CHECK says so. A shape with a visit field would be a place
+ * for somebody to put one.
+ */
+export interface LooseCaptureMedia {
+  readonly mediaId: string;
+  readonly kind: FieldMediaKind;
+  /** The device's clock at the shutter, which is a different fact from when the row was written. */
+  readonly capturedAt: string;
+  readonly note: string | null;
+  /** Whether a position was recorded, never the position itself. */
+  readonly hasLocation: boolean;
+  readonly sizeBytes: number;
+  readonly mimeType: string;
 }
 
 /**
@@ -202,11 +235,13 @@ export interface LooseCaptureDetail {
  * wants to learn. The same answer covers a capture of another project or another organisation,
  * because the query filters on the verified context and the row policies deny it again.
  *
- * **There are no photographs here, and no count of them.** `field_media` hangs from a visit and an
- * assignment, both NOT NULL (migration 0040), and a loose capture has neither by design — so this
- * product cannot store a photograph of an assembly at all. A `0` on the screen would read as *the
- * technician took none*, which is a different statement and a false one; the surface says what is
- * actually the case (TD-152).
+ * The photographs are **descriptions, not links**, exactly as `loadParcelMedia` returns them: a
+ * signed URL is a bearer credential for five minutes, so it is minted one at a time by the download
+ * route after the row has been read under this caller's own context. A list of forty signed URLs
+ * would be forty grants issued because somebody opened a tab.
+ *
+ * Whether a photograph carries a position, never the position. It is a technician's own location at
+ * an assembly, and a coordinate on a list is a coordinate in a screenshot.
  */
 export async function loadLooseCaptureDetail(
   db: Database,
@@ -240,7 +275,10 @@ export async function loadLooseCaptureDetail(
                (select count(*)::int from app.survey_answer a
                  where a.tenant_id = i.tenant_id and a.instance_id = i.id),
                0
-             ) as answer_count
+             ) as answer_count,
+             (select count(*)::int from app.field_media m
+               where m.tenant_id = c.tenant_id and m.project_id = c.project_id
+                 and m.loose_capture_id = c.id) as photo_count
         from app.field_loose_capture c
         join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
         join app.survey_template st on st.tenant_id = v.tenant_id and st.id = v.template_id
@@ -254,6 +292,16 @@ export async function loadLooseCaptureDetail(
     if (!row) throw new NotFound("loose capture");
 
     const links = (await readLinks(tx, ctx, projectId, captureId)).get(captureId) ?? [];
+    const media = await tx.execute<RawLooseMediaRow>(sql`
+      select m.id, m.kind::text as kind, m.captured_at, m.note,
+             m.location is not null as has_location,
+             o.size_bytes, o.mime_type
+        from app.field_media m
+        join app.stored_object o on o.tenant_id = m.tenant_id and o.id = m.stored_object_id
+       where m.tenant_id = ${ctx.tenantId} and m.project_id = ${projectId}
+         and m.loose_capture_id = ${captureId}
+       order by m.captured_at
+    `);
     const questions = await loadSurveyQuestions(tx, ctx, row.version_id);
     const instanceId = (row as { instance_id?: string | null }).instance_id ?? null;
     const answers = instanceId ? await loadInstanceAnswers(tx, ctx, instanceId) : {};
@@ -264,6 +312,7 @@ export async function loadLooseCaptureDetail(
       questions,
       answers,
       links,
+      media: media.rows.map(toLooseMedia),
     };
   });
 }
@@ -606,7 +655,31 @@ type RawCaptureRow = {
   version_label: string;
   response_status: string | null;
   answer_count: number;
+  photo_count: number;
 };
+
+type RawLooseMediaRow = {
+  id: string;
+  kind: FieldMediaKind;
+  captured_at: Date | string;
+  note: string | null;
+  has_location: boolean;
+  /** `bigint` over the wire, so the driver hands it back as a string. */
+  size_bytes: number | string;
+  mime_type: string;
+};
+
+function toLooseMedia(row: RawLooseMediaRow): LooseCaptureMedia {
+  return {
+    mediaId: row.id,
+    kind: row.kind,
+    capturedAt: asIso(row.captured_at),
+    note: row.note,
+    hasLocation: row.has_location,
+    sizeBytes: Number(row.size_bytes),
+    mimeType: row.mime_type,
+  };
+}
 
 /**
  * The links of one capture, or of every capture of the project, in one query.
@@ -706,6 +779,7 @@ function toSummary(row: RawCaptureRow, links: ReadonlyArray<LooseLinkEntry>): Lo
     suggestedRoadLabel: row.suggested_road_label,
     responseStatus: (row.response_status as InstanceStatus | null) ?? null,
     answerCount: Number(row.answer_count ?? 0),
+    photoCount: Number(row.photo_count ?? 0),
     linkState: stateOf(links),
     destination: live ? { kind: live.kind, label: live.label, parcelId: live.parcelId } : null,
     provenanceId: row.provenance_id,

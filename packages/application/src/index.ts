@@ -216,6 +216,7 @@ export {
 export type {
   LinkLooseCaptureInput,
   LooseCaptureDetail,
+  LooseCaptureMedia,
   LooseCaptureSummary,
   LooseLinkChoices,
   LooseLinkDestinationView,
