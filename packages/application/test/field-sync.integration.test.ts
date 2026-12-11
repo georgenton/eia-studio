@@ -32,6 +32,7 @@ import {
   buildRequestContext,
   processSyncCommands,
   pullFieldChanges,
+  submitSurveyInstance,
 } from "../src/index";
 
 /**
@@ -211,6 +212,13 @@ async function countVisits(): Promise<number> {
 async function countInstances(): Promise<number> {
   const rows = await db.migrator.execute(
     sql`select count(*)::int as n from app.survey_instance where assignment_id = ${assignmentId}`,
+  );
+  return (rows.rows[0] as { n: number }).n;
+}
+
+async function countInstancesFor(assignment: string): Promise<number> {
+  const rows = await db.migrator.execute(
+    sql`select count(*)::int as n from app.survey_instance where assignment_id = ${assignment}::uuid`,
   );
   return (rows.rows[0] as { n: number }).n;
 }
@@ -926,5 +934,99 @@ describe("a capture says where it came from", () => {
     expect(instance.regime).not.toBe("DEMO_SIMULATION");
     expect(instance.note).not.toContain("sintéticos");
     expect(instance.note).not.toContain("demostración");
+  });
+});
+
+/*
+ * The case the audit asked about last: the response was already filed **from the browser**, and
+ * the phone — which was offline and knew nothing about it — files the same assignment later.
+ *
+ * Both halves matter. The same answers are a legitimate retry across two channels and must settle
+ * quietly; different answers are two different interviews about one household, and the one already
+ * recorded is the one that stands. Neither is decided by the phone's clock, by its local revision
+ * number or by the wording of a message: `sameAnswerContent` compares the answers themselves.
+ */
+describe("a response filed from the browser, then from a phone", () => {
+  async function freshAssignment(): Promise<string> {
+    const parcel = await createParcelWithGeometry(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+      datasetVersionId,
+      provenanceId: prov,
+      parcelCode: `WEB-${randomUUID().slice(0, 8)}`,
+    });
+    const created = await createAssignment(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+      provenanceId: prov,
+      campaignId,
+      parcelId: parcel.parcelId,
+      assigneeMembershipId: technician.membershipId,
+      assigneeUserId: technician.id,
+    });
+    return created.id;
+  }
+
+  it("settles a phone that sends the same answers the browser already filed", async () => {
+    const ctx = await contextFor(technician);
+    const assignment = await freshAssignment();
+
+    const web = await submitSurveyInstance(
+      db.runtime,
+      ctx,
+      { assignmentId: assignment, visitId: null, answers: COMPLETE_ANSWERS },
+      "NATIVE_WEB",
+    );
+    expect(web.status).toBe("SUBMITTED");
+
+    const phone = await processSyncCommands(db.runtime, ctx, [
+      command("survey.submit", {
+        assignmentId: assignment,
+        visitId: null,
+        surveyVersionId: survey.versionId,
+        answers: COMPLETE_ANSWERS,
+      }),
+    ]);
+
+    expect(phone.results[0]!.outcome).not.toBe("conflict");
+    expect(phone.results[0]!.instanceId).toBe(web.instanceId);
+    expect(await countInstancesFor(assignment)).toBe(1);
+  });
+
+  it("refuses to overwrite it when the phone's answers differ, and keeps the first", async () => {
+    const ctx = await contextFor(technician);
+    const assignment = await freshAssignment();
+
+    const web = await submitSurveyInstance(
+      db.runtime,
+      ctx,
+      {
+        assignmentId: assignment,
+        visitId: null,
+        answers: { has_concern: { kind: "boolean" as const, value: true } },
+      },
+      "NATIVE_WEB",
+    );
+
+    const phone = await processSyncCommands(db.runtime, ctx, [
+      command("survey.submit", {
+        assignmentId: assignment,
+        visitId: null,
+        surveyVersionId: survey.versionId,
+        answers: { has_concern: { kind: "boolean" as const, value: false } },
+      }),
+    ]);
+
+    expect(phone.results[0]!.outcome).toBe("conflict");
+    expect(phone.results[0]!.conflictReason).toBe("submitted_server_side");
+
+    // The interview that was already recorded is untouched, and there is still only one.
+    expect(await countInstancesFor(assignment)).toBe(1);
+    const stored = await db.migrator.execute(sql`
+      select sa.boolean_value
+        from app.survey_answer sa
+       where sa.instance_id = ${web.instanceId}::uuid
+    `);
+    expect(stored.rows.map((r) => (r as { boolean_value: boolean }).boolean_value)).toEqual([true]);
   });
 });
