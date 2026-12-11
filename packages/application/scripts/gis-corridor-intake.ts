@@ -29,6 +29,16 @@ import { resolveDescriptorPath } from "./resolve-descriptor-path";
  *
  *   pnpm --filter @eia/application gis:corridor-intake plan  ./descriptor.json
  *   pnpm --filter @eia/application gis:corridor-intake apply ./descriptor.json
+ *
+ * A delivery that arrives in two parts is two descriptors (ADR-043). The first declares
+ * `"stage": "AXIS_ONLY"` and names only `alignmentFile`; the second declares
+ * `"stage": "PARCELS_INCORPORATION"`, names only `parcelsFile`, and names the axis version its
+ * side and chainage are derived against in `incorporateIntoAlignmentVersionLabel` — printed by the
+ * first run as `versionLabels.alignment`. Omitting `stage` is the undivided contract, unchanged.
+ *
+ * The three refusals below are unchanged and are the reason this is a script rather than a button:
+ * production is refused, a database whose name is not the one the descriptor expects is refused,
+ * and a runtime role that can bypass row level security is refused.
  */
 loadDotenv({ path: resolve(process.cwd(), "../../.env"), quiet: true });
 loadDotenv({ path: resolve(process.cwd(), ".env"), quiet: true });
@@ -82,6 +92,43 @@ function layer(key: "alignment" | "parcels"): unknown {
     throw new Error(`${key}File must be a local path, not a URL`);
   }
   return JSON.parse(readFileSync(resolve(base, rel), "utf8"));
+}
+
+/**
+ * A layer the descriptor may legitimately not name, because this stage does not deliver it
+ * (ADR-043). `undefined` is the absence the use-case checks against the stage; an empty object
+ * would be a layer it then had to refuse as unreadable.
+ */
+function optionalLayer(key: "alignment" | "parcels"): unknown {
+  return descriptor[`${key}File`] === undefined ? undefined : layer(key);
+}
+
+/** Which half of the delivery this descriptor is. Absent means the undivided contract. */
+function stage(): "AXIS_ONLY" | "PARCELS_INCORPORATION" | "AXIS_AND_PARCELS" {
+  const value = descriptor["stage"];
+  if (value === undefined) return "AXIS_AND_PARCELS";
+  if (value === "AXIS_ONLY" || value === "PARCELS_INCORPORATION" || value === "AXIS_AND_PARCELS") {
+    return value;
+  }
+  throw new Error(
+    "stage must be AXIS_ONLY, PARCELS_INCORPORATION or AXIS_AND_PARCELS; a misspelt stage is " +
+      "refused rather than read as the default",
+  );
+}
+
+/** `[lon, lat]` of `0+000`, when the delivery states it. Checked against the geometry, not trusted. */
+function declaredChainageOrigin(): [number, number] | undefined {
+  const value = descriptor["declaredChainageOrigin"];
+  if (value === undefined) return undefined;
+  if (
+    !Array.isArray(value) ||
+    value.length !== 2 ||
+    typeof value[0] !== "number" ||
+    typeof value[1] !== "number"
+  ) {
+    throw new Error("declaredChainageOrigin must be [lon, lat] in degrees");
+  }
+  return [value[0], value[1]];
 }
 
 const database = loadEnv("database", runtimeDatabaseEnvSchema);
@@ -173,6 +220,9 @@ try {
     projectSlug,
   });
 
+  const deliveryStage = stage();
+  const origin = declaredChainageOrigin();
+  const incorporateInto = descriptor["incorporateIntoAlignmentVersionLabel"];
   const input = {
     tenantSlug,
     projectSlug,
@@ -184,9 +234,16 @@ try {
     parcelCodeField: text("parcelCodeField"),
     condition:
       descriptor["condition"] === "FINAL" ? ("FINAL" as const) : ("PRELIMINARY_DRAFT" as const),
-    alignmentLabel: text("alignmentLabel"),
-    alignment: layer("alignment"),
-    parcels: layer("parcels"),
+    stage: deliveryStage,
+    ...(deliveryStage === "PARCELS_INCORPORATION"
+      ? {}
+      : { alignmentLabel: text("alignmentLabel") }),
+    alignment: optionalLayer("alignment"),
+    parcels: optionalLayer("parcels"),
+    ...(typeof incorporateInto === "string"
+      ? { incorporateIntoAlignmentVersionLabel: incorporateInto }
+      : {}),
+    ...(origin === undefined ? {} : { declaredChainageOrigin: origin }),
     identityConfirmedForNewPackage: descriptor["identityConfirmedForNewPackage"] === true,
     activate: descriptor["activate"] === true,
   };

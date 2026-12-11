@@ -463,6 +463,13 @@
       "when": 1796914379362,
       "tag": "0065_one_active_campaign_per_instrument",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796914382362,
+      "tag": "0068_staged_cartography_delivery",
+      "breakpoints": true
     }
   ]
 }

@@ -705,6 +705,92 @@ export const messages = {
     layerUnavailable: "Este proyecto no tiene esta capa.",
     tooltipHint:
       "Al pasar el cursor por un predio aparece su código. Con el teclado o en una pantalla táctil, la misma información está en la tabla y en la ficha de la derecha: seleccionar una fila resalta el predio en el mapa.",
+    /**
+     * *Carga de cartografía* — la entrega por etapas (ADR-043).
+     *
+     * El eje llega primero y los polígonos días después, así que la pantalla tiene que decir tres
+     * cosas que antes no decía: en qué etapa está el proyecto, qué sistema de coordenadas es cuál,
+     * y que una entrega preliminar sigue siendo una entrega.
+     */
+    intake: {
+      title: "Carga de cartografía",
+      lead: "La cartografía entra en etapas: primero el eje de la vía, que ya se puede activar y consultar en el mapa, y después los polígonos de los predios, que se incorporan a esa misma entrega. Nada se escribe al previsualizar.",
+      stateNone: "Este proyecto todavía no tiene cartografía",
+      stateNoneBody: "No hay eje ni predios. La primera entrega es el eje de la vía.",
+      statePending: "Predios pendientes de carga",
+      statePendingBody:
+        "El eje de la vía está cargado y activo, y los polígonos de los predios aún no han llegado. El equipo de campo puede ubicarse en el corredor; no hay predios que recorrer todavía, y no se inventa ninguno.",
+      stateComplete: "Eje y predios cargados",
+      axis: "Eje de la vía",
+      axisLength: "Longitud",
+      axisOrigin: "Abscisa 0+000",
+      axisTerminus: "Final del eje",
+      axisBearing: "Rumbo de cuadrícula",
+      axisVertices: "Vértices",
+      axisPieces: "Partes del eje",
+      parcelsLoaded: "Predios con geometría activa",
+      condition: "Condición de la entrega",
+      stage: "Etapa",
+      measuredAgainst: "Medido contra",
+      versionLabel: "Versión",
+      features: "Elementos",
+      producedAt: "Recibido",
+      active: "Activa",
+      superseded: "Reemplazada",
+      history: "Entregas de este proyecto",
+      historyNote:
+        "Nada se borra al reemplazar una versión: la anterior sigue aquí y se puede consultar.",
+      historyEmpty: "Todavía no hay ninguna entrega.",
+      formTitle: "Previsualizar una entrega",
+      stageField: "Etapa de esta entrega",
+      sourceLabel: "Etiqueta de la fuente",
+      sourceSha256: "SHA-256 del paquete",
+      receivedAt: "Fecha de recepción",
+      sourceSrid: "Sistema de origen (EPSG)",
+      analysisSrid: "Sistema de análisis (EPSG)",
+      parcelCodeField: "Atributo del código del predio",
+      conditionField: "Condición",
+      alignmentLabel: "Etiqueta del eje",
+      alignmentFile: "Archivo del eje (GeoJSON)",
+      parcelsFile: "Archivo de predios (GeoJSON)",
+      incorporateInto: "Versión del eje contra la que se mide",
+      declaredOrigin: "Origen declarado de la abscisa (lon, lat)",
+      activate: "Activar al importar",
+      identityConfirmed: "El responsable confirma que los códigos designan los mismos predios",
+      identityConfirmedNote:
+        "Esta casilla sola no levanta la protección contra sustituir un paquete por otro: hace falta una correspondencia revisada, y este producto todavía no la tiene.",
+      crsNote:
+        "Las cifras del archivo tienen que estar ya en EPSG:4326, longitud primero. El sistema de origen se registra como procedencia y no se reproyecta por él; el de análisis es el proyectado con el que se mide en metros.",
+      locationUnverifiable:
+        "El código del sistema de análisis no dice por sí mismo dónde se aplica, así que no se comprobó la ubicación. No se adivina ningún sistema.",
+      preview: "Previsualizar",
+      previewing: "Previsualizando…",
+      apply: "Importar lo previsualizado",
+      applying: "Importando…",
+      planTitle: "Lo que haría esta entrega",
+      planApplicable: "La entrega se puede importar",
+      planNotApplicable: "La entrega no se puede importar",
+      planNothingWritten: "Previsualizar no escribió nada.",
+      problems: "Reparos",
+      noProblems: "Sin reparos",
+      refusal: "Rechazo",
+      noRefusal: "Sin rechazo",
+      readCounts: "Leídos: {alignments} eje(s), {parcels} predio(s)",
+      toCreate: "Predios nuevos",
+      toMatch: "Predios reconocidos por su código",
+      layersAbsent: "Capas que esta entrega no trae",
+      reuses: "Esta entrega ya está cargada: importarla de nuevo no hace nada.",
+      fingerprint: "Huella del plan",
+      appliedMessage: "Entrega importada.",
+      noopMessage: "Ya estaba cargada: no se escribió nada.",
+      fileTooLarge:
+        "El archivo es demasiado grande para esta pantalla. Una entrega de ese tamaño se carga con la herramienta del operador, que lee el archivo del disco.",
+      fileUnreadable: "No se pudo leer el archivo como GeoJSON.",
+      importDenied:
+        "Tu rol puede consultar la cartografía pero no cargarla. Cargar cartografía es «geometry.import», que tienen el Gestor de información y Cartografía; un Coordinador tiene «parcels.write» y no este permiso.",
+      operatorScript:
+        "Las entregas grandes se cargan con la herramienta del operador; esta pantalla sirve para revisar una entrega y para las que caben en una petición.",
+    },
   },
   parcel: {
     zoomIn: "Acercar",
@@ -1875,6 +1961,19 @@ export const messages = {
       infrastructure: "Infraestructura",
       crops: "Cultivos",
       other: "Otra",
+    },
+    /*
+     * La etapa en que llegó una entrega y la condición que declaró (ADR-043). Son valores
+     * almacenados, así que lo que se muestra es una etiqueta y nunca el valor.
+     */
+    corridorIntakeStage: {
+      AXIS_ONLY: "Sólo el eje",
+      PARCELS_INCORPORATION: "Incorporación de predios",
+      AXIS_AND_PARCELS: "Eje y predios",
+    },
+    deliveryCondition: {
+      PRELIMINARY_DRAFT: "Borrador preliminar",
+      FINAL: "Definitiva",
     },
     chainageMethod: {
       frontage_midpoint: "Punto medio del frente sobre la vía",

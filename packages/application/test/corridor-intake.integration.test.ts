@@ -620,8 +620,17 @@ describe("half an import is not a no-op", () => {
   it("D · one version present reports INCOMPLETE_IMPORT_STATE", async () => {
     const ctx = contextFor(w, "GIS_SPECIALIST", w.projectX, w.tenantA);
     await applyCorridorIntake(db.runtime, ctx, input(), await approvedPlan(ctx, input()));
-    // Remove one half, as a crashed earlier run would have left it.
+    /*
+     * Remove one half, as a crashed earlier run would have left it.
+     *
+     * The reference has to be cleared first: since migration 0068 the parcels version records the
+     * axis version its side and chainage were derived against, and the composite foreign key
+     * refuses to leave that pointing at nothing (ADR-043). The state this test manufactures is
+     * therefore no longer reachable by deleting the axis alone — which is a strengthening, not a
+     * change to what is being asserted below.
+     */
     await db.migrator.execute(sql`
+      update app.spatial_dataset_version set measured_against_version_id = null;
       delete from app.alignment;
       delete from app.spatial_dataset_version where version_label like 'alignment_intake_%';`);
     const plan = await planCorridorIntake(db.runtime, ctx, input());

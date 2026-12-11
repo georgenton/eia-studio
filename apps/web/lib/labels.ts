@@ -43,6 +43,10 @@ export const affectationCategoryLabel = (t: Translator, value: string) =>
   vocabulary(t, "affectationCategory", value);
 export const chainageMethodLabel = (t: Translator, value: string) =>
   vocabulary(t, "chainageMethod", value);
+export const corridorIntakeStageLabel = (t: Translator, value: string) =>
+  vocabulary(t, "corridorIntakeStage", value);
+export const deliveryConditionLabel = (t: Translator, value: string) =>
+  vocabulary(t, "deliveryCondition", value);
 export const basemapModeLabel = (t: Translator, value: string) =>
   vocabulary(t, "basemapMode", value);
 export const attentionSeverityLabel = (t: Translator, value: string) =>
