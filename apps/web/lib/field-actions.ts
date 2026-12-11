@@ -157,18 +157,25 @@ export async function startVisitAction(raw: unknown): Promise<FieldActionResult>
       input.longitude !== null &&
       input.capturedAt !== null;
 
-    await startVisitUseCase(getDb(), access.ctx, {
-      assignmentId: input.assignmentId,
-      locationOutcome: input.locationOutcome,
-      location: hasPoint
-        ? {
-            latitude: input.latitude!,
-            longitude: input.longitude!,
-            accuracyM: input.accuracyM,
-            capturedAt: new Date(input.capturedAt!),
-          }
-        : null,
-    });
+    await startVisitUseCase(
+      getDb(),
+      access.ctx,
+      {
+        assignmentId: input.assignmentId,
+        locationOutcome: input.locationOutcome,
+        location: hasPoint
+          ? {
+              latitude: input.latitude!,
+              longitude: input.longitude!,
+              accuracyM: input.accuracyM,
+              capturedAt: new Date(input.capturedAt!),
+            }
+          : null,
+      },
+      // Este módulo es el formulario del navegador; el canal lo declara el servidor y no la
+      // petición, para que una captura no pueda decir que vino de otro sitio.
+      "NATIVE_WEB",
+    );
   } catch (error) {
     return failureFor(error);
   }
@@ -208,11 +215,12 @@ export async function saveDraftAction(raw: unknown): Promise<FieldActionResult> 
   }
 
   try {
-    await saveSurveyDraft(getDb(), access.ctx, {
-      assignmentId: input.assignmentId,
-      visitId: input.visitId,
-      answers: input.answers,
-    });
+    await saveSurveyDraft(
+      getDb(),
+      access.ctx,
+      { assignmentId: input.assignmentId, visitId: input.visitId, answers: input.answers },
+      "NATIVE_WEB",
+    );
   } catch (error) {
     return failureFor(error);
   }
@@ -232,11 +240,12 @@ export async function submitSurveyAction(raw: unknown): Promise<FieldActionResul
   }
 
   try {
-    const result = await submitSurveyInstance(getDb(), access.ctx, {
-      assignmentId: input.assignmentId,
-      visitId: input.visitId,
-      answers: input.answers,
-    });
+    const result = await submitSurveyInstance(
+      getDb(),
+      access.ctx,
+      { assignmentId: input.assignmentId, visitId: input.visitId, answers: input.answers },
+      "NATIVE_WEB",
+    );
     revalidatePath(`/t/${input.tenant}/p/${input.project}/field`, "layout");
     return {
       ok: true,
