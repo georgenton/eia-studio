@@ -458,6 +458,115 @@ export const messages: Messages = {
       filterByStatus: "Status",
       filterByTechnician: "Technician",
     },
+    /* ---- Interviews awaiting a destination (migration 0066) ---- */
+    looseCaptures: {
+      title: "Interviews awaiting a destination",
+      lead: "Interviews captured before their destination existed. Linking one says which road and, where it applies, which parcel it belongs to; it delivers nothing and it is no evidence that anybody visited a home.",
+      pendingCount: "{count} not yet linked",
+      allPlaced: "Every captured interview has a recorded destination.",
+      none: "No interview has been captured without a parcel on this project yet.",
+      noneNote:
+        "This is where interviews appear when a technician captures them at an assembly or along the corridor, before the cartography arrives. Until there is one, this screen shows no figures.",
+      folio: "Reference",
+      instrument: "Sheet",
+      capturedBy: "Captured by",
+      occurredOn: "Day of the interview",
+      receivedOn: "Received",
+      place: "Place as described",
+      community: "Community convened",
+      suggestedRoad: "Road written down in the field",
+      suggestedRoadNote:
+        "What somebody wrote down in the field. Writing a road's name does not make a road exist: until it is linked, it is not a reference of this project.",
+      answers: "Answers",
+      fieldNote: "Field note",
+      destination: "Destination",
+      noDestination: "No destination yet",
+      unknownPerson: "No name recorded",
+      open: "Open",
+      back: "Back to the interviews awaiting a destination",
+      notSubmittedNotice:
+        "This interview has not been submitted yet, so no destination can be recorded for it: deciding one over answers nobody has finished giving would be deciding for the technician.",
+      communityOnlyNotice:
+        "This interview is linked to its community and its road. That is a complete destination: the sheet asks about a community, not about a parcel.",
+      photographs: "Photographs of the interview",
+      photographsNote:
+        "Photographs taken at the interview and stored beside its folio. They are not evidence of a visit to a parcel: nobody visited a parcel here. They are not published to the client, not sent to any model provider, not added to the document corpus and not drawn on the map; opening one is a deliberate act and is recorded.",
+      noPhotographs:
+        "No photographs are recorded for this interview. They appear here once the technician uploads them from EIA Field.",
+      photographsCount: "Photographs",
+      photographKind: "Kind",
+      photographCapturedAt: "Taken",
+      photographSize: "Size",
+      photographNote: "Technician's note",
+      photographFile: "File",
+      photographOpen: "Open",
+      photographHasLocation: "With the technician's position",
+      photographNoLocation: "No position",
+      answersTitle: "The interview's answers",
+      answersNote: "As they were submitted. Linking changes no answer.",
+      noAnswers: "This interview was opened and has no saved answers yet.",
+      historyTitle: "Link history",
+      historyNote:
+        "Every link keeps its author, its date and its reason. Correcting a destination is a new link that supersedes the previous one; the previous one is kept intact.",
+      historyEmpty: "Nobody has recorded a destination for this interview yet.",
+      historyLive: "Current destination",
+      historySuperseded: "Superseded",
+      historyReference: "Additional reference",
+      historyCorrects: "Supersedes an earlier link",
+      linkedBy: "Recorded by {name}",
+      reasonGiven: "Reason: {reason}",
+      linkTitle: "Record a destination",
+      stepRoad: "Choose the road",
+      stepPlace: "Choose a parcel or the community",
+      stepReview: "Review",
+      stepConfirm: "Confirm the link",
+      stepPosition: "Step {current} of {total}",
+      roadFromCartography: "Road from this project's cartography",
+      roadFromField: "Written down in the field, with no cartography behind it",
+      roadOther: "Write another road",
+      roadLabel: "Road name",
+      noRoads:
+        "This project has no roads in its cartography yet. The road written down in the field can be recorded now and corrected when the cartography arrives.",
+      chooseRoad: "Road",
+      chooseParcel: "Parcel",
+      toParcel: "Link to a parcel",
+      toCommunity: "Leave it with the community and the road",
+      toCommunityHelp:
+        "For a community interview that is a complete destination, not a pending step.",
+      noParcels:
+        "This project has no parcels yet. The road and the community are recorded; the parcel, once one exists.",
+      parcelChainage: "chainage {value}",
+      noProximityNotice:
+        "This screen proposes no destination by proximity. The location of an assembly is not the location of a parcel: a person chooses it and writes why.",
+      primary: "This is the destination the study takes for this interview",
+      additional: "This is one more reference, and does not supersede the current destination",
+      reason: "Why this destination",
+      reasonHint: "It stays in the history with your name. At least 4 characters.",
+      reviewTitle: "What will be recorded",
+      reviewNotDelivery:
+        "Recording a destination delivers nothing, closes no visit and changes no answer.",
+      confirm: "Confirm the link",
+      confirming: "Recording…",
+      linked: "Destination recorded.",
+      correct: "Correct this destination",
+      correctHint:
+        "The previous link keeps its author and its reason; the new one states that it supersedes it.",
+      cancel: "Cancel",
+      notFound: "This interview is no longer available on this project.",
+      readOnlyNote:
+        "Your role may read these interviews; recording their destination is for the project coordination.",
+      refusal: {
+        capture_not_submitted:
+          "This interview has not been submitted yet, so no destination can be recorded for it.",
+        parcel_of_another_project: "That parcel does not belong to this project.",
+        superseded_link_not_found:
+          "The link that was going to be corrected is no longer in this interview's history.",
+        superseded_link_already_superseded:
+          "That link has already been corrected by another one. Open the history and correct the current destination.",
+        another_primary_link_exists:
+          "Somebody else recorded a destination for this interview while you were reading it. Open the history: changing it means correcting the current destination.",
+      },
+    },
   },
   quality: {
     title: "Consistency control",
@@ -2100,6 +2209,20 @@ export const messages: Messages = {
       awaiting_visit: "The visit has not been started",
       upload_failed: "Could not be sent; will retry",
       ready: "Ready to send",
+    },
+    /*
+     * Where an interview captured without a parcel stands. *Not linked* is a legitimate wait and
+     * not an error, and being linked to the road is a final destination for a community interview:
+     * none of the three words reproaches the person who captured it.
+     */
+    looseLinkState: {
+      UNLINKED: "Not linked yet",
+      LINKED_TO_ROAD: "Linked to the road",
+      LINKED_TO_PARCEL: "Linked to a parcel",
+    },
+    looseLinkKind: {
+      ROAD: "Road",
+      PARCEL: "Parcel",
     },
   },
   mobile: {
