@@ -32,6 +32,7 @@ import {
   SHARED_MAP_OPTIONS,
   useBasemap,
 } from "./basemap-chrome";
+import { bindBasemap } from "./basemap-layer";
 import { ensureMapWorker, keepMapSized, removeMapFromTabOrder } from "./inert-map";
 
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -312,7 +313,6 @@ export function ParcelMap({
    * reader's choice silently unapplied. This says "the map is built", which is the question.
    */
   const mapBuiltRef = useRef(false);
-  const applyBasemapRef = useRef<(() => void) | null>(null);
   const onSelectRef = useRef(onSelect);
   const showInfluenceRef = useRef(showInfluenceAreas);
   // The map is built once; the click handler it captures must still call the *current* callback,
@@ -610,7 +610,9 @@ export function ParcelMap({
       node.dataset.mapReady = "true";
       publishCamera();
       mapBuiltRef.current = true;
-      applyBasemapRef.current?.();
+      // The background is not attached from here. `bindBasemap` below owns that, on its own
+      // effect, so there is exactly one path to it and the in-flight probe has an owner that can
+      // cancel it. Two paths meant the background was attached twice on first paint.
     });
 
     map.on("click", "parcels-fill", (event: MapLayerMouseEvent) => {
@@ -657,7 +659,6 @@ export function ParcelMap({
 
     return () => {
       mapBuiltRef.current = false;
-      applyBasemapRef.current = null;
       delete node.dataset.mapReady;
       delete node.dataset["mapView"];
       delete node.dataset["parcelsInView"];
@@ -678,39 +679,28 @@ export function ParcelMap({
    * nothing of the project — the features are already in memory and the only thing that moves is
    * one raster layer underneath them.
    */
+  const applyBasemap = basemapState.apply;
+
   useEffect(() => {
     const map = mapRef.current;
     const node = container.current;
     if (!map || !node) return;
-    applyBasemapRef.current = () => {
-      if (!mapRef.current || !container.current) return;
-      basemapState.apply(mapRef.current, container.current);
-    };
-    if (mapBuiltRef.current) applyBasemapRef.current();
-    return () => {
-      applyBasemapRef.current = null;
-    };
+    return bindBasemap(map, node, mapBuiltRef.current, applyBasemap);
     /*
-     * `basemapState.apply` and nothing else, which is two corrections.
+     * `view` is here on purpose, and it is the opposite of why it used to be.
      *
-     * `basemapState` was the whole object, and the hook did not memoise it — so this effect ran on
-     * every render, and what it runs **re-attaches the background**: the raster layer and its
-     * source are removed and added again. The map re-renders on every pointer move over a parcel
-     * (the hover tooltip is state), so the ground was being torn out and put back several times a
-     * second. That is the flicker.
+     * It was a dependency of the *old* mechanism, which re-attached the background on every
+     * render — the flicker. Removing it fixed that and broke something quieter: the map-building
+     * effect above also depends on `view`, so a new `view` destroys the map and builds another,
+     * and a binding that did not re-run stayed bound to an instance that no longer exists. The
+     * reader got a map with no background and no way to ask for one.
      *
-     * `view` was the second half, and it was wrong on its own terms: the background has nothing to
-     * do with which parcels are filtered in, so re-framing or filtering re-fetched a provider tile
-     * for no reason. It is not needed for the rebuild either — when `view` changes the map itself
-     * is rebuilt, and its `load` handler calls `applyBasemapRef.current`, which reads the map from
-     * a ref rather than from this closure.
-     *
-     * `apply` is memoised on `[catalogue, failed, mode]`: exactly the three things that change
-     * what the ground should be. Attaching now happens when the reader chooses a background, and
-     * not otherwise.
+     * So `view` belongs here as the **map's identity**, not as a property of the background.
+     * Re-running costs one probe per rebuilt map, which is one per navigation rather than one per
+     * pointer movement, and `bindBasemap`'s cleanup cancels whatever the previous instance had in
+     * flight.
      */
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [basemapState.apply]);
+  }, [applyBasemap, view]);
 
   /*
    * How the study's layers are drawn against whatever ended up underneath.

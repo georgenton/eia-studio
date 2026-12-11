@@ -8,7 +8,7 @@ import {
   type BasemapMode,
 } from "@eia/domain";
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { useI18n } from "@/components/i18n/locale-provider";
 import { basemapModeLabel } from "@/lib/labels";
@@ -262,13 +262,4 @@ export const SHARED_MAP_OPTIONS = {
 /** Touch rotation is a separate handler from the constructor options. */
 export function lockNorthUp(map: MapLibreMap): void {
   map.touchZoomRotate.disableRotation();
-}
-
-/** A ref kept current without assigning during render (`react-hooks/refs`). */
-export function useLatest<T>(value: T) {
-  const ref = useRef(value);
-  useEffect(() => {
-    ref.current = value;
-  }, [value]);
-  return ref;
 }
