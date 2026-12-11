@@ -76,9 +76,7 @@ export const FOLIO_PREFIX = "E-";
 export function deriveFolio(captureId: string): string {
   const hex = captureId.replace(/-/g, "").toLowerCase();
   if (!/^[0-9a-f]{32}$/.test(hex)) {
-    throw new InvalidInput("a folio can only be derived from a uuid", {
-      field: "captureId",
-    });
+    throw new InvalidInput("a folio can only be derived from a uuid");
   }
 
   // The low 40 bits: ten hex digits, which `BigInt` reads exactly. `Number` would not — 2^40 is
@@ -252,4 +250,45 @@ export function mayCaptureLoosely(input: {
   readonly surveyVersion: { readonly status: string };
 }): boolean {
   return input.surveyVersion.status === "PUBLISHED";
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * The regime, which cannot be guessed
+ * --------------------------------------------------------------------------------------------- */
+
+/**
+ * A loose capture's provenance regime is **declared**, and only one declaration is accepted today.
+ *
+ * Every other field capture reads its regime from the campaign's provenance record. A loose capture
+ * has no campaign — that is the whole point — so there is nothing to read it from, and the two ways
+ * of filling the gap are both the invariant-4 failure: labelling a real household interview
+ * `DEMO_SIMULATION` hides it from every control that looks for live personal data, and labelling a
+ * synthetic one `LIVE_OPERATIONAL` converts a rehearsal into historical fact.
+ *
+ * So it is declared explicitly, in the shape IG4-001 established for the classifier: **there is no
+ * default, and the unsafe direction is refused rather than assumed.** Until the personal-data
+ * separation of TD-137 and the review of SECURITY.md §10a are in place, the only accepted
+ * declaration is `DEMO_SIMULATION`, and `LIVE_OPERATIONAL` is refused by name — whatever the
+ * caller's role, exactly as `assertAiProcessingAllowed` refuses a non-demo answer.
+ *
+ * When that gate opens, this function changes and **every row already written keeps its honest
+ * label**, because the regime was recorded per capture rather than inferred at read time.
+ */
+export const looseCaptureRegimes = ["DEMO_SIMULATION", "LIVE_OPERATIONAL"] as const;
+export type LooseCaptureRegime = (typeof looseCaptureRegimes)[number];
+
+export class IdentifiableCaptureNotAuthorized extends InvalidInput {
+  constructor() {
+    super(
+      "identifiable_capture_not_authorized: a loose capture may only be declared DEMO_SIMULATION " +
+        "until the personal-data separation (TD-137) and the compliance review (SECURITY.md §10a) " +
+        "are in place",
+    );
+  }
+}
+
+export function assertLooseCaptureRegimeAllowed(declared: LooseCaptureRegime): void {
+  if (declared !== "DEMO_SIMULATION") {
+    throw new IdentifiableCaptureNotAuthorized();
+  }
 }
