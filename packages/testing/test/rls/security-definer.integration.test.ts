@@ -35,6 +35,13 @@ const PRIVILEGED_PREDICATES = [
   "can_administer_project",
   "shares_tenant_with",
   "tenant_has_no_members",
+  /*
+   * ADR-043: *may the person this transaction is acting as capture this questionnaire version, in
+   * this operation, right now?* It belongs in this class and not in a looser one — four uuids in,
+   * one boolean out, in `LANGUAGE sql`, with the acting user read from the transaction setting
+   * rather than taken as a parameter. A policy that calls it learns nothing but yes or no.
+   */
+  "has_capture_authorization",
 ] as const;
 
 /**
@@ -125,11 +132,27 @@ const PRIVILEGED_COUNTERS = [
   },
 ] as const;
 
+/**
+ * **Class 5 — a privileged invariant trigger (ADR-043).**
+ *
+ * `capture_authorization_subject_consistent` checks that the denormalised `subject_user_id` really
+ * is the user behind the `project_membership` named beside it, and that the membership is this
+ * project's. It is privileged because the membership rows it must read may legitimately be
+ * invisible to the caller, and a check that failed closed on *visibility* would refuse correct
+ * grants while letting nothing extra through.
+ *
+ * It returns `trigger`, so it is not a predicate; the rule for this class is that it **returns no
+ * data at all** — it either lets the insert stand or raises. There is nowhere in a trigger's
+ * return for a row's words, which is what makes that a fact about the type.
+ */
+const PRIVILEGED_INVARIANT_TRIGGERS = ["capture_authorization_subject_consistent"] as const;
+
 const PRIVILEGED = [
   ...PRIVILEGED_PREDICATES,
   ...PRIVILEGED_JOB_HELPERS,
   ...PRIVILEGED_BOUNDED_ANSWERS.map((f) => f.name),
   ...PRIVILEGED_COUNTERS.map((f) => f.name),
+  ...PRIVILEGED_INVARIANT_TRIGGERS,
 ] as const;
 
 /** A login role with no grants at all: stands in for "any role that only has PUBLIC". */
@@ -259,6 +282,7 @@ describe("hardening contract of the privileged helpers", () => {
             ...PRIVILEGED_JOB_HELPERS,
             ...PRIVILEGED_BOUNDED_ANSWERS.map((f) => f.name),
             ...PRIVILEGED_COUNTERS.map((f) => f.name),
+            ...PRIVILEGED_INVARIANT_TRIGGERS,
           ].map((name) => sql`${name}`),
           sql`, `,
         )})
@@ -266,6 +290,17 @@ describe("hardening contract of the privileged helpers", () => {
     expect(result.rows.length).toBe(PRIVILEGED_PREDICATES.length);
     for (const row of result.rows as Array<{ name: string; rettype: string }>) {
       expect(row.rettype, row.name).toBe("boolean");
+    }
+  });
+
+  it("the invariant triggers return a trigger, so they can return no data at all", async () => {
+    for (const name of PRIVILEGED_INVARIANT_TRIGGERS) {
+      const rows = await db.migrator.execute<{ rettype: string }>(sql`
+        select pg_catalog.format_type(p.prorettype, null) as rettype
+          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'app' and p.proname = ${name}
+      `);
+      expect(rows.rows[0]?.rettype, name).toBe("trigger");
     }
   });
 
@@ -520,7 +555,9 @@ describe("hardening contract of the privileged helpers", () => {
       // refusal with an empty result would be printing `0 asignadas` again (migration 0059).
       const needsControlFlow =
         (PRIVILEGED_JOB_HELPERS as ReadonlyArray<string>).includes(row.name) ||
-        PRIVILEGED_COUNTERS.some((f) => f.name === row.name);
+        PRIVILEGED_COUNTERS.some((f) => f.name === row.name) ||
+        // A class-5 trigger raises, which is control flow by definition.
+        (PRIVILEGED_INVARIANT_TRIGGERS as ReadonlyArray<string>).includes(row.name);
       expect(row.lang, row.name).toBe(needsControlFlow ? "plpgsql" : "sql");
       // `EXECUTE` as a plpgsql statement is dynamic SQL; `FOR UPDATE ... ` is not. The job helpers
       // must not contain the former.

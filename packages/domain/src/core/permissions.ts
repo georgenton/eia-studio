@@ -56,6 +56,24 @@ export const PROJECT_PERMISSIONS = [
   "field.assignments.manage",
   "field.assignments.read_own",
   "field.capture",
+  /*
+   * Own capture and own evidence, by a per-person authorization rather than by a role (ADR-043).
+   *
+   * **No role holds this key**, and that is the design. It reaches a `RequestContext` only when a
+   * live `capture_authorization` row names the caller, the operation and the questionnaire version
+   * — which is why it is a key at all rather than a boolean somebody passes around: the
+   * authorization has to be *expressible* in the one vocabulary `requirePermission` reads.
+   *
+   * It authorizes exactly two things, enumerated in `CAPTURE_AUTHORIZATION_GRANTS`: starting a
+   * visit and submitting a response **on the caller's own assignments**, and declaring a
+   * photograph of the caller's **own** visit in the `field-media` namespace. It is deliberately
+   * not an alias for `media.upload`, which also gates `socialization-evidence` (ADR-041): an
+   * authorization to capture a questionnaire must not become a right to file evidence of a
+   * convocation. And it grants nothing at all about another person's responses, another person's
+   * photographs, or another technician's parcels — `field.responses.read` is untouched, and the
+   * row-level policies of SECURITY.md §10b apply underneath exactly as before.
+   */
+  "field.capture.authorized",
   "field.responses.read",
   "field.validate",
   "field.write",

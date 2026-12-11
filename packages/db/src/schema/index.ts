@@ -13,6 +13,7 @@ export * as pgasSchema from "./pgas";
 export * as portalSchema from "./portal";
 export * as storageSchema from "./storage";
 export * as socializationSchema from "./socializations";
+export * as captureAuthorizationSchema from "./capture-authorization";
 
 import * as appTables from "./app";
 import * as auditTables from "./audit";
@@ -29,6 +30,7 @@ import * as storageTables from "./storage";
 import * as qualityTables from "./quality";
 import * as socialTables from "./social";
 import * as socializationTables from "./socializations";
+import * as captureAuthorizationTables from "./capture-authorization";
 
 /** Flat schema object for the drizzle client (unique keys across schemas). */
 export const schema = {
@@ -107,4 +109,7 @@ export const schema = {
   pgasPlan: pgasTables.pgasPlan,
   pgasMeasure: pgasTables.pgasMeasure,
   clientPublication: portalTables.clientPublication,
+  captureAuthorization: captureAuthorizationTables.captureAuthorization,
+  captureAuthorizationInstrument: captureAuthorizationTables.captureAuthorizationInstrument,
+  captureAuthorizationRevocation: captureAuthorizationTables.captureAuthorizationRevocation,
 };

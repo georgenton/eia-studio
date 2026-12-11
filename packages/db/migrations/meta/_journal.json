@@ -470,6 +470,13 @@
       "when": 1796914380362,
       "tag": "0066_loose_capture",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796914381362,
+      "tag": "0067_capture_authorization",
+      "breakpoints": true
     }
   ]
 }

@@ -21,5 +21,6 @@ export {
   portalSchema,
   reportsSchema,
   storageSchema,
+  captureAuthorizationSchema,
 } from "./schema/index";
 export { tunnelTlsOptions } from "./tunnel-tls";

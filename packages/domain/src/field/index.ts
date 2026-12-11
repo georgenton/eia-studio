@@ -11,3 +11,4 @@ export * from "./authoring";
 export * from "./corrections";
 export * from "./socializations";
 export * from "./parcel-progress";
+export * from "./capture-authorization";
