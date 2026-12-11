@@ -196,6 +196,19 @@ export const PROJECT_ROLE_PERMISSIONS: Readonly<
   VIEWER: new Set<ProjectPermission>(READ_ALL_EXCEPT_PII),
 };
 
+/**
+ * Keys that exist in the catalogue and are held by **no role**, on purpose (ADR-043).
+ *
+ * `field.capture.authorized` is granted per person and per operation by a `capture_authorization`
+ * row, never by being something. Listing it here — and asserting in a test that no role set
+ * contains it — is what keeps "the authorization is per person" from quietly becoming "and also
+ * every data manager, once, by accident".
+ *
+ * A key arriving on this list is a decision somebody writes down. A key leaving it is a bigger one.
+ */
+export const PERMISSIONS_HELD_BY_NO_ROLE: ReadonlySet<ProjectPermission> =
+  new Set<ProjectPermission>(["field.capture.authorized"]);
+
 /** Roles that may assign other roles, ordered high → low for escalation checks. */
 export const TENANT_ROLE_RANK: Readonly<Record<TenantRole, number>> = {
   OWNER: 3,

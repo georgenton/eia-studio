@@ -83,6 +83,18 @@ export const AUDIT_ACTIONS = [
   "field.survey.correction_requested",
   "field.survey.correction_applied",
   "field.survey.correction_cancelled",
+  /*
+   * Own-capture authorization (ADR-043). Two moments, and they are the two the owner asked to be
+   * able to audit: coordination authorized a named person for one operation, and coordination took
+   * it back.
+   *
+   * The line carries identifiers, the operation, how many instruments were named, and the window's
+   * end as a date. **Never the reason** — a coordinator explaining why somebody was authorized
+   * naturally writes about a person and a situation, and the reason already lives on the row,
+   * attributed and permanent, under RLS. A second copy here would be a second place to leak it.
+   */
+  "field.capture_authorization.granted",
+  "field.capture_authorization.revoked",
   "field.survey.submitted",
   "field.media.declared",
   // An interview opened and submitted before its destination existed (migration 0066). The folio
