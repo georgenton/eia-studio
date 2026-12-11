@@ -495,6 +495,151 @@ export const LOCAL_MIGRATIONS: ReadonlyArray<LocalMigration> = [
           )`,
     ],
   },
+  {
+    /*
+     * An interview that exists before its destination does (migración 0066, ADR del acopio
+     * escalonado).
+     *
+     * ## Why these are new tables and not columns on the old ones
+     *
+     * A loose capture has no assignment, no campaign, no visit and no parcel — that absence is the
+     * whole entity. Hanging it off `local_assignment` would mean either a placeholder row for a
+     * parcel that does not exist, or a nullable foreign key that every query in `repo.ts` would
+     * have to remember to exclude. The second is the dangerous one: `assignmentsHoldingMedia`,
+     * `listMediaForAssignment` and `applyAssignments` are all written for work the server handed
+     * out, and a loose capture arriving in any of them is a photograph attached to the wrong visit
+     * or a day's work revoked because a pack stopped mentioning something it never mentioned.
+     *
+     * So: separate tables, and the parcel queries **cannot** see a loose capture because there is
+     * nothing in them to see it with. That is ADR-032's own form of this argument, applied again.
+     *
+     * ## What survives, and what the device must remember by itself
+     *
+     * `tenant_slug`, `project_slug` and `technician_user_id` are stored on the capture. Every other
+     * local entity reads its scope from `work_pack`, which is one row that a project switch
+     * replaces and a fresh installation does not have — and a loose capture must still be
+     * synchronisable in both cases, because it belongs to no assignment and nothing may delete it.
+     * Keeping the scope on the row is what lets `synchronise` push it with no pack at all.
+     *
+     * ## `edit_text`, on both kinds of answer
+     *
+     * What the technician actually typed, kept verbatim beside the interpreted answer. Until now
+     * `screens/survey.tsx` held it in React state only and `saveAnswer` persisted the *reading*, so
+     * `"1,23.5"` and `"-"` came back blank on reopen and `"15,"` came back `"15"` — the correction
+     * the person was about to make had nothing left to correct. It is stored, restored exactly, and
+     * **never** sent as a final answer: `loose.submit` carries no edit texts, and the ordinary
+     * submit is refused until the text reads as a number.
+     *
+     * `draft_queued_at` is the other half of a defect: pressing *Guardar borrador* enqueued another
+     * command every time, with no `pendingCommandExists` guard (contrast `core/media.ts`). A press
+     * with nothing edited since the last queued draft now produces no delivery, and this column is
+     * what "since" is measured against.
+     */
+    version: 11,
+    name: "loose_capture",
+    statements: [
+      `create table if not exists local_loose_capture (
+         /* The identifier, minted once by the device at the moment of intent, never regenerated. */
+         id text primary key,
+         /* Derived from that identifier by deriveFolio, stored so a list reads it without a cpu. */
+         folio text not null,
+         tenant_slug text not null,
+         project_slug text not null,
+         technician_user_id text not null,
+         survey_version_id text not null,
+         instrument_name text not null,
+         /* Declared, never inferred: there is no campaign to read a regime from (ADR del acopio). */
+         declared_regime text not null,
+         /* The closed context vocabulary. No name, no document, no telephone, no household point. */
+         place_reference text,
+         community_label text,
+         suggested_road_label text,
+         occurred_on text,
+         notes text,
+         state text not null default 'DRAFT',
+         device_revision integer not null default 0,
+         /* Set when loose.open has been queued, so opening is announced exactly once. */
+         opened_command_id text,
+         server_id text,
+         conflict_reason text,
+         last_message text,
+         /* Bumped by every answer written. See the two counters below the loose tables. */
+         edit_seq integer not null default 0,
+         /* What edit_seq was when a draft was last put on the queue. -1 means never. */
+         draft_queued_seq integer not null default -1,
+         submitted_locally_at text,
+         synced_at text,
+         created_at text not null,
+         updated_at text not null
+       )`,
+      `create index if not exists local_loose_capture_state_idx
+         on local_loose_capture (state, created_at)`,
+      `create table if not exists local_loose_answer (
+         capture_id text not null references local_loose_capture(id) on delete cascade,
+         question_code text not null,
+         answer_json text not null,
+         /* What was typed, verbatim. Null when the control produced the answer directly. */
+         edit_text text,
+         updated_at text not null,
+         primary key (capture_id, question_code)
+       )`,
+      /*
+       * A photograph of an interview, attached to the folio and to nothing else.
+       *
+       * `file_uri` goes null only when the **server acknowledges the row** — never when the PUT
+       * returns 200 — which is `mayDeleteLocalFile`'s rule and the reason `server_media_id` is a
+       * column of its own rather than something inferred from `state`.
+       */
+      `create table if not exists local_loose_media (
+         local_id text primary key,
+         capture_id text not null references local_loose_capture(id) on delete cascade,
+         file_uri text,
+         mime_type text not null,
+         size_bytes integer not null,
+         /* Of the bytes on disk, computed on the device: what loose.media.declare names. */
+         sha256 text,
+         kind text not null,
+         note text,
+         captured_at text not null,
+         latitude real,
+         longitude real,
+         accuracy_m real,
+         location_outcome text not null default 'not_attempted',
+         located_at text,
+         /*
+          * What the platform said about the fix, carried to the server as the protocol's own
+          * provenance fields. Every position an emulator reports is mocked; that is a fact to
+          * record rather than a conclusion of ours, and null means the platform said nothing —
+          * which is not the same as "real".
+          */
+         location_mocked integer,
+         location_source text,
+         state text not null default 'PENDING_UPLOAD',
+         stored_object_id text,
+         server_media_id text,
+         attempts integer not null default 0,
+         last_error text
+       )`,
+      `create index if not exists local_loose_media_capture_idx
+         on local_loose_media (capture_id, captured_at)`,
+      /* The raw edit text for an ordinary assignment's answers, and the draft-queue watermark. */
+      `alter table local_answer add column edit_text text`,
+      /*
+       * Two counters rather than two timestamps, and the reason is a clock.
+       *
+       * "Has anything been edited since the last queued draft?" was first written as a comparison
+       * of `updated_at` against the moment the draft was queued, and autosave plus a quick press
+       * of *Guardar* happen inside one millisecond — so a real edit compared equal and the
+       * delivery was skipped. A missed edit is the one outcome this application may not produce.
+       *
+       * `edit_seq` is bumped by every answer written; `draft_queued_seq` records what it was when
+       * a draft was put on the queue. Strictly greater means something changed, exactly, with no
+       * clock and no resolution to be wrong about.
+       */
+      `alter table local_survey add column edit_seq integer not null default 0`,
+      `alter table local_survey add column draft_queued_seq integer not null default -1`,
+    ],
+  },
 ];
 
 export const LOCAL_SCHEMA_VERSION = LOCAL_MIGRATIONS[LOCAL_MIGRATIONS.length - 1]!.version;
