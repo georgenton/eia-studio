@@ -136,6 +136,14 @@ export default async function FieldPage({
             {can(ctx, "field.socializations.manage") ? (
               <Link href={`${basePath}/socializations`}>{t("field.socializations.title")}</Link>
             ) : null}
+            {/*
+              The interviews captured before their destination existed (migración 0066). Offered to
+              whoever may read an individual response, because that is who the inbox is for; what
+              they may *do* there is a separate grant and the detail says so.
+             */}
+            {can(ctx, "field.responses.read") ? (
+              <Link href={`${basePath}/loose-captures`}>{t("field.looseCaptures.title")}</Link>
+            ) : null}
           </nav>
           <FieldOverviewSurface
             basePath={basePath}

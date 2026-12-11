@@ -206,6 +206,23 @@ export type {
   RequestCorrectionInput,
   RequestedCorrection,
 } from "./field/corrections";
+export {
+  linkLooseCapture,
+  linkLooseCaptureInputSchema,
+  listLooseCaptures,
+  listLooseLinkChoices,
+  loadLooseCaptureDetail,
+} from "./field/loose-capture-links";
+export type {
+  LinkLooseCaptureInput,
+  LooseCaptureDetail,
+  LooseCaptureSummary,
+  LooseLinkChoices,
+  LooseLinkDestinationView,
+  LooseLinkEntry,
+  LooseLinkOutcome,
+  LooseLinkRefusalCode,
+} from "./field/loose-capture-links";
 export { readsAllFieldResponses, withFieldContext } from "./field/context";
 export {
   assignParcel,

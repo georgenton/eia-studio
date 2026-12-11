@@ -1,0 +1,739 @@
+import { randomUUID } from "node:crypto";
+
+import { fieldSchema, type Database, type DbTx } from "@eia/db";
+import {
+  assertLooseLinkAllowed,
+  looseCaptureLinkRequestSchema,
+  NotFound,
+  PayloadRejected,
+  readLinkState,
+  requireCapability,
+  requirePermission,
+  type InstanceStatus,
+  type LooseCaptureLinkKind,
+  type LooseCaptureLinkState,
+  type LooseLinkRefusal,
+  type RequestContext,
+} from "@eia/domain";
+import { sql } from "drizzle-orm";
+import { z } from "zod";
+
+import { recordAudit } from "../audit/record";
+import { withFieldContext } from "./context";
+import { lockProjectForOperationChange } from "./project-operation-lock";
+import { loadInstanceAnswers, loadSurveyQuestions, type AnswerView } from "./read-models";
+
+/**
+ * The inbox of interviews waiting for a destination, and the act of giving them one.
+ *
+ * ## Four statements this module is built around
+ *
+ * **Unlinked is a queue, not an error.** An interview captured at an assembly before the
+ * cartography arrived is waiting for somebody to say where it belongs; the list is ordered so those
+ * come first because that is the only reason it exists. A capture nobody has placed is not
+ * incomplete work by a technician.
+ *
+ * **A community interview linked only to its road and its community is finished.** `LINKED_TO_ROAD`
+ * is a resting state as legitimate as `LINKED_TO_PARCEL`: the ecosystem-services sheet asks about a
+ * *community*, so insisting on a parcel would be insisting on a precision the datum does not have.
+ * Nothing here reports it as pending, overdue or in error.
+ *
+ * **GPS may suggest; it never decides.** There is no coordinate in any input of this module and no
+ * distance in any query. The destinations offered are the project's own roads and parcels, read in
+ * full and ordered by chainage, and a person chooses one and writes why. The location of an assembly
+ * is not the location of a parcel, and a ranked-by-proximity list is a decision wearing a
+ * suggestion's clothes.
+ *
+ * **Linking is not delivering and never evidences a visit.** A link writes one row in
+ * `field_loose_capture_link` and touches nothing else: not the response, not its status, not a
+ * visit — a loose response cannot name one at all (`survey_instance_loose_has_no_visit`), and not a
+ * parcel's field progress.
+ *
+ * ## The permission, and why it is not a new one
+ *
+ * `field.corrections.request` (COORDINATOR, SOCIAL_SPECIALIST). Deciding where somebody else's
+ * submitted interview belongs is the same kind of act as asking for their response to be captured
+ * again: a coordination decision *about* a response that is already final, taken by the two roles
+ * that read an individual response and are therefore the people who notice it needs placing
+ * (TENANCY.md §3.1, §3.7). It is deliberately not `field.capture` — a technician who could place
+ * their own interview after the fact would be settling the territorial meaning of their own work,
+ * which is the asymmetry ADR-038 exists to keep. The row-level policy is wider on purpose (it
+ * admits the author proposing on their own capture); this layer is the narrower of the two, and the
+ * narrower one is what runs.
+ *
+ * Reading the inbox is `field.responses.read`, because a loose capture is a *community's* answers
+ * and sits behind the same door as any response (SECURITY.md §10b).
+ */
+
+/* ---------------------------------------------------------------------------------------------
+ * reading
+ * ------------------------------------------------------------------------------------------ */
+
+/** Shape check only; whether the row exists, and whose it is, stays the database's answer. */
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface LooseCaptureSummary {
+  readonly captureId: string;
+  readonly folio: string;
+  /** The delivered sheet and the version it was answered against. Never a draft (ADR-006). */
+  readonly instrumentName: string;
+  readonly versionLabel: string;
+  readonly capturedByUserId: string;
+  readonly capturedByName: string | null;
+  /** The day the interview happened, as the technician wrote it; not the day it synced. */
+  readonly occurredOn: string | null;
+  readonly createdAt: string;
+  readonly placeReference: string | null;
+  readonly communityLabel: string | null;
+  readonly suggestedRoadLabel: string | null;
+  /** Null while no answer has been written at all: the interview was opened and nothing saved. */
+  readonly responseStatus: InstanceStatus | null;
+  readonly answerCount: number;
+  readonly linkState: LooseCaptureLinkState;
+  /** What the live primary link names, in the words that were recorded. */
+  readonly destination: LooseLinkDestinationView | null;
+  readonly provenanceId: string;
+}
+
+export interface LooseLinkDestinationView {
+  readonly kind: LooseCaptureLinkKind;
+  /** A parcel's code, or the road label somebody recorded. A stored value is never rendered. */
+  readonly label: string;
+  readonly parcelId: string | null;
+}
+
+/**
+ * Every loose capture of the project, the unplaced ones first.
+ *
+ * The ordering is the surface's whole argument: `UNLINKED` before `LINKED_TO_ROAD` before
+ * `LINKED_TO_PARCEL`, and oldest first inside each group, so the interview that has been waiting
+ * longest for a map is the first line a coordinator reads.
+ *
+ * The state is derived in the domain (`readLinkState`) from the links this query returns, rather
+ * than computed in SQL, so the inbox and the detail cannot disagree about what a capture's state is.
+ */
+export async function listLooseCaptures(
+  db: Database,
+  ctx: RequestContext,
+): Promise<ReadonlyArray<LooseCaptureSummary>> {
+  requireCapability(ctx, "field.surveys");
+  // Re-checked here and not only in the surface: a read model is an entry point (CLAUDE.md §6).
+  requirePermission(ctx, "field.responses.read");
+  const projectId = requireProject(ctx);
+
+  return withFieldContext(db, ctx, async (tx) => {
+    const rows = await tx.execute<RawCaptureRow>(sql`
+      select c.id,
+             c.folio,
+             c.place_reference,
+             c.community_label,
+             c.suggested_road_label,
+             c.occurred_on,
+             c.created_at,
+             c.captured_by_user_id,
+             c.provenance_id,
+             u.name as captured_by_name,
+             st.name as instrument_name,
+             v.version_label,
+             i.status::text as response_status,
+             coalesce(
+               (select count(*)::int from app.survey_answer a
+                 where a.tenant_id = i.tenant_id and a.instance_id = i.id),
+               0
+             ) as answer_count
+        from app.field_loose_capture c
+        join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+        join app.survey_template st on st.tenant_id = v.tenant_id and st.id = v.template_id
+        left join app."user" u on u.id = c.captured_by_user_id
+        left join app.survey_instance i
+          on i.tenant_id = c.tenant_id and i.loose_capture_id = c.id
+       where c.tenant_id = ${ctx.tenantId} and c.project_id = ${projectId}
+       order by c.created_at
+    `);
+    if (rows.rows.length === 0) return [];
+
+    const links = await readLinks(tx, ctx, projectId, null);
+    const summaries = rows.rows.map((row) => toSummary(row, links.get(row.id) ?? []));
+
+    const rank: Record<LooseCaptureLinkState, number> = {
+      UNLINKED: 0,
+      LINKED_TO_ROAD: 1,
+      LINKED_TO_PARCEL: 2,
+    };
+    return [...summaries].sort(
+      (a, b) => rank[a.linkState] - rank[b.linkState] || a.createdAt.localeCompare(b.createdAt),
+    );
+  });
+}
+
+export interface LooseLinkEntry {
+  readonly linkId: string;
+  readonly kind: LooseCaptureLinkKind;
+  readonly label: string;
+  readonly parcelId: string | null;
+  readonly isPrimary: boolean;
+  readonly reason: string;
+  readonly linkedAt: string;
+  readonly linkedByName: string | null;
+  /** The link this one corrected, if it corrected one. */
+  readonly supersedesLinkId: string | null;
+  /** The link that later corrected this one. Both rows stay; neither is rewritten. */
+  readonly supersededByLinkId: string | null;
+  /** True for the one link the study currently means, when there is one. */
+  readonly live: boolean;
+}
+
+export interface LooseCaptureDetail {
+  readonly capture: LooseCaptureSummary;
+  readonly notes: string | null;
+  /** The questionnaire's wording, in order, so an answer is read beside its question. */
+  readonly questions: ReadonlyArray<Awaited<ReturnType<typeof loadSurveyQuestions>>[number]>;
+  /** Answers keyed by question code; empty while the interview is an untouched draft. */
+  readonly answers: Readonly<Record<string, AnswerView>>;
+  /** Every link ever recorded, newest last, superseded ones included with actor and reason. */
+  readonly links: ReadonlyArray<LooseLinkEntry>;
+}
+
+/**
+ * One capture: its context as captured, its answers, and the whole history of its destinations.
+ *
+ * A capture the caller cannot see is `NotFound` and not a denial, for the reason ADR-016 gives: a
+ * distinguishable error would confirm the row exists, which is what somebody editing identifiers
+ * wants to learn. The same answer covers a capture of another project or another organisation,
+ * because the query filters on the verified context and the row policies deny it again.
+ *
+ * **There are no photographs here, and no count of them.** `field_media` hangs from a visit and an
+ * assignment, both NOT NULL (migration 0040), and a loose capture has neither by design — so this
+ * product cannot store a photograph of an assembly at all. A `0` on the screen would read as *the
+ * technician took none*, which is a different statement and a false one; the surface says what is
+ * actually the case (TD-152).
+ */
+export async function loadLooseCaptureDetail(
+  db: Database,
+  ctx: RequestContext,
+  captureId: string,
+): Promise<LooseCaptureDetail> {
+  requireCapability(ctx, "field.surveys");
+  requirePermission(ctx, "field.responses.read");
+  const projectId = requireProject(ctx);
+  if (!UUID_SHAPE.test(captureId)) throw new NotFound("loose capture");
+
+  return withFieldContext(db, ctx, async (tx) => {
+    const rows = await tx.execute<RawCaptureRow & { notes: string | null; version_id: string }>(sql`
+      select c.id,
+             c.folio,
+             c.place_reference,
+             c.community_label,
+             c.suggested_road_label,
+             c.occurred_on,
+             c.created_at,
+             c.captured_by_user_id,
+             c.provenance_id,
+             c.notes,
+             u.name as captured_by_name,
+             st.name as instrument_name,
+             v.id as version_id,
+             v.version_label,
+             i.id as instance_id,
+             i.status::text as response_status,
+             coalesce(
+               (select count(*)::int from app.survey_answer a
+                 where a.tenant_id = i.tenant_id and a.instance_id = i.id),
+               0
+             ) as answer_count
+        from app.field_loose_capture c
+        join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+        join app.survey_template st on st.tenant_id = v.tenant_id and st.id = v.template_id
+        left join app."user" u on u.id = c.captured_by_user_id
+        left join app.survey_instance i
+          on i.tenant_id = c.tenant_id and i.loose_capture_id = c.id
+       where c.tenant_id = ${ctx.tenantId} and c.project_id = ${projectId} and c.id = ${captureId}
+       limit 1
+    `);
+    const row = rows.rows[0];
+    if (!row) throw new NotFound("loose capture");
+
+    const links = (await readLinks(tx, ctx, projectId, captureId)).get(captureId) ?? [];
+    const questions = await loadSurveyQuestions(tx, ctx, row.version_id);
+    const instanceId = (row as { instance_id?: string | null }).instance_id ?? null;
+    const answers = instanceId ? await loadInstanceAnswers(tx, ctx, instanceId) : {};
+
+    return {
+      capture: toSummary(row, links),
+      notes: row.notes,
+      questions,
+      answers,
+      links,
+    };
+  });
+}
+
+export interface LooseLinkChoices {
+  /**
+   * The roads of the project, as the cartography names them, plus the label the technician wrote
+   * down when it is not one of them — marked as what it is, because writing a road's name does not
+   * make a road exist.
+   */
+  readonly roads: ReadonlyArray<{ readonly label: string; readonly fromCartography: boolean }>;
+  readonly parcels: ReadonlyArray<{
+    readonly parcelId: string;
+    readonly parcelCode: string;
+    readonly sectorLabel: string | null;
+    readonly chainageM: number | null;
+  }>;
+}
+
+/**
+ * What a person may choose between, for the *elegir vía → elegir predio o comunidad* flow.
+ *
+ * Every road and every parcel of the project, ordered by chainage. No proximity, no ranking and no
+ * coordinate: the suggestion a map could make is a suggestion about where a technician *stood*, and
+ * an assembly is not held inside the parcel it discusses.
+ *
+ * Behind the linking permission rather than `parcels.read`, because the list exists to serve the
+ * one decision this module makes and nothing else reads it.
+ */
+export async function listLooseLinkChoices(
+  db: Database,
+  ctx: RequestContext,
+  captureId: string,
+): Promise<LooseLinkChoices> {
+  requireCapability(ctx, "field.surveys");
+  requirePermission(ctx, "field.corrections.request");
+  const projectId = requireProject(ctx);
+  if (!UUID_SHAPE.test(captureId)) throw new NotFound("loose capture");
+
+  return withFieldContext(db, ctx, async (tx) => {
+    const capture = await tx.execute<{ suggested_road_label: string | null }>(sql`
+      select c.suggested_road_label from app.field_loose_capture c
+       where c.tenant_id = ${ctx.tenantId} and c.project_id = ${projectId} and c.id = ${captureId}
+       limit 1
+    `);
+    if (!capture.rows[0]) throw new NotFound("loose capture");
+
+    const roads = await tx.execute<{ label: string }>(sql`
+      select distinct a.label from app.alignment a
+       where a.tenant_id = ${ctx.tenantId} and a.project_id = ${projectId}
+       order by a.label
+    `);
+    const parcels = await tx.execute<{
+      id: string;
+      parcel_code: string;
+      sector_label: string | null;
+      chainage_m: string | null;
+    }>(sql`
+      select p.id, p.parcel_code, p.sector_label, p.chainage_m
+        from app.parcel p
+       where p.tenant_id = ${ctx.tenantId} and p.project_id = ${projectId}
+       order by p.chainage_m nulls last, p.parcel_code
+    `);
+
+    const fromCartography = roads.rows.map((road) => ({
+      label: road.label,
+      fromCartography: true,
+    }));
+    const suggested = capture.rows[0].suggested_road_label;
+    const offered =
+      suggested !== null && !fromCartography.some((road) => road.label === suggested)
+        ? [...fromCartography, { label: suggested, fromCartography: false }]
+        : fromCartography;
+
+    return {
+      roads: offered,
+      parcels: parcels.rows.map((parcel) => ({
+        parcelId: parcel.id,
+        parcelCode: parcel.parcel_code,
+        sectorLabel: parcel.sector_label,
+        chainageM: parcel.chainage_m === null ? null : Number(parcel.chainage_m),
+      })),
+    };
+  });
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * linking
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * Which interview, and one destination for it.
+ *
+ * The destination is the domain's own schema, nested rather than spread: its two members are
+ * `.strict()`, and an unknown key is how a coordinate would arrive here — which is the one thing
+ * this input must never accept (`assertLooseLinkAllowed` takes none either).
+ */
+export const linkLooseCaptureInputSchema = z
+  .object({
+    captureId: z.string().uuid(),
+    link: looseCaptureLinkRequestSchema,
+  })
+  .strict();
+export type LinkLooseCaptureInput = z.infer<typeof linkLooseCaptureInputSchema>;
+
+/**
+ * Why a destination was not recorded. `another_primary_link_exists` is this layer's addition to the
+ * domain's four: it is the partial unique index of migration 0066 reported as an outcome rather
+ * than raised as a driver error, because two coordinations linking at once is a thing that happens
+ * and *a visible conflict* is what the index was put there to produce.
+ */
+export type LooseLinkRefusalCode = LooseLinkRefusal | "another_primary_link_exists";
+
+export type LooseLinkOutcome =
+  | {
+      readonly ok: true;
+      readonly linkId: string;
+      readonly linkState: LooseCaptureLinkState;
+      readonly supersededLinkId: string | null;
+    }
+  | { readonly ok: false; readonly refusal: LooseLinkRefusalCode };
+
+/**
+ * Record where a submitted interview belongs.
+ *
+ * One row, append-only, with a mandatory reason. Correcting a wrong destination is another row that
+ * names the one it supersedes — the first keeps its author, its date and its reason, because who
+ * decided what, and why, is part of the datum (migration 0066).
+ *
+ * A refusal is an **outcome**, not a thrown message: the five codes carry no copy and the surface
+ * gives each one words in the reader's language (ADR-029). What *is* thrown is authorization and
+ * non-existence — a capture the caller may not see is `NotFound`, and the capability and permission
+ * are checked before a single row is read.
+ */
+export async function linkLooseCapture(
+  db: Database,
+  ctx: RequestContext,
+  raw: unknown,
+): Promise<LooseLinkOutcome> {
+  requireCapability(ctx, "field.surveys");
+  requirePermission(ctx, "field.corrections.request");
+  const projectId = requireProject(ctx);
+
+  const parsed = linkLooseCaptureInputSchema.safeParse(raw);
+  // Field paths, not the library's English prose: see PayloadRejected.
+  if (!parsed.success) {
+    throw new PayloadRejected(parsed.error.issues.map((issue) => issue.path.join(".")));
+  }
+  const { captureId, link } = parsed.data;
+
+  return withFieldContext(db, ctx, async (tx) => {
+    /*
+     * Two coordinations deciding at once is the case this is here for.
+     *
+     * Every check below is read-then-write — is this capture already placed? is the link being
+     * corrected still the current one? — and under READ COMMITTED two transactions can both read
+     * a world neither has written to yet. The partial unique index catches the first of those
+     * (two primary links that supersede nothing) and deliberately not the second: two corrections
+     * of the same link are two rows no constraint forbids, and the result would be two live
+     * destinations with nothing on screen saying so.
+     *
+     * So the decision is serialised on the row every per-project decision already shares, with the
+     * helper the campaign use-cases use. The second transaction waits, then reads what the first
+     * committed, and refuses **visibly**.
+     */
+    await lockProjectForOperationChange(tx, ctx.tenantId, projectId);
+
+    const captureRows = await tx.execute<{
+      id: string;
+      folio: string;
+      response_status: string | null;
+    }>(sql`
+      select c.id, c.folio, i.status::text as response_status
+        from app.field_loose_capture c
+        left join app.survey_instance i
+          on i.tenant_id = c.tenant_id and i.loose_capture_id = c.id
+       where c.tenant_id = ${ctx.tenantId} and c.project_id = ${projectId}
+         and c.id = ${captureId}
+       limit 1
+    `);
+    const capture = captureRows.rows[0];
+    if (!capture) throw new NotFound("loose capture");
+
+    /*
+     * The parcel is read under the caller's own context, so a parcel of another organisation is
+     * simply absent — the composite foreign key could not reach it either. A parcel of another
+     * *project* of this organisation is visible to nobody here (the query filters on the verified
+     * project), and the domain refuses it by name as well, which is the check that survives a
+     * future read model written without the predicate.
+     */
+    let parcel: { readonly projectId: string } | undefined;
+    if (link.linkKind === "PARCEL") {
+      const parcelRows = await tx.execute<{ project_id: string }>(sql`
+        select p.project_id from app.parcel p
+         where p.tenant_id = ${ctx.tenantId} and p.id = ${link.parcelId}
+         limit 1
+      `);
+      const found = parcelRows.rows[0];
+      if (!found) return { ok: false as const, refusal: "parcel_of_another_project" as const };
+      parcel = { projectId: found.project_id };
+    }
+
+    let supersedes: { readonly exists: boolean; readonly alreadySuperseded: boolean } | undefined;
+    if (link.supersedesLinkId) {
+      const previous = await tx.execute<{ id: string; superseded: boolean }>(sql`
+        select l.id,
+               exists (select 1 from app.field_loose_capture_link s
+                        where s.tenant_id = l.tenant_id and s.supersedes_link_id = l.id) as superseded
+          from app.field_loose_capture_link l
+         where l.tenant_id = ${ctx.tenantId} and l.project_id = ${projectId}
+           and l.loose_capture_id = ${captureId} and l.id = ${link.supersedesLinkId}
+         limit 1
+      `);
+      const row = previous.rows[0];
+      supersedes = { exists: Boolean(row), alreadySuperseded: row?.superseded ?? false };
+    }
+
+    const allowed = assertLooseLinkAllowed({
+      capture: { submitted: capture.response_status === "SUBMITTED" },
+      captureProjectId: projectId,
+      // Spread rather than passed as `undefined`: the domain's input declares both as optional
+      // properties, and an explicit `undefined` is a different thing from an absent one.
+      ...(parcel ? { parcel } : {}),
+      ...(supersedes ? { supersedes } : {}),
+    });
+    if (!allowed.ok) return { ok: false as const, refusal: allowed.refusal };
+
+    /*
+     * Somebody already decided, and this caller is not saying they are correcting that decision.
+     * Read rather than caught: a refusal that arrives as an answer leaves the transaction intact,
+     * and the index below stays as the backstop rather than as the mechanism.
+     */
+    if (link.isPrimary && !link.supersedesLinkId) {
+      const standing = await tx.execute<{ id: string }>(sql`
+        select l.id from app.field_loose_capture_link l
+         where l.tenant_id = ${ctx.tenantId} and l.project_id = ${projectId}
+           and l.loose_capture_id = ${captureId}
+           and l.is_primary and l.supersedes_link_id is null
+         limit 1
+      `);
+      if (standing.rows[0]) {
+        return { ok: false as const, refusal: "another_primary_link_exists" as const };
+      }
+    }
+    // And the live link may be a *correction* of that first one, which the index does not cover.
+    if (link.isPrimary && link.supersedesLinkId) {
+      const live = await tx.execute<{ id: string }>(sql`
+        select l.id from app.field_loose_capture_link l
+         where l.tenant_id = ${ctx.tenantId} and l.project_id = ${projectId}
+           and l.loose_capture_id = ${captureId} and l.is_primary
+           and not exists (select 1 from app.field_loose_capture_link s
+                            where s.tenant_id = l.tenant_id and s.supersedes_link_id = l.id)
+         limit 1
+      `);
+      const current = live.rows[0];
+      if (current && current.id !== link.supersedesLinkId) {
+        return { ok: false as const, refusal: "another_primary_link_exists" as const };
+      }
+    }
+
+    const linkId = randomUUID();
+    try {
+      // A savepoint, so a unique violation refuses this one statement instead of poisoning the
+      // transaction the refusal is reported from.
+      await tx.transaction(async (sp) => {
+        await sp.insert(fieldSchema.fieldLooseCaptureLink).values({
+          id: linkId,
+          tenantId: ctx.tenantId,
+          projectId,
+          looseCaptureId: captureId,
+          linkKind: link.linkKind,
+          parcelId: link.linkKind === "PARCEL" ? link.parcelId : null,
+          roadLabel: link.linkKind === "ROAD" ? link.roadLabel : null,
+          isPrimary: link.isPrimary,
+          supersedesLinkId: link.supersedesLinkId ?? null,
+          linkedByUserId: ctx.userId,
+          reason: link.reason,
+        });
+      });
+    } catch (error) {
+      if (isOnePrimaryConflict(error)) {
+        return { ok: false as const, refusal: "another_primary_link_exists" as const };
+      }
+      throw error;
+    }
+
+    await recordAudit(
+      tx,
+      { tenantId: ctx.tenantId, projectId },
+      { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
+      {
+        action: "field.loose_capture.linked",
+        objectKind: "field_loose_capture_link",
+        objectId: linkId,
+        /*
+         * The folio, the kind and whether it corrected an earlier decision. Never the reason — it
+         * can quote what somebody said at the assembly — never the place, never the community, and
+         * never the road label, which is free text a person typed.
+         */
+        details: {
+          folio: capture.folio,
+          captureId,
+          linkKind: link.linkKind,
+          isPrimary: link.isPrimary,
+          corrects: link.supersedesLinkId ?? null,
+        },
+      },
+    );
+
+    const links = (await readLinks(tx, ctx, projectId, captureId)).get(captureId) ?? [];
+    return {
+      ok: true as const,
+      linkId,
+      linkState: stateOf(links),
+      supersededLinkId: link.supersedesLinkId ?? null,
+    };
+  });
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * internals
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * A type alias rather than an interface, on purpose: only an alias of an object literal gets the
+ * implicit index signature the driver's row type requires.
+ */
+type RawCaptureRow = {
+  id: string;
+  folio: string;
+  place_reference: string | null;
+  community_label: string | null;
+  suggested_road_label: string | null;
+  occurred_on: string | null;
+  created_at: Date | string;
+  captured_by_user_id: string;
+  captured_by_name: string | null;
+  provenance_id: string;
+  instrument_name: string;
+  version_label: string;
+  response_status: string | null;
+  answer_count: number;
+};
+
+/**
+ * The links of one capture, or of every capture of the project, in one query.
+ *
+ * Which link is **live** is not `is_primary`. The partial unique index admits one primary row that
+ * supersedes nothing, and a correction is a primary row that supersedes the previous one — so a
+ * capture corrected twice has three primary rows and exactly one of them is current: the one
+ * nothing supersedes. Reading `is_primary` alone would show a corrected destination as still
+ * standing, beside the correction.
+ */
+async function readLinks(
+  tx: DbTx,
+  ctx: RequestContext,
+  projectId: string,
+  captureId: string | null,
+): Promise<Map<string, LooseLinkEntry[]>> {
+  const rows = await tx.execute<{
+    id: string;
+    loose_capture_id: string;
+    link_kind: LooseCaptureLinkKind;
+    parcel_id: string | null;
+    parcel_code: string | null;
+    road_label: string | null;
+    is_primary: boolean;
+    reason: string;
+    linked_at: Date | string;
+    linked_by_name: string | null;
+    supersedes_link_id: string | null;
+    superseded_by_link_id: string | null;
+  }>(sql`
+    select l.id,
+           l.loose_capture_id,
+           l.link_kind,
+           l.parcel_id,
+           p.parcel_code,
+           l.road_label,
+           l.is_primary,
+           l.reason,
+           l.linked_at,
+           u.name as linked_by_name,
+           l.supersedes_link_id,
+           (select s.id from app.field_loose_capture_link s
+             where s.tenant_id = l.tenant_id and s.supersedes_link_id = l.id
+             limit 1) as superseded_by_link_id
+      from app.field_loose_capture_link l
+      left join app.parcel p on p.tenant_id = l.tenant_id and p.id = l.parcel_id
+      left join app."user" u on u.id = l.linked_by_user_id
+     where l.tenant_id = ${ctx.tenantId} and l.project_id = ${projectId}
+       ${captureId === null ? sql`` : sql`and l.loose_capture_id = ${captureId}`}
+     order by l.linked_at, l.id
+  `);
+
+  const byCapture = new Map<string, LooseLinkEntry[]>();
+  for (const row of rows.rows) {
+    const entry: LooseLinkEntry = {
+      linkId: row.id,
+      kind: row.link_kind,
+      // A parcel is named by its code — an identifier a reader uses, never its uuid. A road is
+      // named by the words that were recorded for it.
+      label: row.link_kind === "PARCEL" ? (row.parcel_code ?? "") : (row.road_label ?? ""),
+      parcelId: row.parcel_id,
+      isPrimary: row.is_primary,
+      reason: row.reason,
+      linkedAt: asIso(row.linked_at),
+      linkedByName: row.linked_by_name,
+      supersedesLinkId: row.supersedes_link_id,
+      supersededByLinkId: row.superseded_by_link_id,
+      live: row.is_primary && row.superseded_by_link_id === null,
+    };
+    const list = byCapture.get(row.loose_capture_id);
+    if (list) list.push(entry);
+    else byCapture.set(row.loose_capture_id, [entry]);
+  }
+  return byCapture;
+}
+
+/** The domain's reading, over the live links only. */
+function stateOf(links: ReadonlyArray<LooseLinkEntry>): LooseCaptureLinkState {
+  return readLinkState(
+    links.filter((link) => link.live).map((link) => ({ linkKind: link.kind, isPrimary: true })),
+  );
+}
+
+function toSummary(row: RawCaptureRow, links: ReadonlyArray<LooseLinkEntry>): LooseCaptureSummary {
+  const live = links.find((link) => link.live) ?? null;
+  return {
+    captureId: row.id,
+    folio: row.folio,
+    instrumentName: row.instrument_name,
+    versionLabel: row.version_label,
+    capturedByUserId: row.captured_by_user_id,
+    capturedByName: row.captured_by_name,
+    occurredOn: row.occurred_on,
+    createdAt: asIso(row.created_at),
+    placeReference: row.place_reference,
+    communityLabel: row.community_label,
+    suggestedRoadLabel: row.suggested_road_label,
+    responseStatus: (row.response_status as InstanceStatus | null) ?? null,
+    answerCount: Number(row.answer_count ?? 0),
+    linkState: stateOf(links),
+    destination: live ? { kind: live.kind, label: live.label, parcelId: live.parcelId } : null,
+    provenanceId: row.provenance_id,
+  };
+}
+
+function asIso(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+/**
+ * A unique violation on the one-live-primary index, told apart from every other write failure.
+ *
+ * Matched on the index name rather than on the message, and only on the index name: any other
+ * unique violation is a bug and is rethrown rather than reported to a person as a conflict they
+ * could resolve.
+ */
+function isOnePrimaryConflict(error: unknown): boolean {
+  const candidate = error as { code?: string; constraint?: string; cause?: unknown } | null;
+  if (!candidate) return false;
+  if (candidate.code === "23505" && candidate.constraint === ONE_PRIMARY_INDEX) return true;
+  const cause = candidate.cause as { code?: string; constraint?: string } | undefined;
+  return cause?.code === "23505" && cause.constraint === ONE_PRIMARY_INDEX;
+}
+
+const ONE_PRIMARY_INDEX = "field_loose_capture_one_primary_idx";
+
+function requireProject(ctx: RequestContext): string {
+  if (ctx.projectId === null) throw new NotFound("this action needs a project context");
+  return ctx.projectId;
+}

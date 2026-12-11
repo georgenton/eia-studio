@@ -1,0 +1,172 @@
+/* Encuestas por vincular: one list, one detail, one four-step form. Tokens only. */
+.surface {
+  display: grid;
+  gap: var(--eia-space-5);
+}
+
+/* A capture per row: folio and context on the left, state and counts on the right. */
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--eia-space-3);
+  align-items: start;
+  padding: var(--eia-space-3) 0;
+  border-top: 1px solid var(--eia-hairline);
+}
+.row:first-of-type {
+  border-top: none;
+}
+.folio {
+  font-family: var(--eia-font-mono);
+  font-size: var(--eia-size-mono);
+  color: var(--eia-ink);
+}
+.muted {
+  color: var(--eia-text-muted);
+  font-size: var(--eia-size-body);
+}
+.note {
+  color: var(--eia-text-muted);
+  font-size: var(--eia-size-label);
+  margin: 0;
+  max-width: 68ch;
+}
+.right {
+  display: grid;
+  justify-items: end;
+  gap: var(--eia-space-1);
+  text-align: right;
+}
+.link {
+  color: var(--eia-accent);
+}
+
+/* The context as it was captured, and the answers, as labelled pairs. */
+.pairs {
+  display: grid;
+  grid-template-columns: minmax(12ch, 22ch) 1fr;
+  gap: var(--eia-space-2) var(--eia-space-4);
+  margin: 0;
+}
+.pairs dt {
+  font-size: var(--eia-size-label);
+  letter-spacing: var(--eia-tracking-label);
+  text-transform: uppercase;
+  color: var(--eia-text-muted);
+}
+.pairs dd {
+  margin: 0;
+  color: var(--eia-ink);
+}
+
+/* The history: one entry per decision, oldest first, superseded ones included. */
+.history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--eia-space-3);
+}
+.entry {
+  padding-left: var(--eia-space-4);
+  border-left: 2px solid var(--eia-hairline);
+}
+.entryLive {
+  border-left-color: var(--eia-accent);
+}
+.entryHead {
+  display: flex;
+  gap: var(--eia-space-2);
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.reason {
+  color: var(--eia-text-secondary);
+  font-size: var(--eia-size-body);
+  margin: var(--eia-space-1) 0 0;
+  max-width: 68ch;
+}
+
+/* The four steps. A list of what is being decided, not a progress bar. */
+.steps {
+  display: flex;
+  gap: var(--eia-space-2);
+  flex-wrap: wrap;
+  margin: 0 0 var(--eia-space-3);
+  padding: 0;
+  list-style: none;
+  font-size: var(--eia-size-label);
+  color: var(--eia-text-muted);
+}
+.stepCurrent {
+  color: var(--eia-ink);
+}
+.field {
+  display: grid;
+  gap: var(--eia-space-1);
+  font-size: var(--eia-size-body);
+  margin-bottom: var(--eia-space-3);
+  max-width: 48ch;
+}
+.select,
+.input,
+.textarea {
+  font: inherit;
+  color: var(--eia-ink);
+  background: var(--eia-surface);
+  border: 1px solid var(--eia-border);
+  border-radius: var(--eia-radius-control);
+  padding: 6px 8px;
+  max-width: 100%;
+}
+.textarea {
+  min-height: 72px;
+  width: 100%;
+}
+.choice {
+  display: flex;
+  gap: var(--eia-space-2);
+  align-items: baseline;
+  margin-bottom: var(--eia-space-2);
+  font-size: var(--eia-size-body);
+}
+.controls {
+  display: flex;
+  gap: var(--eia-space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.primary,
+.secondary {
+  font: inherit;
+  border-radius: var(--eia-radius-control);
+  padding: 7px 14px;
+  cursor: pointer;
+}
+.primary {
+  background: var(--eia-accent);
+  color: var(--eia-surface);
+  border: 1px solid var(--eia-accent);
+}
+.primary:disabled,
+.secondary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.secondary {
+  background: var(--eia-surface);
+  color: var(--eia-accent);
+  border: 1px solid var(--eia-border);
+}
+.ok {
+  color: var(--eia-ok);
+  font-size: var(--eia-size-body);
+}
+.error {
+  color: var(--eia-crit-text);
+  font-size: var(--eia-size-body);
+}
+.help {
+  color: var(--eia-text-muted);
+  font-size: var(--eia-size-label);
+}
