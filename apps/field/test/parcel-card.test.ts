@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { cardStateOf, groupByParcel, hasUnidentifiedParcel } from "../src/core/parcel-cards";
 import { LOOSE_CATALOGUES } from "../src/core/loose-copy";
-import type { LocalAssignmentRow } from "../src/db/repo";
+import { countPendingWork } from "../src/core/project-switch";
+import { applyAssignments, listAssignments, type LocalAssignmentRow } from "../src/db/repo";
+import { summarisePendingWork } from "../src/db/repo-v4";
+import { openTestDatabase, type LocalTestDatabase } from "./support/local-db";
 
 /**
  * *Mi trabajo* is a list of **predios**, and this is the arithmetic that makes it one.
@@ -192,5 +195,75 @@ describe("the card's own state", () => {
     expect(cards[0]!.sheets[0]!.state).toBe("NEEDS_ATTENTION");
     expect(cards[0]!.sheets[0]!.action).toBe("REVIEW");
     expect(cards[0]!.sheets[0]!.revoked).toBe(true);
+  });
+});
+
+describe("the same two predios, written through the repository", () => {
+  let database: LocalTestDatabase;
+  const CAMPAIGN = randomUUID();
+  const VERSION = randomUUID();
+  const A = randomUUID();
+  const B = randomUUID();
+
+  const packed = (parcelId: string, parcelCode: string) => ({
+    id: randomUUID(),
+    parcel: { parcelId, parcelCode, sectorLabel: null, chainageLabel: null, side: null },
+    status: "PENDING" as const,
+    openVisitId: null,
+    instanceId: null,
+    instanceStatus: null,
+    revision: 1,
+    correction: null,
+  });
+
+  beforeEach(async () => {
+    database = openTestDatabase();
+    await database.db.runAsync(
+      `insert into field_pack (id, tenant_slug, project_slug, project_name, locality, campaign_id,
+         campaign_name, survey_version_id, survey_version_label, technician_user_id,
+         technician_email, issued_at, expires_at, validity_basis, cursor, payload)
+       values (1, 't', 'p', 'Proyecto', null, ?, 'Afectaciones', ?, 'v1', ?, 'a@b.c',
+               '2026-12-11T00:00:00.000Z', '2026-12-18T00:00:00.000Z', 'session', '0', '{}')`,
+      CAMPAIGN,
+      VERSION,
+      randomUUID(),
+    );
+    // The three delivered sheets of the two predios, as three instrument-scoped writes — which is
+    // how the pull writes them (migración 0065).
+    for (const instrumentName of [
+      "Afectaciones y adquisición de tierras",
+      "Análisis de precio comercial",
+      "Servicios ecosistémicos",
+    ]) {
+      await applyAssignments(database.db, [packed(A, "021"), packed(B, "022")], [], {
+        campaignId: randomUUID(),
+        surveyVersionId: randomUUID(),
+        instrumentName,
+      });
+    }
+  });
+
+  afterEach(() => database.close());
+
+  it("are two cards, six accesses, no survey instance and nothing pending", async () => {
+    const cards = groupByParcel(await listAssignments(database.db));
+    expect(cards).toHaveLength(2);
+    expect(cards.flatMap((card) => card.sheets)).toHaveLength(6);
+
+    /*
+     * **Zero local survey instances.** A `local_survey` row is written by *Iniciar visita* and by
+     * nothing else, so six available sheets are six rows of nothing. Asserted against the
+     * database rather than reasoned about, because this is the property that keeps a freshly
+     * assigned predio out of every pending figure.
+     */
+    const surveys = await database.db.getAllAsync<{ id: string }>("select id from local_survey");
+    expect(surveys).toHaveLength(0);
+    const visits = await database.db.getAllAsync<{ id: string }>("select id from local_visit");
+    expect(visits).toHaveLength(0);
+
+    // And nothing is owed, by the same arithmetic the chip, the badge and the sign-out guard read.
+    const pending = await summarisePendingWork(database.db);
+    expect(countPendingWork(pending)).toBe(0);
+    expect(cards.map((card) => card.owed)).toEqual([0, 0]);
   });
 });
