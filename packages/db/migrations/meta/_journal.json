@@ -463,6 +463,13 @@
       "when": 1796914379362,
       "tag": "0065_one_active_campaign_per_instrument",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796914380362,
+      "tag": "0066_loose_capture",
+      "breakpoints": true
     }
   ]
 }

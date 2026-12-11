@@ -515,6 +515,134 @@ export const fieldVisit = app.table(
 );
 
 /* ---------------------------------------------------------------------------------------------
+ * An interview that exists before its destination does
+ * ------------------------------------------------------------------------------------------ */
+
+export const looseCaptureLinkKind = app.enum("loose_capture_link_kind", ["ROAD", "PARCEL"]);
+
+/**
+ * A survey captured at an assembly held before the cartography arrived (ADR, migration 0066).
+ *
+ * Field work in this product was handed out parcel by parcel, so a ficha needed an assignment, an
+ * assignment needed a parcel and a campaign, and a campaign needed at least one assignment before
+ * it could be activated. At a meeting convened before any of those exist, the interview still
+ * happens — and this is where it goes, rather than into a parcel somebody invented to hold it.
+ *
+ * **The folio and the id are two things.** The id is a UUID the device mints at the moment of
+ * intent, offline and once. The folio is its readable form, derived from that same id so nobody
+ * has to ask a server for a number: a folio the server assigned would not exist while the phone is
+ * in airplane mode, which is exactly when it has to be read out loud.
+ *
+ * Nothing here points at a road or a parcel. `suggestedRoadLabel` is what the technician wrote
+ * down, and writing a road's name does not make a road exist. Territorial links are
+ * {@link fieldLooseCaptureLink}, they can be zero, and they arrive later.
+ *
+ * Closes TD-139: the ecosystem-services form asks about a *community*, not a parcel, so publishing
+ * it did not make it capturable.
+ */
+export const fieldLooseCapture = app.table(
+  "field_loose_capture",
+  {
+    id: uuid("id").primaryKey(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    folio: text("folio").notNull(),
+    surveyVersionId: uuid("survey_version_id").notNull(),
+    capturedByUserId: uuid("captured_by_user_id").notNull(),
+    placeReference: text("place_reference"),
+    communityLabel: text("community_label"),
+    suggestedRoadLabel: text("suggested_road_label"),
+    occurredOn: date("occurred_on", { mode: "string" }),
+    notes: text("notes"),
+    provenanceId: uuid("provenance_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("field_loose_capture_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("field_loose_capture_folio_key").on(t.tenantId, t.projectId, t.folio),
+    foreignKey({
+      name: "field_loose_capture_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "field_loose_capture_version_fk",
+      columns: [t.tenantId, t.surveyVersionId],
+      foreignColumns: [surveyVersion.tenantId, surveyVersion.id],
+    }),
+    foreignKey({
+      name: "field_loose_capture_provenance_fk",
+      columns: [t.tenantId, t.provenanceId],
+      foreignColumns: [provenanceRecord.tenantId, provenanceRecord.id],
+    }),
+    foreignKey({
+      name: "field_loose_capture_author_fk",
+      columns: [t.capturedByUserId],
+      foreignColumns: [user.id],
+    }),
+    index("field_loose_capture_author_idx").on(
+      t.tenantId,
+      t.projectId,
+      t.capturedByUserId,
+      t.createdAt,
+    ),
+  ],
+);
+
+/**
+ * Where a loose capture turned out to belong — zero, one or several places.
+ *
+ * A community interview serves several parcels and is not duplicated for each: references are
+ * added to it. Append-only by grant **and** trigger, because the author and the original place are
+ * part of the datum: correcting a wrong destination is another row that supersedes, never a
+ * rewrite. One live primary link per capture, so two coordinators linking at once produce a
+ * visible conflict rather than two silent destinations.
+ *
+ * Linking is not delivering, and it never evidences that anybody visited a home.
+ */
+export const fieldLooseCaptureLink = app.table(
+  "field_loose_capture_link",
+  {
+    id: uuid("id").primaryKey(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    looseCaptureId: uuid("loose_capture_id").notNull(),
+    linkKind: looseCaptureLinkKind("link_kind").notNull(),
+    parcelId: uuid("parcel_id"),
+    roadLabel: text("road_label"),
+    isPrimary: boolean("is_primary").notNull().default(false),
+    supersedesLinkId: uuid("supersedes_link_id"),
+    linkedByUserId: uuid("linked_by_user_id").notNull(),
+    reason: text("reason").notNull(),
+    linkedAt: timestamp("linked_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("field_loose_capture_link_tenant_id_id_key").on(t.tenantId, t.id),
+    foreignKey({
+      name: "field_loose_capture_link_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "field_loose_capture_link_capture_fk",
+      columns: [t.tenantId, t.looseCaptureId],
+      foreignColumns: [fieldLooseCapture.tenantId, fieldLooseCapture.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "field_loose_capture_link_parcel_fk",
+      columns: [t.tenantId, t.parcelId],
+      foreignColumns: [parcel.tenantId, parcel.id],
+    }),
+    foreignKey({
+      name: "field_loose_capture_link_actor_fk",
+      columns: [t.linkedByUserId],
+      foreignColumns: [user.id],
+    }),
+    index("field_loose_capture_link_capture_idx").on(t.tenantId, t.looseCaptureId, t.linkedAt),
+  ],
+);
+
+/* ---------------------------------------------------------------------------------------------
  * Responses
  * ------------------------------------------------------------------------------------------ */
 
@@ -524,7 +652,13 @@ export const surveyInstance = app.table(
     id: uuid("id").primaryKey(),
     tenantId: uuid("tenant_id").notNull(),
     projectId: uuid("project_id").notNull(),
-    assignmentId: uuid("assignment_id").notNull(),
+    /**
+     * One of these two, never both and never neither — `survey_instance_single_anchor` says so in
+     * the database. A ficha captured against an assignment keeps the assignment it always had; an
+     * interview held at an assembly before any cartography existed hangs from its own folio.
+     */
+    assignmentId: uuid("assignment_id"),
+    looseCaptureId: uuid("loose_capture_id"),
     visitId: uuid("visit_id"),
     surveyVersionId: uuid("survey_version_id").notNull(),
     respondentUserId: uuid("respondent_user_id").notNull(),
@@ -535,20 +669,23 @@ export const surveyInstance = app.table(
     createdAt: createdAt(),
   },
   (t) => [
-    /**
-     * One response per assignment per version. The invariant that makes a double-submit a no-op
-     * rather than a second household: a retried request finds the row it already wrote.
+    /*
+     * One response per assignment per version — the invariant that makes a double-submit a no-op
+     * rather than a second household. Since migration 0066 it is a **partial** unique index
+     * (`WHERE assignment_id IS NOT NULL`) with a twin for `loose_capture_id`, because a constraint
+     * cannot be partial and a null assignment would otherwise stop being unique at all. Both live
+     * in reviewed SQL, like every other partial index in this schema.
      */
-    unique("survey_instance_assignment_version_key").on(
-      t.tenantId,
-      t.assignmentId,
-      t.surveyVersionId,
-    ),
     unique("survey_instance_tenant_id_id_key").on(t.tenantId, t.id),
     foreignKey({
       name: "survey_instance_assignment_fk",
       columns: [t.tenantId, t.assignmentId],
       foreignColumns: [fieldAssignment.tenantId, fieldAssignment.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "survey_instance_loose_capture_fk",
+      columns: [t.tenantId, t.looseCaptureId],
+      foreignColumns: [fieldLooseCapture.tenantId, fieldLooseCapture.id],
     }).onDelete("cascade"),
     foreignKey({
       name: "survey_instance_visit_fk",
