@@ -42,6 +42,7 @@ involves a real person.
 |---|---|
 | **What** | An S3-compatible bucket, then six variables on **both** the Vercel project and the Railway worker |
 | **Why** | Without it no document can be uploaded and **no photograph can leave a phone**. The product reports `NOT_CONFIGURED` and refuses to fall back to anything temporary, deliberately |
+| **Status** | **Staging: done, 11 Dec 2026** — Cloudflare R2 `syntavera-eia-staging`, verified by a photograph that travelled from an Android handset to the bucket and back to the workspace. One gap remains there: the bucket needs a CORS rule for `https://eia-staging.syntavera.dev` before a **browser** can upload (TD-150). **Production: still to do.** |
 | **Blocks** | Documents, extraction, citations, the Quality Gate's evidence, AI document review, field photographs, template upload, generated deliverables |
 | **Needs** | An account (Cloudflare R2 recommended — zero egress) and a **least-privilege** key for one bucket. Settings are in `docs/PRODUCTION_INFRASTRUCTURE_DECISION.md` §4a: private, versioning on, no lifecycle that expires current versions |
 | **Evidence** | Upload a PDF on *Documentos* → it reads **En cola** → the worker makes it **Listo** with passages → *Descargar original* returns the file → `audit.log` holds `document.version.download_issued` **with no filename** |
