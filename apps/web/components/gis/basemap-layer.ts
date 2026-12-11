@@ -16,20 +16,77 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 export const BASEMAP_SOURCE_ID = "reference-basemap";
 export const BASEMAP_LAYER_ID = "reference-basemap-tiles";
 
-/** The project layer the background must stay underneath, whichever of them exists. */
-const BOTTOM_PROJECT_LAYER = [
-  "influence-fill",
-  "influence-line",
-  "parcels-fill",
-  "parcels-line",
-  "alignment-halo",
-  "alignment-line",
-  "parcels-selected-halo",
-  "parcels-selected",
-];
+/**
+ * The project layer the background must stay underneath — asked of the style, not listed here.
+ *
+ * This **was** a hand-written list of layer ids, and the list was wrong. It held the Explorer's
+ * layers and none of the parcel sheet's: `neighbours-fill`, `neighbours-line`, `parcel-fill`,
+ * `parcel-halo`, `parcel-line` were all absent. So on a parcel's own map the search found
+ * `alignment-halo` when the project had an alignment — inserting the raster *above* the neighbours
+ * and the parcel — and found **nothing at all** when it did not, which makes `addLayer` append:
+ * the provider's imagery on top of the polygon the whole screen exists to show.
+ *
+ * Adding the five missing ids would have fixed today and broken again at the next layer somebody
+ * adds, silently and in the one direction that matters. So the question is asked of the map
+ * instead: every one of these maps builds its style as a `background` layer followed by the
+ * project's layers in z-order, and the raster is inserted before the first of them. "The first
+ * layer that is neither the neutral ground nor the background itself" is therefore exactly the
+ * lowest project layer, on all three surfaces, and stays correct without being maintained.
+ *
+ * The resulting order is the one the surfaces promise: neutral ground, provider imagery, areas of
+ * influence, parcels and neighbours, alignment, the selected parcel's halo and limits, and the
+ * informative layers above everything.
+ */
+const NOT_PROJECT_LAYERS = new Set(["background", BASEMAP_LAYER_ID]);
 
 function firstProjectLayer(map: MapLibreMap): string | undefined {
-  return BOTTOM_PROJECT_LAYER.find((id) => map.getLayer(id));
+  const layers = map.getStyle?.()?.layers ?? [];
+  return layers.find((layer) => !NOT_PROJECT_LAYERS.has(layer.id))?.id;
+}
+
+/**
+ * Tie one map instance to one background selection, and untie it cleanly.
+ *
+ * Two defects live here, and both are about *identity*: which map, and which request.
+ *
+ * **Which map.** The background used to be applied through a ref that the map-building effect
+ * nulled in its own cleanup. Narrowing that effect's dependencies — the right fix for the
+ * flicker — meant a rebuilt map (a new `view`, a different parcel) came up with the ref empty and
+ * **no background at all**: the style loaded, the `load` handler called nothing, and the reader
+ * got the neutral ground with no way to ask again except to change the selection by hand.
+ * Binding is now an effect that depends on the map's own identity, so a new instance gets a new
+ * binding.
+ *
+ * **Which request.** `apply` probes the provider over the network and returns an abort function.
+ * Both callers threw that function away, so a slow answer arrived after the reader had moved on
+ * and overwrote what they had chosen: ask for *Mapa*, switch to *Satélite* while it is in flight,
+ * and the late *Mapa* reply would paint streets under a selector that said satellite. The same
+ * race could bring a background back after *Sin fondo*, or take a working one away when the
+ * abandoned request turned out to be a 403. Returning the abort function from the binding means
+ * the last selection always wins, because every earlier one is cancelled.
+ *
+ * `built` exists because MapLibre's `load` fires once and never again: a map that has already
+ * loaded must be applied to now, and one that has not must wait. One path either way — never
+ * both, which would attach the background twice on first paint.
+ */
+export function bindBasemap(
+  map: MapLibreMap,
+  node: HTMLElement,
+  built: boolean,
+  apply: (map: MapLibreMap, node: HTMLElement) => () => void,
+): () => void {
+  let cancel: (() => void) | undefined;
+  const start = (): void => {
+    cancel = apply(map, node);
+  };
+
+  if (built) start();
+  else map.once("load", start);
+
+  return () => {
+    map.off("load", start);
+    cancel?.();
+  };
 }
 
 export function detachBasemap(map: MapLibreMap): void {
@@ -49,9 +106,35 @@ export function attachBasemap(
   catalogue: BasemapCatalogue,
   mode: BasemapMode,
 ): BasemapTileSource | null {
-  detachBasemap(map);
   const source = basemapSourceFor(catalogue, mode);
-  if (!source) return null;
+  if (!source) {
+    detachBasemap(map);
+    return null;
+  }
+
+  /*
+   * Already showing exactly this? Then do nothing at all.
+   *
+   * The dependency fix in `parcel-map.tsx` is what stopped this function being called on every
+   * render; this is the second line, and it is the one that makes a repeat call *harmless* rather
+   * than merely rare. Removing a raster layer and adding it back is a visible flash of the neutral
+   * ground even when the tiles are warm in the browser's cache, so "attach the background that is
+   * already attached" must not be a redraw — it must be nothing.
+   *
+   * Compared by the tile template, which is what actually determines the picture: the mode alone
+   * would not notice a provider or key change, and MapLibre keeps no record of why a source was
+   * added.
+   */
+  const existing = map.getSource(BASEMAP_SOURCE_ID);
+  if (map.getLayer(BASEMAP_LAYER_ID) && existing) {
+    const attached = (existing as { tiles?: ReadonlyArray<string> }).tiles ?? [];
+    const same =
+      attached.length === source.tiles.length &&
+      attached.every((url, index) => url === source.tiles[index]);
+    if (same) return source;
+  }
+
+  detachBasemap(map);
 
   map.addSource(BASEMAP_SOURCE_ID, {
     type: "raster",

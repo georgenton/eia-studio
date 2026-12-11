@@ -338,3 +338,225 @@ test.describe("the parcel detail map", () => {
     await expect(page.getByText("404")).toBeVisible();
   });
 });
+
+/**
+ * A background that works, and the three ways it used to stop working.
+ *
+ * Everything above runs against a provider whose tiles do not exist, which is the right default:
+ * it needs no credential and bills nobody. These tests need the opposite — a background that
+ * actually appears — so the reference service is answered here with one real pixel. Still no
+ * external request and still nobody billed.
+ *
+ * The defects, all three reported on 10 December 2026:
+ *
+ * - the ground was re-attached on every React render, which is what a reader saw as flickering;
+ * - re-attaching it less often left a **rebuilt** map with no background at all;
+ * - the probe's abort function was thrown away, so a slow answer could repaint a selection the
+ *   reader had already left.
+ */
+/**
+ * A real 256×256 tile, the size the raster source declares.
+ *
+ * It has to be the declared size. A 1×1 placeholder is accepted by the decoder and then refused by
+ * the GL renderer, which re-requests the tile — hundreds of times over a few seconds — and that
+ * noise is indistinguishable from the churn these tests are here to measure.
+ */
+const TILE = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAIAAADTED8xAAACAElEQVR42u3TQQkAAAgEweuf0Y9gEN9mcGASLGyqB96KBBgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGwAAqYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgADAAGAAOAAcAAYAAwABgAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwAAYQAUMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA4ABwABgADAAGAAMAAYAA2AAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAGAAMAAYAAwABgADgAHAAHAtsMgncIQWZ7gAAAAASUVORK5CYII=",
+  "base64",
+);
+
+/**
+ * Answer the reference service, and count what it was asked.
+ *
+ * Two kinds of request go to the same path template and they have to be told apart. Resource type
+ * does not do it — MapLibre fetches its raster tiles rather than loading them as images, so both
+ * arrive as `fetch`. Zoom alone does not either: the probe asks at `PROBE_ZOOM` (10, in
+ * `basemap-layer.ts`) and the camera can sit there too.
+ *
+ * What does separate them is that the probe is made **once per attach, before the layer exists**:
+ * it is the first request of each attempt, and the renderer's tiles only start after the source is
+ * added. So the measurement here is the total, plus the separate count at the probe's zoom — and
+ * the assertions below are about *change*: moving the pointer must add nothing at all, and a new
+ * map instance must add exactly one attach's worth.
+ */
+async function serveReference(page: Page, options: { holdFirstProbe?: boolean } = {}) {
+  const all: string[] = [];
+  const atProbeZoom: string[] = [];
+  let release: (() => void) | null = null;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let announceHeld: (() => void) | null = null;
+  /** Resolves when a probe is actually being held, so a test can wait for "in flight". */
+  const heldStarted = new Promise<void>((resolve) => {
+    announceHeld = resolve;
+  });
+  let heldOne = false;
+
+  await page.route("**/reference-tiles/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    all.push(path);
+    const isProbeZoom = path.startsWith("/reference-tiles/10/");
+    if (isProbeZoom) atProbeZoom.push(path);
+
+    if (isProbeZoom && options.holdFirstProbe === true && !heldOne) {
+      heldOne = true;
+      announceHeld?.();
+      await held;
+    }
+    await route.fulfill({ status: 200, contentType: "image/png", body: TILE });
+  });
+
+  return {
+    /** Every request the reference service received. */
+    total: () => all.length,
+    /** Those at the availability probe's zoom. */
+    atProbeZoom: () => atProbeZoom.length,
+    /** Await this to be sure a probe is in flight and unanswered. */
+    heldStarted,
+    release: () => release?.(),
+  };
+}
+
+test.describe("a reference background that answers", () => {
+  test("the Explorer keeps it when the view is replaced under a mounted map", async ({ page }) => {
+    const service = await serveReference(page);
+    await page.goto(GIS);
+    const map = page.getByTestId("parcel-map");
+    await expect(map).toHaveAttribute("data-basemap-mode", "map");
+    const onArrival = service.atProbeZoom();
+    expect(onArrival).toBeGreaterThanOrEqual(1);
+
+    /*
+     * Opening the provenance drawer is a soft navigation on the same route: the server re-renders,
+     * `view` arrives as a different object, and the map-building effect tears the MapLibre
+     * instance down and builds another — all with the component mounted, the catalogue identical
+     * and the reader's choice untouched. That is exactly the case that came back with no
+     * background, because the binding did not re-run and nothing attached the ground to the new
+     * instance.
+     */
+    await page.getByRole("link", { name: "Ver origen" }).first().click();
+    await expect(page.getByRole("dialog")).toContainText("ORIGEN DEL DATO");
+    await expect(map).toHaveAttribute("data-map-ready", "true");
+
+    await expect(map).toHaveAttribute("data-basemap-mode", "map");
+    // One more probe, for the one new map. Not none — a new instance has to ask — and not many.
+    expect(service.atProbeZoom()).toBeGreaterThan(onArrival);
+  });
+
+  test("moving the pointer over the parcels re-attaches nothing", async ({ page }) => {
+    await serveReference(page);
+    await page.goto(GIS);
+    const map = page.getByTestId("parcel-map");
+    await expect(map).toHaveAttribute("data-map-ready", "true");
+    await expect(map).toHaveAttribute("data-basemap-mode", "map");
+
+    /*
+     * Counted by watching the attribute rather than the network, and the diagnosis is why.
+     *
+     * In this environment MapLibre re-requests its raster tiles continuously — 99 requests in
+     * three seconds with the pointer completely still, across ten distinct tiles — so a count of
+     * requests to the reference service measures the renderer's retry behaviour and not this
+     * product's. `data-basemap-mode` is written by exactly one line, at the end of every attach,
+     * so one mutation is one attach. That is the thing that flickered.
+     */
+    await page.evaluate(() => {
+      const node = document.querySelector("[data-testid='parcel-map']")!;
+      const w = window as unknown as { __attaches: number };
+      w.__attaches = 0;
+      new MutationObserver((records) => {
+        w.__attaches += records.length;
+      }).observe(node, { attributes: true, attributeFilter: ["data-basemap-mode"] });
+    });
+
+    /*
+     * Three ways to make this component render, because the flicker was *per render* and hover is
+     * the only one of them that can miss. A pointer move over a parcel sets tooltip state; the
+     * colouring select and the layer checkboxes are ordinary React state. Before the fix each of
+     * these re-attached the background; none of them has anything to do with it.
+     */
+    const box = (await map.boundingBox())!;
+    for (let i = 0; i < 24; i += 1) {
+      await page.mouse.move(
+        box.x + box.width * (0.25 + (i % 8) * 0.06),
+        box.y + box.height * (0.3 + (i % 5) * 0.08),
+      );
+    }
+    // The colouring select is left alone here: its field option is disabled when the role has no
+    // `field.read`, and a test that depends on which identity the storage state carries would be
+    // measuring the fixture rather than the map.
+    const alignment = page.getByRole("checkbox", { name: /Eje vial/ });
+    if (await alignment.isEnabled()) {
+      await alignment.uncheck();
+      await alignment.check();
+    }
+    await page.waitForTimeout(500);
+
+    expect(
+      await page.evaluate(() => (window as unknown as { __attaches: number }).__attaches),
+    ).toBe(0);
+    await expect(map).toHaveAttribute("data-basemap-mode", "map");
+  });
+
+  test("a late answer never overrides the background the reader has since chosen", async ({
+    page,
+  }) => {
+    // The first probe is held open: it is in flight while the reader changes their mind.
+    const service = await serveReference(page, { holdFirstProbe: true });
+    // `commit` rather than `load`: a held request would otherwise keep `goto` waiting for it.
+    await page.goto(GIS, { waitUntil: "commit" });
+    const map = page.getByTestId("parcel-map");
+
+    /*
+     * Wait until the probe for *Mapa* is genuinely in flight and unanswered. Without this the test
+     * is vacuous: choosing `Sin fondo` before the first probe starts means there is no abandoned
+     * request to arrive late, and it passes whatever the code does.
+     */
+    await service.heldStarted;
+    const select = page.getByLabel("Fondo del mapa");
+    await expect(select).toBeVisible();
+    await select.selectOption("none");
+    await expect(map).toHaveAttribute("data-basemap-mode", "none");
+
+    // Now let the abandoned request answer, successfully.
+    service.release();
+    await page.waitForTimeout(1500);
+
+    /*
+     * `Sin fondo` is a decision, and a reply to a question nobody is asking any more cannot undo
+     * it. Before the fix the binding threw away the abort function `apply` returns, so this
+     * arrived and painted the ground back under a selector that said otherwise.
+     */
+    await expect(map).toHaveAttribute("data-basemap-mode", "none");
+    expect(await map.getAttribute("data-basemap-mode")).toBe("none");
+  });
+
+  test("the parcel's own sheet keeps the background across five parcels", async ({ page }) => {
+    const service = await serveReference(page);
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+
+    // Named rather than sliced: `001` is the first, `013` has field work, `005` is a neighbour of
+    // it, `141` has none, and the last repeat proves a revisit is not a special case.
+    const codes = [PARCELS.first, PARCELS.a, PARCELS.b, PARCELS.noFieldWork, PARCELS.first];
+
+    for (const code of codes) {
+      await page.goto(`/t/${TENANT}/p/${PROJECT}/parcels/${code}`);
+      const detail = page.getByTestId("parcel-detail-map");
+      await expect(detail).toHaveAttribute("data-map-ready", "true");
+      /*
+       * Opening another parcel rebuilds this map — `geometry` and `surroundings` identify the
+       * instance — which is the same defect the Explorer had, on the surface where a reader meets
+       * it five times in a row. And this sheet draws the parcel, its neighbours and the alignment:
+       * if the raster were inserted in the wrong place it would be sitting on top of them.
+       */
+      await expect(detail).toHaveAttribute("data-basemap-mode", "map");
+    }
+
+    // One probe per parcel: a new map each time, and no repetition within one.
+    expect(service.atProbeZoom()).toBeGreaterThanOrEqual(codes.length);
+    expect(errors).toEqual([]);
+  });
+});

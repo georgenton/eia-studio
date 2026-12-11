@@ -16,8 +16,8 @@ import {
   NorthIndicator,
   SHARED_MAP_OPTIONS,
   useBasemap,
-  useLatest,
 } from "./basemap-chrome";
+import { bindBasemap } from "./basemap-layer";
 import { ensureMapWorker, keepMapSized, removeMapFromTabOrder } from "./inert-map";
 
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -83,7 +83,6 @@ export function ParcelGeometryMap({
   const mapRef = useRef<InstanceType<typeof MapLibreMap> | null>(null);
   const [centre, setCentre] = useState<{ lon: number; lat: number } | null>(null);
   const basemapState = useBasemap(basemap);
-  const applyRef = useLatest(basemapState.apply);
   const builtRef = useRef(false);
 
   const openingBounds = surroundings?.contextBounds ?? bounds;
@@ -216,7 +215,10 @@ export function ParcelGeometryMap({
       node.dataset["mapReady"] = "true";
       publish();
       builtRef.current = true;
-      applyRef.current(map, node);
+      // Not applied from here: `bindBasemap` below owns it, so there is one path to the background
+      // and the probe it starts has an owner that can cancel it. Calling `apply` here threw away
+      // the abort function it returns, which is how a slow answer for one parcel could repaint
+      // the next one.
     });
 
     return () => {
@@ -231,18 +233,28 @@ export function ParcelGeometryMap({
     };
     // `geometry` and `surroundings` identify the parcel: navigating between two parcels rebuilds
     // the map, which is what makes the detail independent of having visited the Explorer first.
-  }, [geometry, surroundings, openingBounds, applyRef]);
+  }, [geometry, surroundings, openingBounds]);
 
   /*
    * The background, attached after the project rather than with it — so the geometry is on screen
    * without waiting for tiles, and changing the background re-fetches nothing of the parcel.
    */
+  const applyBasemap = basemapState.apply;
+
   useEffect(() => {
     const map = mapRef.current;
     const node = container.current;
-    if (!map || !node || !builtRef.current) return;
-    return basemapState.apply(map, node);
-  }, [basemapState]);
+    if (!map || !node) return;
+    return bindBasemap(map, node, builtRef.current, applyBasemap);
+    /*
+     * The same binding the Explorer uses, and the dependencies are the parcel's own identity:
+     * `geometry`, `surroundings` and `openingBounds` are what the effect above rebuilds the map
+     * for, so opening another parcel re-binds to the new instance instead of leaving it with no
+     * background. The `builtRef.current` guard that used to stand here is gone — it made the
+     * first mount fall through to nothing and left the `load` handler as a second, uncancellable
+     * path to the same work.
+     */
+  }, [applyBasemap, geometry, surroundings, openingBounds]);
 
   const frame = useCallback((box: readonly [number, number, number, number] | null) => {
     const map = mapRef.current;
