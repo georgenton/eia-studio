@@ -23,6 +23,8 @@ import {
   type ReviewableQuestion,
   buildTerritoryIndex,
   type SurveyVersionStatus,
+  sameAnswerContent,
+  SurveyAlreadySubmittedElsewhere,
 } from "@eia/domain";
 import { EC_TERRITORY } from "@eia/contracts/territory";
 import { and, eq, sql } from "drizzle-orm";
@@ -33,7 +35,7 @@ import { recordAudit } from "../audit/record";
 import { applyCorrectionIfAny } from "./corrections";
 import { withFieldContext } from "./context";
 import { lockProjectForOperationChange } from "./project-operation-lock";
-import { loadSurveyQuestions } from "./read-models";
+import { loadInstanceAnswers, loadSurveyQuestions } from "./read-models";
 
 /**
  * FieldFlow mutations.
@@ -876,6 +878,28 @@ export async function submitSurveyInstance(
     const instance = await ensureInstance(tx, ctx, assignment, input.visitId, projectId);
 
     if (instance.status === "SUBMITTED") {
+      /*
+       * Already submitted — but *by whom, and saying what?*
+       *
+       * Returning "already done" here without looking at what arrived was how a second device's
+       * interview disappeared. Two phones hold the same assignment, both capture offline, the
+       * first syncs and stores a price of 100, the second syncs and sends 250: the instance was
+       * already SUBMITTED, so this returned `alreadySubmitted`, the sync layer turned that into
+       * `applied` + `SUBMITTED`, and the second technician's screen said *enviada* over answers
+       * the server had thrown away. An independent review reproduced exactly that.
+       *
+       * So the content decides. Identical content is a retry — a phone that never heard the reply
+       * to a command it did send — and the honest answer is still *yes, I have it*. Different
+       * content is a **different interview**, and this product does not overwrite an accepted
+       * answer (invariant 9) nor silently drop one: it refuses, names the reason, and the device
+       * keeps its capture for review. Correcting a submitted response is a coordinator's
+       * correction assignment (ADR-038), not a second phone winning a race.
+       */
+      const stored = await loadInstanceAnswers(tx, ctx, instance.id);
+      const incoming = new Map(Object.entries(input.answers));
+      if (!sameAnswerContent(new Map(Object.entries(stored)), incoming)) {
+        throw new SurveyAlreadySubmittedElsewhere(instance.id);
+      }
       return {
         instanceId: instance.id,
         assignmentId: assignment.id,

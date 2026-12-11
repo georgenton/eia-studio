@@ -239,10 +239,10 @@ describe("a device that was in the field when the application was updated", () =
 });
 
 describe("the local database upgrades forward", () => {
-  it("adds migrations 4 to 8, and drops nothing a handset is holding", () => {
-    expect(LOCAL_SCHEMA_VERSION).toBe(8);
+  it("adds migrations 4 to 9, and drops nothing a handset is holding", () => {
+    expect(LOCAL_SCHEMA_VERSION).toBe(9);
     const upgrade = pendingMigrations(3);
-    expect(upgrade.map((m) => m.version)).toEqual([4, 5, 6, 7, 8]);
+    expect(upgrade.map((m) => m.version)).toEqual([4, 5, 6, 7, 8, 9]);
     const sql = upgrade
       .flatMap((m) => m.statements)
       .join("\n")
@@ -263,6 +263,8 @@ describe("the local database upgrades forward", () => {
     expect(sql).toContain("alter table local_media add column location_session");
     // 7 adds the offline map, as a table of its own: nothing existing is touched.
     expect(sql).toContain("create table if not exists local_map");
+    // 9 gives a refused submission somewhere to keep the sentence the server wrote.
+    expect(sql).toContain("alter table local_survey add column last_message");
     /*
      * 8 adds which sheet an assignment is for (migración 0065), and backfills it from the single
      * campaign the device already holds — an `update ... where campaign_id is null`, which fills

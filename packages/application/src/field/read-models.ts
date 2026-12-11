@@ -694,7 +694,12 @@ export async function loadSurveyQuestions(
   }));
 }
 
-async function loadInstanceAnswers(
+/**
+ * Exported because `submitSurveyInstance` needs it to tell a retry from a different capture: the
+ * stored answers have to be read back in the same shape the device sent, so the two can be
+ * compared by content (`answerContentIdentity`).
+ */
+export async function loadInstanceAnswers(
   tx: DbTx,
   ctx: RequestContext,
   instanceId: string,

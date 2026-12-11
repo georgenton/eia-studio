@@ -604,18 +604,24 @@ export async function applyResult(
       row.entityLocalId,
     );
     if (current) {
-      const next = stateForOutcome(current.state as LocalSurveyState, result.outcome);
+      const next = stateForOutcome(current.state as LocalSurveyState, {
+        commandType: row.commandType,
+        outcome: result.outcome,
+        instanceStatus: result.instanceStatus,
+      });
       await db.runAsync(
         `update local_survey
             set server_id = coalesce(?, server_id),
                 state = ?,
                 conflict_reason = coalesce(?, conflict_reason),
+                last_message = coalesce(?, last_message),
                 synced_at = case when ? = 'SYNCED' then ? else synced_at end,
                 updated_at = ?
           where id = ?`,
         result.instanceId,
         next,
         result.conflictReason,
+        result.message,
         next,
         nowIso(),
         nowIso(),

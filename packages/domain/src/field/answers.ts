@@ -242,3 +242,82 @@ export function answerColumnFor(question: SurveyQuestionDefinition): string | nu
     ? null
     : ANSWER_COLUMN_FOR_TYPE[question.type];
 }
+
+/* ---------------------------------------------------------------------------------------------
+ * Content identity — telling a retry apart from a different capture
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * A stable fingerprint of *what a set of answers says*, independent of how it travelled.
+ *
+ * It exists because the server could not previously tell two very different things apart. A phone
+ * that loses the reply to `survey.submit` sends the same command again, and the right answer is
+ * *yes, I already have that, nothing to do*. A **second device** capturing the same assignment
+ * sends a different submission for an instance that is already submitted, and the right answer is
+ * *no — somebody else already filed this interview, and yours says something else*. Both arrived
+ * as "the instance is already SUBMITTED", so both were answered `applied`, and the second device's
+ * answers were discarded while its screen said the survey had been delivered. An independent
+ * review reproduced it with a price of 100 stored and 250 incoming.
+ *
+ * The distinction cannot rest on the phone's clock, its local revision number, or the command id:
+ * a clock can be wrong, a revision counter is per-device and two devices both start at one, and a
+ * reinstall mints new command ids for work that is unchanged. What can be compared is the content.
+ *
+ * Canonical means: only what would actually be stored (`writeAnswers` drops blanks, empty text and
+ * empty option lists, so they are dropped here too), questions in code order, options in code
+ * order, text trimmed, and numbers by value rather than by spelling — `100`, `100.0` and `1e2` are
+ * the same price, and a column that returns `100.00` must not look like a different capture.
+ */
+export function canonicalAnswers(
+  answers: ReadonlyMap<string, AnswerInput>,
+): ReadonlyArray<readonly [string, string]> {
+  const canonical: Array<readonly [string, string]> = [];
+  for (const [code, answer] of answers) {
+    switch (answer.kind) {
+      case "blank":
+        continue;
+      case "text": {
+        const value = answer.value.trim();
+        if (value.length === 0) continue;
+        canonical.push([code, `t:${value}`]);
+        break;
+      }
+      case "number":
+        // By value, not by spelling. `Number.prototype.toString` is the shortest round-trip form,
+        // so every spelling of one quantity lands on one string.
+        canonical.push([code, `n:${answer.value.toString()}`]);
+        break;
+      case "boolean":
+        canonical.push([code, `b:${answer.value ? "1" : "0"}`]);
+        break;
+      case "date":
+        canonical.push([code, `d:${answer.value}`]);
+        break;
+      case "option":
+        canonical.push([code, `o:${answer.optionCode}`]);
+        break;
+      case "options": {
+        if (answer.optionCodes.length === 0) continue;
+        const codes = [...answer.optionCodes].sort();
+        canonical.push([code, `m:${codes.join(",")}`]);
+        break;
+      }
+    }
+  }
+  return canonical.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+/** The canonical form as one string, for comparing or hashing. */
+export function answerContentIdentity(answers: ReadonlyMap<string, AnswerInput>): string {
+  return canonicalAnswers(answers)
+    .map(([code, value]) => `${code}=${value}`)
+    .join("\n");
+}
+
+/** Whether two answer sets say the same thing. */
+export function sameAnswerContent(
+  a: ReadonlyMap<string, AnswerInput>,
+  b: ReadonlyMap<string, AnswerInput>,
+): boolean {
+  return answerContentIdentity(a) === answerContentIdentity(b);
+}

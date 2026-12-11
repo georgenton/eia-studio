@@ -51,6 +51,7 @@ let campaignId: string;
 let assignmentId: string;
 let otherAssignmentId: string;
 let prov: string;
+let datasetVersionId: string;
 
 const CAPABILITIES = ["core.projects", "gis.maps", "gis.parcels", "field.surveys"] as const;
 
@@ -148,6 +149,7 @@ beforeAll(async () => {
     projectId: w.projectX.id,
     provenanceId: prov,
   });
+  datasetVersionId = dataset.id;
   const parcelA = await createParcelWithGeometry(db.migrator, {
     tenantId: w.tenantA.id,
     projectId: w.projectX.id,
@@ -633,3 +635,163 @@ describe("what a technician may not do", () => {
 });
 
 void appSchema;
+
+/**
+ * Two devices, one assignment, and the question the server could not previously answer: is this a
+ * retry, or a different interview?
+ *
+ * An independent review found that `submitSurveyInstance` returned `alreadySubmitted` as soon as
+ * it saw a SUBMITTED instance, **before looking at the answers that had just arrived**. The sync
+ * layer turned that into `applied` + `SUBMITTED`, so the second technician's capture was dropped
+ * and their phone said it had been delivered. Reproduced here end to end against PostgreSQL,
+ * through the real command channel.
+ */
+describe("a second device submitting the same assignment", () => {
+  /*
+   * Its own questionnaire and campaign, so the shared fixture — which several suites assert the
+   * exact question list of, correctly, because a published version is frozen — is untouched.
+   */
+  let priceVersionId: string;
+  let priceCampaignId: string;
+  let serial = 1;
+
+  const price = (value: number) => ({
+    tenure_category: { kind: "option" as const, optionCode: "owner_occupier" },
+    has_concern: { kind: "boolean" as const, value: true },
+    price_per_m2: { kind: "number" as const, value },
+  });
+
+  beforeAll(async () => {
+    const priced = await createPublishedSurvey(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+      provenanceId: prov,
+      versionLabel: "precio-v1",
+      numericCode: "price_per_m2",
+    });
+    priceVersionId = priced.versionId;
+    priceCampaignId = (
+      await createCampaign(db.migrator, {
+        tenantId: w.tenantA.id,
+        projectId: w.projectX.id,
+        provenanceId: prov,
+        surveyVersionId: priced.versionId,
+        status: "ACTIVE",
+      })
+    ).id;
+  });
+
+  async function freshAssignment(): Promise<string> {
+    const parcel = await createParcelWithGeometry(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+      datasetVersionId,
+      provenanceId: prov,
+      parcelCode: `9${String(serial++).padStart(2, "0")}`,
+    });
+    const created = await createAssignment(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+      provenanceId: prov,
+      campaignId: priceCampaignId,
+      parcelId: parcel.parcelId,
+      assigneeMembershipId: technician.membershipId,
+      assigneeUserId: technician.id,
+    });
+    return created.id;
+  }
+
+  async function storedPrice(instanceId: string): Promise<number | null> {
+    const rows = await db.migrator.execute(sql`
+      select a.number_value
+        from app.survey_answer a
+        join app.survey_question q on q.tenant_id = a.tenant_id and q.id = a.question_id
+       where a.instance_id = ${instanceId} and q.code = 'price_per_m2'
+    `);
+    const first = rows.rows[0] as { number_value: string | null } | undefined;
+    return first?.number_value == null ? null : Number(first.number_value);
+  }
+
+  const submit = (assignment: string, answers: Record<string, unknown>, over = {}) =>
+    command(
+      "survey.submit",
+      { assignmentId: assignment, visitId: null, surveyVersionId: priceVersionId, answers },
+      over,
+    );
+
+  it("the mandatory scenario: 100 stored, 250 arriving from the second phone", async () => {
+    const ctx = await contextFor(technician);
+    const assignment = await freshAssignment();
+
+    // Phone A, offline, captures 100 and reaches signal first.
+    const a = await processSyncCommands(db.runtime, ctx, [submit(assignment, price(100))]);
+    expect(a.results[0]!.outcome).toBe("applied");
+    expect(a.results[0]!.instanceStatus).toBe("SUBMITTED");
+    const instanceId = a.results[0]!.instanceId!;
+    expect(await storedPrice(instanceId)).toBe(100);
+
+    // Phone B, same technician, same assignment, a different interview, its own commandId.
+    const b = await processSyncCommands(db.runtime, ctx, [submit(assignment, price(250))]);
+
+    // Before the fix this was `applied` + `SUBMITTED`, and 250 vanished without a trace.
+    expect(b.results[0]!.outcome).toBe("conflict");
+    expect(b.results[0]!.conflictReason).toBe("submitted_server_side");
+    expect(b.results[0]!.message).toMatch(/otro dispositivo/i);
+
+    // The first interview is untouched, and the second was written nowhere.
+    expect(await storedPrice(instanceId)).toBe(100);
+  });
+
+  it("a genuine retry — same command, same answers — is still answered as already done", async () => {
+    const ctx = await contextFor(technician);
+    const assignment = await freshAssignment();
+    const once = submit(assignment, price(100));
+    await processSyncCommands(db.runtime, ctx, [once]);
+    const again = await processSyncCommands(db.runtime, ctx, [once]);
+    expect(again.results[0]!.outcome).toBe("duplicate");
+  });
+
+  it("a new commandId with equivalent answers is a retry, not a conflict", async () => {
+    // What a reinstall produces: the work is unchanged but the command id is new, so the receipt
+    // cannot answer it. Content is what decides — including the order the keys arrive in.
+    const ctx = await contextFor(technician);
+    const assignment = await freshAssignment();
+    await processSyncCommands(db.runtime, ctx, [submit(assignment, price(100))]);
+    const other = await processSyncCommands(db.runtime, ctx, [
+      submit(assignment, {
+        price_per_m2: { kind: "number" as const, value: 100.0 },
+        has_concern: { kind: "boolean" as const, value: true },
+        tenure_category: { kind: "option" as const, optionCode: "owner_occupier" },
+      }),
+    ]);
+    expect(other.results[0]!.outcome).toBe("applied");
+    expect(other.results[0]!.instanceStatus).toBe("SUBMITTED");
+  });
+
+  it("a higher device revision does not entitle a phone to overwrite a filed interview", async () => {
+    const ctx = await contextFor(technician);
+    const assignment = await freshAssignment();
+    await processSyncCommands(db.runtime, ctx, [
+      submit(assignment, price(100), { deviceRevision: 1 }),
+    ]);
+    const later = await processSyncCommands(db.runtime, ctx, [
+      submit(assignment, price(250), { deviceRevision: 9 }),
+    ]);
+    expect(later.results[0]!.outcome).toBe("conflict");
+    expect(later.results[0]!.conflictReason).toBe("submitted_server_side");
+  });
+
+  it("an answer dropped on the second device is a different interview, not a retry", async () => {
+    // Absence is content: a phone that lost the optional answer is not sending the same thing.
+    const ctx = await contextFor(technician);
+    const assignment = await freshAssignment();
+    await processSyncCommands(db.runtime, ctx, [submit(assignment, price(100))]);
+    const partial = await processSyncCommands(db.runtime, ctx, [
+      submit(assignment, {
+        tenure_category: { kind: "option" as const, optionCode: "owner_occupier" },
+        has_concern: { kind: "boolean" as const, value: true },
+      }),
+    ]);
+    expect(partial.results[0]!.outcome).toBe("conflict");
+  });
+});

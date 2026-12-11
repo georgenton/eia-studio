@@ -434,6 +434,21 @@ export const LOCAL_MIGRATIONS: ReadonlyArray<LocalMigration> = [
          on local_assignment (campaign_id)`,
     ],
   },
+  {
+    /**
+     * Why a rejection needs a column of its own.
+     *
+     * A survey whose submission the server refused goes to `SYNC_ERROR`, and until now the only
+     * thing the device kept about it was `conflict_reason`, which is a closed enumeration of the
+     * five conflicts the protocol names. A rejection is not one of those: it carries free Spanish
+     * text the server wrote for the technician, and with nowhere to put it the screen could say
+     * only *no se pudo enviar*. Somebody standing in a parcel with no signal deserves the sentence
+     * the server actually sent.
+     */
+    version: 9,
+    name: "survey_last_message",
+    statements: [`alter table local_survey add column last_message text`],
+  },
 ];
 
 export const LOCAL_SCHEMA_VERSION = LOCAL_MIGRATIONS[LOCAL_MIGRATIONS.length - 1]!.version;
