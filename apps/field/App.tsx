@@ -199,6 +199,7 @@ function Routed({ session, sessionPending }: { session: unknown; sessionPending:
       {route.name === "my-work" ? (
         <MyWorkScreen
           onChooseProject={() => setRoute({ name: "projects" })}
+          onLocateParcel={(assignmentId) => setRoute({ name: "parcel-map", assignmentId })}
           onNewLooseCapture={() => setRoute({ name: "loose-new" })}
           onOpen={(assignmentId) => setRoute({ name: "assignment", assignmentId })}
           onOpenInvitation={(invitationId) => setRoute({ name: "delivery", invitationId })}

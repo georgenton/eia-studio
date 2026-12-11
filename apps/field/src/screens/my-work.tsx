@@ -2,38 +2,21 @@ import { useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, TextInput, View } from "react-native";
 
 import { looseCopy } from "../core/loose-copy";
+import {
+  groupByParcel,
+  hasUnidentifiedParcel,
+  SHEET_ACTION_GLYPH,
+  SHEET_STATE_GLYPH,
+  type ParcelCard,
+} from "../core/parcel-cards";
 import { countPendingWork } from "../core/project-switch";
 import { downloadProject } from "../sync/engine";
 import { useLocaleState, useT } from "../i18n";
 import { useField } from "../store";
 import { theme } from "../theme";
 import { Body, Button, Card, Chip, Heading, Label, Notice, Screen, Title } from "../ui";
-import type { LocalAssignmentRow } from "../db/repo";
 import type { LocalInvitationRow } from "../db/repo-v4";
 import type { LooseCaptureRow } from "../db/loose-repo";
-
-/**
- * The visible rows, in the order they came, grouped by the sheet each is for.
- *
- * Insertion order rather than sorted: the list is already ordered by chainage and parcel code,
- * which is the order a technician drives, and the groups follow the order their first parcel
- * appears in. `showHeading` is false when there is only one group, so the single-instrument
- * screen is exactly what it was.
- */
-function groupByInstrument(rows: ReadonlyArray<LocalAssignmentRow>): ReadonlyArray<{
-  instrument: string | null;
-  items: ReadonlyArray<LocalAssignmentRow>;
-  showHeading: boolean;
-}> {
-  const groups: Array<{ instrument: string | null; items: LocalAssignmentRow[] }> = [];
-  for (const row of rows) {
-    const found = groups.find((group) => group.instrument === row.instrumentName);
-    if (found) found.items.push(row);
-    else groups.push({ instrument: row.instrumentName, items: [row] });
-  }
-  const showHeading = groups.length > 1;
-  return groups.map((group) => ({ ...group, showHeading }));
-}
 
 /**
  * *Mi trabajo* — the list a technician opens standing beside a road.
@@ -49,12 +32,14 @@ export function MyWorkScreen({
   onChooseProject,
   onNewLooseCapture,
   onOpenLooseCapture,
+  onLocateParcel,
 }: {
   onOpen: (assignmentId: string) => void;
   onOpenInvitation: (invitationId: string) => void;
   onChooseProject: () => void;
   onNewLooseCapture: () => void;
   onOpenLooseCapture: (captureId: string) => void;
+  onLocateParcel: (assignmentId: string) => void;
 }) {
   const t = useT();
   const { locale } = useLocaleState();
@@ -122,6 +107,8 @@ export function MyWorkScreen({
       (assignment.sectorLabel ?? "").toLowerCase().includes(needle) ||
       (assignment.chainageLabel ?? "").includes(needle),
   );
+  // Grouped after filtering, so a search for an abscissa leaves the matching predio's card whole.
+  const cards = groupByParcel(visible);
 
   return (
     <Screen>
@@ -199,33 +186,32 @@ export function MyWorkScreen({
           </Card>
         ) : (
           /*
-           * Grouped by sheet, and **only** when the technician holds more than one (migración
-           * 0065). One parcel can need afectaciones and precio comercial on the same morning, and
-           * two rows reading *P-003* with nothing between them is the worst version of that: what
-           * is being opened has to be legible before it is opened. With a single instrument the
-           * heading would be furniture on a phone held in one hand, so it is not drawn.
+           * ## One card per **predio**, with its sheets inside it
+           *
+           * This list used to be grouped by the sheet: a heading per instrument, and under each
+           * one a row reading *Predio 021*. A project runs one campaign per delivered sheet
+           * (migración 0065), so three sheets for the same predio were three unrelated lines with
+           * the same title in three places, and nothing said which was which.
+           *
+           * The grouping key is the server's `parcelId` and nothing else (`core/parcel-cards.ts`):
+           * a code is unique per project and is retyped by people, a label is prose, and a
+           * position in a list is not an identity. A row this device cannot identify stands alone
+           * and says so — never «Predio 0», never merged with another by a coincidence of codes.
            */
-          groupByInstrument(visible).map((group) => (
-            <View key={group.instrument ?? "sin-ficha"}>
-              {group.showHeading ? (
-                <Label>
-                  {group.instrument ?? pack.campaign.surveyVersion.templateName} ·{" "}
-                  {t("mobile.pendingOfTotal", {
-                    pending: String(
-                      group.items.filter(
-                        (row) =>
-                          row.surveyState !== "SYNCED" && row.surveyState !== "READY_TO_SYNC",
-                      ).length,
-                    ),
-                    total: String(group.items.length),
-                  })}
-                </Label>
-              ) : null}
-              {group.items.map((assignment) => (
-                <AssignmentRow assignment={assignment} key={assignment.id} onOpen={onOpen} />
-              ))}
-            </View>
-          ))
+          <>
+            {hasUnidentifiedParcel(cards) ? (
+              <Notice text={copy.parcelUnidentifiedBody} tone="warn" />
+            ) : null}
+            {cards.map((card) => (
+              <ParcelCardView
+                card={card}
+                copy={copy}
+                key={card.key}
+                onLocate={onLocateParcel}
+                onOpen={onOpen}
+              />
+            ))}
+          </>
         )}
 
         {/*
@@ -306,54 +292,136 @@ export function MyWorkScreen({
   );
 }
 
-function AssignmentRow({
-  assignment,
+/**
+ * The card of one predio: a header a technician can read at arm's length, and its sheets.
+ *
+ * ## What is on the header, and what is deliberately not
+ *
+ * The **code**, large, because that is what is painted on the stake and written on the delivered
+ * sheet. Then the context — sector, abscissa, side — and the card's own state. *Ubicar predio*
+ * sits on the header rather than inside a sheet, because where the predio is does not depend on
+ * which form is being filled in.
+ *
+ * A predio this device cannot identify says exactly that, and offers the one action that fixes
+ * it. It does **not** invent a number: «Predio 0» is a datum somebody would later read as one.
+ *
+ * ## The three sheets are independent, and the card must not imply otherwise
+ *
+ * Each row carries its own name, its own state and its own action, and submitting one changes
+ * nothing about the others — `groupByParcel` derives each from its own assignment, so this is a
+ * property of the data rather than a promise made by a screen. A sheet that is available and not
+ * started is **not** a synchronisation debt and is not counted in `owed`, which is why a freshly
+ * assigned predio shows three actions and *Nada pendiente de envío*.
+ *
+ * Collapsed by default past the first card? No: the sheets are the work. They are shown, and the
+ * disclosure only removes them, because a technician who has to tap to discover that a predio
+ * needs three forms will fill in one.
+ */
+function ParcelCardView({
+  card,
+  copy,
   onOpen,
+  onLocate,
 }: {
-  assignment: LocalAssignmentRow;
+  card: ParcelCard;
+  copy: ReturnType<typeof looseCopy>;
   onOpen: (id: string) => void;
+  onLocate: (id: string) => void;
 }) {
   const t = useT();
-  const revoked = assignment.revokedAt !== null;
+  const [open, setOpen] = useState(true);
+  const context =
+    [
+      card.sectorLabel,
+      card.chainageLabel ? `${t("mobile.chainageAbbrev")} ${card.chainageLabel}` : null,
+      card.side ? t(`vocabulary.parcelSide.${card.side}` as "vocabulary.parcelSide.left") : null,
+    ]
+      .filter(Boolean)
+      .join(" · ") || t("mobile.noContext");
+
   return (
-    <Card onPress={() => onOpen(assignment.id)}>
-      <Heading>
-        {t("mobile.parcel")} {assignment.parcelCode}
-      </Heading>
-      {/* A revisit is not a second household (ADR-038); the row says so before it is opened. */}
-      {assignment.correctsAssignmentId !== null ? (
-        <Chip text={t("mobile.correctionRevisit")} tone="warn" />
-      ) : null}
-      <Body muted>
-        {[
-          assignment.sectorLabel,
-          assignment.chainageLabel
-            ? `${t("mobile.chainageAbbrev")} ${assignment.chainageLabel}`
-            : null,
-          assignment.side
-            ? t(`vocabulary.parcelSide.${assignment.side}` as "vocabulary.parcelSide.left")
-            : null,
-        ]
-          .filter(Boolean)
-          .join(" · ") || t("mobile.noContext")}
-      </Body>
+    <Card>
+      {/* A label for the state, with its glyph: never colour alone (ADR-025, ADR-029). */}
+      <Title>
+        {card.parcelId === null
+          ? copy.parcelUnidentified
+          : card.hasCode
+            ? `${copy.parcelCardHeading} ${card.parcelCode}`
+            : copy.parcelWithoutCode}
+      </Title>
+      <Body muted>{context}</Body>
       <View style={styles.chips}>
         <Chip
-          text={t(
-            `mobile.localSurveyState.${assignment.surveyState}` as "mobile.localSurveyState.DRAFT",
-          )}
+          text={`${SHEET_STATE_GLYPH[card.state]} ${copy[`sheetState${card.state}`]}`}
           tone={
-            assignment.surveyState === "SYNCED"
+            card.state === "SYNCED"
               ? "ok"
-              : assignment.surveyState === "CONFLICT" || assignment.surveyState === "SYNC_ERROR"
+              : card.state === "NEEDS_ATTENTION"
                 ? "crit"
-                : assignment.surveyState === "NOT_STARTED"
+                : card.state === "NOT_STARTED"
                   ? "neutral"
                   : "warn"
           }
         />
-        {revoked ? <Chip text={t("mobile.localSurveyState.CONFLICT")} tone="crit" /> : null}
+        <Chip
+          text={card.owed === 0 ? copy.owedNone : `${card.owed} ${copy.owedSome}`}
+          tone={card.owed === 0 ? "ok" : "warn"}
+        />
       </View>
+
+      <Button
+        label={copy.locateParcel}
+        onPress={() => onLocate(card.locateAssignmentId)}
+        tone="secondary"
+      />
+
+      <Button
+        label={open ? copy.hideSheets : copy.showSheets}
+        onPress={() => setOpen(!open)}
+        tone="secondary"
+      />
+
+      {open ? (
+        <View style={styles.sheets}>
+          <Label>{copy.sheetsHeading}</Label>
+          {card.sheets.map((sheet, index) => (
+            <Card key={sheet.assignmentId} onPress={() => onOpen(sheet.assignmentId)}>
+              <Heading>
+                {index + 1}. {sheet.instrumentName ?? copy.sheetUnnamed}
+              </Heading>
+              {/* A revisit is not a second household (ADR-038); the row says so unopened. */}
+              {sheet.isCorrection ? (
+                <Chip text={t("mobile.correctionRevisit")} tone="warn" />
+              ) : null}
+              {sheet.revoked ? <Chip text={copy.sheetRevoked} tone="crit" /> : null}
+              <View style={styles.chips}>
+                <Chip
+                  text={`${SHEET_STATE_GLYPH[sheet.state]} ${copy[`sheetState${sheet.state}`]}`}
+                  tone={
+                    sheet.state === "SYNCED"
+                      ? "ok"
+                      : sheet.state === "NEEDS_ATTENTION"
+                        ? "crit"
+                        : sheet.state === "NOT_STARTED"
+                          ? "neutral"
+                          : "warn"
+                  }
+                />
+                {/*
+                 * The action, as a word with an icon. Four of them, chosen from the sheet's real
+                 * state rather than from its position: *Iniciar* on a predio nobody has begun,
+                 * *Continuar borrador* on one half filled, *Revisar* on one that needs a person,
+                 * *Ver ficha* on one already submitted and therefore no longer editable.
+                 */}
+                <Chip
+                  text={`${SHEET_ACTION_GLYPH[sheet.action]} ${copy[`action${sheet.action}`]}`}
+                  tone="neutral"
+                />
+              </View>
+            </Card>
+          ))}
+        </View>
+      ) : null}
     </Card>
   );
 }
@@ -425,6 +493,7 @@ const styles = StyleSheet.create({
     color: theme.ink,
   },
   actions: { gap: theme.space.sm, marginTop: theme.space.md },
+  sheets: { gap: theme.space.sm },
 });
 
 /**

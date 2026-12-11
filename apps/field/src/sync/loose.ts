@@ -6,6 +6,7 @@ import { looseMediaDeclareCommand } from "../core/loose-commands";
 import {
   acknowledgeLooseMedia,
   listLooseMedia,
+  listLooseMediaForScope,
   releaseLooseMediaFile,
   setLooseMediaState,
   setLooseState,
@@ -63,7 +64,17 @@ export async function uploadPendingLooseMedia(
   scope: { tenantSlug: string; projectSlug: string },
   appVersion: string,
 ): Promise<LooseMediaOutcome> {
-  const rows = await listLooseMedia(db);
+  /*
+   * **This scope's** photographs, and not every photograph on the device.
+   *
+   * The audited defect: this function took a scope and then walked `local_loose_media` whole, so a
+   * phone holding interviews from two projects asked for an upload authorization in the caller's
+   * project for a photograph belonging to the other one. A key is minted per tenant and project
+   * (ADR-031 §7a), so the server refuses it — rightly — and the technician reads that a
+   * photograph they watched themselves take was rejected. The other scope's rows are not skipped:
+   * they are advanced by that scope's own pass (`sync/engine.ts`).
+   */
+  const rows = await listLooseMediaForScope(db, scope);
   let uploaded = 0;
   let queued = 0;
   let error: string | null = null;
@@ -181,7 +192,11 @@ export async function uploadPendingLooseMedia(
     queued += 1;
   }
 
-  const pending = (await listLooseMedia(db)).filter((row) => row.serverMediaId === null).length;
+  // Counted over this scope, like everything else this pass did: a number that mixed two
+  // projects' debts would be reported against whichever one happened to be synchronising.
+  const pending = (await listLooseMediaForScope(db, scope)).filter(
+    (row) => row.serverMediaId === null,
+  ).length;
   return { uploaded, queued, pendingAfter: pending, error };
 }
 

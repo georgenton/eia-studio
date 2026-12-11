@@ -1,8 +1,8 @@
 import type { PackQuestion, WireAnswer } from "@eia/field-sync-contract";
 import { isApplicable, type ReviewableQuestion } from "@eia/domain/mobile";
 import * as ImagePicker from "expo-image-picker";
-import { useEffect, useMemo, useState } from "react";
-import { ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 
 import { reviewAnswers, toReviewableQuestion, type ReviewedIssue } from "../core/answers";
 import { looseCopy } from "../core/loose-copy";
@@ -17,6 +17,7 @@ import {
   submitLooseCapture,
 } from "../core/loose-session";
 import { localizedSections } from "../core/localized-question";
+import { parentCodeOf, territoryIndexOf } from "../core/territory";
 import {
   attachLooseMediaLocation,
   isLooseEditable,
@@ -29,7 +30,7 @@ import {
 import { useLocaleState, useT } from "../i18n";
 import { useField } from "../store";
 import { theme } from "../theme";
-import { Body, Button, Card, Chip, Label, Notice, Screen, Title } from "../ui";
+import { Body, Button, Card, Chip, Heading, Label, Notice, Screen, Title } from "../ui";
 import { QuestionField } from "./survey";
 
 /**
@@ -70,6 +71,10 @@ export function LooseCaptureScreen({
   const [busy, setBusy] = useState(false);
   const [place, setPlace] = useState("");
   const [notes, setNotes] = useState("");
+  const [sectionIndex, setSectionIndex] = useState(0);
+  const [focusCode, setFocusCode] = useState<string | null>(null);
+  const scrollRef = useRef<ScrollView | null>(null);
+  const offsets = useRef<Record<string, number>>({});
 
   useEffect(() => {
     if (!db) return;
@@ -98,12 +103,32 @@ export function LooseCaptureScreen({
   );
   const sections = useMemo(() => localizedSections(questions, locale), [questions, locale]);
 
+  /*
+   * The **same** catalogue the assigned sheet uses, read the same way (`core/territory.ts`).
+   *
+   * This screen passed `territory={null}`, so the one interview that exists *because* the
+   * cartography has not arrived — filled in at an assembly, offline, by definition — was the one
+   * with no provincia → cantón → parroquia cascade and no check of a territorial code on submit.
+   * The catalogue travels in the pack and needs no signal.
+   */
+  const territory = useMemo(() => territoryIndexOf(workPack), [workPack]);
+
   const issues = useMemo<ReadonlyArray<ReviewedIssue>>(() => {
-    const found = reviewAnswers(questions, answers, raw, t, null);
+    const found = reviewAnswers(questions, answers, raw, t, territory);
     // Unreadable text always; the rest once a submit has been asked for. The same rule the
     // ordinary sheet follows, and for the same reason.
     return reviewing ? found : found.filter((entry) => entry.code === "expected_number");
-  }, [reviewing, questions, answers, raw, t]);
+  }, [reviewing, questions, answers, raw, t, territory]);
+
+  const issuesBySection = useMemo(
+    () =>
+      localizedSections(questions, locale).map(
+        (group) =>
+          issues.filter((issue) => group.questions.some((q) => q.code === issue.questionCode))
+            .length,
+      ),
+    [questions, locale, issues],
+  );
 
   if (capture === null) {
     return (
@@ -136,6 +161,22 @@ export function LooseCaptureScreen({
   }
 
   const editable = isLooseEditable(capture.state);
+  const current = sections[sectionIndex] ?? sections[0] ?? null;
+
+  /** Jump to the offending question: its section, its focus, its position on the screen. */
+  const goToQuestion = (code: string) => {
+    const index = sections.findIndex((group) =>
+      group.questions.some((question) => question.code === code),
+    );
+    if (index >= 0) setSectionIndex(index);
+    setFocusCode(code);
+    // The layout for that section has not happened yet; the offset is read after it does.
+    setTimeout(() => {
+      const offset = offsets.current[code];
+      if (offset !== undefined)
+        scrollRef.current?.scrollTo({ y: Math.max(offset - 80, 0), animated: true });
+    }, 120);
+  };
 
   const setAnswer = async (question: PackQuestion, answer: WireAnswer, rawText?: string) => {
     if (!db) return;
@@ -188,8 +229,18 @@ export function LooseCaptureScreen({
   const submit = async () => {
     if (!db) return;
     setReviewing(true);
-    const found = reviewAnswers(questions, answers, raw, t, null);
+    const found = reviewAnswers(questions, answers, raw, t, territory);
     if (found.length > 0) {
+      // The index above now says **what** is missing and **where**, and each row jumps to the
+      // question. A refusal with no index is a refusal a technician cannot act on.
+      setSectionIndex(
+        Math.max(
+          localizedSections(questions, locale).findIndex((group) =>
+            group.questions.some((q) => q.code === found[0]?.questionCode),
+          ),
+          0,
+        ),
+      );
       // **Invalid text is never sent as a final answer.** It stays in the draft, with its
       // warning, which is what the edit-text column exists for.
       setMessage(null);
@@ -278,7 +329,11 @@ export function LooseCaptureScreen({
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        ref={scrollRef}
+      >
         {/* The folio, and the reference the technician wrote. Never a person. */}
         <Label>{survey.instrumentName}</Label>
         <Title>{capture.folio}</Title>
@@ -320,31 +375,110 @@ export function LooseCaptureScreen({
           value={notes}
         />
 
-        {sections.map((group) =>
-          group.questions.map((localized) => {
-            const question = questions.find((entry) => entry.code === localized.code);
-            if (question === undefined) return null;
-            const definition = reviewable.find((entry) => entry.code === localized.code);
-            return (
-              <QuestionField
-                answer={answers[question.code]}
-                applicable={definition === undefined || isApplicable(definition, toMap(answers))}
-                editable={editable}
-                focused={false}
-                issue={issues.find((entry) => entry.questionCode === question.code)}
-                key={question.code}
-                locale={locale}
-                localized={localized}
-                onChange={(value, rawText) => void setAnswer(question, value, rawText)}
-                prompts={questions}
-                question={question}
-                raw={raw[question.code]}
-                territory={null}
-                territoryParent={null}
+        {/*
+         * The error index: what is missing, and where. Each row jumps to its question.
+         *
+         * This screen used to refuse a submit with no list at all, so «falta algo» was the whole
+         * message on a form of forty questions. A draft can still always be saved — that button
+         * is never gated by an issue, because losing what was typed is worse than storing
+         * something incomplete.
+         */}
+        {reviewing && issues.length > 0 ? (
+          <Card>
+            <Heading>
+              {issues.length === 1
+                ? t("field.review.one")
+                : t("field.review.many", { count: issues.length })}
+            </Heading>
+            <Body muted>{t("field.review.lead")}</Body>
+            <View style={styles.issueList}>
+              {issues.map((issue) => (
+                <Pressable
+                  accessibilityHint={t("field.review.goTo")}
+                  accessibilityRole="button"
+                  key={`${issue.questionCode}:${issue.code}`}
+                  onPress={() => goToQuestion(issue.questionCode)}
+                  style={styles.issue}
+                >
+                  <Body>{issue.prompt}</Body>
+                  <Label>{issue.message}</Label>
+                </Pressable>
+              ))}
+            </View>
+          </Card>
+        ) : null}
+
+        {current ? (
+          <>
+            <View style={styles.sectionBar}>
+              <Label>
+                {t("field.sections.position", {
+                  current: sectionIndex + 1,
+                  total: sections.length,
+                })}
+              </Label>
+              <Heading>{current.section ?? t("field.sections.ungrouped")}</Heading>
+              {issuesBySection[sectionIndex] ? (
+                <Label>
+                  {t("field.sections.withIssues", { count: issuesBySection[sectionIndex] ?? 0 })}
+                </Label>
+              ) : null}
+            </View>
+
+            {current.questions.map((localized) => {
+              const question = questions.find((entry) => entry.code === localized.code);
+              if (question === undefined) return null;
+              const definition = reviewable.find((entry) => entry.code === localized.code);
+              return (
+                <View
+                  key={question.code}
+                  onLayout={(event) => {
+                    offsets.current[question.code] = event.nativeEvent.layout.y;
+                  }}
+                >
+                  <QuestionField
+                    answer={answers[question.code]}
+                    applicable={
+                      definition === undefined || isApplicable(definition, toMap(answers))
+                    }
+                    editable={editable}
+                    focused={focusCode === question.code}
+                    issue={issues.find((entry) => entry.questionCode === question.code)}
+                    locale={locale}
+                    localized={localized}
+                    onChange={(value, rawText) => void setAnswer(question, value, rawText)}
+                    prompts={questions}
+                    question={question}
+                    raw={raw[question.code]}
+                    territory={territory}
+                    territoryParent={parentCodeOf(question, answers)}
+                  />
+                </View>
+              );
+            })}
+
+            <View style={styles.sectionNav}>
+              <Button
+                disabled={sectionIndex === 0}
+                label={t("field.sections.previous")}
+                onPress={() => {
+                  setSectionIndex((index) => Math.max(index - 1, 0));
+                  scrollRef.current?.scrollTo({ y: 0, animated: true });
+                }}
+                tone="secondary"
               />
-            );
-          }),
-        )}
+              <Button
+                disabled={sectionIndex >= sections.length - 1}
+                label={t("field.sections.next")}
+                onPress={() => {
+                  setSectionIndex((index) => Math.min(index + 1, sections.length - 1));
+                  scrollRef.current?.scrollTo({ y: 0, animated: true });
+                }}
+                tone="secondary"
+              />
+            </View>
+          </>
+        ) : null}
 
         <Label>{copy.photographsHeading}</Label>
         {media.length === 0 ? (
@@ -412,4 +546,8 @@ const styles = StyleSheet.create({
     color: theme.ink,
   },
   multiline: { minHeight: 96, paddingVertical: theme.space.sm, textAlignVertical: "top" },
+  issueList: { gap: theme.space.sm },
+  issue: { minHeight: theme.touch, justifyContent: "center" },
+  sectionBar: { gap: theme.space.xs },
+  sectionNav: { flexDirection: "row", gap: theme.space.sm },
 });

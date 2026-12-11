@@ -9,6 +9,7 @@ import { readCapturedImage } from "../core/captured-image";
 // One implementation, shared with the loose-capture screen: what it is careful about is easy to
 // be careless about twice.
 import { readPhotographLocation } from "../core/photograph-location";
+import { settledVisitOutcome, wireLocationFor } from "../core/visit-location";
 import { visitStartCommand } from "../core/commands";
 import { looseCopy } from "../core/loose-copy";
 import { mediaStateFor } from "../core/media-upload";
@@ -17,6 +18,7 @@ import {
   enqueue,
   insertVisit,
   listMediaForAssignment,
+  settleVisitLocation,
   upsertSurvey,
 } from "../db/repo";
 import type { LocalMediaRecord } from "../db/repo";
@@ -109,37 +111,37 @@ export function AssignmentScreen({
     );
   }
 
+  /**
+   * Start the visit, **then** ask where the device is.
+   *
+   * The previous order awaited `readPhotographLocation()` first. That read is bounded at twelve
+   * seconds and begins with Android's own permission dialog, which is not bounded at all, so a
+   * technician standing in front of the parcel pressed *Iniciar visita* and watched a screen do
+   * nothing — and an application killed during the wait produced no visit and no draft at all.
+   *
+   * So the visit and its draft are written offline, with the position `pending`, and the sheet
+   * opens. The platform is asked afterwards; whatever it answers is recorded exactly, including
+   * «no se obtuvo posición», and the `visit.start` command is formed only once the outcome is one
+   * the wire admits. A visit left `pending` by an application that died is settled and queued by
+   * the next synchronisation (`visitsWithoutStartCommand`), so answers can never be captured
+   * against a visit the server will never hear about.
+   */
   const startVisit = async () => {
     if (!db) return;
     setBusy(true);
     setMessage(null);
+    const visitId = Crypto.randomUUID();
     try {
-      /*
-       * Bounded, like the photograph's. `getCurrentPositionAsync` has no timeout of its own, so a
-       * provider that never answers used to mean a technician who could never start the ficha —
-       * standing in front of the parcel, holding a screen that does nothing. The visit is the
-       * cheapest thing in the application to record and the least dependent on a satellite.
-       *
-       * A wait that runs out is reported as `unavailable`: the position was not obtained, which is
-       * what that value has always meant, and the visit's own wire vocabulary has no `timed_out`
-       * (adding one would be a parse error on every installed build). The distinction between
-       * *refused*, *timed out* and *the platform failed* is kept where the schema can carry it —
-       * on the photograph — rather than being faked here.
-       *
-       * This bound is on the **platform's** answer, not on the person's. Android's permission
-       * dialog is awaited separately, before the clock starts.
-       */
-      const where = await readPhotographLocation();
-      const visitId = Crypto.randomUUID();
       await insertVisit(db, {
         id: visitId,
         assignmentId: assignment.id,
-        latitude: where.latitude,
-        longitude: where.longitude,
-        accuracyM: where.accuracyM,
-        // The moment the **fix** was obtained, not the moment we wrote the row.
-        locationCapturedAt: where.locatedAt,
-        locationOutcome: where.outcome === "timed_out" ? "unavailable" : where.outcome,
+        latitude: null,
+        longitude: null,
+        accuracyM: null,
+        locationCapturedAt: null,
+        locationMocked: null,
+        // Local only. Never on the wire: see `core/visit-location.ts`.
+        locationOutcome: "pending",
       });
       const surveyId = Crypto.randomUUID();
       await upsertSurvey(db, {
@@ -148,6 +150,35 @@ export function AssignmentScreen({
         visitId,
         surveyVersionId: pack.campaign.surveyVersion.id,
         state: "DRAFT",
+      });
+      await refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : t("mobile.startVisit"));
+      setBusy(false);
+      return;
+    }
+
+    /*
+     * The ficha opens now. The position is still being asked for, and this promise is deliberately
+     * not awaited before navigating: everything it does is a local write and a queue insert, and
+     * if it never finishes — the application is killed, the dialog is left open — the
+     * synchronisation repair finishes it instead.
+     */
+    setBusy(false);
+    onOpenSurvey(assignment.id);
+
+    void (async () => {
+      const where = await readPhotographLocation();
+      const outcome = settledVisitOutcome(where);
+      await settleVisitLocation(db, visitId, {
+        outcome,
+        latitude: where.latitude,
+        longitude: where.longitude,
+        accuracyM: where.accuracyM,
+        locatedAt: where.locatedAt,
+        // The platform's own flag. An emulator reports every position as mocked, and a simulated
+        // point must stay distinguishable from a measured one (ADR-032).
+        mocked: where.mocked,
       });
       await enqueue(db, {
         entityKind: "visit",
@@ -161,31 +192,13 @@ export function AssignmentScreen({
           },
           {
             assignmentId: assignment.id,
-            /*
-             * `capturedAt` here is `wireLocationSchema`'s field name and means the moment the
-             * **fix** was obtained — which `readPhotographLocation` reports from the platform's
-             * own timestamp rather than from the clock at the moment the row is written.
-             */
-            location:
-              where.latitude === null || where.longitude === null || where.locatedAt === null
-                ? null
-                : {
-                    latitude: where.latitude,
-                    longitude: where.longitude,
-                    accuracyM: where.accuracyM,
-                    capturedAt: where.locatedAt,
-                  },
-            locationOutcome: where.outcome === "timed_out" ? "unavailable" : where.outcome,
+            location: wireLocationFor(where),
+            locationOutcome: outcome,
           },
         ),
       });
       await refresh();
-      onOpenSurvey(assignment.id);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : t("mobile.startVisit"));
-    } finally {
-      setBusy(false);
-    }
+    })();
   };
 
   const hasLocalWork = assignment.localSurveyId !== null;
@@ -266,6 +279,9 @@ export function AssignmentScreen({
         mimeType: image.mimeType,
         // The bytes we actually read, not what the picker reported about them.
         sizeBytes: image.sizeBytes,
+        // And their digest, from the same read, so a later acknowledgement can be checked
+        // against the file it claims to be about (`core/media-ack.ts`).
+        sha256: image.sha256,
         kind,
         note: null,
         locationIntent: "will_ask",

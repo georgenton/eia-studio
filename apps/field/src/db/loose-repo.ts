@@ -2,6 +2,7 @@ import type { WireAnswer } from "@eia/field-sync-contract";
 import type * as SQLite from "expo-sqlite";
 
 import type { LooseContextWire } from "../core/loose-commands";
+import { decideMediaAck, type MediaAckDecision, type MediaDeclaration } from "../core/media-ack";
 
 /**
  * Every read and write for an interview that has no predio (local migration 11).
@@ -566,6 +567,63 @@ export async function insertLooseMedia(
   );
 }
 
+/**
+ * The photographs of **one scope's** folios, oldest first.
+ *
+ * The scope is a join through the capture, not a column on the photograph, because the capture is
+ * where the tenant and the project are recorded and a photograph belongs to exactly one capture.
+ *
+ * It exists because `uploadPendingLooseMedia` took a scope and then walked **every** row: a device
+ * holding interviews from two projects asked for an upload authorization in whichever project the
+ * caller happened to pass, for a photograph belonging to the other. The server would refuse it —
+ * the intent is minted per project (ADR-031 §7a) — and the technician would read that a
+ * photograph they watched themselves take was rejected.
+ */
+export async function listLooseMediaForScope(
+  db: SQLite.SQLiteDatabase,
+  scope: { readonly tenantSlug: string; readonly projectSlug: string },
+): Promise<ReadonlyArray<LooseMediaRow>> {
+  const rows = await db.getAllAsync<MediaSqlRow>(
+    `select m.* from local_loose_media m
+       join local_loose_capture c on c.id = m.capture_id
+      where c.tenant_slug = ? and c.project_slug = ?
+      order by m.captured_at`,
+    scope.tenantSlug,
+    scope.projectSlug,
+  );
+  return rows.map(toLooseMedia);
+}
+
+/**
+ * Which scope every loose entity in the outbox belongs to, by its local id.
+ *
+ * The outbox is one queue for every kind of command, and its rows carry an `entity_local_id` and
+ * nothing about tenancy — correctly, because a visit, a survey and a photograph all read their
+ * scope from the pack. A loose capture does not: it carries its own, which is what makes it
+ * deliverable with no pack at all. So a push has to be able to ask *which project is this command
+ * for?* before sending it, and this answers that for both loose kinds in one query.
+ */
+export async function looseEntityScopes(
+  db: SQLite.SQLiteDatabase,
+): Promise<ReadonlyMap<string, { tenantSlug: string; projectSlug: string }>> {
+  const rows = await db.getAllAsync<{
+    entity_local_id: string;
+    tenant_slug: string;
+    project_slug: string;
+  }>(
+    `select c.id as entity_local_id, c.tenant_slug, c.project_slug from local_loose_capture c
+      union all
+     select m.local_id as entity_local_id, c.tenant_slug, c.project_slug
+       from local_loose_media m join local_loose_capture c on c.id = m.capture_id`,
+  );
+  return new Map(
+    rows.map((row) => [
+      row.entity_local_id,
+      { tenantSlug: row.tenant_slug, projectSlug: row.project_slug },
+    ]),
+  );
+}
+
 export async function listLooseMedia(
   db: SQLite.SQLiteDatabase,
   captureId?: string,
@@ -609,20 +667,70 @@ export async function setLooseMediaState(
 }
 
 /**
- * The server acknowledged a declaration. **This, and nothing else, releases the file.**
+ * A declaration came back settled. **This, and nothing else, may release the file** — and only
+ * when the acknowledgement actually matches this row.
  *
- * Not the PUT returning 200 and not the finalize: `mayDeleteLocalFile` asks whether the server
- * said the row exists, and until it has, the photograph stays on the phone (ADR-032).
+ * ## The audited defect
+ *
+ * This function used to be three lines: `serverMediaId: localId`. `localId` is minted by the
+ * **device** at the shutter; `server_media_id` is the column `mayDeleteLocalFile` reads to answer
+ * *does the study hold a record of this photograph?*. Writing the first into the second made the
+ * answer «yes» whatever the server had said — and because `dispositionFor` settles `superseded`
+ * as `done`, a receipt meaning *your intent is obsolete* released the only copy of a photograph.
+ *
+ * The rule is now `core/media-ack.ts`: the object compared **first**, then the photograph, the
+ * folio, the digest and only then the answer. A refusal **keeps the file** and records the cause
+ * on the row, so the next run can try again and a person can read why it did not go.
  */
 export async function acknowledgeLooseMedia(
   db: SQLite.SQLiteDatabase,
-  localId: string,
-): Promise<void> {
-  await setLooseMediaState(db, localId, {
-    state: "UPLOADED",
-    serverMediaId: localId,
-    lastError: null,
-  });
+  declaration: MediaDeclaration,
+): Promise<MediaAckDecision> {
+  const rows = await db.getAllAsync<MediaSqlRow>(
+    "select * from local_loose_media where local_id = ? limit 1",
+    declaration.localId,
+  );
+  const row = rows[0];
+  if (row === undefined) {
+    // No row to acknowledge. Nothing is written and nothing is released: a declaration for a
+    // photograph this device does not hold is not evidence about one it does.
+    return { kind: "kept", reason: "local_id_mismatch" };
+  }
+  const decision = decideMediaAck(
+    {
+      localId: row.local_id,
+      holderId: row.capture_id,
+      storedObjectId: row.stored_object_id,
+      sha256: row.sha256,
+    },
+    declaration,
+    // The loose path always records a digest at capture (`insertLooseMedia`), so a null one here
+    // is a row this application did not write — not an older row, as on the parcel side.
+    { requireDigest: true },
+  );
+  if (decision.kind === "kept") {
+    await db.runAsync(
+      "update local_loose_media set last_error = ? where local_id = ?",
+      `no se liberó el archivo: ${decision.reason}`,
+      declaration.localId,
+    );
+    return decision;
+  }
+  await db.runAsync(
+    `update local_loose_media
+        set state = 'UPLOADED', server_media_id = ?, ack_object_id = ?, ack_command_id = ?,
+            ack_at = ?, last_error = null
+      where local_id = ?`,
+    // The **stored object's** id, which the server minted for the bytes it verified — never the
+    // device's local id. `server_media_id` keeps its column name until the protocol carries a
+    // real `field_media.id`; `ack_*` records how this was established.
+    decision.objectId,
+    decision.objectId,
+    decision.commandId,
+    nowIso(),
+    declaration.localId,
+  );
+  return decision;
 }
 
 /** Forget the pointer to a file the sweep has removed. The row stays; only the path goes. */

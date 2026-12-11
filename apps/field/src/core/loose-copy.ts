@@ -73,6 +73,46 @@ export interface LooseCopy {
   readonly stateSYNC_ERROR: string;
   readonly stateCONFLICT: string;
 
+  /* The card of one predio, and its three sheets */
+  readonly parcelCardHeading: string;
+  readonly parcelWithoutCode: string;
+  readonly parcelUnidentified: string;
+  readonly parcelUnidentifiedBody: string;
+  readonly locateParcel: string;
+  readonly sheetsHeading: string;
+  readonly showSheets: string;
+  readonly hideSheets: string;
+  readonly sheetUnnamed: string;
+  readonly actionSTART: string;
+  readonly actionCONTINUE: string;
+  readonly actionREVIEW: string;
+  readonly actionOPEN: string;
+  readonly sheetStateNOT_STARTED: string;
+  readonly sheetStateDRAFT: string;
+  readonly sheetStateREADY_TO_SYNC: string;
+  readonly sheetStateSYNCED: string;
+  readonly sheetStateNEEDS_ATTENTION: string;
+  readonly owedNone: string;
+  readonly owedSome: string;
+  readonly sheetRevisit: string;
+  readonly sheetRevoked: string;
+
+  /* A photograph whose acknowledgement did not match (`core/media-ack.ts`) */
+  readonly photographHeld: string;
+  readonly ackObjectUnknown: string;
+  readonly ackObjectMismatch: string;
+  readonly ackLocalIdMismatch: string;
+  readonly ackHolderMismatch: string;
+  readonly ackDigestMismatch: string;
+  readonly ackNotAcknowledged: string;
+
+  /* Starting a visit before the position is known */
+  readonly visitSavedWaitingLocation: string;
+  readonly visitLocationDenied: string;
+  readonly visitLocationUnavailable: string;
+  readonly visitLocationCaptured: string;
+  readonly visitLocationSimulated: string;
+
   /* Paused synchronisation */
   readonly pausedReauthenticate: string;
   readonly pausedUploadLink: string;
@@ -136,6 +176,51 @@ const ES: LooseCopy = {
   stateSYNCED: "Sincronizada",
   stateSYNC_ERROR: "No se pudo enviar",
   stateCONFLICT: "Requiere revisión",
+
+  parcelCardHeading: "Predio",
+  parcelWithoutCode: "Predio sin código",
+  parcelUnidentified: "Predio sin identificar en este teléfono",
+  parcelUnidentifiedBody:
+    "Este trabajo se descargó con una versión anterior de la aplicación, que no guardaba el " +
+    "identificador del predio. Nada se perdió: los borradores, las respuestas y las fotografías " +
+    "siguen aquí. Pulse «Actualizar trabajo» con señal y la ficha volverá a su predio.",
+  locateParcel: "Ubicar predio",
+  sheetsHeading: "Fichas de este predio",
+  showSheets: "Ver fichas",
+  hideSheets: "Ocultar fichas",
+  sheetUnnamed: "Ficha sin nombre en el paquete",
+  actionSTART: "Iniciar",
+  actionCONTINUE: "Continuar borrador",
+  actionREVIEW: "Revisar",
+  actionOPEN: "Ver ficha",
+  sheetStateNOT_STARTED: "Sin iniciar",
+  sheetStateDRAFT: "Borrador",
+  sheetStateREADY_TO_SYNC: "Por sincronizar",
+  sheetStateSYNCED: "Enviada",
+  sheetStateNEEDS_ATTENTION: "Requiere atención",
+  owedNone: "Nada pendiente de envío",
+  owedSome: "ficha(s) pendiente(s) de envío",
+  sheetRevisit: "Revisita de corrección",
+  sheetRevoked: "La coordinación retiró esta asignación",
+
+  photographHeld:
+    "La fotografía sigue en el teléfono: el servidor no confirmó exactamente este archivo.",
+  ackObjectUnknown: "todavía no hay un objeto subido que confirmar",
+  ackObjectMismatch: "la confirmación nombra otro archivo subido",
+  ackLocalIdMismatch: "la confirmación nombra otra fotografía",
+  ackHolderMismatch: "la confirmación nombra otra visita o otro folio",
+  ackDigestMismatch: "el archivo del teléfono ya no es el que se subió",
+  ackNotAcknowledged: "el servidor no dijo que la tenga",
+
+  visitSavedWaitingLocation:
+    "Visita guardada en el teléfono. Se está consultando la ubicación; la ficha ya se puede llenar.",
+  visitLocationDenied: "Sin ubicación: el teléfono no dio permiso. La visita quedó registrada.",
+  visitLocationUnavailable:
+    "Sin ubicación: no se obtuvo posición. La visita quedó registrada con ese dato en blanco.",
+  visitLocationCaptured: "Ubicación del técnico registrada.",
+  visitLocationSimulated:
+    "Ubicación simulada por el sistema operativo (emulador o posición falsa). Se registra como " +
+    "simulada, no como medición.",
 
   pausedReauthenticate:
     "La sesión de este teléfono ya no es válida. No se perdió nada: los borradores y las " +
@@ -203,6 +288,51 @@ const EN: LooseCopy = {
   stateSYNCED: "Synchronised",
   stateSYNC_ERROR: "Could not be sent",
   stateCONFLICT: "Needs review",
+
+  parcelCardHeading: "Parcel",
+  parcelWithoutCode: "Parcel with no code",
+  parcelUnidentifiedBody:
+    "This work was downloaded by an earlier version of the application, which did not store the " +
+    "parcel's identifier. Nothing was lost: the drafts, the answers and the photographs are " +
+    "still here. Press “Refresh work” with a signal and the sheet returns to its parcel.",
+  parcelUnidentified: "Parcel this phone cannot identify",
+  locateParcel: "Locate parcel",
+  sheetsHeading: "Sheets for this parcel",
+  showSheets: "Show sheets",
+  hideSheets: "Hide sheets",
+  sheetUnnamed: "Sheet unnamed in the pack",
+  actionSTART: "Start",
+  actionCONTINUE: "Continue draft",
+  actionREVIEW: "Review",
+  actionOPEN: "Open sheet",
+  sheetStateNOT_STARTED: "Not started",
+  sheetStateDRAFT: "Draft",
+  sheetStateREADY_TO_SYNC: "Pending synchronisation",
+  sheetStateSYNCED: "Submitted",
+  sheetStateNEEDS_ATTENTION: "Needs attention",
+  owedNone: "Nothing pending delivery",
+  owedSome: "sheet(s) pending delivery",
+  sheetRevisit: "Correction revisit",
+  sheetRevoked: "The coordination withdrew this assignment",
+
+  photographHeld:
+    "The photograph is still on the phone: the server did not confirm exactly this file.",
+  ackObjectUnknown: "there is no uploaded object to confirm yet",
+  ackObjectMismatch: "the acknowledgement names a different uploaded file",
+  ackLocalIdMismatch: "the acknowledgement names a different photograph",
+  ackHolderMismatch: "the acknowledgement names a different visit or folio",
+  ackDigestMismatch: "the file on the phone is no longer the one that was uploaded",
+  ackNotAcknowledged: "the server did not say it holds it",
+
+  visitSavedWaitingLocation:
+    "Visit saved on the phone. The location is being requested; the sheet can be filled in now.",
+  visitLocationDenied: "No location: the phone gave no permission. The visit was recorded.",
+  visitLocationUnavailable:
+    "No location: no position was obtained. The visit was recorded with that field blank.",
+  visitLocationCaptured: "The technician's location was recorded.",
+  visitLocationSimulated:
+    "Position simulated by the operating system (an emulator or a mock provider). It is recorded " +
+    "as simulated, not as a measurement.",
 
   pausedReauthenticate:
     "This phone's session is no longer valid. Nothing was lost: the drafts and the photographs " +
