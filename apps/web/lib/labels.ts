@@ -71,6 +71,19 @@ export const captureChannelLabel = (t: Translator, value: string) =>
   vocabulary(t, "captureChannel", value);
 export const mediaKindLabel = (t: Translator, value: string) => vocabulary(t, "mediaKind", value);
 export const mediaStateLabel = (t: Translator, value: string) => vocabulary(t, "mediaState", value);
+/**
+ * Where an interview captured before its destination existed stands (migración 0066).
+ *
+ * `UNLINKED` is a wait and not a failure, and `LINKED_TO_ROAD` is a complete destination for a
+ * community interview — which is why both go through the catalogue like any other stored value
+ * rather than being turned into an adjective at a call site.
+ */
+export const looseLinkStateLabel = (t: Translator, value: string) =>
+  vocabulary(t, "looseLinkState", value);
+export const looseLinkKindLabel = (t: Translator, value: string) =>
+  vocabulary(t, "looseLinkKind", value);
+export const looseLinkRefusalLabel = (t: Translator, value: string) =>
+  t(`field.looseCaptures.refusal.${value}` as MessageKey);
 export const documentKindLabel = (t: Translator, value: string) =>
   vocabulary(t, "documentKind", value);
 export const textSourceLabel = (t: Translator, value: string) => vocabulary(t, "textSource", value);

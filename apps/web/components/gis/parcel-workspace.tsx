@@ -16,6 +16,7 @@ import {
   visitStatusLabel,
 } from "@/lib/labels";
 import type { I18n } from "@/lib/locale";
+import { fieldMediaHref } from "@/lib/media-links";
 
 import { MediaLocation } from "./media-location";
 import { ParcelGeometryMap } from "./parcel-geometry-map";
@@ -133,7 +134,7 @@ export function ParcelWorkspace({
         />
       ) : null}
       {tab === "media" ? (
-        <MediaTab basePath={basePath} i18n={i18n} media={media} project={project} tenant={tenant} />
+        <MediaTab i18n={i18n} media={media} project={project} tenant={tenant} />
       ) : null}
       {tab === "calidad" ? (
         <PendingModule
@@ -417,13 +418,11 @@ function VisitsTab({
  * it does not is part of the control.
  */
 function MediaTab({
-  basePath,
   media,
   tenant,
   project,
   i18n: { t, fmt },
 }: {
-  basePath: string;
   media: ReadonlyArray<VisitMedia> | null;
   tenant: string;
   project: string;
@@ -512,7 +511,7 @@ function MediaTab({
                     minutes, and a tab left open on an expired credential is a tab showing an
                     error nobody can act on.
                   */}
-                  <a href={`${basePath}/media/${item.id}`} rel="noreferrer">
+                  <a href={fieldMediaHref(tenant, project, item.id, "gis")} rel="noreferrer">
                     {t("parcel.mediaOpen")}
                   </a>
                 </td>

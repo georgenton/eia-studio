@@ -137,9 +137,17 @@ export default async function FieldPage({
               <Link href={`${basePath}/socializations`}>{t("field.socializations.title")}</Link>
             ) : null}
             {/*
-             * Who, exceptionally, may capture (ADR-043). Behind the coordinator's campaign key,
-             * because authorizing a person for an operation is a decision about that operation's
-             * terms — and because no role gained a permission to make this page reachable.
+              The interviews captured before their destination existed (migración 0066). Offered to
+              whoever may read an individual response, because that is who the inbox is for; what
+              they may *do* there is a separate grant and the detail says so.
+             */}
+            {can(ctx, "field.responses.read") ? (
+              <Link href={`${basePath}/loose-captures`}>{t("field.looseCaptures.title")}</Link>
+            ) : null}
+            {/*
+             * Who, exceptionally, may capture. Behind the coordinator's campaign key, because
+             * authorizing a person for an operation is a decision about that operation's terms —
+             * and because no role gained a permission to make this page reachable.
              */}
             {can(ctx, "field.campaigns.manage") ? (
               <Link href={`${basePath}/capture-authorizations`}>

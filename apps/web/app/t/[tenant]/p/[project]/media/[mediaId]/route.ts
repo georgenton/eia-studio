@@ -9,28 +9,57 @@ import { resolveSurfaceAccess } from "@/lib/surface-access";
 export const dynamic = "force-dynamic";
 
 /**
- * `GET …/parcels/:parcelCode/media/:mediaId` — open one photograph of a visit.
+ * The surfaces a photograph is opened from, and nothing else.
+ *
+ * `from` says which page the reader is on, and it is checked against this map rather than passed
+ * through to `surfaceForSegment`: that function resolves `""` to the Command Center, so an absent
+ * or invented value would silently fall back to a *weaker* surface than either caller's.
+ *
+ * It cannot widen anything. Whatever it names, `issueFieldMediaDownload` still requires
+ * `field.surveys` and still reads the row inside the caller's own RLS transaction, so a reader who
+ * edits it only adds a second capability they must also hold.
+ */
+const CALLING_SURFACES = {
+  /** The Parcel Workspace's media tab: a photograph of a visit. */
+  gis: "gis",
+  /** *Encuestas por vincular*: a photograph of an interview that has no destination yet. */
+  field: "field",
+} as const;
+
+/**
+ * `GET …/p/:project/media/:mediaId?from=gis|field` — open one field photograph.
  *
  * A download is a navigation (ADR-034): a route and a 303, rather than a server action that hands
  * the signed URL to the page. The link is a bearer credential for five minutes, and redirecting
  * means the browser follows it once instead of the document holding it.
  *
- * Everything that decides is underneath. `issueFieldMediaDownload` requires `field.surveys` and
- * `field.responses.read`, reads the row **inside the caller's own RLS transaction** — so the
- * row-level policy of SECURITY.md §10b applies, and a technician reaches their own photograph
- * through it rather than through the permission — and audits the issuance. Every refusal is the
- * same 404 somebody following a link to a photograph that does not exist receives.
+ * ## Why this route is at the project level
  *
- * `:parcelCode` is in the path because that is the page the reader came from, and it is
- * deliberately **not** used to resolve anything: the media id is already scoped to tenant and
- * project, and a second identifier the handler trusted would be a second thing to get wrong.
+ * It used to live under `/parcels/:parcelCode/media/:mediaId`, where the parcel code resolved
+ * nothing — it was the page the reader came from. A photograph of an interview with no destination
+ * has no parcel at all, so that path could only have been reached with a placeholder standing in
+ * for absent data, and a second route calling the same use-case would be a second place for the
+ * authorization to drift. The handler moved up instead, and both pages link to it.
+ *
+ * Everything that decides is still underneath. `issueFieldMediaDownload` requires `field.surveys`,
+ * reads the row **inside the caller's own RLS transaction** — so the row-level policy of
+ * SECURITY.md §10b applies, and a technician reaches their own photograph through it rather than
+ * through a permission — and audits the issuance. It is unchanged by this move. Every refusal is
+ * the same 404 somebody following a link to a photograph that does not exist receives.
  */
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ tenant: string; project: string; mediaId: string }> },
 ) {
   const { tenant, project, mediaId } = await params;
-  const access = await resolveSurfaceAccess(tenant, project, "gis");
+  const from = new URL(request.url).searchParams.get("from") ?? "";
+  const surface = Object.hasOwn(CALLING_SURFACES, from)
+    ? CALLING_SURFACES[from as keyof typeof CALLING_SURFACES]
+    : null;
+  // Before any context is built, so an invented value never reaches the database.
+  if (!surface) return new NextResponse(null, { status: 404 });
+
+  const access = await resolveSurfaceAccess(tenant, project, surface);
   if (access.kind === "unauthenticated") {
     /*
      * A **relative** Location, which RFC 7231 §7.1.2 permits and every browser resolves against

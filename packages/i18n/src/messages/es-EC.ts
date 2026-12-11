@@ -505,6 +505,115 @@ export const messages = {
       filterByStatus: "Estado",
       filterByTechnician: "Técnico",
     },
+    /* ---- Encuestas por vincular (migración 0066) ---- */
+    looseCaptures: {
+      title: "Encuestas por vincular",
+      lead: "Entrevistas levantadas antes de que existiera su destino. Vincular una es decir a qué vía y, si corresponde, a qué predio pertenece; no entrega nada y no acredita que alguien visitara un domicilio.",
+      pendingCount: "{count} sin vincular",
+      allPlaced: "Todas las entrevistas levantadas tienen un destino registrado.",
+      none: "Todavía no hay entrevistas levantadas sin predio en este proyecto.",
+      noneNote:
+        "Aquí aparecen las entrevistas que un técnico levanta en una asamblea o un recorrido antes de que llegue la cartografía. Mientras no haya ninguna, esta pantalla no muestra cifras.",
+      folio: "Folio",
+      instrument: "Ficha",
+      capturedBy: "Levantada por",
+      occurredOn: "Día de la entrevista",
+      receivedOn: "Recibida",
+      place: "Lugar referido",
+      community: "Comunidad convocada",
+      suggestedRoad: "Vía anotada en campo",
+      suggestedRoadNote:
+        "Lo que alguien escribió en campo. Escribir el nombre de una vía no crea una vía: mientras no se vincule, no es una referencia del proyecto.",
+      answers: "Respuestas",
+      fieldNote: "Nota de campo",
+      destination: "Destino",
+      noDestination: "Todavía sin destino",
+      unknownPerson: "Sin nombre registrado",
+      open: "Abrir",
+      back: "Volver a las encuestas por vincular",
+      notSubmittedNotice:
+        "Esta entrevista todavía no se ha enviado, así que no se le puede registrar un destino: decidirlo sobre respuestas que nadie ha terminado de dar sería decidir por el técnico.",
+      communityOnlyNotice:
+        "Esta entrevista está vinculada a su comunidad y a su vía. Es un destino completo: la ficha pregunta por una comunidad, no por un predio.",
+      photographs: "Fotografías de la entrevista",
+      photographsNote:
+        "Fotografías tomadas en la entrevista y guardadas junto a su folio. No son evidencia de una visita a un predio: nadie visitó un predio aquí. No se publican al cliente, no se envían a ningún proveedor de modelos, no entran al expediente documental y no se dibujan en el mapa; abrir una es una acción deliberada y queda registrada.",
+      noPhotographs:
+        "No hay fotografías registradas para esta entrevista. Aparecen aquí cuando el técnico las carga desde EIA Field.",
+      photographsCount: "Fotografías",
+      photographKind: "Tipo",
+      photographCapturedAt: "Captura",
+      photographSize: "Tamaño",
+      photographNote: "Nota del técnico",
+      photographFile: "Archivo",
+      photographOpen: "Abrir",
+      photographHasLocation: "Con ubicación del técnico",
+      photographNoLocation: "Sin ubicación",
+      answersTitle: "Respuestas de la entrevista",
+      answersNote: "Tal como se enviaron. Vincular no modifica ninguna respuesta.",
+      noAnswers: "Esta entrevista se abrió y todavía no tiene respuestas guardadas.",
+      historyTitle: "Historial de vínculos",
+      historyNote:
+        "Cada vínculo queda con su autor, su fecha y su motivo. Corregir un destino es un vínculo nuevo que sustituye al anterior; el anterior se conserva íntegro.",
+      historyEmpty: "Todavía nadie ha registrado un destino para esta entrevista.",
+      historyLive: "Destino vigente",
+      historySuperseded: "Sustituido",
+      historyReference: "Referencia adicional",
+      historyCorrects: "Sustituye a un vínculo anterior",
+      linkedBy: "Registrado por {name}",
+      reasonGiven: "Motivo: {reason}",
+      linkTitle: "Registrar destino",
+      stepRoad: "Elegir vía",
+      stepPlace: "Elegir predio o comunidad",
+      stepReview: "Revisar",
+      stepConfirm: "Confirmar vínculo",
+      stepPosition: "Paso {current} de {total}",
+      roadFromCartography: "Vía de la cartografía del proyecto",
+      roadFromField: "Anotada en campo, sin cartografía que la respalde",
+      roadOther: "Escribir otra vía",
+      roadLabel: "Nombre de la vía",
+      noRoads:
+        "Este proyecto todavía no tiene vías en su cartografía. Se puede registrar la vía anotada en campo y corregirla cuando la cartografía llegue.",
+      chooseRoad: "Vía",
+      chooseParcel: "Predio",
+      toParcel: "Vincular a un predio",
+      toCommunity: "Dejarla en la comunidad y la vía",
+      toCommunityHelp:
+        "Para una entrevista comunitaria es un destino completo, no un paso pendiente.",
+      noParcels:
+        "Este proyecto todavía no tiene predios. Se registra la vía y la comunidad; el predio, cuando exista.",
+      parcelChainage: "abscisa {value}",
+      noProximityNotice:
+        "Esta pantalla no propone destinos por cercanía. La ubicación de una asamblea no es la ubicación de un predio: lo elige una persona y escribe por qué.",
+      primary: "Es el destino que el estudio toma para esta entrevista",
+      additional: "Es una referencia más, y no sustituye al destino vigente",
+      reason: "Por qué este destino",
+      reasonHint: "Queda en el historial con tu nombre. Mínimo 4 caracteres.",
+      reviewTitle: "Lo que se va a registrar",
+      reviewNotDelivery:
+        "Registrar un destino no entrega nada, no cierra ninguna visita y no modifica las respuestas.",
+      confirm: "Confirmar vínculo",
+      confirming: "Registrando…",
+      linked: "Destino registrado.",
+      correct: "Corregir este destino",
+      correctHint:
+        "El vínculo anterior se conserva con su autor y su motivo; el nuevo dice que lo sustituye.",
+      cancel: "Cancelar",
+      notFound: "Esta entrevista ya no está disponible en este proyecto.",
+      readOnlyNote:
+        "Tu rol puede consultar estas entrevistas; registrar su destino corresponde a la coordinación del proyecto.",
+      refusal: {
+        capture_not_submitted:
+          "Esta entrevista todavía no se ha enviado, así que no se le puede registrar un destino.",
+        parcel_of_another_project: "Ese predio no pertenece a este proyecto.",
+        superseded_link_not_found:
+          "El vínculo que se iba a corregir ya no está en el historial de esta entrevista.",
+        superseded_link_already_superseded:
+          "Ese vínculo ya fue corregido por otro. Abre el historial y corrige el destino vigente.",
+        another_primary_link_exists:
+          "Otra persona registró un destino para esta entrevista mientras la revisabas. Abre el historial: para cambiarlo se corrige el destino vigente.",
+      },
+    },
   },
   quality: {
     title: "Control de consistencia",
@@ -2164,6 +2273,21 @@ export const messages = {
       awaiting_visit: "Falta iniciar la visita",
       upload_failed: "No se pudo enviar; se reintenta",
       ready: "Lista para enviarse",
+    },
+    /*
+     * Dónde quedó una entrevista levantada sin predio. «Sin vincular» es una espera legítima, no
+     * un error: la entrevista existe y está completa, y lo que falta es la cartografía. Y estar
+     * vinculada a la vía es un destino final para una entrevista comunitaria, así que ninguna de
+     * las tres palabras reprocha nada a quien la levantó.
+     */
+    looseLinkState: {
+      UNLINKED: "Sin vincular",
+      LINKED_TO_ROAD: "Vinculada a la vía",
+      LINKED_TO_PARCEL: "Vinculada a un predio",
+    },
+    looseLinkKind: {
+      ROAD: "Vía",
+      PARCEL: "Predio",
     },
   },
   mobile: {

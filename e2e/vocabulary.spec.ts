@@ -35,6 +35,10 @@ const SURFACES: ReadonlyArray<{ name: string; path: string }> = [
   // the firm, so it is the one this rule matters most on.
   { name: "Vista del cliente", path: `/portal/${TENANT}/${PROJECT}` },
   { name: "Social · abiertas", path: `/t/${TENANT}/p/${PROJECT}/social?tab=abiertas` },
+  // The inbox of interviews captured before their destination existed. On this surface a leaked
+  // stored value would be `UNLINKED` — a word that would read as a failure by somebody in the
+  // field rather than as the queue it is (migración 0066).
+  { name: "Campo · por vincular", path: `/t/${TENANT}/p/${PROJECT}/field/loose-captures` },
   {
     name: "Parcel · visitas",
     path: `/t/${TENANT}/p/${PROJECT}/parcels/${PARCELS.a}?tab=visitas`,
