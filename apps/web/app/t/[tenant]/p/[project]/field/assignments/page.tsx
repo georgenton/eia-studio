@@ -104,7 +104,7 @@ export default async function AssignmentsPage({
    * No campaign was the dead end this surface used to reach: an empty state, and nothing on any
    * screen that could open one. A project with cartography and a published questionnaire now has
    * the one control it was missing — and, when its sheets each have exactly one published version,
-   * the combined assignment opens and activates them itself (ADR-043).
+   * the combined assignment opens and activates them itself (ADR-044).
    */
   if (board === null) {
     const versions = await listPublishableSurveyVersions(getDb(), ctx);

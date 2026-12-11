@@ -1,4 +1,4 @@
-# ADR-043 — Un predio se asigna una vez, a una sola persona, con todas sus fichas
+# ADR-044 — Un predio se asigna una vez, a una sola persona, con todas sus fichas
 
 - **Estado**: Accepted
 - **Fecha**: 11 de diciembre de 2026
