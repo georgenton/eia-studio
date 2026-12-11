@@ -17,6 +17,8 @@ import type { SessionUser } from "@eia/domain";
 
 import {
   buildRequestContext,
+  buildWorkPack,
+  resolveFieldWorkScope,
   createLooseCapture,
   saveLooseSurveyDraft,
   submitLooseSurvey,
@@ -353,5 +355,93 @@ describe("the controls", () => {
         context: { respondentName: "Nombre de ejemplo" } as never,
       }),
     ).rejects.toThrow();
+  });
+});
+
+/**
+ * The step before the interview: **preparing the jornada**.
+ *
+ * This is where the old model stopped the technician dead. `resolveFieldWorkScope` offered only
+ * projects with a pending assignment or invitation, and `buildWorkPack` answered `no_work_assigned`
+ * — withholding the questionnaires, the catalogues and the validity window together. A phone
+ * prepared in the office for an assembly at eight the next morning downloaded nothing at all.
+ *
+ * So these assertions are about **absence**: no campaign, no assignment, no parcel, no geometry,
+ * no invitation — and the three published questionnaires arrive anyway.
+ */
+describe("preparing a jornada with no assignment, no campaign and no cartography", () => {
+  it("· offers the project to a technician who has no work in it", async () => {
+    const scope = await resolveFieldWorkScope(db.runtime, technician.id);
+    const offered = scope.projects.find((p) => p.projectSlug === w.projectX.slug);
+    expect(offered).toBeDefined();
+    expect(offered?.tenantSlug).toBe(w.tenantA.slug);
+    // And nothing of the other tenant's, whatever this person's memberships elsewhere.
+    expect(scope.projects.every((p) => p.tenantSlug === w.tenantA.slug)).toBe(true);
+  });
+
+  it("· and offers nothing to somebody with no membership that may capture", async () => {
+    // A tenant member with no project membership at all. Being staff is not being on the project,
+    // and being on the project is not being able to capture: the discovery condition reads the
+    // permission catalogue rather than a hand-written role list.
+    const outsider = await createUser(db.migrator, "forastera");
+    await createTenantMembership(db.migrator, {
+      tenantId: w.tenantA.id,
+      userId: outsider.id,
+      role: "MEMBER",
+    });
+    const scope = await resolveFieldWorkScope(db.runtime, outsider.id);
+    expect(scope.projects).toEqual([]);
+  });
+
+  it("· hands over the published questionnaire, with its catalogues, and no campaign", async () => {
+    const ctx = await contextFor(technician);
+    const response = await buildWorkPack(db.runtime, ctx, {
+      technician: { email: technician.email, name: null },
+      sessionExpiresAt: new Date(Date.now() + 86_400_000),
+      supports: { controls: true, multiInstrument: true, looseCapture: true },
+    });
+
+    expect(response.kind).toBe("pack");
+    if (response.kind !== "pack") return;
+
+    // The survey half is empty, because there is genuinely no campaign and no assignment. That is
+    // the state the device must be able to work in, not an error to report.
+    expect(response.pack.surveyWork).toBeNull();
+    expect(response.pack.socializationWork.invitations).toEqual([]);
+
+    const loose = response.pack.looseWork;
+    expect(loose).toBeDefined();
+    const versions = (loose?.surveys ?? []).map((s) => s.surveyVersion.id);
+    expect(versions).toContain(surveyVersionId);
+    for (const survey of loose?.surveys ?? []) {
+      expect(survey.surveyVersion.status).toBe("PUBLISHED");
+      expect(survey.surveyVersion.questions.length).toBeGreaterThan(0);
+      expect(survey.instrumentName.length).toBeGreaterThan(0);
+    }
+
+    // The window a disconnected device works inside. Withholding it was part of the old refusal.
+    expect(new Date(response.pack.validity.expiresAt).getTime()).toBeGreaterThan(Date.now());
+
+    // And none of the four things the old model required was invented to make this possible.
+    expect(await count("app.survey_campaign")).toBe(0);
+    expect(await count("app.field_assignment")).toBe(0);
+    expect(await count("app.field_visit")).toBe(0);
+  });
+
+  it("· sends nothing a build from before this change could not parse", async () => {
+    const ctx = await contextFor(technician);
+    const response = await buildWorkPack(db.runtime, ctx, {
+      technician: { email: technician.email, name: null },
+      sessionExpiresAt: new Date(Date.now() + 86_400_000),
+      // An installed APK declares neither key. It must receive exactly the object it parses today:
+      // these schemas are `.strict()`, so one unknown property would stop it downloading at all.
+      supports: { controls: true, multiInstrument: true },
+    });
+
+    // With no assignment, no campaign and no invitation, such a build is still told there is no
+    // work — which is true *for it*, because it cannot answer a questionnaire with no destination.
+    expect(response.kind).toBe("no_work");
+    if (response.kind !== "no_work") return;
+    expect(response.reason).toBe("no_work_assigned");
   });
 });

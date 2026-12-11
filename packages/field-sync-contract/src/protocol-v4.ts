@@ -4,7 +4,9 @@ import {
   commandOutcomeSchema,
   packAssignmentSchema,
   packCampaignSchema,
+  mediaLocationProvenance as mediaLocationProvenanceV4,
   packProjectSchema,
+  packSurveyVersionSchema,
   packValiditySchema,
   wireLocationSchema,
 } from "./protocol";
@@ -128,6 +130,31 @@ export const packSocializationWorkSchema = z
 export type PackSocializationWork = z.infer<typeof packSocializationWorkSchema>;
 
 /**
+ * A questionnaire a technician may answer **without having been assigned anything**.
+ *
+ * The pack's other sections answer *what work is mine?* — an assignment, an invitation. This one
+ * answers a different question: *what may I fill in at an assembly convened before the cartography
+ * arrived?* So it carries the definition and nothing else. There is no campaign in it, because
+ * there is no campaign; no assignment, because there is none; and no parcel, because that is the
+ * point.
+ *
+ * The catalogues travel in the pack's existing `catalogues` section, which is already whole and
+ * project-independent, so a loose capture's cascade works in airplane mode with no addition.
+ */
+export const packLooseSurveySchema = z
+  .object({
+    instrumentName: z.string().min(1).max(200),
+    surveyVersion: packSurveyVersionSchema,
+  })
+  .strict();
+export type PackLooseSurvey = z.infer<typeof packLooseSurveySchema>;
+
+export const packLooseWorkSchema = z
+  .object({ surveys: z.array(packLooseSurveySchema).max(20) })
+  .strict();
+export type PackLooseWork = z.infer<typeof packLooseWorkSchema>;
+
+/**
  * The v4 pack.
  *
  * `surveyWork` is **nullable** and that single change is most of why this version exists: a
@@ -204,6 +231,19 @@ export const workPackSchema = z
      * hours from a signal cannot fetch the rest.
      */
     catalogues: packCataloguesSchema.nullish(),
+    /**
+     * The questionnaires answerable with no assignment at all (migration 0066).
+     *
+     * Nullish and **sent only to a client that asks** (`supports.looseCapture`), for the reason
+     * `catalogues` above gives and `surveyWorks` gives again: every object here is `.strict()`, so
+     * a key an installed build does not know would stop it downloading work altogether — the
+     * opposite of what this is for.
+     *
+     * Its presence is what lets a device prepare a jornada in a project where the technician has no
+     * parcel, no invitation and no campaign, which until now answered `no_work_assigned` and
+     * withheld the definitions, the catalogues and the validity window together.
+     */
+    looseWork: packLooseWorkSchema.nullish(),
     validity: packValiditySchema,
     cursor: z.string().min(1).max(200),
   })
@@ -268,6 +308,8 @@ export const workPullRequestSchema = z
       .object({
         controls: z.boolean().optional(),
         multiInstrument: z.boolean().optional(),
+        /** Whether this build understands a questionnaire with no assignment behind it (0066). */
+        looseCapture: z.boolean().optional(),
       })
       .strict()
       .optional(),
@@ -526,3 +568,120 @@ export const LOCAL_DELIVERY_STATES = [
 ] as const;
 export const localDeliveryStateSchema = z.enum(LOCAL_DELIVERY_STATES);
 export type LocalDeliveryState = z.infer<typeof localDeliveryStateSchema>;
+
+/* ---------------------------------------------------------------------------------------------
+ * Commands for an interview that has no destination yet (migration 0066)
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * The context of a loose capture, on the wire: a **closed** object.
+ *
+ * Closed rather than open, and that is the control. A loose capture must not become a parallel
+ * route for writing identifiable data outside the protections of SECURITY.md §10, and an unknown
+ * key is how a respondent's name, identity number or home coordinate would arrive. The server
+ * parses this strictly and refuses the whole command rather than dropping the key, because a
+ * command that silently lost part of its payload would report success for work that did not happen.
+ */
+export const looseCaptureContextWireSchema = z
+  .object({
+    placeReference: z.string().trim().min(1).max(200).optional(),
+    communityLabel: z.string().trim().min(1).max(200).optional(),
+    suggestedRoadLabel: z.string().trim().min(1).max(200).optional(),
+    occurredOn: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+    notes: z.string().trim().min(1).max(2000).optional(),
+  })
+  .strict();
+export type LooseCaptureContextWire = z.infer<typeof looseCaptureContextWireSchema>;
+
+/**
+ * The regime the device declares, and the only value it may send.
+ *
+ * Not a free enum on the wire. `LIVE_OPERATIONAL` is refused by the domain whatever the caller's
+ * role until TD-137's personal-data separation exists, so admitting it here would describe a
+ * capability the product does not have and would put a value on a phone that the server always
+ * rejects. When that gate opens this literal widens, and every row already written keeps the label
+ * it was given.
+ */
+export const looseDeclaredRegimeSchema = z.literal("DEMO_SIMULATION");
+
+const looseOpenPayload = z
+  .object({
+    /** Minted once on the device at the moment of intent. The folio derives from it. */
+    captureId: uuid,
+    surveyVersionId: uuid,
+    declaredRegime: looseDeclaredRegimeSchema,
+    context: looseCaptureContextWireSchema.default({}),
+  })
+  .strict();
+
+/**
+ * The answers of a loose capture, plus what the technician literally typed.
+ *
+ * `editTexts` is the audited defect, fixed on the wire as well as locally: the device kept the raw
+ * numeric text only in screen state and persisted the *interpreted* answer, so `"1,23.5"` and `"-"`
+ * came back blank on reopen and `"15,"` became `"15"`. The exact characters travel beside the
+ * typed answer so a reviewer can see what was written, and **an invalid one is never promoted to a
+ * final answer** — it is kept, shown, and flagged.
+ */
+const looseAnswersPayload = z
+  .object({
+    captureId: uuid,
+    context: looseCaptureContextWireSchema.optional(),
+    answers: z.record(z.string().min(1).max(60), z.unknown()),
+    editTexts: z.record(z.string().min(1).max(60), z.string().max(200)).optional(),
+  })
+  .strict();
+
+/**
+ * A photograph of a loose capture, declared after its bytes are already stored.
+ *
+ * The same split as `media.declare`: the expensive, failure-prone half — intent, PUT, verify, hash
+ * — has already happened and produced a `stored_object`, so this command is cheap and a retry is
+ * safe. It names the **folio** rather than a visit, because a photograph taken at an assembly is
+ * not evidence of having been at a parcel and must never be presented as one.
+ *
+ * The location fields are v3's, imported rather than restated, including the platform's own
+ * `locationMocked` — an emulator's every position is mocked, and that is a fact to record, not a
+ * conclusion of ours.
+ */
+const looseMediaDeclarePayload = z
+  .object({
+    captureId: uuid,
+    localId: uuid,
+    storedObjectId: uuid,
+    kind: z.enum(["parcel", "affectation", "access", "other"]),
+    capturedAt: deviceInstant,
+    note: z.string().max(300).nullable(),
+    location: wireLocationSchema.nullable(),
+    ...mediaLocationProvenanceV4,
+  })
+  .strict();
+
+export const looseOpenCommandSchema = z
+  .object({ ...v4Envelope, type: z.literal("loose.open"), payload: looseOpenPayload })
+  .strict();
+export const looseDraftCommandSchema = z
+  .object({ ...v4Envelope, type: z.literal("loose.upsert_draft"), payload: looseAnswersPayload })
+  .strict();
+export const looseSubmitCommandSchema = z
+  .object({ ...v4Envelope, type: z.literal("loose.submit"), payload: looseAnswersPayload })
+  .strict();
+export const looseMediaCommandSchema = z
+  .object({
+    ...v4Envelope,
+    type: z.literal("loose.media.declare"),
+    payload: looseMediaDeclarePayload,
+  })
+  .strict();
+
+/** The four together, for a route that accepts any of them. */
+export const looseCaptureCommandSchema = z.discriminatedUnion("type", [
+  looseOpenCommandSchema,
+  looseDraftCommandSchema,
+  looseSubmitCommandSchema,
+  looseMediaCommandSchema,
+]);
+export type LooseCaptureCommand = z.infer<typeof looseCaptureCommandSchema>;

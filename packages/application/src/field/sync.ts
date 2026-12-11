@@ -16,10 +16,12 @@ import {
   commandResultSchema,
   FIELD_SYNC_PROTOCOL_VERSION,
   FIELD_SYNC_PROTOCOL_VERSION_V4,
+  looseCaptureCommandSchema,
   socializationDeliveryCommandSchema,
   syncCommandSchema,
   type CommandResult,
   type ConflictReason,
+  type LooseCaptureCommand,
   type SocializationDeliveryCommand,
   type SyncCommand,
   type SyncPullResponse,
@@ -32,6 +34,8 @@ import {
 import { and, desc, eq, sql } from "drizzle-orm";
 
 import { withFieldContext } from "./context";
+import { declareLooseMedia } from "./media";
+import { createLooseCapture, saveLooseSurveyDraft, submitLooseSurvey } from "./use-cases";
 import { declareFieldMedia } from "./media";
 import { recordDeliveryAttempt } from "./socializations";
 import { encodeCursor, readAssignmentsForPull } from "./field-pack";
@@ -721,6 +725,9 @@ async function processOneV4(
   const delivery = socializationDeliveryCommandSchema.safeParse(raw);
   if (delivery.success) return processDelivery(db, ctx, delivery.data);
 
+  const loose = looseCaptureCommandSchema.safeParse(raw);
+  if (loose.success) return processLoose(db, ctx, loose.data);
+
   /*
    * Anything else must be one of v3's five, sent with a v4 envelope. The version is rewritten —
    * not ignored — so v3's own `.strict()` union does the validating, and a command that is
@@ -875,6 +882,174 @@ async function recordDeliveryReceipt(
         outcome: result.outcome,
         entityKind: "socialization_invitation",
         entityId: command.payload.invitationId,
+        deviceRevision: command.deviceRevision,
+        result,
+      })
+      .onConflictDoNothing();
+  });
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * An interview that has no destination yet (migration 0066)
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * The four loose commands, through the same use-cases the web form calls.
+ *
+ * The receipt is read first, for the reason the whole channel exists: **a retry replays an answer,
+ * it does not re-decide it.** That matters more here than anywhere else, because the device is
+ * sending work that has no assignment to reconcile against — if a retry created a second interview
+ * the technician would have no way to tell which of two identical folios is the real one, and
+ * nothing in the study could afterwards say which answers were asked once.
+ *
+ * `captureId` is the entity, minted once on the device and never regenerated, so a receipt names
+ * the folio rather than an assignment.
+ */
+async function processLoose(
+  db: Database,
+  ctx: RequestContext,
+  command: LooseCaptureCommand,
+): Promise<V4CommandResult> {
+  if (ctx.projectId === null) throw new Error("processLoose requires a project");
+  const projectId = ctx.projectId;
+
+  const replayed = await withFieldContext(db, ctx, (tx) =>
+    findV4Receipt(tx, ctx, projectId, command.commandId),
+  );
+  if (replayed !== null) return replayed;
+
+  let result: V4CommandResult;
+  try {
+    result = await applyLoose(db, ctx, command);
+  } catch (error) {
+    /*
+     * A refusal is an answer, not a transport failure. The device must stop retrying a command the
+     * server will never accept — an unpublished questionnaire, a regime that is not authorised, a
+     * capture belonging to somebody else — and keep the technician's answers and photographs
+     * either way. A **previous rejection never becomes a success**: the receipt below records it.
+     */
+    result = {
+      ...EMPTY_V4,
+      commandId: command.commandId,
+      outcome: "rejected",
+      message: refusalMessage(error),
+    };
+  }
+
+  await recordLooseReceipt(db, ctx, projectId, command, result);
+  return result;
+}
+
+/** The switch itself, so a refusal is caught in one place and `result` is never half-assigned. */
+async function applyLoose(
+  db: Database,
+  ctx: RequestContext,
+  command: LooseCaptureCommand,
+): Promise<V4CommandResult> {
+  {
+    switch (command.type) {
+      case "loose.open": {
+        const capture = await createLooseCapture(db, ctx, {
+          captureId: command.payload.captureId,
+          surveyVersionId: command.payload.surveyVersionId,
+          declaredRegime: command.payload.declaredRegime,
+          context: command.payload.context,
+        });
+        return {
+          ...EMPTY_V4,
+          commandId: command.commandId,
+          outcome: "applied",
+          message: capture.folio,
+        };
+      }
+      case "loose.upsert_draft": {
+        const saved = await saveLooseSurveyDraft(
+          db,
+          ctx,
+          {
+            captureId: command.payload.captureId,
+            answers: command.payload.answers,
+            editTexts: command.payload.editTexts,
+            context: command.payload.context,
+          },
+          "EIA_FIELD_MOBILE",
+        );
+        return {
+          ...EMPTY_V4,
+          commandId: command.commandId,
+          outcome: "applied",
+          instanceId: saved.instanceId,
+          instanceStatus: saved.status,
+        };
+      }
+      case "loose.submit": {
+        const submitted = await submitLooseSurvey(
+          db,
+          ctx,
+          {
+            captureId: command.payload.captureId,
+            answers: command.payload.answers,
+            editTexts: command.payload.editTexts,
+            context: command.payload.context,
+          },
+          "EIA_FIELD_MOBILE",
+        );
+        return {
+          ...EMPTY_V4,
+          commandId: command.commandId,
+          outcome: "applied",
+          instanceId: submitted.instanceId,
+          instanceStatus: submitted.status,
+        };
+      }
+      case "loose.media.declare": {
+        const declared = await declareLooseMedia(db, ctx, {
+          captureId: command.payload.captureId,
+          localId: command.payload.localId,
+          storedObjectId: command.payload.storedObjectId,
+          capturedAt: command.payload.capturedAt,
+          kind: command.payload.kind,
+          note: command.payload.note ?? null,
+          location: command.payload.location ?? null,
+        });
+        return {
+          ...EMPTY_V4,
+          commandId: command.commandId,
+          outcome: declared.alreadyDeclared ? "duplicate" : "applied",
+          message: declared.mediaId,
+        };
+      }
+    }
+  }
+}
+
+/** Bounded operational text. Never a stack trace, never an answer, never a person's words. */
+function refusalMessage(error: unknown): string {
+  if (error instanceof Error && error.message.length > 0) return error.message.slice(0, 400);
+  return "el servidor no aceptó este comando";
+}
+
+/** The same receipt row every other command writes, with the folio as its entity. */
+async function recordLooseReceipt(
+  db: Database,
+  ctx: RequestContext,
+  projectId: string,
+  command: LooseCaptureCommand,
+  result: V4CommandResult,
+): Promise<void> {
+  await withFieldContext(db, ctx, async (tx) => {
+    await tx
+      .insert(fieldSchema.fieldSyncReceipt)
+      .values({
+        id: randomUUID(),
+        tenantId: ctx.tenantId,
+        projectId,
+        userId: ctx.userId,
+        commandId: command.commandId,
+        commandType: command.type,
+        outcome: result.outcome,
+        entityKind: "field_loose_capture",
+        entityId: command.payload.captureId,
         deviceRevision: command.deviceRevision,
         result,
       })

@@ -555,6 +555,14 @@ export const fieldLooseCapture = app.table(
     occurredOn: date("occurred_on", { mode: "string" }),
     notes: text("notes"),
     provenanceId: uuid("provenance_id").notNull(),
+    /**
+     * What the technician literally typed, while the draft is open.
+     *
+     * The audited defect's other half: the device persisted the *interpreted* answer, so `"1,23.5"`
+     * and `"-"` came back blank on reopen and `"15,"` became `"15"`. A backup that loses that
+     * version is not whole, and this product does not announce one that is not.
+     */
+    draftEditTexts: jsonb("draft_edit_texts").$type<Record<string, string>>(),
     createdAt: createdAt(),
   },
   (t) => [
@@ -979,6 +987,16 @@ export const syncCommandType = app.enum("field_sync_command_type", [
   // Protocol v4 (ADR-041). A new value and no new meaning for an old one: a v3 device never
   // sends it, and the receipt table is what makes a retry of it one row rather than two.
   "socialization.delivery.record",
+  /*
+   * Migration 0066. Four values rather than reusing `survey.upsert_draft`, because a receipt is
+   * read afterwards to answer *what did this device actually do?*, and a loose interview and a
+   * parcel ficha are different acts. Reusing a literal would make the two indistinguishable in
+   * the one table built to tell them apart.
+   */
+  "loose.open",
+  "loose.upsert_draft",
+  "loose.submit",
+  "loose.media.declare",
 ]);
 
 export const syncCommandOutcome = app.enum("field_sync_outcome", [
@@ -1062,8 +1080,16 @@ export const fieldMedia = app.table(
     id: uuid("id").primaryKey(),
     tenantId: uuid("tenant_id").notNull(),
     projectId: uuid("project_id").notNull(),
-    visitId: uuid("visit_id").notNull(),
-    assignmentId: uuid("assignment_id").notNull(),
+    /**
+     * The visit this is evidence of — **absent** when the photograph belongs to a loose capture.
+     *
+     * A photograph of an assembly is not evidence of having been at a parcel, and must never be
+     * presented as such, so it hangs from the folio instead. A database CHECK admits exactly one
+     * anchor: the visit-and-assignment pair, or the folio.
+     */
+    visitId: uuid("visit_id"),
+    assignmentId: uuid("assignment_id"),
+    looseCaptureId: uuid("loose_capture_id"),
     /** The technician whose device captured it. The session's user, never a value it sent. */
     capturedByUserId: uuid("captured_by_user_id").notNull(),
     /** Minted on the device at capture; the unique index below is the no-duplicate guarantee. */

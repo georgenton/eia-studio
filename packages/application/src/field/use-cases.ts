@@ -1249,8 +1249,37 @@ const looseAnswersInputSchema = z
     captureId: z.string().uuid(),
     context: looseCaptureContextSchema.optional(),
     answers: z.record(z.string(), answerInputSchema),
+    /**
+     * What the technician literally typed, per question, while the draft is open.
+     *
+     * The audited defect: the device kept the raw numeric text only in screen state and persisted
+     * the *interpreted* answer, so `"1,23.5"` and `"-"` came back blank on reopen and `"15,"`
+     * became `"15"`. Stored verbatim, bounded, and **never promoted to a final answer** — a value
+     * that does not parse stays an edit text and the question stays unanswered.
+     */
+    editTexts: z.record(z.string().min(1).max(60), z.string().max(200)).optional(),
   })
   .strict();
+
+/**
+ * Store what the technician typed, verbatim, for an open draft.
+ *
+ * Whole-value rather than merged per key: the device sends the state of the form it is looking at,
+ * and merging would resurrect a value the person deleted.
+ */
+async function saveLooseEditTexts(
+  tx: DbTx,
+  ctx: RequestContext,
+  captureId: string,
+  editTexts: Record<string, string> | undefined,
+): Promise<void> {
+  if (editTexts === undefined) return;
+  await tx.execute(sql`
+    update app.field_loose_capture
+       set draft_edit_texts = ${JSON.stringify(editTexts)}::jsonb
+     where tenant_id = ${ctx.tenantId} and id = ${captureId}
+  `);
+}
 
 /** Correct the field notes of an open draft. Identity and authorship are frozen by trigger. */
 async function updateLooseContext(
@@ -1291,6 +1320,7 @@ export async function saveLooseSurveyDraft(
     const instance = await ensureLooseInstance(tx, ctx, capture, projectId, channel);
     assertInstanceEditable(instance.status, instance.id);
     if (input.context) await updateLooseContext(tx, ctx, capture.id, input.context);
+    await saveLooseEditTexts(tx, ctx, capture.id, input.editTexts);
 
     const { definitions, optionIdByCode, questionIdByCode } = await questionsFor(
       tx,
@@ -1353,6 +1383,7 @@ export async function submitLooseSurvey(
       };
     }
     if (input.context) await updateLooseContext(tx, ctx, capture.id, input.context);
+    await saveLooseEditTexts(tx, ctx, capture.id, input.editTexts);
 
     const { definitions, optionIdByCode, questionIdByCode } = await questionsFor(
       tx,
