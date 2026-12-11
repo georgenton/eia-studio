@@ -1,222 +1,106 @@
--- 0067 · a person may capture, for one operation, for a while (ADR-043).
---
--- Hand-written, because every line below is either a grant, a policy, a trigger or a privileged
--- helper, and those are reviewed SQL rather than a schema diff (ADR-013).
---
--- ## The question this answers
---
--- A *Gestor de información* loads a project's cartography and its corpus and reads nobody's
--- answers (ADR-030). Sometimes coordination needs that same person to capture a questionnaire
--- themselves — one operation, a few instruments, a few weeks. The alternatives were both wrong:
--- widening `PROJECT_DATA_MANAGER` would hand every data manager of every project a capture right
--- nobody asked for, and giving the person a second identity would detach the work from who did it.
---
--- So the authorization is a **row about one person and one operation**, and nothing about any role
--- changes.
---
--- ## Three tables, because there are three statements
---
---   `capture_authorization`              — coordination authorized this person, for this operation,
---                                          between these two instants, for this reason.
---   `capture_authorization_instrument`   — and for these questionnaire versions, named one by one.
---   `capture_authorization_revocation`   — and then coordination took it back, on this date, for
---                                          this reason.
---
--- All three are **append-only**: `REVOKE UPDATE, DELETE` *and* a trigger, the shape
--- `specialist_review` uses (migration 0019). The revoke is the load-bearing half: migration 0002
--- set `ALTER DEFAULT PRIVILEGES IN SCHEMA app GRANT SELECT, INSERT, UPDATE, DELETE`, so a new
--- table in this schema arrives with full DML and a narrower `GRANT` beside it changes nothing.
---
--- A decision that could be edited afterwards is the failure this is built against: the whole
--- purpose of the row is to say, later, *who allowed this, when, and until when*. A renewal is a
--- second grant; a change of mind is a revocation; neither rewrites the first.
---
--- ## What "operativo" is, and the kind that has no campaign
---
--- The first kind is an existing concept rather than a new column: `survey_campaign`. The product
--- already calls it that on screen (*Operativo actual*, *Operativo anterior*), a campaign is what a
--- parcel capture belongs to, and one project runs several at once — one per instrument (TD-143).
---
--- The second kind has no row to point at. Since migration 0066 a response may be anchored to a
--- `field_loose_capture` instead of an assignment: an interview at an assembly held **before the
--- cartography arrives**, where there is no active campaign, no parcel, no geometry and no
--- assignment. An authorization that required a campaign would be uncallable for precisely the case
--- it was asked for — so the second kind is a **jornada the coordinator names**, in words.
---
--- A label and not a foreign key, deliberately, and for 0066's own reason: a road written by hand
--- does not make a real road appear. Minting a `survey_campaign` row to hold the pointer would be
--- the same mistake as minting a parcel — it would show up in campaign progress, in the active
--- campaign trigger and in tabulation as an operation nobody opened.
---
--- `num_nonnulls(operation_campaign_id, operation_label) = 1`: exactly one, never both, never
--- neither. *An authorization always names an operation* therefore stays true, and now admits the
--- operation that has no campaign.
---
--- **What stops a standing capture right is not the pointer; it is the window.** `valid_until` is
--- NOT NULL, so no authorization is open-ended, and that is the guard — asserted by its own test
--- rather than left to be inferred from a column that turned out to be nullable.
---
--- A **socialization event** is deliberately not an operation here, in either kind. Being charged
--- with an assembly is a different fact, recorded on the invitation, and it neither needs nor
--- implies authorization to capture anybody's questionnaire. A jornada label may well *describe* an
--- assembly; the two remain different rows, and the surface says so in words.
---
--- ## What this migration does not do
---
--- It grants nobody anything, and it changes no existing policy. The helper
--- `app.has_capture_authorization` is published for the policies that will consult it; until a
--- policy or a use-case calls it, an authorization row is a record and not an effect (TD-152).
-
-------------------------------------------------------------------------------------------------
--- 1 · the grant
-------------------------------------------------------------------------------------------------
-CREATE TABLE app.capture_authorization (
-  id uuid PRIMARY KEY,
-  tenant_id uuid NOT NULL,
-  project_id uuid NOT NULL,
-  /*
-   * The authorized person, as a **project membership** rather than a user id.
-   *
-   * The same choice `field_assignment.assignee_membership_id` makes, for the same reason: an
-   * authorization to capture in a project cannot outlive the membership that justifies it, so
-   * suspending the membership suspends the authorization without a second write. A tenant
-   * membership would have been wrong — it says the person works at the firm, not that they work
-   * on this study.
-   *
-   * `subject_user_id` is denormalised beside it so a policy and the helper can compare two
-   * columns instead of running a membership subquery inside a policy evaluated on the membership
-   * tables. A trigger below keeps the two in step.
-   */
-  subject_membership_id uuid NOT NULL,
-  subject_user_id uuid NOT NULL,
-  /*
-   * The operation, in exactly one of its two kinds (see the note above).
-   *
-   * `operation_campaign_id` — a parcel operation: the campaign the capture belongs to.
-   * `operation_label`       — a jornada the coordinator names, for a capture that has no campaign
-   *                           to belong to (migration 0066's loose capture).
-   */
-  operation_campaign_id uuid,
-  operation_label text,
-  valid_from timestamptz NOT NULL,
-  /*
-   * NOT NULL, and this is the column that prevents a standing capture right. An open-ended
-   * authorization is the thing that was refused; the operation pointer narrows *what* may be
-   * captured, the window decides *for how long*, and only the second can be left out by accident.
-   */
-  valid_until timestamptz NOT NULL,
-  /** Why coordination authorized it, in their own words. Kept for ever, attributed. */
-  reason text NOT NULL,
-  granted_by_user_id uuid NOT NULL,
-  granted_at timestamptz NOT NULL DEFAULT now(),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT capture_authorization_tenant_id_id_key UNIQUE (tenant_id, id),
-  CONSTRAINT capture_authorization_project_fk
-    FOREIGN KEY (tenant_id, project_id) REFERENCES app.project (tenant_id, id) ON DELETE CASCADE,
-  CONSTRAINT capture_authorization_subject_fk
-    FOREIGN KEY (tenant_id, subject_membership_id)
-    REFERENCES app.project_membership (tenant_id, id),
-  CONSTRAINT capture_authorization_subject_user_fk
-    FOREIGN KEY (subject_user_id) REFERENCES app."user" (id),
-  CONSTRAINT capture_authorization_campaign_fk
-    FOREIGN KEY (tenant_id, operation_campaign_id)
-    REFERENCES app.survey_campaign (tenant_id, id),
-  CONSTRAINT capture_authorization_granted_by_fk
-    FOREIGN KEY (granted_by_user_id) REFERENCES app."user" (id),
-  /* A window with no duration authorizes nothing and would read as a clerical slip. */
-  CONSTRAINT capture_authorization_window CHECK (valid_until > valid_from),
-  /*
-   * Exactly one kind of operation. Never both — that would be two authorizations written as one,
-   * and a reader could not say which the person was given. Never neither — that would be the
-   * standing right.
-   */
-  CONSTRAINT capture_authorization_one_operation
-    CHECK (num_nonnulls(operation_campaign_id, operation_label) = 1),
-  /*
-   * And a label somebody can recognise. `''` is not null, so without this the empty string would
-   * satisfy the constraint above and the row would name an operation in form only. Bounded, too:
-   * this is a jornada's name, not a place to retype the reason.
-   */
-  CONSTRAINT capture_authorization_operation_label_shape
-    CHECK (operation_label IS NULL OR (length(btrim(operation_label)) >= 4
-                                       AND length(operation_label) <= 120)),
-  /*
-   * Twelve characters is not a quality bar; it stops "ok" and "sí" from standing as the recorded
-   * reason somebody was authorized to capture a study's data. The same threshold, for the same
-   * reason, as `specialist_review_justification_present`.
-   */
-  CONSTRAINT capture_authorization_reason_present CHECK (length(btrim(reason)) >= 12)
+CREATE TABLE "app"."capture_authorization" (
+	"id" uuid PRIMARY KEY NOT NULL,
+	"tenant_id" uuid NOT NULL,
+	"project_id" uuid NOT NULL,
+	"subject_membership_id" uuid NOT NULL,
+	"subject_user_id" uuid NOT NULL,
+	"operation_campaign_id" uuid,
+	"operation_label" text,
+	"valid_from" timestamp with time zone NOT NULL,
+	"valid_until" timestamp with time zone NOT NULL,
+	"reason" text NOT NULL,
+	"granted_by_user_id" uuid NOT NULL,
+	"granted_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "capture_authorization_tenant_id_id_key" UNIQUE("tenant_id","id")
 );
 --> statement-breakpoint
-CREATE INDEX capture_authorization_subject_idx
-  ON app.capture_authorization (tenant_id, project_id, subject_user_id, valid_until);
---> statement-breakpoint
-CREATE INDEX capture_authorization_operation_idx
-  ON app.capture_authorization (tenant_id, project_id, operation_campaign_id, operation_label);
---> statement-breakpoint
-
-------------------------------------------------------------------------------------------------
--- 2 · the instruments it covers, named one by one
---
--- An allowlist and never a wildcard. "Every questionnaire of this project" would be a different
--- authorization from the one coordination gave, and a questionnaire published next month would
--- join it silently. Both the template and the version are stored: the version is what an answer
--- points at, and the template is what a person reads the authorization as.
-------------------------------------------------------------------------------------------------
-CREATE TABLE app.capture_authorization_instrument (
-  id uuid PRIMARY KEY,
-  tenant_id uuid NOT NULL,
-  project_id uuid NOT NULL,
-  authorization_id uuid NOT NULL,
-  template_id uuid NOT NULL,
-  survey_version_id uuid NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT capture_authorization_instrument_tenant_id_id_key UNIQUE (tenant_id, id),
-  CONSTRAINT capture_authorization_instrument_unique
-    UNIQUE (tenant_id, authorization_id, survey_version_id),
-  CONSTRAINT capture_authorization_instrument_project_fk
-    FOREIGN KEY (tenant_id, project_id) REFERENCES app.project (tenant_id, id) ON DELETE CASCADE,
-  CONSTRAINT capture_authorization_instrument_authorization_fk
-    FOREIGN KEY (tenant_id, authorization_id)
-    REFERENCES app.capture_authorization (tenant_id, id) ON DELETE CASCADE,
-  CONSTRAINT capture_authorization_instrument_template_fk
-    FOREIGN KEY (tenant_id, template_id) REFERENCES app.survey_template (tenant_id, id),
-  CONSTRAINT capture_authorization_instrument_version_fk
-    FOREIGN KEY (tenant_id, survey_version_id) REFERENCES app.survey_version (tenant_id, id)
+CREATE TABLE "app"."capture_authorization_instrument" (
+	"id" uuid PRIMARY KEY NOT NULL,
+	"tenant_id" uuid NOT NULL,
+	"project_id" uuid NOT NULL,
+	"authorization_id" uuid NOT NULL,
+	"template_id" uuid NOT NULL,
+	"survey_version_id" uuid NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "capture_authorization_instrument_tenant_id_id_key" UNIQUE("tenant_id","id"),
+	CONSTRAINT "capture_authorization_instrument_unique" UNIQUE("tenant_id","authorization_id","survey_version_id")
 );
 --> statement-breakpoint
-
-------------------------------------------------------------------------------------------------
--- 3 · the revocation
---
--- One per authorization, by unique constraint: revoking twice is not a second fact. It takes
--- effect **the moment the row exists** — the helper below asks whether one exists and never
--- compares `revoked_at` to the clock, so a revocation is never scheduled, never retroactive, and
--- never missed by a transaction that happened to start first.
-------------------------------------------------------------------------------------------------
-CREATE TABLE app.capture_authorization_revocation (
-  id uuid PRIMARY KEY,
-  tenant_id uuid NOT NULL,
-  project_id uuid NOT NULL,
-  authorization_id uuid NOT NULL,
-  reason text NOT NULL,
-  revoked_by_user_id uuid NOT NULL,
-  revoked_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT capture_authorization_revocation_tenant_id_id_key UNIQUE (tenant_id, id),
-  CONSTRAINT capture_authorization_revocation_once UNIQUE (tenant_id, authorization_id),
-  CONSTRAINT capture_authorization_revocation_project_fk
-    FOREIGN KEY (tenant_id, project_id) REFERENCES app.project (tenant_id, id) ON DELETE CASCADE,
-  CONSTRAINT capture_authorization_revocation_authorization_fk
-    FOREIGN KEY (tenant_id, authorization_id)
-    REFERENCES app.capture_authorization (tenant_id, id) ON DELETE CASCADE,
-  CONSTRAINT capture_authorization_revocation_user_fk
-    FOREIGN KEY (revoked_by_user_id) REFERENCES app."user" (id),
-  CONSTRAINT capture_authorization_revocation_reason_present
-    CHECK (length(btrim(reason)) >= 12)
+CREATE TABLE "app"."capture_authorization_revocation" (
+	"id" uuid PRIMARY KEY NOT NULL,
+	"tenant_id" uuid NOT NULL,
+	"project_id" uuid NOT NULL,
+	"authorization_id" uuid NOT NULL,
+	"reason" text NOT NULL,
+	"revoked_by_user_id" uuid NOT NULL,
+	"revoked_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "capture_authorization_revocation_tenant_id_id_key" UNIQUE("tenant_id","id"),
+	CONSTRAINT "capture_authorization_revocation_once" UNIQUE("tenant_id","authorization_id")
 );
 --> statement-breakpoint
-
+ALTER TABLE "app"."capture_authorization" ADD CONSTRAINT "capture_authorization_project_fk" FOREIGN KEY ("tenant_id","project_id") REFERENCES "app"."project"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app"."capture_authorization" ADD CONSTRAINT "capture_authorization_subject_fk" FOREIGN KEY ("tenant_id","subject_membership_id") REFERENCES "app"."project_membership"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app"."capture_authorization" ADD CONSTRAINT "capture_authorization_subject_user_fk" FOREIGN KEY ("subject_user_id") REFERENCES "app"."user"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app"."capture_authorization" ADD CONSTRAINT "capture_authorization_campaign_fk" FOREIGN KEY ("tenant_id","operation_campaign_id") REFERENCES "app"."survey_campaign"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app"."capture_authorization" ADD CONSTRAINT "capture_authorization_granted_by_fk" FOREIGN KEY ("granted_by_user_id") REFERENCES "app"."user"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app"."capture_authorization_instrument" ADD CONSTRAINT "capture_authorization_instrument_project_fk" FOREIGN KEY ("tenant_id","project_id") REFERENCES "app"."project"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app"."capture_authorization_instrument" ADD CONSTRAINT "capture_authorization_instrument_authorization_fk" FOREIGN KEY ("tenant_id","authorization_id") REFERENCES "app"."capture_authorization"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app"."capture_authorization_instrument" ADD CONSTRAINT "capture_authorization_instrument_template_fk" FOREIGN KEY ("tenant_id","template_id") REFERENCES "app"."survey_template"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app"."capture_authorization_instrument" ADD CONSTRAINT "capture_authorization_instrument_version_fk" FOREIGN KEY ("tenant_id","survey_version_id") REFERENCES "app"."survey_version"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app"."capture_authorization_revocation" ADD CONSTRAINT "capture_authorization_revocation_project_fk" FOREIGN KEY ("tenant_id","project_id") REFERENCES "app"."project"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app"."capture_authorization_revocation" ADD CONSTRAINT "capture_authorization_revocation_authorization_fk" FOREIGN KEY ("tenant_id","authorization_id") REFERENCES "app"."capture_authorization"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app"."capture_authorization_revocation" ADD CONSTRAINT "capture_authorization_revocation_user_fk" FOREIGN KEY ("revoked_by_user_id") REFERENCES "app"."user"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "capture_authorization_subject_idx" ON "app"."capture_authorization" USING btree ("tenant_id","project_id","subject_user_id","valid_until");--> statement-breakpoint
+CREATE INDEX "capture_authorization_operation_idx" ON "app"."capture_authorization" USING btree ("tenant_id","project_id","operation_campaign_id","operation_label");
 ------------------------------------------------------------------------------------------------
+-- 3b · what Drizzle cannot express
+--
+-- The CHECKs below are not in the Drizzle schema, so the generated DDL above does not carry them.
+-- Their reasoning is unchanged from when they were written; only their form is (an `ALTER TABLE`
+-- after the fact rather than a clause inside `CREATE TABLE`), because the DDL is now generated by
+-- `drizzle-kit` so that the migration-drift check has a snapshot to compare against.
+------------------------------------------------------------------------------------------------
+
+/* A window with no duration authorizes nothing and would read as a clerical slip. */
+ALTER TABLE app.capture_authorization
+  ADD CONSTRAINT capture_authorization_window CHECK (valid_until > valid_from);
+--> statement-breakpoint
+
+/*
+ * Exactly one kind of operation. Never both — that would be two authorizations written as one, and
+ * a reader could not say which the person was given. Never neither — that would be the standing
+ * right.
+ */
+ALTER TABLE app.capture_authorization
+  ADD CONSTRAINT capture_authorization_one_operation
+  CHECK (num_nonnulls(operation_campaign_id, operation_label) = 1);
+--> statement-breakpoint
+
+/*
+ * And a label somebody can recognise. `''` is not null, so without this the empty string would
+ * satisfy the constraint above and the row would name an operation in form only. Bounded, too:
+ * this is a jornada's name, not a place to retype the reason.
+ */
+ALTER TABLE app.capture_authorization
+  ADD CONSTRAINT capture_authorization_operation_label_shape
+  CHECK (operation_label IS NULL OR (length(btrim(operation_label)) >= 4
+                                     AND length(operation_label) <= 120));
+--> statement-breakpoint
+
+/*
+ * Twelve characters is not a quality bar; it stops "ok" and "sí" from standing as the recorded
+ * reason somebody was authorized to capture a study's data. The same threshold, for the same
+ * reason, as `specialist_review_justification_present`.
+ */
+ALTER TABLE app.capture_authorization
+  ADD CONSTRAINT capture_authorization_reason_present CHECK (length(btrim(reason)) >= 12);
+--> statement-breakpoint
+
+ALTER TABLE app.capture_authorization_revocation
+  ADD CONSTRAINT capture_authorization_revocation_reason_present
+  CHECK (length(btrim(reason)) >= 12);
+--> statement-breakpoint
 -- 4 · grants: insert and select, never update, never delete
 ------------------------------------------------------------------------------------------------
 GRANT SELECT, INSERT ON app.capture_authorization TO eia_app;

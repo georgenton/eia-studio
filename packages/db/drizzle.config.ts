@@ -20,6 +20,7 @@ export default defineConfig({
     "./src/schema/portal.ts",
     "./src/schema/storage.ts",
     "./src/schema/socializations.ts",
+    "./src/schema/capture-authorization.ts",
   ],
   out: "./migrations",
   schemaFilter: ["app", "auth", "audit", "portal"],
