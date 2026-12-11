@@ -1,0 +1,1091 @@
+import { randomUUID } from "node:crypto";
+
+import { appSchema, fieldSchema, type DbTx, type Database } from "@eia/db";
+import {
+  assertCampaignActivatable,
+  can,
+  InvalidInput,
+  NotFound,
+  readFieldOfflineMode,
+  requireCapability,
+  requirePermission,
+  resolveFichaState,
+  resolveInstrument,
+  resolveParcelHold,
+  type CaptureChannel,
+  type FichaState,
+  type FieldOfflineMode,
+  type InstrumentBlocked,
+  type InstrumentPlan,
+  type ParcelHold,
+  type RequestContext,
+  type SurveyVersionStatus,
+} from "@eia/domain";
+import { sql, type SQL } from "drizzle-orm";
+import { z } from "zod";
+
+import { recordAudit } from "../audit/record";
+import { withFieldContext } from "./context";
+import { lockProjectForOperationChange } from "./project-operation-lock";
+
+/**
+ * «Abro el predio 1, lo asigno una vez a una sola persona, y esa persona encuentra el predio 1 con
+ * sus tres encuestas.»
+ *
+ * One operation for what the product used to make three. `assignParcel` (see `assignments.ts`) is
+ * still the narrow act it always was — one parcel into one campaign — and it stays, because
+ * correcting one sheet's assignment without touching the other two is a real thing to want. This
+ * file adds the act people actually perform.
+ *
+ * ## The four decisions this file is
+ *
+ * **One transaction, or none of it.** Three assignments are one decision, so a failure on the
+ * third leaves zero rather than two. Everything below happens inside one `withFieldContext`
+ * transaction, after `lockProjectForOperationChange`, so two coordinators pressing at once
+ * serialise and the second reads what the first committed instead of racing it.
+ *
+ * **The version is named, never guessed.** `resolveInstrument` in `@eia/domain` takes the version
+ * from the campaign that is already the sheet's operation, or from the sheet's single published
+ * version when there is exactly one; two published versions and no campaign is a refusal, because
+ * «the latest» is an ordering and an ordering is not a decision (ADR-037).
+ *
+ * **Nothing is overwritten.** A parcel already somebody else's, or carrying a visit, a draft, a
+ * submitted response or a photograph, comes back as an outcome the surface renders as a decision.
+ * Not an exception, because both answers belong to a person; not a silent reassignment, because
+ * that would attribute one technician's work to another.
+ *
+ * **Assigning creates nothing else.** No survey instance, no visit, no media container, no answer.
+ * A ficha that is available and not started is not a synchronisation debt, and three empty
+ * interviews per parcel would be 510 rows asserting that work began which did not.
+ */
+
+/* ---------------------------------------------------------------------------------------------
+ * What the operator sees before deciding
+ * ------------------------------------------------------------------------------------------ */
+
+/** A parcel as the «Asignar técnico» panel shows it: where it is, and whose it is. */
+export interface ParcelAssignmentCandidate {
+  readonly parcelId: string;
+  readonly parcelCode: string;
+  readonly sectorLabel: string | null;
+  /** Metres along the corridor, as text so the surface formats an abscissa (`2+840`). */
+  readonly chainageM: string | null;
+  readonly side: string;
+  /** The current responsible person, if the parcel already has one. */
+  readonly currentAssigneeName: string | null;
+  readonly currentAssigneeMembershipId: string | null;
+  /** True once a visit, a response or a photograph exists against the parcel. */
+  readonly workStarted: boolean;
+  /** The parcel's own extent, so the panel can show it on the map. Null without geometry. */
+  readonly bounds: readonly [number, number, number, number] | null;
+  readonly geometry: unknown | null;
+}
+
+export interface ParcelAssignmentPlan {
+  /** The road the parcels front onto, when the project has an alignment. */
+  readonly alignmentLabel: string | null;
+  readonly parcels: ReadonlyArray<ParcelAssignmentCandidate>;
+  /** The sheets that will become available, each with the exact version it will name. */
+  readonly instruments: ReadonlyArray<InstrumentPlan>;
+  /** The sheets that cannot be handed out, each with the reason and nothing written. */
+  readonly blocked: ReadonlyArray<InstrumentBlocked>;
+  /** True when activating the plan's draft campaigns is this caller's to do. */
+  readonly callerMayActivate: boolean;
+}
+
+/**
+ * Everything the panel needs, before anything is written.
+ *
+ * Read with `field.assignments.manage` rather than `field.read`: it names who currently holds each
+ * parcel, which is the question only somebody deciding assignments has business asking.
+ */
+export async function loadParcelAssignmentPlan(
+  db: Database,
+  ctx: RequestContext,
+  parcelIds: ReadonlyArray<string>,
+): Promise<ParcelAssignmentPlan> {
+  requireCapability(ctx, "field.surveys");
+  requirePermission(ctx, "field.assignments.manage");
+  const projectId = requireProject(ctx);
+  const ids = parcelIdsSchema.parse(parcelIds);
+  const mayOpenCampaign = can(ctx, "field.campaigns.manage");
+
+  return withFieldContext(db, ctx, async (tx) => {
+    const instruments = await readInstruments(tx, ctx.tenantId, projectId, mayOpenCampaign);
+    const parcels = await readCandidates(tx, ctx.tenantId, projectId, ids);
+    const alignment = await tx.execute<{ label: string }>(sql`
+      select a.label
+        from app.alignment a
+        join app.spatial_dataset_version v
+          on v.tenant_id = a.tenant_id and v.id = a.dataset_version_id and v.is_active
+       where a.tenant_id = ${ctx.tenantId} and a.project_id = ${projectId}
+       limit 1
+    `);
+
+    return {
+      alignmentLabel: alignment.rows[0]?.label ?? null,
+      parcels,
+      instruments: instruments.plans,
+      blocked: instruments.blocked,
+      callerMayActivate: mayOpenCampaign,
+    };
+  });
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * The operation
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * 400 is above the pilot corridor's 170 and far below anything that would make one transaction a
+ * problem. A bound exists because an unbounded list is an unbounded transaction.
+ */
+const parcelIdsSchema = z.array(z.uuid()).min(1).max(400);
+
+export const assignParcelToTechnicianInputSchema = z
+  .object({
+    parcelIds: parcelIdsSchema,
+    /** A membership of this project. Never a user id: `assignments.ts` says why at length. */
+    assigneeMembershipId: z.uuid(),
+    note: z.string().max(300).nullable().default(null),
+  })
+  .strict();
+export type AssignParcelToTechnicianInput = z.input<typeof assignParcelToTechnicianInputSchema>;
+
+/** One sheet of one parcel, after the write. */
+export interface GrantedAccess {
+  readonly parcelId: string;
+  readonly parcelCode: string;
+  readonly templateKey: string;
+  readonly templateName: string;
+  readonly surveyVersionId: string;
+  readonly surveyVersionLabel: string;
+  readonly campaignId: string;
+  readonly assignmentId: string;
+  /** True when the assignment already existed and was left exactly as it was. */
+  readonly reused: boolean;
+}
+
+export type AssignParcelToTechnicianOutcome =
+  | {
+      readonly kind: "assigned";
+      readonly assigneeMembershipId: string;
+      readonly assigneeName: string | null;
+      readonly instruments: ReadonlyArray<InstrumentPlan>;
+      readonly accesses: ReadonlyArray<GrantedAccess>;
+      readonly created: number;
+      readonly reused: number;
+      /** Campaigns opened by this operation because the sheet had none. */
+      readonly openedCampaignIds: ReadonlyArray<string>;
+      /** Campaigns this operation activated, all of them in the same commit or none. */
+      readonly activatedCampaignIds: ReadonlyArray<string>;
+      /**
+       * Campaigns still `DRAFT` afterwards, because activating is `field.campaigns.manage` and
+       * this caller does not hold it. Said out loud: until a coordinator activates them no phone
+       * downloads anything, and silence there would look like a product that lost the work.
+       */
+      readonly awaitingActivationCampaignIds: ReadonlyArray<string>;
+    }
+  /** A sheet of the project cannot be handed out. Nothing was written. */
+  | { readonly kind: "instruments-not-ready"; readonly blocked: ReadonlyArray<InstrumentBlocked> }
+  /** The project has no questionnaire at all. Nothing was written. */
+  | { readonly kind: "no-instruments" }
+  /** One or more parcels are somebody's already, or carry work. Nothing was written. */
+  | { readonly kind: "parcels-held"; readonly held: ReadonlyArray<ParcelHoldWithCode> };
+
+export interface ParcelHoldWithCode extends ParcelHold {
+  readonly parcelCode: string;
+}
+
+/**
+ * Assign parcels to one technician, for every sheet the project asks.
+ *
+ * Returns an outcome rather than throwing for the three refusals a person can act on; throws for
+ * the ones they cannot (no permission, a parcel of another project, an unknown membership).
+ */
+export async function assignParcelToTechnician(
+  db: Database,
+  ctx: RequestContext,
+  raw: AssignParcelToTechnicianInput,
+): Promise<AssignParcelToTechnicianOutcome> {
+  requireCapability(ctx, "field.surveys");
+  requirePermission(ctx, "field.assignments.manage");
+  const projectId = requireProject(ctx);
+  const input = assignParcelToTechnicianInputSchema.parse(raw);
+  /*
+   * Opening a campaign and activating one are `field.campaigns.manage`, which a SOCIAL_SPECIALIST
+   * does not hold (TENANCY.md §3.1). It is read as a fact about the caller rather than required,
+   * so a specialist can still assign the sheets whose campaigns a coordinator already opened —
+   * and is told, in the outcome, what is left for the coordinator to do.
+   */
+  const mayManageCampaigns = can(ctx, "field.campaigns.manage");
+  const parcelIds = [...new Set(input.parcelIds)];
+
+  return withFieldContext(db, ctx, async (tx) => {
+    // Before anything is read. Two coordinators pressing at once would otherwise both see no
+    // campaign for a sheet and both open one, and neither index nor trigger refuses two DRAFTs.
+    await lockProjectForOperationChange(tx, ctx.tenantId, projectId);
+
+    const assignee = await readTechnician(tx, ctx.tenantId, projectId, input.assigneeMembershipId);
+    const candidates = await readCandidates(tx, ctx.tenantId, projectId, parcelIds);
+    if (candidates.length !== parcelIds.length) throw new NotFound("parcel");
+    const codeOf = new Map(candidates.map((p) => [p.parcelId, p.parcelCode]));
+
+    const instruments = await readInstruments(tx, ctx.tenantId, projectId, mayManageCampaigns);
+    if (instruments.plans.length === 0 && instruments.blocked.length === 0) {
+      return { kind: "no-instruments" as const };
+    }
+    /*
+     * One blocked sheet refuses the whole operation, and names it. The alternative — assign the
+     * two that are ready — produces a parcel a technician opens expecting three fichas and finds
+     * two, with nothing on any screen saying which is missing or why.
+     */
+    if (instruments.blocked.length > 0) {
+      return { kind: "instruments-not-ready" as const, blocked: instruments.blocked };
+    }
+
+    /* ---- is every parcel free to hand over? ------------------------------------------------ */
+
+    const live = await readLiveAssignments(tx, ctx.tenantId, projectId, parcelIds);
+    const held: ParcelHoldWithCode[] = [];
+    for (const parcelId of parcelIds) {
+      const hold = resolveParcelHold(
+        { parcelId, liveAssignments: live.get(parcelId) ?? [] },
+        assignee.membershipId,
+      );
+      if (hold !== null) held.push({ ...hold, parcelCode: codeOf.get(parcelId) ?? "" });
+    }
+    if (held.length > 0) return { kind: "parcels-held" as const, held };
+
+    /* ---- the sheets that still need a campaign ---------------------------------------------- */
+
+    const openedCampaignIds: string[] = [];
+    const plans: InstrumentPlan[] = [];
+    for (const plan of instruments.plans) {
+      if (plan.campaignId !== null) {
+        plans.push(plan);
+        continue;
+      }
+      const opened = await openDraftCampaign(tx, ctx, projectId, plan);
+      openedCampaignIds.push(opened.campaignId);
+      plans.push({
+        ...plan,
+        campaignId: opened.campaignId,
+        campaignName: opened.name,
+        campaignStatus: "DRAFT",
+      });
+    }
+
+    /* ---- the assignments ------------------------------------------------------------------- */
+
+    const regime = await projectRegime(tx, ctx.tenantId, projectId, plans);
+    const accesses: GrantedAccess[] = [];
+    let created = 0;
+    let reused = 0;
+
+    for (const parcelId of parcelIds) {
+      const alreadyHere = new Map(
+        (live.get(parcelId) ?? []).map((a) => [a.campaignId, a.assignmentId]),
+      );
+      for (const plan of plans) {
+        const campaignId = plan.campaignId;
+        if (campaignId === null) throw new Error("instrument plan without a campaign");
+        const existing = alreadyHere.get(campaignId);
+        if (existing !== undefined) {
+          // The same person, the same parcel, the same sheet: a second click, not a second
+          // operation. Nothing is touched — in particular not a row whose work has begun.
+          reused += 1;
+          accesses.push(access(parcelId, codeOf, plan, campaignId, existing, true));
+          continue;
+        }
+        const assignmentId = await insertAssignment(tx, ctx, {
+          projectId,
+          campaignId,
+          parcelId,
+          assignee,
+          note: input.note,
+          regime,
+        });
+        created += 1;
+        accesses.push(access(parcelId, codeOf, plan, campaignId, assignmentId, false));
+      }
+    }
+
+    /* ---- activation, all of it or none of it ------------------------------------------------ */
+
+    const activatedCampaignIds: string[] = [];
+    const awaitingActivationCampaignIds: string[] = [];
+    for (const plan of plans) {
+      const campaignId = plan.campaignId;
+      if (campaignId === null || plan.campaignStatus === "ACTIVE") continue;
+      if (!mayManageCampaigns) {
+        awaitingActivationCampaignIds.push(campaignId);
+        continue;
+      }
+      await activateHere(tx, ctx, projectId, campaignId);
+      activatedCampaignIds.push(campaignId);
+    }
+
+    await recordAudit(
+      tx,
+      { tenantId: ctx.tenantId, projectId },
+      { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
+      {
+        action: "field.parcel.work_assigned",
+        objectKind: "project_membership",
+        objectId: assignee.membershipId,
+        // Counts and identifiers. Never the note, which is free text about a household, and
+        // never a parcel owner's name — the product does not hold one on an assignment anyway.
+        details: {
+          parcels: parcelIds.length,
+          instruments: plans.length,
+          created,
+          reused,
+          openedCampaigns: openedCampaignIds.length,
+          activatedCampaigns: activatedCampaignIds.length,
+        },
+      },
+    );
+
+    return {
+      kind: "assigned" as const,
+      assigneeMembershipId: assignee.membershipId,
+      assigneeName: assignee.name,
+      instruments: plans,
+      accesses,
+      created,
+      reused,
+      openedCampaignIds,
+      activatedCampaignIds,
+      awaitingActivationCampaignIds,
+    };
+  });
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * helpers
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * A validated list of identifiers, as parameters rather than as text in the statement.
+ *
+ * Every element has already passed `z.uuid()`, so interpolating them would be safe today — and
+ * would be the shape of the next query where that is not true. Parameters cost nothing here.
+ */
+function uuidList(ids: ReadonlyArray<string>): SQL {
+  return sql.join(
+    ids.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+}
+
+function requireProject(ctx: RequestContext): string {
+  if (ctx.projectId === null) throw new InvalidInput("this action needs a project in context");
+  return ctx.projectId;
+}
+
+function access(
+  parcelId: string,
+  codeOf: ReadonlyMap<string, string>,
+  plan: InstrumentPlan,
+  campaignId: string,
+  assignmentId: string,
+  reused: boolean,
+): GrantedAccess {
+  return {
+    parcelId,
+    parcelCode: codeOf.get(parcelId) ?? "",
+    templateKey: plan.templateKey,
+    templateName: plan.templateName,
+    surveyVersionId: plan.surveyVersionId,
+    surveyVersionLabel: plan.surveyVersionLabel,
+    campaignId,
+    assignmentId,
+    reused,
+  };
+}
+
+/**
+ * The sheets of this project, each resolved to a plan or to a blocker.
+ *
+ * The expected set is the project's own `survey_template` rows, because that *is* the project's
+ * statement of which sheets it asks — three for the pilot corridor, whatever another study
+ * delivers for that one. Nothing here names a questionnaire, a key or a question count: a list of
+ * «the official three» in reusable code would be this corridor hardcoded into the product.
+ */
+async function readInstruments(
+  tx: DbTx,
+  tenantId: string,
+  projectId: string,
+  callerMayOpenCampaign: boolean,
+): Promise<{ plans: InstrumentPlan[]; blocked: InstrumentBlocked[] }> {
+  const templates = await tx.execute<{ id: string; key: string; name: string }>(sql`
+    select id, key, name
+      from app.survey_template
+     where tenant_id = ${tenantId} and project_id = ${projectId}
+     order by name, key
+  `);
+  if ((templates.rows ?? []).length === 0) return { plans: [], blocked: [] };
+
+  const versions = await tx.execute<{
+    template_id: string;
+    id: string;
+    version_label: string;
+  }>(sql`
+    select template_id, id, version_label
+      from app.survey_version
+     where tenant_id = ${tenantId} and project_id = ${projectId} and status = 'PUBLISHED'
+  `);
+
+  const campaigns = await tx.execute<{
+    template_id: string;
+    campaign_id: string;
+    campaign_name: string;
+    status: "DRAFT" | "ACTIVE";
+    survey_version_id: string;
+    survey_version_label: string;
+    survey_version_status: SurveyVersionStatus;
+  }>(sql`
+    select v.template_id          as template_id,
+           c.id                   as campaign_id,
+           c.name                 as campaign_name,
+           c.status::text         as status,
+           c.survey_version_id    as survey_version_id,
+           v.version_label        as survey_version_label,
+           v.status::text         as survey_version_status
+      from app.survey_campaign c
+      join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+     where c.tenant_id = ${tenantId} and c.project_id = ${projectId}
+       and c.status in ('DRAFT', 'ACTIVE')
+  `);
+
+  const plans: InstrumentPlan[] = [];
+  const blocked: InstrumentBlocked[] = [];
+  for (const template of templates.rows ?? []) {
+    const resolution = resolveInstrument({
+      templateId: template.id,
+      templateKey: template.key,
+      templateName: template.name,
+      publishedVersions: (versions.rows ?? [])
+        .filter((v) => v.template_id === template.id)
+        .map((v) => ({ id: v.id, label: v.version_label })),
+      openCampaigns: (campaigns.rows ?? [])
+        .filter((c) => c.template_id === template.id)
+        .map((c) => ({
+          campaignId: c.campaign_id,
+          campaignName: c.campaign_name,
+          status: c.status,
+          surveyVersionId: c.survey_version_id,
+          surveyVersionLabel: c.survey_version_label,
+          surveyVersionStatus: c.survey_version_status,
+        })),
+      callerMayOpenCampaign,
+    });
+    if (resolution.kind === "plan") plans.push(resolution.plan);
+    else blocked.push(resolution.blocked);
+  }
+  return { plans, blocked };
+}
+
+/** The parcels named, with where they are and whose they currently are. */
+async function readCandidates(
+  tx: DbTx,
+  tenantId: string,
+  projectId: string,
+  parcelIds: ReadonlyArray<string>,
+): Promise<ParcelAssignmentCandidate[]> {
+  const rows = await tx.execute<{
+    parcel_id: string;
+    parcel_code: string;
+    sector_label: string | null;
+    chainage_m: string | null;
+    side: string;
+    assignee_membership_id: string | null;
+    assignee_name: string | null;
+    work_started: boolean;
+    geojson: string | null;
+    west: number | null;
+    south: number | null;
+    east: number | null;
+    north: number | null;
+  }>(sql`
+    with live as (
+      select fa.parcel_id,
+             fa.assignee_membership_id,
+             coalesce(u.name, u.email) as assignee_name,
+             (exists (select 1 from app.field_visit fv
+                       where fv.tenant_id = fa.tenant_id and fv.assignment_id = fa.id)
+              or exists (select 1 from app.survey_instance si
+                          where si.tenant_id = fa.tenant_id and si.assignment_id = fa.id)) as work_started
+        from app.field_assignment fa
+        left join app.project_membership pm
+          on pm.tenant_id = fa.tenant_id and pm.id = fa.assignee_membership_id
+        left join app.tenant_membership tm
+          on tm.tenant_id = pm.tenant_id and tm.id = pm.tenant_membership_id
+        left join app."user" u on u.id = tm.user_id
+       where fa.tenant_id = ${tenantId} and fa.project_id = ${projectId}
+         and fa.corrects_assignment_id is null and fa.status <> 'CANCELLED'
+    )
+    select p.id                               as parcel_id,
+           p.parcel_code                      as parcel_code,
+           p.sector_label                     as sector_label,
+           p.chainage_m::text                 as chainage_m,
+           p.side::text                       as side,
+           (select l.assignee_membership_id from live l
+             where l.parcel_id = p.id order by l.work_started desc limit 1)
+                                              as assignee_membership_id,
+           (select l.assignee_name from live l
+             where l.parcel_id = p.id order by l.work_started desc limit 1)
+                                              as assignee_name,
+           coalesce((select bool_or(l.work_started) from live l where l.parcel_id = p.id), false)
+                                              as work_started,
+           ST_AsGeoJSON(g.geom, 6)            as geojson,
+           ST_XMin(ST_Envelope(g.geom))       as west,
+           ST_YMin(ST_Envelope(g.geom))       as south,
+           ST_XMax(ST_Envelope(g.geom))       as east,
+           ST_YMax(ST_Envelope(g.geom))       as north
+      from app.parcel p
+      left join app.parcel_geometry g
+        on g.tenant_id = p.tenant_id and g.parcel_id = p.id and g.is_active
+     where p.tenant_id = ${tenantId} and p.project_id = ${projectId}
+       and p.id in (${uuidList(parcelIds)})
+     order by p.chainage_m nulls last, p.parcel_code
+  `);
+
+  return (rows.rows ?? []).map((row) => ({
+    parcelId: row.parcel_id,
+    parcelCode: row.parcel_code,
+    sectorLabel: row.sector_label,
+    chainageM: row.chainage_m,
+    side: row.side,
+    currentAssigneeName: row.assignee_name,
+    currentAssigneeMembershipId: row.assignee_membership_id,
+    workStarted: row.work_started === true,
+    bounds:
+      row.west !== null && row.south !== null && row.east !== null && row.north !== null
+        ? ([row.west, row.south, row.east, row.north] as const)
+        : null,
+    geometry: row.geojson === null ? null : JSON.parse(row.geojson),
+  }));
+}
+
+/** Every live ordinary assignment of the named parcels, whatever campaign it is in. */
+async function readLiveAssignments(
+  tx: DbTx,
+  tenantId: string,
+  projectId: string,
+  parcelIds: ReadonlyArray<string>,
+): Promise<
+  Map<
+    string,
+    Array<{
+      campaignId: string;
+      assignmentId: string;
+      assigneeMembershipId: string;
+      assigneeName: string | null;
+      workStarted: boolean;
+    }>
+  >
+> {
+  const rows = await tx.execute<{
+    parcel_id: string;
+    campaign_id: string;
+    assignment_id: string;
+    assignee_membership_id: string;
+    assignee_name: string | null;
+    work_started: boolean;
+  }>(sql`
+    select fa.parcel_id                as parcel_id,
+           fa.campaign_id              as campaign_id,
+           fa.id                       as assignment_id,
+           fa.assignee_membership_id   as assignee_membership_id,
+           coalesce(u.name, u.email)   as assignee_name,
+           (exists (select 1 from app.field_visit fv
+                     where fv.tenant_id = fa.tenant_id and fv.assignment_id = fa.id)
+            or exists (select 1 from app.survey_instance si
+                        where si.tenant_id = fa.tenant_id and si.assignment_id = fa.id)
+            or exists (select 1 from app.field_media fm
+                        join app.field_visit fv2
+                          on fv2.tenant_id = fm.tenant_id and fv2.id = fm.visit_id
+                       where fm.tenant_id = fa.tenant_id and fv2.assignment_id = fa.id))
+                                       as work_started
+      from app.field_assignment fa
+      left join app.project_membership pm
+        on pm.tenant_id = fa.tenant_id and pm.id = fa.assignee_membership_id
+      left join app.tenant_membership tm
+        on tm.tenant_id = pm.tenant_id and tm.id = pm.tenant_membership_id
+      left join app."user" u on u.id = tm.user_id
+     where fa.tenant_id = ${tenantId} and fa.project_id = ${projectId}
+       and fa.corrects_assignment_id is null and fa.status <> 'CANCELLED'
+       and fa.parcel_id in (${uuidList(parcelIds)})
+  `);
+
+  const out = new Map<
+    string,
+    Array<{
+      campaignId: string;
+      assignmentId: string;
+      assigneeMembershipId: string;
+      assigneeName: string | null;
+      workStarted: boolean;
+    }>
+  >();
+  for (const row of rows.rows ?? []) {
+    const list = out.get(row.parcel_id) ?? [];
+    list.push({
+      campaignId: row.campaign_id,
+      assignmentId: row.assignment_id,
+      assigneeMembershipId: row.assignee_membership_id,
+      assigneeName: row.assignee_name,
+      workStarted: row.work_started === true,
+    });
+    out.set(row.parcel_id, list);
+  }
+  return out;
+}
+
+/**
+ * A membership id becomes a person, here and nowhere else.
+ *
+ * The role is part of the query, so a membership of this project that is not a technician's is
+ * simply not found — the same answer a membership of another project gets, which is what stops
+ * the form being used to enumerate the team.
+ */
+async function readTechnician(
+  tx: DbTx,
+  tenantId: string,
+  projectId: string,
+  membershipId: string,
+): Promise<{ membershipId: string; userId: string; name: string | null }> {
+  const rows = await tx.execute<{ id: string; user_id: string; name: string | null }>(sql`
+    select pm.id, tm.user_id, coalesce(u.name, u.email) as name
+      from app.project_membership pm
+      join app.tenant_membership tm
+        on tm.tenant_id = pm.tenant_id and tm.id = pm.tenant_membership_id
+      join app."user" u on u.id = tm.user_id
+     where pm.tenant_id = ${tenantId} and pm.project_id = ${projectId}
+       and pm.id = ${membershipId} and pm.status = 'active' and pm.role = 'FIELD_TECHNICIAN'
+     limit 1
+  `);
+  const row = rows.rows[0];
+  if (!row) throw new NotFound("field technician membership");
+  return { membershipId: row.id, userId: row.user_id, name: row.name };
+}
+
+/**
+ * The regime an assignment's provenance should carry, read from a campaign rather than assumed.
+ *
+ * A demonstration project's assignments must stay `DEMO_SIMULATION`: relabelling simulated work as
+ * operational is exactly what invariant 4 forbids, and it is also what decides whether the Social
+ * slice may ever send an answer to a model (SECURITY.md §10c).
+ */
+async function projectRegime(
+  tx: DbTx,
+  tenantId: string,
+  projectId: string,
+  plans: ReadonlyArray<InstrumentPlan>,
+): Promise<"DEMO_SIMULATION" | "LIVE_OPERATIONAL"> {
+  const ids = plans.map((p) => p.campaignId).filter((id): id is string => id !== null);
+  if (ids.length === 0) return "LIVE_OPERATIONAL";
+  const rows = await tx.execute<{ regime: string }>(sql`
+    select pr.regime::text as regime
+      from app.survey_campaign c
+      join app.provenance_record pr on pr.tenant_id = c.tenant_id and pr.id = c.provenance_id
+     where c.tenant_id = ${tenantId} and c.project_id = ${projectId}
+       and c.id in (${uuidList(ids)})
+       and pr.regime = 'DEMO_SIMULATION'
+     limit 1
+  `);
+  return rows.rows[0] ? "DEMO_SIMULATION" : "LIVE_OPERATIONAL";
+}
+
+async function insertAssignment(
+  tx: DbTx,
+  ctx: RequestContext,
+  args: {
+    projectId: string;
+    campaignId: string;
+    parcelId: string;
+    assignee: { membershipId: string; userId: string };
+    note: string | null;
+    regime: "DEMO_SIMULATION" | "LIVE_OPERATIONAL";
+  },
+): Promise<string> {
+  const provenanceId = randomUUID();
+  await tx.insert(appSchema.provenanceRecord).values({
+    id: provenanceId,
+    tenantId: ctx.tenantId,
+    projectId: args.projectId,
+    regime: args.regime,
+    origin: "FIELD_CAPTURE",
+    transformations: ["ORIGINAL"],
+    granularity: "INDIVIDUAL",
+    title: "Asignación de levantamiento",
+    note: "Predio asignado a una persona del equipo de campo desde el escritorio.",
+    method:
+      "Asignación decidida por una persona autorizada, una vez para todas las fichas del " +
+      "proyecto; no hay reparto automático ni optimización de rutas.",
+    capturedAt: new Date(),
+    validationState: "PENDING",
+  });
+
+  const assignmentId = randomUUID();
+  await tx.insert(fieldSchema.fieldAssignment).values({
+    id: assignmentId,
+    tenantId: ctx.tenantId,
+    projectId: args.projectId,
+    campaignId: args.campaignId,
+    parcelId: args.parcelId,
+    assigneeMembershipId: args.assignee.membershipId,
+    assigneeUserId: args.assignee.userId,
+    status: "PENDING",
+    note: args.note,
+    provenanceId,
+  });
+  return assignmentId;
+}
+
+/**
+ * Open the campaign a sheet is missing, so that a project with nothing can be started in one act.
+ *
+ * `EIA_FIELD_MOBILE`, deliberately: this operation exists to put work on a phone, and a channel
+ * with no offline support cannot be activated at all under a project whose policy requires
+ * offline capture (ADR-018). A campaign opened explicitly in *Trabajo de campo* still chooses its
+ * own channel; this is the default for the one nobody chose.
+ */
+async function openDraftCampaign(
+  tx: DbTx,
+  ctx: RequestContext,
+  projectId: string,
+  plan: InstrumentPlan,
+): Promise<{ campaignId: string; name: string }> {
+  const provenanceId = randomUUID();
+  await tx.insert(appSchema.provenanceRecord).values({
+    id: provenanceId,
+    tenantId: ctx.tenantId,
+    projectId,
+    regime: "LIVE_OPERATIONAL",
+    origin: "SYSTEM_GENERATED",
+    transformations: ["ORIGINAL"],
+    granularity: "AGGREGATE",
+    title: "Campaña de campo abierta al asignar un predio",
+    note: "La campaña como operación. No contiene respuestas ni datos de ningún predio.",
+    method:
+      "Apertura de la campaña al asignar el primer predio de esta ficha, en la misma decisión.",
+    capturedAt: new Date(),
+    validationState: "NOT_REQUIRED",
+  });
+
+  const campaignId = randomUUID();
+  const name = plan.templateName.slice(0, 120);
+  await tx.insert(fieldSchema.surveyCampaign).values({
+    id: campaignId,
+    tenantId: ctx.tenantId,
+    projectId,
+    name,
+    surveyVersionId: plan.surveyVersionId,
+    status: "DRAFT",
+    captureChannel: "EIA_FIELD_MOBILE",
+    offlineModeAtActivation: null,
+    startsOn: null,
+    targetOn: null,
+    createdBy: ctx.userId,
+    provenanceId,
+  });
+
+  await recordAudit(
+    tx,
+    { tenantId: ctx.tenantId, projectId },
+    { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
+    {
+      action: "field.campaign.created",
+      objectKind: "survey_campaign",
+      objectId: campaignId,
+      details: { captureChannel: "EIA_FIELD_MOBILE", surveyVersionLabel: plan.surveyVersionLabel },
+    },
+  );
+  return { campaignId, name };
+}
+
+/**
+ * Activate a campaign inside the transaction that has just given it its first assignment.
+ *
+ * ## What `NO_ASSIGNMENTS` was protecting, and how it still does
+ *
+ * `assertCampaignActivatable` refuses a campaign with no assignment, because activating one is the
+ * moment technicians' phones start downloading it and a campaign nobody has been asked to work on
+ * is an operation that announces itself and then does nothing. On a project with no campaign at
+ * all that rule met `assignParcel`'s need for a campaign and the pair deadlocked: no campaign, so
+ * no assignment; no assignment, so no campaign.
+ *
+ * The deadlock was never in the rule — it was in the *granularity*. Opening, assigning and
+ * activating were three transactions, so «at least one assignment» could only ever mean «at least
+ * one assignment committed by an earlier transaction». Here they are one transaction, and the
+ * count is read after the assignment is inserted: the rule is checked against exactly what will
+ * exist at commit. It still refuses a campaign with nobody assigned — there is no placeholder
+ * assignment, no bypass flag and no relaxed count — and `activateCampaign` is untouched for every
+ * other path.
+ *
+ * The rule is the domain's; only the query is repeated. Calling `activateCampaign` would open a
+ * second transaction, which is the one thing this operation cannot afford: three campaigns
+ * activating in three commits is precisely how a technician comes to see one ficha, then two.
+ */
+async function activateHere(
+  tx: DbTx,
+  ctx: RequestContext,
+  projectId: string,
+  campaignId: string,
+): Promise<void> {
+  const rows = await tx.execute<{
+    status: "DRAFT" | "ACTIVE" | "CLOSED";
+    capture_channel: CaptureChannel;
+    version_status: SurveyVersionStatus;
+    template_id: string;
+    assignment_count: number;
+    offline_mode: string | null;
+  }>(sql`
+    select c.status::text          as status,
+           c.capture_channel::text as capture_channel,
+           v.status::text          as version_status,
+           v.template_id           as template_id,
+           (select count(*)::int from app.field_assignment fa
+             where fa.tenant_id = c.tenant_id and fa.campaign_id = c.id
+               and fa.status <> 'CANCELLED') as assignment_count,
+           (select cfg.value from app.project_configuration cfg
+             where cfg.tenant_id = c.tenant_id and cfg.project_id = c.project_id
+               and cfg.key = 'field.surveys.offline_mode') as offline_mode
+      from app.survey_campaign c
+      join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+     where c.tenant_id = ${ctx.tenantId} and c.project_id = ${projectId} and c.id = ${campaignId}
+     limit 1
+  `);
+  const row = rows.rows[0];
+  if (!row) throw new NotFound("survey campaign");
+
+  // One ACTIVE campaign per sheet (migración 0065). The trigger says it again at commit; this
+  // read turns the violation into a sentence naming the campaign that holds the slot.
+  const others = await tx.execute<{ name: string }>(sql`
+    select c.name
+      from app.survey_campaign c
+      join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+     where c.tenant_id = ${ctx.tenantId} and c.project_id = ${projectId}
+       and c.status = 'ACTIVE' and c.id <> ${campaignId} and v.template_id = ${row.template_id}
+     limit 1
+  `);
+
+  const offlineMode: FieldOfflineMode = readFieldOfflineMode(row.offline_mode);
+  assertCampaignActivatable({
+    status: row.status,
+    surveyVersionStatus: row.version_status,
+    assignmentCount: row.assignment_count,
+    captureChannel: row.capture_channel,
+    offlineMode,
+    otherActiveForSameInstrument: others.rows[0]?.name ?? null,
+  });
+
+  await tx.execute(sql`
+    update app.survey_campaign
+       set status = 'ACTIVE', activated_at = now(), offline_mode_at_activation = ${offlineMode}
+     where tenant_id = ${ctx.tenantId} and project_id = ${projectId} and id = ${campaignId}
+  `);
+
+  await recordAudit(
+    tx,
+    { tenantId: ctx.tenantId, projectId },
+    { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
+    {
+      action: "field.campaign.activated",
+      objectKind: "survey_campaign",
+      objectId: campaignId,
+      details: {
+        captureChannel: row.capture_channel,
+        offlineMode,
+        assignmentCount: row.assignment_count,
+      },
+    },
+  );
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * The board, read parcel first
+ * ------------------------------------------------------------------------------------------ */
+
+/** One sheet of one parcel on the board, with its own state and its own action. */
+export interface ParcelWorkFicha {
+  readonly templateId: string;
+  readonly templateKey: string;
+  readonly templateName: string;
+  readonly surveyVersionLabel: string | null;
+  readonly campaignId: string | null;
+  readonly assignmentId: string | null;
+  readonly state: FichaState;
+  readonly assigneeName: string | null;
+  /** True once work exists against it: the assignment stops being movable (ADR-038). */
+  readonly workStarted: boolean;
+}
+
+/** One card. Keyed by `parcelId`, which is the only stable identity a parcel has. */
+export interface ParcelWorkCard {
+  readonly parcelId: string;
+  readonly parcelCode: string;
+  readonly sectorLabel: string | null;
+  readonly chainageM: string | null;
+  readonly side: string;
+  readonly status: string;
+  /** The responsible person for the whole parcel, which is one person by constraint (0069). */
+  readonly assigneeName: string | null;
+  readonly assigneeMembershipId: string | null;
+  readonly fichas: ReadonlyArray<ParcelWorkFicha>;
+}
+
+export interface ParcelWorkBoard {
+  readonly alignmentLabel: string | null;
+  readonly instruments: ReadonlyArray<InstrumentPlan>;
+  readonly blocked: ReadonlyArray<InstrumentBlocked>;
+  readonly cards: ReadonlyArray<ParcelWorkCard>;
+}
+
+/**
+ * Every parcel of the project, each with every sheet the project asks.
+ *
+ * Parcel first, and keyed by `parcelId`. The board this replaces was one row per parcel **per
+ * campaign**, which made «predio 1» three unrelated rows on three pages; grouping instead by a
+ * label, a bare number or a position would reintroduce the same ambiguity one layer up, because
+ * two deliveries can legitimately print the same number and a code is text somebody typed.
+ *
+ * A parcel with no code is not drawn as *Predio 0*. `parcel_code` is `NOT NULL`, so the case does
+ * not arise from the database — and if it ever did, a zero standing in for a missing datum is a
+ * figure a reader would act on.
+ */
+export async function loadParcelWorkBoard(
+  db: Database,
+  ctx: RequestContext,
+): Promise<ParcelWorkBoard> {
+  requireCapability(ctx, "field.surveys");
+  requirePermission(ctx, "field.assignments.manage");
+  const projectId = requireProject(ctx);
+  const mayOpenCampaign = can(ctx, "field.campaigns.manage");
+
+  return withFieldContext(db, ctx, async (tx) => {
+    const instruments = await readInstruments(tx, ctx.tenantId, projectId, mayOpenCampaign);
+    const alignment = await tx.execute<{ label: string }>(sql`
+      select a.label
+        from app.alignment a
+        join app.spatial_dataset_version v
+          on v.tenant_id = a.tenant_id and v.id = a.dataset_version_id and v.is_active
+       where a.tenant_id = ${ctx.tenantId} and a.project_id = ${projectId}
+       limit 1
+    `);
+
+    const parcels = await tx.execute<{
+      parcel_id: string;
+      parcel_code: string;
+      sector_label: string | null;
+      chainage_m: string | null;
+      side: string;
+      status: string;
+    }>(sql`
+      select id as parcel_id, parcel_code, sector_label, chainage_m::text as chainage_m,
+             side::text as side, status::text as status
+        from app.parcel
+       where tenant_id = ${ctx.tenantId} and project_id = ${projectId}
+       order by chainage_m nulls last, parcel_code
+    `);
+
+    /*
+     * Every live ordinary assignment of the project, with the state of its response and whether
+     * a correction has been asked for. One statement rather than one per card: 170 parcels × 3
+     * sheets is 510 reads otherwise, and a board is a page.
+     */
+    const rows = await tx.execute<{
+      parcel_id: string;
+      campaign_id: string;
+      template_id: string;
+      assignment_id: string;
+      assignee_name: string | null;
+      assignee_membership_id: string;
+      instance_status: "IN_PROGRESS" | "SUBMITTED" | null;
+      correction_requested: boolean;
+      work_started: boolean;
+    }>(sql`
+      select fa.parcel_id                as parcel_id,
+             fa.campaign_id              as campaign_id,
+             v.template_id               as template_id,
+             fa.id                       as assignment_id,
+             coalesce(u.name, u.email)   as assignee_name,
+             fa.assignee_membership_id   as assignee_membership_id,
+             (select si.status::text from app.survey_instance si
+               where si.tenant_id = fa.tenant_id and si.assignment_id = fa.id
+               order by (si.status = 'SUBMITTED') desc limit 1) as instance_status,
+             exists (select 1
+                       from app.survey_correction sc
+                       join app.survey_instance si2
+                         on si2.tenant_id = sc.tenant_id and si2.id = sc.original_instance_id
+                      where sc.tenant_id = fa.tenant_id and sc.state = 'REQUESTED'
+                        and si2.assignment_id = fa.id)          as correction_requested,
+             (exists (select 1 from app.field_visit fv
+                       where fv.tenant_id = fa.tenant_id and fv.assignment_id = fa.id)
+              or exists (select 1 from app.survey_instance si3
+                          where si3.tenant_id = fa.tenant_id and si3.assignment_id = fa.id))
+                                         as work_started
+        from app.field_assignment fa
+        join app.survey_campaign c on c.tenant_id = fa.tenant_id and c.id = fa.campaign_id
+        join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+        left join app.project_membership pm
+          on pm.tenant_id = fa.tenant_id and pm.id = fa.assignee_membership_id
+        left join app.tenant_membership tm
+          on tm.tenant_id = pm.tenant_id and tm.id = pm.tenant_membership_id
+        left join app."user" u on u.id = tm.user_id
+       where fa.tenant_id = ${ctx.tenantId} and fa.project_id = ${projectId}
+         and fa.corrects_assignment_id is null and fa.status <> 'CANCELLED'
+    `);
+
+    const byParcel = new Map<string, typeof rows.rows>();
+    for (const row of rows.rows ?? []) {
+      const list = byParcel.get(row.parcel_id) ?? [];
+      list.push(row);
+      byParcel.set(row.parcel_id, list);
+    }
+
+    const cards: ParcelWorkCard[] = (parcels.rows ?? []).map((parcel) => {
+      const live = byParcel.get(parcel.parcel_id) ?? [];
+      const responsible = live[0] ?? null;
+      const fichas: ParcelWorkFicha[] = instruments.plans.map((plan) => {
+        const row = live.find((r) => r.template_id === plan.templateId) ?? null;
+        return {
+          templateId: plan.templateId,
+          templateKey: plan.templateKey,
+          templateName: plan.templateName,
+          surveyVersionLabel: plan.surveyVersionLabel,
+          campaignId: plan.campaignId,
+          assignmentId: row?.assignment_id ?? null,
+          state: resolveFichaState({
+            hasAssignment: row !== null,
+            instanceStatus: row?.instance_status ?? null,
+            correctionRequested: row?.correction_requested === true,
+          }),
+          assigneeName: row?.assignee_name ?? null,
+          workStarted: row?.work_started === true,
+        };
+      });
+      return {
+        parcelId: parcel.parcel_id,
+        parcelCode: parcel.parcel_code,
+        sectorLabel: parcel.sector_label,
+        chainageM: parcel.chainage_m,
+        side: parcel.side,
+        status: parcel.status,
+        assigneeName: responsible?.assignee_name ?? null,
+        assigneeMembershipId: responsible?.assignee_membership_id ?? null,
+        fichas,
+      };
+    });
+
+    return {
+      alignmentLabel: alignment.rows[0]?.label ?? null,
+      instruments: instruments.plans,
+      blocked: instruments.blocked,
+      cards,
+    };
+  });
+}

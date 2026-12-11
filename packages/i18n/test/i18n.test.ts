@@ -14,6 +14,7 @@ import {
   FIELD_MEDIA_KINDS,
   FIELD_OFFLINE_MODES,
   FORBIDDEN_FINDING_WORDS,
+  FICHA_STATES,
   INSTANCE_STATUSES,
   LAYER_PROVENANCE_LEGENDS,
   LOCAL_MEDIA_STATES,
@@ -240,6 +241,8 @@ const RENDERED_VALUES: ReadonlyArray<[string, ReadonlyArray<string>]> = [
   ["campaignStatus", CAMPAIGN_STATUSES],
   ["visitStatus", VISIT_STATUSES],
   ["instanceStatus", INSTANCE_STATUSES],
+  // How one sheet of one parcel is standing, on the board that reads parcel first.
+  ["fichaState", FICHA_STATES],
   ["locationOutcome", LOCATION_OUTCOMES],
   ["reviewDecision", REVIEW_DECISIONS],
   ["offlineMode", FIELD_OFFLINE_MODES],

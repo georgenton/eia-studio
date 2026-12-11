@@ -216,6 +216,24 @@ export {
   reassignAssignment,
   reassignAssignmentInputSchema,
 } from "./field/assignments";
+// «Asignar técnico»: one parcel, one person, every sheet the project asks (one transaction).
+export {
+  assignParcelToTechnician,
+  assignParcelToTechnicianInputSchema,
+  loadParcelAssignmentPlan,
+  loadParcelWorkBoard,
+} from "./field/parcel-work";
+export type {
+  AssignParcelToTechnicianInput,
+  AssignParcelToTechnicianOutcome,
+  GrantedAccess,
+  ParcelAssignmentCandidate,
+  ParcelAssignmentPlan,
+  ParcelHoldWithCode,
+  ParcelWorkBoard,
+  ParcelWorkCard,
+  ParcelWorkFicha,
+} from "./field/parcel-work";
 export {
   createSocializationEvent,
   createEventInputSchema,

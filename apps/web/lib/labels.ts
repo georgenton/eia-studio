@@ -55,6 +55,9 @@ export const visitStatusLabel = (t: Translator, value: string) =>
   vocabulary(t, "visitStatus", value);
 export const instanceStatusLabel = (t: Translator, value: string) =>
   vocabulary(t, "instanceStatus", value);
+/** How one sheet of one parcel is standing, on the board that reads parcel first. */
+export const fichaStateLabel = (t: Translator, value: string) =>
+  vocabulary(t, "fichaState", value);
 export const locationOutcomeLabel = (t: Translator, value: string) =>
   vocabulary(t, "locationOutcome", value);
 export const reviewDecisionLabel = (t: Translator, value: string) =>

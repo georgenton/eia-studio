@@ -12,3 +12,4 @@ export * from "./corrections";
 export * from "./loose-capture";
 export * from "./socializations";
 export * from "./parcel-progress";
+export * from "./parcel-work";
