@@ -121,7 +121,13 @@ firm holds the same file is not a fact this product may reveal.
 
 ### The activation step, which is an owner action
 
-Staging and production have no bucket. Creating one means an account, a paid subscription and a
+**Staging has a bucket since 11 December 2026**: Cloudflare R2 `syntavera-eia-staging`, provisioned
+by the owner. It was verified functionally — a photograph travelled from an Android handset to the
+bucket and back to the workspace — rather than by reading configuration
+(`docs/STAGING_OPERATIONS.md` §3a). One gap is open there: the bucket needs a CORS rule before a
+**browser** can upload (TD-150); the device channel issues no preflight and is unaffected.
+
+**Production still has no bucket.** Creating one means an account, a paid subscription and a
 credential, and ADR-012's portability constraint means the choice is open: AWS S3, Cloudflare R2,
 Backblaze B2, a self-hosted MinIO — anything that speaks the S3 protocol.
 
