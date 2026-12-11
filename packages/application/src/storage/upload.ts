@@ -14,6 +14,7 @@ import {
   UPLOADABLE_NAMESPACES,
   formatForMimeType,
   InvalidInput,
+  PayloadRejected,
   PermissionDenied,
   requirePermission,
   type UploadableNamespace,
@@ -121,7 +122,10 @@ export async function createUploadIntent(
   rawInput: unknown,
 ): Promise<IssuedUploadIntent> {
   const parsed = uploadIntentInputSchema.safeParse(rawInput);
-  if (!parsed.success) throw new InvalidInput(parsed.error.issues.map((i) => i.message).join("; "));
+  if (!parsed.success) {
+    // Field paths, not the library's English prose: see PayloadRejected.
+    throw new PayloadRejected(parsed.error.issues.map((i) => i.path.join(".")));
+  }
   const input = parsed.data;
   const projectId = requireProject(ctx);
   const rules = NAMESPACE_RULES[input.namespace];

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { documentsSchema, storageSchema, withDbContext, type Database } from "@eia/db";
 import {
   InvalidInput,
+  PayloadRejected,
   NotFound,
   nextVersionLabel,
   requireCapability,
@@ -85,7 +86,10 @@ export async function uploadDocumentVersion(
   requirePermission(ctx, "documents.write");
   const projectId = requireProject(ctx);
   const parsed = uploadDocumentVersionInputSchema.safeParse(rawInput);
-  if (!parsed.success) throw new InvalidInput(parsed.error.issues.map((i) => i.message).join("; "));
+  if (!parsed.success) {
+    // Field paths, not the library's English prose: see PayloadRejected.
+    throw new PayloadRejected(parsed.error.issues.map((i) => i.path.join(".")));
+  }
   const input = parsed.data;
 
   return withDbContext(db, ctx, async (tx) => {

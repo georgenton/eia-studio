@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   FeatureDisabled,
+  PayloadRejected,
   PermissionDenied,
   RoleEscalation,
   navigationPresentation,
@@ -254,6 +255,9 @@ describe("tenant and project use-cases through the runtime role", () => {
         profileKey: "road_eia_social",
         tenantId: w.tenantB.id,
       }),
-    ).rejects.toThrow(/Unrecognized key|unrecognized/i);
+      // The *type* and the field, not the schema library's sentence: that English prose used to
+      // reach a Spanish screen verbatim (PayloadRejected). Asserting the words here is what made the
+      // leak look intentional.
+    ).rejects.toThrow(PayloadRejected);
   });
 });
