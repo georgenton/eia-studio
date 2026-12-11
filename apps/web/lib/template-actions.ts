@@ -8,7 +8,7 @@ import {
   uploadTemplateVersion,
   type MemoryStorage,
 } from "@eia/application";
-import { DomainError, TEMPLATE_KINDS, TEMPLATE_LOCALES } from "@eia/domain";
+import { DomainError, PayloadRejected, TEMPLATE_KINDS, TEMPLATE_LOCALES } from "@eia/domain";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -57,6 +57,7 @@ export async function createTemplateAction(raw: unknown): Promise<SimpleResult> 
     revalidatePath(`/t/${input.tenant}/p/${input.project}/reports/templates`);
     return { ok: true, message: t("templates.created", { code: created.code }) };
   } catch (error) {
+    if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     if (error instanceof DomainError) return { ok: false, error: error.message };
     throw error;
   }
@@ -113,6 +114,7 @@ export async function requestTemplateUploadAction(
       viaServer: intent.url.startsWith("memory://"),
     };
   } catch (error) {
+    if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     if (error instanceof DomainError) return { ok: false, error: error.message };
     throw error;
   }
@@ -188,6 +190,7 @@ export async function completeTemplateUploadAction(raw: unknown): Promise<Comple
       unknown: version.manifest?.unknown ?? [],
     };
   } catch (error) {
+    if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     if (error instanceof DomainError) return { ok: false, error: error.message };
     throw error;
   }
@@ -205,6 +208,7 @@ export async function activateTemplateVersionAction(raw: unknown): Promise<Simpl
     revalidatePath(`/t/${input.tenant}/p/${input.project}/reports/templates`);
     return { ok: true, message: t("templates.activated") };
   } catch (error) {
+    if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     if (error instanceof DomainError) return { ok: false, error: error.message };
     throw error;
   }
@@ -227,6 +231,7 @@ export async function revalidateTemplateVersionAction(raw: unknown): Promise<Sim
       ? { ok: false, error: t("templates.validationError", { error: outcome.validationError }) }
       : { ok: true, message: t("templates.revalidated") };
   } catch (error) {
+    if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     if (error instanceof DomainError) return { ok: false, error: error.message };
     throw error;
   }
@@ -252,6 +257,7 @@ export async function generateDocumentAction(raw: unknown): Promise<SimpleResult
     revalidatePath(`/t/${input.tenant}/p/${input.project}/reports/templates`);
     return { ok: true, message: t("templates.generated") };
   } catch (error) {
+    if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     if (error instanceof DomainError) return { ok: false, error: error.message };
     throw error;
   }

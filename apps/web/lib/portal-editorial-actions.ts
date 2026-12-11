@@ -11,7 +11,7 @@ import {
   updateEditorialTenantProfile,
   withdrawEditorial,
 } from "@eia/application";
-import { DomainError } from "@eia/domain";
+import { DomainError, PayloadRejected } from "@eia/domain";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -40,8 +40,10 @@ export type EditorialActionResult =
   | { ok: false; error: string };
 
 /** The refusals a person should read, as opposed to the ones that are this product's own fault. */
-function toResult(error: unknown): EditorialActionResult | null {
+async function toResult(error: unknown): Promise<EditorialActionResult | null> {
+  const t = await getTranslator();
   if (error instanceof EditorialRevisionConflict) return { ok: false, error: error.message };
+  if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
   if (error instanceof DomainError) return { ok: false, error: error.message };
   // A content refusal names what it found in the page, and nothing else about it.
   if (error instanceof Error && error.name === "EditorialContentRefused") {
@@ -78,7 +80,7 @@ export async function saveEditorialDraftAction(raw: unknown): Promise<EditorialA
     revalidateBoth(input.tenant, input.project);
     return { ok: true, message: t("portal.editorial.saved"), revision: saved.revision };
   } catch (error) {
-    const result = toResult(error);
+    const result = await toResult(error);
     if (result) return result;
     throw error;
   }
@@ -102,7 +104,7 @@ export async function publishEditorialAction(raw: unknown): Promise<EditorialAct
       message: t("portal.editorial.published", { version: String(published.sequence) }),
     };
   } catch (error) {
-    const result = toResult(error);
+    const result = await toResult(error);
     if (result) return result;
     throw error;
   }
@@ -121,7 +123,7 @@ export async function withdrawEditorialAction(raw: unknown): Promise<EditorialAc
     revalidateBoth(input.tenant, input.project);
     return { ok: true, message: t("portal.editorial.withdrawn") };
   } catch (error) {
-    const result = toResult(error);
+    const result = await toResult(error);
     if (result) return result;
     throw error;
   }
@@ -182,7 +184,7 @@ export async function requestEditorialUploadAction(raw: unknown): Promise<
       viaServer: intent.url.startsWith("memory://"),
     };
   } catch (error) {
-    const result = toResult(error);
+    const result = await toResult(error);
     if (result && !result.ok) return result;
     throw error;
   }
@@ -234,7 +236,7 @@ export async function completeEditorialUploadAction(
       isPhoto: true,
     };
   } catch (error) {
-    const result = toResult(error);
+    const result = await toResult(error);
     if (result && !result.ok) return result;
     throw error;
   }
@@ -271,7 +273,7 @@ export async function updateEditorialProfileAction(raw: unknown): Promise<Editor
     revalidateBoth(input.tenant, input.project);
     return { ok: true, message: t("portal.editorial.profileSaved"), profileRevision: revision };
   } catch (error) {
-    const result = toResult(error);
+    const result = await toResult(error);
     if (result) return result;
     throw error;
   }

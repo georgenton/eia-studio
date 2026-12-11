@@ -6,7 +6,7 @@ import {
   publishSurveyVersion,
   saveSurveyDefinition,
 } from "@eia/application";
-import { authoredDefinitionSchema, DomainError } from "@eia/domain";
+import { authoredDefinitionSchema, DomainError, PayloadRejected } from "@eia/domain";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -49,7 +49,7 @@ export async function createSurveyTemplateAction(raw: unknown): Promise<Authorin
     revalidatePath(`/t/${input.tenant}/p/${input.project}`, "layout");
     return { ok: true, message: t("authoring.created"), versionId: created.versionId };
   } catch (error) {
-    return failure(error, t("actions.checkPayload"));
+    return await failure(error, t("actions.checkPayload"));
   }
 }
 
@@ -75,7 +75,7 @@ export async function createSurveyDraftAction(raw: unknown): Promise<AuthoringAc
       versionId: created.versionId,
     };
   } catch (error) {
-    return failure(error, t("actions.checkPayload"));
+    return await failure(error, t("actions.checkPayload"));
   }
 }
 
@@ -102,7 +102,7 @@ export async function saveSurveyDefinitionAction(raw: unknown): Promise<Authorin
     revalidatePath(`/t/${input.tenant}/p/${input.project}`, "layout");
     return { ok: true, message: t("intake.saved") };
   } catch (error) {
-    return failure(error, t("actions.checkPayload"));
+    return await failure(error, t("actions.checkPayload"));
   }
 }
 
@@ -120,11 +120,13 @@ export async function publishSurveyVersionAction(raw: unknown): Promise<Authorin
     revalidatePath(`/t/${input.tenant}/p/${input.project}`, "layout");
     return { ok: true, message: t("authoring.published", { version: published.versionLabel }) };
   } catch (error) {
-    return failure(error, t("actions.checkPayload"));
+    return await failure(error, t("actions.checkPayload"));
   }
 }
 
-function failure(error: unknown, fallback: string): AuthoringActionResult {
+async function failure(error: unknown, fallback: string): Promise<AuthoringActionResult> {
+  const t = await getTranslator();
+  if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
   if (error instanceof DomainError) return { ok: false, error: error.message };
   if (error instanceof z.ZodError) return { ok: false, error: fallback };
   throw error;

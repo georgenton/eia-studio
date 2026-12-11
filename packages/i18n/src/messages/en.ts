@@ -1139,6 +1139,8 @@ export const messages: Messages = {
       "This project already has a current campaign for this same sheet. Close it before activating another, so the campaign that ran keeps its own record. Campaigns for the other sheets are unaffected.",
     noAssignmentAccess: "You do not have access to this assignment.",
     checkPayload: "Check the data you sent.",
+    checkForm: "Check the form's fields.",
+    checkQuestion: "Check the question you sent.",
     qualityRun: "Check completed: {parts}.",
     qualityCreated: "{count} new finding(s)",
     qualityUpdated: "{count} updated",

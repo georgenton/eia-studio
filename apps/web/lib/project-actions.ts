@@ -1,7 +1,7 @@
 "use server";
 
 import { createProject } from "@eia/application";
-import { DomainError, SYSTEM_PROFILES } from "@eia/domain";
+import { DomainError, PayloadRejected, SYSTEM_PROFILES } from "@eia/domain";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -57,6 +57,7 @@ export async function createProjectAction(raw: unknown): Promise<CreateProjectRe
       message: t("portfolio.newProjectCreated", { name: input.name }),
     };
   } catch (error) {
+    if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     if (error instanceof DomainError) return { ok: false, error: error.message };
     throw error;
   }

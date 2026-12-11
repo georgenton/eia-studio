@@ -3,6 +3,7 @@
 import { decideDocumentReviewCandidate, startDocumentReviewRun } from "@eia/application";
 import {
   DomainError,
+  PayloadRejected,
   REVIEW_CANDIDATE_DECISIONS,
   REVIEW_LENS_KEYS,
   ReviewCorpusRefused,
@@ -61,6 +62,7 @@ export async function startDocumentReviewAction(raw: unknown): Promise<StartRevi
         blocked: error.blocked.map((item) => ({ code: item.documentCode, reason: item.reason })),
       };
     }
+    if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     if (error instanceof DomainError) return { ok: false, error: error.message };
     throw error;
   }
@@ -90,6 +92,7 @@ export async function decideCandidateAction(raw: unknown): Promise<DecideCandida
     revalidatePath(`/t/${input.tenant}/p/${input.project}/documents/review`);
     return { ok: true, state: decided.toState };
   } catch (error) {
+    if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     if (error instanceof DomainError) return { ok: false, error: error.message };
     throw error;
   }

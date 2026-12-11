@@ -7,6 +7,7 @@ import {
   CAPABILITY_KEYS,
   getSystemProfile,
   InvalidInput,
+  PayloadRejected,
   PermissionDenied,
   PROJECT_ROLES,
   requirePermission,
@@ -39,7 +40,10 @@ export async function createProject(
 ): Promise<{ projectId: string }> {
   requirePermission(ctx, "projects.create");
   const parsed = createProjectInputSchema.safeParse(rawInput);
-  if (!parsed.success) throw new InvalidInput(parsed.error.issues.map((i) => i.message).join("; "));
+  if (!parsed.success) {
+    // Field paths, not the library's English prose: see PayloadRejected.
+    throw new PayloadRejected(parsed.error.issues.map((i) => i.path.join(".")));
+  }
   const input = parsed.data;
   const profile = getSystemProfile(input.profileKey);
   if (!profile) throw new InvalidInput("unknown project profile");
