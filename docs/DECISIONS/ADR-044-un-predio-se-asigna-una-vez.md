@@ -94,7 +94,7 @@ fichas se informan como `reused` y no se toca ninguna fila.
 
 ### 5 · Un responsable por predio, y lo dice la base de datos
 
-Migración **0069**: `app.assert_one_responsible_per_parcel`, *constraint trigger* diferible
+Migración **0068**: `app.assert_one_responsible_per_parcel`, *constraint trigger* diferible
 `INITIALLY IMMEDIATE` sobre `app.field_assignment`. Dos asignaciones ordinarias vivas del mismo
 predio no pueden nombrar a dos personas distintas.
 
@@ -156,7 +156,7 @@ ficha del predio, ese mapa ya está en la pantalla.
   y es la única superficie que lo ofrece.
 - Un proyecto cuyas fichas tengan más de una versión publicada necesita que alguien abra la campaña
   nombrando la versión, antes de la asignación combinada. Es una negativa con nombre, no un fallo.
-- El disparador 0069 puede rechazar una reasignación por campaña que antes pasaba, si dejaría al
+- El disparador 0068 puede rechazar una reasignación por campaña que antes pasaba, si dejaría al
   predio con dos responsables. Es exactamente la regla; `reassignAssignment` sobre un predio con
   tres fichas tendrá que mover las tres, y eso queda anotado en `docs/TECH_DEBT.md`.
 - `FIELD_SYNC_PROTOCOL_VERSION` **no cambia**: el dispositivo ya lee `surveyWorks` —todas las fichas

@@ -1,4 +1,4 @@
--- 0069 · one current responsible person per parcel, whatever sheets the project asks.
+-- 0068 · one current responsible person per parcel, whatever sheets the project asks.
 --
 -- Hand-written: this is a rule, not a column (ADR-013). Generated with `drizzle-kit generate
 -- --custom`, so the journal and the snapshot exist and `pnpm --filter @eia/db check` reports no

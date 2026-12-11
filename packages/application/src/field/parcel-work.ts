@@ -932,7 +932,7 @@ export interface ParcelWorkCard {
   readonly chainageM: string | null;
   readonly side: string;
   readonly status: string;
-  /** The responsible person for the whole parcel, which is one person by constraint (0069). */
+  /** The responsible person for the whole parcel, which is one person by constraint (0068). */
   readonly assigneeName: string | null;
   readonly assigneeMembershipId: string | null;
   readonly fichas: ReadonlyArray<ParcelWorkFicha>;

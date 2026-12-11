@@ -21,7 +21,7 @@ cuál ficha y por qué, y detiene toda la operación en vez de repartir dos de t
 Nada se sobreescribe. Un predio que ya es de otra persona, o que tiene visita, borrador, respuesta
 o fotografía, vuelve como una decisión que alguien toma, no como una reasignación silenciosa. Un
 segundo clic no produce un segundo juego de filas. **Un responsable por predio** lo exige ahora la
-base de datos (migración 0069, *constraint trigger*), porque «todas las asignaciones vivas de un
+base de datos (migración 0068, *constraint trigger*), porque «todas las asignaciones vivas de un
 predio nombran a la misma persona» es una restricción entre filas que ningún índice único expresa.
 
 Asignar no crea entrevistas: 170 predios son 510 accesos y cero `survey_instance`, cero visitas y

@@ -239,7 +239,7 @@ export function resolveParcelHold(
  * One current responsibility per parcel, asserted over what a write is about to produce.
  *
  * The database says this too, and says it last: the deferred constraint trigger
- * `app.field_assignment_one_responsible_per_parcel` (migration 0069) refuses a commit in which
+ * `app.field_assignment_one_responsible_per_parcel` (migration 0068) refuses a commit in which
  * two live ordinary assignments of one parcel name two different people. This function exists so
  * the refusal arrives as a sentence rather than as a constraint violation, and so the rule is
  * readable in the language the product is written in.
