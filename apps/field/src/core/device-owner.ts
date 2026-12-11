@@ -71,3 +71,36 @@ export function sessionUserId(session: unknown): string | null {
   const id = (user as { id?: unknown }).id;
   return typeof id === "string" && id !== "" ? id : null;
 }
+
+/* ---------------------------------------------------------------------------------------------
+ * Erasing, decided again at the moment it happens
+ * ------------------------------------------------------------------------------------------ */
+
+export type ClearDeviceOutcome =
+  /** Nothing was pending; the local database was deleted. */
+  | { readonly kind: "cleared" }
+  /** Work appeared between the screen rendering and the tap. Nothing was deleted. */
+  | { readonly kind: "refused"; readonly total: number };
+
+/**
+ * Clear the device for a new technician — **after asking the database again**.
+ *
+ * `decideDeviceOwner` answers the question when the screen is built. This answers it when the
+ * finger lands, which is later, and in between a photograph finishing its copy out of the camera
+ * cache or a command failing its retry can write pending work into the very database about to be
+ * deleted. A review on 11 December 2026 observed that the screen wiped on the strength of the
+ * summary it had been handed and never looked again.
+ *
+ * The re-read is not a formality: when it finds anything, **nothing is deleted**. Both effects go
+ * through the caller's functions so this stays a decision rather than a database call, and so a
+ * test can assert the thing that matters — that `wipe` is never reached on a refusal.
+ */
+export async function clearDeviceForNewTechnician(deps: {
+  readonly readPending: () => Promise<PendingWorkSummary>;
+  readonly wipe: () => Promise<void>;
+}): Promise<ClearDeviceOutcome> {
+  const pending = await deps.readPending();
+  if (hasPendingWork(pending)) return { kind: "refused", total: countPendingWork(pending) };
+  await deps.wipe();
+  return { kind: "cleared" };
+}
