@@ -1,7 +1,7 @@
 "use server";
 
 import { activateProject, addProjectMembership, updateProjectIntake } from "@eia/application";
-import { DomainError } from "@eia/domain";
+import { DomainError, PayloadRejected } from "@eia/domain";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -49,6 +49,7 @@ export async function saveProjectIntakeAction(raw: unknown): Promise<IntakeActio
     revalidatePath(`/t/${input.tenant}/p/${input.project}`, "layout");
     return { ok: true, message: t("intake.saved") };
   } catch (error) {
+    if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     if (error instanceof DomainError) return { ok: false, error: error.message };
     if (error instanceof z.ZodError) return { ok: false, error: t("actions.checkPayload") };
     throw error;
@@ -78,6 +79,7 @@ export async function activateProjectAction(raw: unknown): Promise<IntakeActionR
       message: result.lifecycle === "field" ? t("intake.activated") : t("intake.alreadyActive"),
     };
   } catch (error) {
+    if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     if (error instanceof DomainError) return { ok: false, error: error.message };
     throw error;
   }
@@ -112,6 +114,7 @@ export async function assignProjectMemberAction(raw: unknown): Promise<IntakeAct
     revalidatePath(`/t/${input.tenant}/p/${input.project}`, "layout");
     return { ok: true, message: t("intake.teamAdded") };
   } catch (error) {
+    if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     if (error instanceof DomainError) return { ok: false, error: error.message };
     if (error instanceof z.ZodError) return { ok: false, error: t("actions.checkPayload") };
     throw error;

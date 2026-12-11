@@ -1,7 +1,7 @@
 "use server";
 
 import { startClassificationRun, submitHumanReview } from "@eia/application";
-import { DomainError } from "@eia/domain";
+import { DomainError, PayloadRejected } from "@eia/domain";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -39,10 +39,12 @@ async function resolveSocialContext(raw: unknown) {
   } as const;
 }
 
-function failureFor(error: unknown): SocialActionResult {
+async function failureFor(error: unknown): Promise<SocialActionResult> {
+  const t = await getTranslator();
+  if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
   if (error instanceof DomainError) return { ok: false, error: error.message };
   if (error instanceof z.ZodError) {
-    return { ok: false, error: "Revisa los datos enviados." };
+    return { ok: false, error: t("actions.checkPayload") };
   }
   throw error;
 }
@@ -92,7 +94,7 @@ export async function startClassificationRunAction(raw: unknown): Promise<Social
       }),
     };
   } catch (error) {
-    return failureFor(error);
+    return await failureFor(error);
   }
 }
 
@@ -132,6 +134,6 @@ export async function submitReviewAction(raw: unknown): Promise<SocialActionResu
             }),
     };
   } catch (error) {
-    return failureFor(error);
+    return await failureFor(error);
   }
 }

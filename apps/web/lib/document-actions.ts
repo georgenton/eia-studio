@@ -1,10 +1,11 @@
 "use server";
 
 import { askDocuments, createAssistantGenerator, type AssistantResponse } from "@eia/application";
-import { DomainError } from "@eia/domain";
+import { DomainError, PayloadRejected } from "@eia/domain";
 import { z } from "zod";
 
 import { getDb } from "@/lib/db";
+import { getTranslator } from "@/lib/locale";
 import { getEnv } from "@/lib/env";
 import { resolveSurfaceAccess } from "@/lib/surface-access";
 
@@ -52,8 +53,13 @@ export async function askDocumentsAction(raw: unknown): Promise<AskResult> {
     );
     return { ok: true, answer };
   } catch (error) {
+    if (error instanceof PayloadRejected) {
+      return { ok: false, error: (await getTranslator())("actions.checkPayload") };
+    }
     if (error instanceof DomainError) return { ok: false, error: error.message };
-    if (error instanceof z.ZodError) return { ok: false, error: "Revisa la pregunta enviada." };
+    if (error instanceof z.ZodError) {
+      return { ok: false, error: (await getTranslator())("actions.checkQuestion") };
+    }
     throw error;
   }
 }

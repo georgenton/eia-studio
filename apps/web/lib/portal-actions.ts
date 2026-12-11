@@ -1,7 +1,7 @@
 "use server";
 
 import { publishClientPublication } from "@eia/application";
-import { can, DomainError } from "@eia/domain";
+import { can, DomainError, PayloadRejected } from "@eia/domain";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -48,6 +48,7 @@ export async function publishPublicationAction(raw: unknown): Promise<PortalActi
       ),
     };
   } catch (error) {
+    if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     if (error instanceof DomainError) return { ok: false, error: error.message };
     if (error instanceof z.ZodError) return { ok: false, error: t("actions.checkPayload") };
     throw error;

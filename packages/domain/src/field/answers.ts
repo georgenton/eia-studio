@@ -299,7 +299,9 @@ export function canonicalAnswers(
       case "options": {
         if (answer.optionCodes.length === 0) continue;
         const codes = [...answer.optionCodes].sort();
-        canonical.push([code, `m:${codes.join(",")}`]);
+        // JSON rather than a joined string: an option code is free text up to 40 characters, so a
+        // code containing the separator would otherwise read as two codes.
+        canonical.push([code, `m:${JSON.stringify(codes)}`]);
         break;
       }
     }
@@ -307,11 +309,29 @@ export function canonicalAnswers(
   return canonical.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-/** The canonical form as one string, for comparing or hashing. */
+/**
+ * The canonical form as one string, for comparing or hashing.
+ *
+ * **Structured, not joined.** The first version wrote `code=value` pairs joined by newlines, with
+ * the text of an answer embedded raw — so an answer containing a newline and `code=t:` serialized
+ * exactly like a different set of answers to different questions, and the two were judged the same
+ * interview. An independent review reproduced it on 11 December 2026.
+ *
+ * A separator that can occur inside the thing it separates is not a separator. `JSON.stringify`
+ * escapes the delimiters it uses, so no answer can be spelled to look like the boundary between
+ * two of them; it is also deterministic over an array, which is what lets this be compared.
+ *
+ * Nothing about *what counts as the same interview* changed: the pairs are still sorted by code,
+ * text is still trimmed, numbers are still compared by value rather than spelling, a multiple
+ * selection is still order-independent, blanks are still dropped, and the type prefixes still keep
+ * a number apart from the text of that number.
+ *
+ * The identity is never persisted and never leaves the process: its one production caller computes
+ * both sides from rows and from the arriving command within a single request, so the format is
+ * free to change without a migration and without a protocol version.
+ */
 export function answerContentIdentity(answers: ReadonlyMap<string, AnswerInput>): string {
-  return canonicalAnswers(answers)
-    .map(([code, value]) => `${code}=${value}`)
-    .join("\n");
+  return JSON.stringify(canonicalAnswers(answers));
 }
 
 /** Whether two answer sets say the same thing. */

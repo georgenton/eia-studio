@@ -7,7 +7,7 @@ import {
   startVisit as startVisitUseCase,
   submitSurveyInstance,
 } from "@eia/application";
-import { DomainError } from "@eia/domain";
+import { DomainError, PayloadRejected } from "@eia/domain";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -56,7 +56,9 @@ async function resolveFieldContext(raw: unknown) {
   return { access, scope } as const;
 }
 
-function failureFor(error: unknown): FieldActionResult {
+async function failureFor(error: unknown): Promise<FieldActionResult> {
+  const t = await getTranslator();
+  if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
   if (error instanceof DomainError) {
     return { ok: false, error: error.message };
   }
@@ -66,7 +68,7 @@ function failureFor(error: unknown): FieldActionResult {
       const key = issue.path.join(".") || "form";
       fieldErrors[key] ??= issue.message;
     }
-    return { ok: false, error: "Revisa los datos del formulario.", fieldErrors };
+    return { ok: false, error: t("actions.checkForm"), fieldErrors };
   }
   // Anything else is a bug, not a user error; the reference id is what a log search needs.
   throw error;
@@ -177,7 +179,7 @@ export async function startVisitAction(raw: unknown): Promise<FieldActionResult>
       "NATIVE_WEB",
     );
   } catch (error) {
-    return failureFor(error);
+    return await failureFor(error);
   }
 
   revalidatePath(`/t/${input.tenant}/p/${input.project}/field`, "layout");
@@ -222,7 +224,7 @@ export async function saveDraftAction(raw: unknown): Promise<FieldActionResult> 
       "NATIVE_WEB",
     );
   } catch (error) {
-    return failureFor(error);
+    return await failureFor(error);
   }
 
   revalidatePath(
@@ -253,7 +255,7 @@ export async function submitSurveyAction(raw: unknown): Promise<FieldActionResul
       message: result.alreadySubmitted ? "Esta ficha ya estaba enviada." : "Ficha enviada.",
     };
   } catch (error) {
-    return failureFor(error);
+    return await failureFor(error);
   }
 }
 
@@ -275,7 +277,7 @@ export async function completeVisitAction(raw: unknown): Promise<FieldActionResu
   try {
     await completeVisitUseCase(getDb(), access.ctx, input.visitId);
   } catch (error) {
-    return failureFor(error);
+    return await failureFor(error);
   }
   revalidatePath(`/t/${input.tenant}/p/${input.project}/field`, "layout");
   return { ok: true };

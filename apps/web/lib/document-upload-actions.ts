@@ -7,7 +7,7 @@ import {
   uploadDocumentVersion,
   type MemoryStorage,
 } from "@eia/application";
-import { DomainError } from "@eia/domain";
+import { DomainError, PayloadRejected } from "@eia/domain";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -91,6 +91,7 @@ export async function requestDocumentUploadAction(raw: unknown): Promise<UploadI
       viaServer: intent.url.startsWith("memory://"),
     };
   } catch (error) {
+    if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     if (error instanceof DomainError) return { ok: false, error: error.message };
     throw error;
   }
@@ -155,6 +156,7 @@ export async function requeueExtractionAction(
       message: result.queued ? t("documents.requeued") : t("documents.alreadyQueued"),
     };
   } catch (error) {
+    if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     if (error instanceof DomainError) return { ok: false, error: error.message };
     throw error;
   }
@@ -222,6 +224,7 @@ export async function completeDocumentUploadAction(raw: unknown): Promise<Upload
       versionLabel: version.versionLabel,
     };
   } catch (error) {
+    if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     if (error instanceof DomainError) return { ok: false, error: error.message };
     if (error instanceof z.ZodError) return { ok: false, error: t("actions.checkPayload") };
     throw error;
