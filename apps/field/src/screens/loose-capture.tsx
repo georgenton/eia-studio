@@ -252,13 +252,21 @@ export function LooseCaptureScreen({
           latitude: where.latitude,
           longitude: where.longitude,
           accuracyM: where.accuracyM,
+          locatedAt: where.locatedAt,
+          mocked: where.mocked,
+          source: where.source,
         });
       } catch {
+        // A platform throw is recorded as what it is. Three of the four outcomes are "no
+        // coordinate", and none of them is ever a fabricated point.
         await attachLooseMediaLocation(db, kept.localId, {
           outcome: "unavailable",
           latitude: null,
           longitude: null,
           accuracyM: null,
+          locatedAt: null,
+          mocked: null,
+          source: null,
         });
       }
       setMedia(await listLooseMedia(db, captureId));

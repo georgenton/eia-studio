@@ -437,6 +437,15 @@ export interface LooseMediaRow {
   readonly fileUri: string | null;
   readonly mimeType: string;
   readonly sizeBytes: number;
+  /**
+   * The digest of the bytes on disk, computed once at capture beside the format and the size.
+   *
+   * It no longer travels: `loose.media.declare` names the `storedObjectId` that finalize handed
+   * back, because the store already verified the format and the size and computed its own hash,
+   * and two photographs of identical bytes would be ambiguous under a hash match. This stays as
+   * the device's own record of what it uploaded — the one thing that can answer "is the file on
+   * the phone the file the study holds?" if that is ever asked.
+   */
   readonly sha256: string | null;
   readonly kind: "parcel" | "affectation" | "access" | "other";
   readonly note: string | null;
@@ -444,8 +453,11 @@ export interface LooseMediaRow {
   readonly latitude: number | null;
   readonly longitude: number | null;
   readonly accuracyM: number | null;
-  readonly locationOutcome: string;
+  readonly locationOutcome: "captured" | "denied" | "unavailable" | "timed_out" | "not_attempted";
   readonly locatedAt: string | null;
+  /** What the **platform** reported. `null` means it said nothing, which is not "real". */
+  readonly locationMocked: boolean | null;
+  readonly locationSource: string | null;
   readonly state: "PENDING_UPLOAD" | "UPLOADING" | "UPLOADED" | "FAILED";
   readonly storedObjectId: string | null;
   readonly serverMediaId: string | null;
@@ -468,6 +480,8 @@ interface MediaSqlRow {
   accuracy_m: number | null;
   location_outcome: string;
   located_at: string | null;
+  location_mocked: number | null;
+  location_source: string | null;
   state: string;
   stored_object_id: string | null;
   server_media_id: string | null;
@@ -489,8 +503,11 @@ function toLooseMedia(row: MediaSqlRow): LooseMediaRow {
     latitude: row.latitude,
     longitude: row.longitude,
     accuracyM: row.accuracy_m,
-    locationOutcome: row.location_outcome,
+    locationOutcome: row.location_outcome as LooseMediaRow["locationOutcome"],
     locatedAt: row.located_at,
+    // SQLite has no boolean: `null` stays `null`, which is the distinction that matters.
+    locationMocked: row.location_mocked === null ? null : row.location_mocked === 1,
+    locationSource: row.location_source,
     state: row.state as LooseMediaRow["state"],
     storedObjectId: row.stored_object_id,
     serverMediaId: row.server_media_id,
@@ -522,7 +539,7 @@ export async function insertLooseMedia(
       readonly latitude: number | null;
       readonly longitude: number | null;
       readonly accuracyM: number | null;
-      readonly outcome: string;
+      readonly outcome: LooseMediaRow["locationOutcome"];
       readonly locatedAt: string | null;
     };
   },
@@ -706,21 +723,28 @@ export async function attachLooseMediaLocation(
   db: SQLite.SQLiteDatabase,
   localId: string,
   where: {
-    readonly outcome: string;
+    readonly outcome: LooseMediaRow["locationOutcome"];
     readonly latitude: number | null;
     readonly longitude: number | null;
     readonly accuracyM: number | null;
+    readonly locatedAt: string | null;
+    readonly mocked: boolean | null;
+    readonly source: string | null;
   },
 ): Promise<void> {
   await db.runAsync(
     `update local_loose_media
-        set location_outcome = ?, latitude = ?, longitude = ?, accuracy_m = ?, located_at = ?
+        set location_outcome = ?, latitude = ?, longitude = ?, accuracy_m = ?, located_at = ?,
+            location_mocked = ?, location_source = ?
       where local_id = ?`,
     where.outcome,
     where.latitude,
     where.longitude,
     where.accuracyM,
-    new Date().toISOString(),
+    // The platform's own timestamp for the fix, not the clock at the moment we wrote the row.
+    where.locatedAt,
+    where.mocked === null ? null : where.mocked ? 1 : 0,
+    where.source,
     localId,
   );
 }

@@ -118,7 +118,7 @@ export function LooseNewScreen({
           >
             <Heading>{survey.instrumentName}</Heading>
             <Body muted>
-              {[survey.versionLabel, `${survey.questions.length}`].filter(Boolean).join(" · ")}
+              {[survey.templateName, survey.versionLabel].filter(Boolean).join(" · ")}
             </Body>
             {survey.surveyVersionId === surveyVersionId ? (
               <Notice text={copy.chosen} tone="ok" />

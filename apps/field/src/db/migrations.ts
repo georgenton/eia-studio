@@ -606,6 +606,14 @@ export const LOCAL_MIGRATIONS: ReadonlyArray<LocalMigration> = [
          accuracy_m real,
          location_outcome text not null default 'not_attempted',
          located_at text,
+         /*
+          * What the platform said about the fix, carried to the server as the protocol's own
+          * provenance fields. Every position an emulator reports is mocked; that is a fact to
+          * record rather than a conclusion of ours, and null means the platform said nothing —
+          * which is not the same as "real".
+          */
+         location_mocked integer,
+         location_source text,
          state text not null default 'PENDING_UPLOAD',
          stored_object_id text,
          server_media_id text,

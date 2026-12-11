@@ -3,7 +3,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { detectImageFormat } from "../src/core/image-format";
 import { LOOSE_CATALOGUES, type LooseCopy } from "../src/core/loose-copy";
-import { looseWorkOf } from "../src/core/loose-work";
+import { looseSurveyFor, looseWorkOf } from "../src/core/loose-work";
+import { packLooseWorkSchema } from "@eia/field-sync-contract";
+import {
+  looseDraftCommand,
+  looseMediaDeclareCommand,
+  looseOpenCommand,
+  looseSubmitCommand,
+} from "../src/core/loose-commands";
 import {
   insertLooseCapture,
   insertLooseMedia,
@@ -362,32 +369,74 @@ describe("migration 11", () => {
 });
 
 describe("the pack's loose section", () => {
-  it("is tolerated being absent, because an older server does not send it", () => {
+  /*
+   * Built through **the contract's own schema**, not a hand-written object.
+   *
+   * A test that asserted against a shape I had typed out myself would keep passing while the
+   * server moved — which is exactly how a device ends up unable to read a pack that is correct.
+   * `packLooseWorkSchema.parse` fails here if the section's shape changes, which is the point.
+   */
+  const section = packLooseWorkSchema.parse({
+    surveys: [
+      {
+        instrumentName: "Ficha socioeconómica",
+        surveyVersion: {
+          id: SURVEY,
+          versionLabel: "v2",
+          templateName: "Ficha socioeconómica por predio",
+          status: "PUBLISHED",
+          questions: [
+            {
+              code: "Q1",
+              ordinal: 0,
+              type: "INTEGER",
+              prompt: "¿Cuántas personas habitan la vivienda?",
+              helpText: null,
+              required: true,
+              sensitivity: "ORDINARY",
+              section: "Vivienda",
+              options: [],
+              translations: {
+                en: {
+                  prompt: "How many people live in the dwelling?",
+                  helpText: null,
+                  section: "Dwelling",
+                  options: {},
+                },
+              },
+            },
+          ],
+        },
+      },
+    ],
+  });
+
+  it("is tolerated being absent, because a server that predates it sends nothing", () => {
+    // `nullish` in `workPackSchema`, and sent only to a client that declared
+    // `supports.looseCapture`. Absent means **do not offer to open an interview** — never offer
+    // to open one against nothing.
     expect(looseWorkOf(null)).toBeNull();
+    expect(looseWorkOf({ looseWork: null } as never)).toBeNull();
     expect(looseWorkOf({} as never)).toBeNull();
   });
 
-  it("is ignored rather than fatal when it is not the shape this build reads", () => {
-    // A questionnaire this build cannot render must not take the whole pack down with it: the
-    // parcel work in the same response is what a technician's morning depends on.
-    expect(looseWorkOf({ looseWork: { surveys: "no" } } as never)).toBeNull();
+  it("is read into what the screens need when it is there", () => {
+    const work = looseWorkOf({ looseWork: section } as never);
+    expect(work?.surveys).toHaveLength(1);
+    expect(work?.surveys[0]).toMatchObject({
+      surveyVersionId: SURVEY,
+      instrumentName: "Ficha socioeconómica",
+      versionLabel: "v2",
+    });
+    expect(work?.surveys[0]?.questions).toHaveLength(1);
   });
 
-  it("is read when it is there", () => {
-    const work = looseWorkOf({
-      looseWork: {
-        validUntil: "2027-01-01T00:00:00.000Z",
-        surveys: [
-          {
-            surveyVersionId: SURVEY,
-            instrumentName: "Ficha socioeconómica",
-            definition: { id: SURVEY, questions: [{ code: "Q1", type: "TEXT" }] },
-          },
-        ],
-      },
-    } as never);
-    expect(work?.surveys[0]?.instrumentName).toBe("Ficha socioeconómica");
-    expect(work?.surveys[0]?.questions).toHaveLength(1);
+  it("answers null for a questionnaire this device does not hold", () => {
+    // A recoverable state with an action — synchronise — and deliberately **not** "open the first
+    // sheet instead", which is the defect `packForAssignment` was corrected for: it would record
+    // answers against a form nobody asked.
+    expect(looseSurveyFor({ looseWork: section } as never, A)).toBeNull();
+    expect(looseSurveyFor({ looseWork: section } as never, SURVEY)?.versionLabel).toBe("v2");
   });
 });
 
@@ -497,5 +546,109 @@ describe("losing an assignment never authorizes deleting unconfirmed work", () =
       n: number;
     };
     expect(inParcelTable.n).toBe(0);
+  });
+});
+
+describe("declaring a photograph of a folio", () => {
+  const ctx = {
+    appVersion: "0.0.0-test",
+    deviceRevision: 0,
+    occurredAt: new Date("2026-12-11T15:00:00.000Z"),
+    newId: () => "dddddddd-dddd-7ddd-8ddd-dddddddddddd",
+  };
+  const STORED = "eeeeeeee-eeee-7eee-8eee-eeeeeeeeeeee";
+  const LOCAL = "ffffffff-ffff-7fff-8fff-ffffffffffff";
+
+  const declaration = () =>
+    looseMediaDeclareCommand(ctx, {
+      captureId: A,
+      localId: LOCAL,
+      storedObjectId: STORED,
+      kind: "other",
+      capturedAt: "2026-12-11T15:00:00.000Z",
+      note: null,
+      location: {
+        latitude: -3.6,
+        longitude: -78.76,
+        accuracyM: 12,
+        capturedAt: "2026-12-11T15:00:04.000Z",
+      },
+      locationOutcome: "captured",
+      locationMocked: true,
+      locationSource: "coarse",
+    });
+
+  it("names the identifier the store gave it, not a hash of the bytes", () => {
+    /*
+     * The bytes have already been through intent → PUT → finalize, which verified the format and
+     * the size and computed the hash, and finalize handed back this id. Matching by hash within a
+     * project and namespace would be a second, weaker way of identifying a row that already has an
+     * identifier — and two photographs of identical bytes would be ambiguous under it.
+     */
+    const payload = declaration().payload as Record<string, unknown>;
+    expect(payload.storedObjectId).toBe(STORED);
+    expect(payload).not.toHaveProperty("sha256");
+    expect(payload).not.toHaveProperty("byteSize");
+    expect(payload).not.toHaveProperty("mimeType");
+  });
+
+  it("carries the platform's own account of the position, mocked included", () => {
+    // Every position an emulator reports is mocked. That is a fact for the study to record, not a
+    // conclusion of ours and not something to hide — and `null` would mean the platform said
+    // nothing, which is not the same as "real".
+    const payload = declaration().payload as Record<string, unknown>;
+    expect(payload.locationMocked).toBe(true);
+    expect(payload.locationSource).toBe("coarse");
+    expect(payload.locationOutcome).toBe("captured");
+    // The fix's own moment, inside the location, distinct from when the shutter fired.
+    expect(payload.location).toMatchObject({ capturedAt: "2026-12-11T15:00:04.000Z" });
+    expect(payload.capturedAt).toBe("2026-12-11T15:00:00.000Z");
+  });
+
+  it("is refused by the contract's own schema when it names nothing", () => {
+    // The declaration is parsed on the device against the same object the route parses, so a
+    // payload this client could not legitimately have formed is a bug found here rather than a 400
+    // after a four-hour drive.
+    expect(() =>
+      looseMediaDeclareCommand(ctx, {
+        captureId: A,
+        localId: LOCAL,
+        storedObjectId: "not-a-uuid",
+        kind: "other",
+        capturedAt: "2026-12-11T15:00:00.000Z",
+        note: null,
+        location: null,
+        locationOutcome: "not_attempted",
+        locationMocked: null,
+        locationSource: null,
+      }),
+    ).toThrow();
+  });
+
+  it("never promotes unreadable text to a final answer", () => {
+    // `editTexts` travels on a draft — the server stores it per question, so the backup is whole —
+    // and never on a submit. A figure nobody can read is not a statement.
+    const draft = looseDraftCommand(ctx, {
+      captureId: A,
+      answers: { Q1: { kind: "blank" } },
+      context: { placeReference: "A" },
+      editTexts: { Q1: "1,23.5" },
+    });
+    const submit = looseSubmitCommand(ctx, {
+      captureId: A,
+      answers: { Q1: { kind: "number", value: 4 } },
+      context: { placeReference: "A" },
+    });
+    expect((draft.payload as Record<string, unknown>).editTexts).toEqual({ Q1: "1,23.5" });
+    expect(submit.payload).not.toHaveProperty("editTexts");
+  });
+
+  it("declares the one regime the server accepts, and declares it explicitly", () => {
+    const open = looseOpenCommand(ctx, {
+      captureId: A,
+      surveyVersionId: SURVEY,
+      context: { placeReference: "A" },
+    });
+    expect((open.payload as Record<string, unknown>).declaredRegime).toBe("DEMO_SIMULATION");
   });
 });

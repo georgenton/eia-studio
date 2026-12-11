@@ -76,11 +76,6 @@ export async function uploadPendingLooseMedia(
       await recordSyncError(db, "loose-media", `fotografía ${row.localId} sin archivo local`);
       continue;
     }
-    if (row.sha256 === null) {
-      await recordSyncError(db, "loose-media", `fotografía ${row.localId} sin huella sha256`);
-      continue;
-    }
-
     let storedObjectId = row.storedObjectId;
     if (storedObjectId === null) {
       try {
@@ -140,16 +135,29 @@ export async function uploadPendingLooseMedia(
      */
     if (await pendingCommandExists(db, "loose-media", row.localId)) continue;
 
+    /*
+     * The photograph is named by the **identifier the store gave it**, never by a hash.
+     *
+     * By this point the bytes have been through intent → PUT → finalize, which is what verified
+     * the format and the size and computed the SHA-256 server-side, and finalize handed back the
+     * stored object's id. Matching by hash within a project and namespace would be a second,
+     * weaker way of identifying a row that already has an identifier, and two photographs of
+     * identical bytes would be ambiguous under it.
+     *
+     * A row with no `storedObjectId` is therefore skipped rather than declared: it means the
+     * upload has not completed, and a declaration naming nothing is a statement about a file
+     * nobody can find.
+     */
+    if (storedObjectId === null) continue;
+
     const command = looseMediaDeclareCommand(
       { appVersion, deviceRevision: 0, occurredAt: new Date(row.capturedAt), newId: randomUUID },
       {
         captureId: row.captureId,
         localId: row.localId,
-        mimeType: row.mimeType,
-        byteSize: row.sizeBytes,
-        sha256: row.sha256,
-        capturedAt: row.capturedAt,
+        storedObjectId,
         kind: row.kind,
+        capturedAt: row.capturedAt,
         note: row.note,
         location:
           row.latitude === null || row.longitude === null
@@ -162,6 +170,11 @@ export async function uploadPendingLooseMedia(
                 // parcel path learned that distinction the hard way; it is not relearned here.
                 capturedAt: row.locatedAt ?? row.capturedAt,
               },
+        locationOutcome: row.locationOutcome,
+        // What the **platform** said, never a conclusion of ours. Every position an emulator
+        // reports is mocked, and that is a fact the study should carry rather than one we hide.
+        locationMocked: row.locationMocked,
+        locationSource: row.locationSource,
       },
     );
     await enqueue(db, { command, entityKind: "loose-media", entityLocalId: row.localId });

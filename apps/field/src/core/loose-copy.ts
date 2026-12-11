@@ -17,9 +17,11 @@ import { DEFAULT_LOCALE, type Locale } from "@eia/i18n";
  * rendered, only a label for it; and the reader's locale is resolved once by the surface and passed
  * down, exactly as `useT()` does.
  *
- * **Removal trigger:** fold these keys into `packages/i18n/src/messages/{es-EC,en}.ts` under
- * `mobile.loose*` as part of integrating this branch, and delete this file. Nothing else imports
- * it.
+ * **Recorded as TD-156**, with its owner and removal trigger, because a divergence from an ADR
+ * belongs in `docs/TECH_DEBT.md` and not only in a comment somebody has to find. In short: fold
+ * these keys into `packages/i18n/src/messages/{es-EC,en}.ts` under `mobile.loose*` once the
+ * branches editing those catalogues have landed, replace `looseCopy(locale)` with `useT()` in the
+ * five screens that call it, and delete this file. Nothing else imports it.
  */
 export interface LooseCopy {
   /* Mi trabajo */

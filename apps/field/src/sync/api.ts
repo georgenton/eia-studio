@@ -226,36 +226,19 @@ export async function downloadWorkPack(input: {
  */
 const SUPPORTS = { controls: true, multiInstrument: true, looseCapture: true } as const;
 
-/**
- * The same declaration, added to a request the contract has already validated.
- *
- * `workPullRequestSchema` is `.strict()` and its `supports` object names the keys it knows, so
- * parsing a body that already carries `looseCapture` would be refused **by this client** — which
- * is the one place a refusal buys nothing, because the key is this client's own statement about
- * itself. The ids and the slugs are still validated on the way out, which is what that parse is
- * for; the declaration is attached afterwards.
- *
- * **Removal trigger:** when `supports.looseCapture` is part of `workPullRequestSchema`, pass
- * `SUPPORTS` straight into the parse and delete this function.
- */
-function withLooseCaptureSupport(body: WorkPullRequest): unknown {
-  return { ...body, supports: { ...(body.supports ?? {}), looseCapture: true } };
-}
-
 export async function pullWork(input: WorkPullRequest): Promise<WorkPullResponse> {
   // Parsed on the way **out** as well, against the same schema the route parses it with: a
   // request this client could not have formed is a bug found here rather than as a 400.
   return workPullResponseSchema.parse(
     await post(
       "/api/field/v4/pull",
-      withLooseCaptureSupport(
-        workPullRequestSchema.parse({
-          // The same declaration the pack request makes. Without it the server answers about the
-          // first instrument only, and a device holding three stops hearing about two of them.
-          supports: { controls: SUPPORTS.controls, multiInstrument: SUPPORTS.multiInstrument },
-          ...input,
-        }),
-      ),
+      workPullRequestSchema.parse({
+        // The same declaration the pack request makes, through the same constant. Without it the
+        // server answers about the first instrument only, and a device holding three stops hearing
+        // about two of them.
+        supports: SUPPORTS,
+        ...input,
+      }),
     ),
   );
 }
