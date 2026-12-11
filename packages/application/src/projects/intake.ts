@@ -6,6 +6,7 @@ import {
   FIELD_OFFLINE_MODE_KEY,
   getSystemProfile,
   InvalidInput,
+  PayloadRejected,
   parseFieldOfflineMode,
   PermissionDenied,
   readFieldOfflineMode,
@@ -408,7 +409,10 @@ export async function updateProjectIntake(
   requirePermission(ctx, "project.intake.write");
   const projectId = requireProject(ctx);
   const parsed = updateProjectIntakeInputSchema.safeParse(rawInput);
-  if (!parsed.success) throw new InvalidInput(parsed.error.issues.map((i) => i.message).join("; "));
+  if (!parsed.success) {
+    // Field paths, not the library's English prose: see PayloadRejected.
+    throw new PayloadRejected(parsed.error.issues.map((i) => i.path.join(".")));
+  }
   const input = parsed.data;
   // Parsed by the registry's own schema: writing an invalid setting is a real error and throws.
   const offlineMode = parseFieldOfflineMode(input.offlineMode);

@@ -1,7 +1,7 @@
 "use server";
 
 import { decideQualityFinding, runQualityCheck } from "@eia/application";
-import { DomainError } from "@eia/domain";
+import { DomainError, PayloadRejected } from "@eia/domain";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -30,9 +30,11 @@ const scopeSchema = z.object({
   project: z.string().min(1).max(80),
 });
 
-function failureFor(error: unknown): QualityActionResult {
+async function failureFor(error: unknown): Promise<QualityActionResult> {
+  const t = await getTranslator();
+  if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
   if (error instanceof DomainError) return { ok: false, error: error.message };
-  if (error instanceof z.ZodError) return { ok: false, error: "Revisa los datos enviados." };
+  if (error instanceof z.ZodError) return { ok: false, error: t("actions.checkPayload") };
   throw error;
 }
 
@@ -59,7 +61,7 @@ export async function runQualityCheckAction(raw: unknown): Promise<QualityAction
     }
     return { ok: true, message: t("actions.qualityRun", { parts: parts.join(" · ") }) };
   } catch (error) {
-    return failureFor(error);
+    return await failureFor(error);
   }
 }
 
@@ -92,6 +94,6 @@ export async function decideFindingAction(raw: unknown): Promise<QualityActionRe
       message: t("actions.qualityDecided", { from: result.fromState, to: result.toState }),
     };
   } catch (error) {
-    return failureFor(error);
+    return await failureFor(error);
   }
 }

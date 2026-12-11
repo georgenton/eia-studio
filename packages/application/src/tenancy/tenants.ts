@@ -5,6 +5,7 @@ import {
   CAPABILITY_CATALOG,
   CAPABILITY_KEYS,
   InvalidInput,
+  PayloadRejected,
   requirePermission,
   RoleEscalation,
   TENANT_ROLE_RANK,
@@ -50,7 +51,10 @@ export async function createTenant(
   entitlements: ReadonlyArray<CapabilityKey> = DEFAULT_PLAN_ENTITLEMENTS,
 ): Promise<CreateTenantResult> {
   const parsed = createTenantInputSchema.safeParse(rawInput);
-  if (!parsed.success) throw new InvalidInput(parsed.error.issues.map((i) => i.message).join("; "));
+  if (!parsed.success) {
+    // Field paths, not the library's English prose: see PayloadRejected.
+    throw new PayloadRejected(parsed.error.issues.map((i) => i.path.join(".")));
+  }
   const input = parsed.data;
   const tenantId = randomUUID();
   const membershipId = randomUUID();

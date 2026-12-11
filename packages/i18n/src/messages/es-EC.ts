@@ -1153,6 +1153,8 @@ export const messages = {
       "Este proyecto ya tiene una campaña vigente con esta misma ficha. Ciérrala antes de activar otra, para que la campaña que se ejecutó conserve su propio registro. Las campañas de las demás fichas no se ven afectadas.",
     noAssignmentAccess: "No tienes acceso a esta asignación.",
     checkPayload: "Revisa los datos enviados.",
+    checkForm: "Revisa los datos del formulario.",
+    checkQuestion: "Revisa la pregunta enviada.",
     qualityRun: "Revisión ejecutada: {parts}.",
     qualityCreated: "{count} hallazgo(s) nuevo(s)",
     qualityUpdated: "{count} actualizado(s)",

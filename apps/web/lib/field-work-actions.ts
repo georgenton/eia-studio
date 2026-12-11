@@ -11,7 +11,7 @@ import {
   transitionSocializationEvent,
   updateSocializationEvent,
 } from "@eia/application";
-import { CampaignNotActivatable, DomainError } from "@eia/domain";
+import { CampaignNotActivatable, DomainError, PayloadRejected } from "@eia/domain";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -49,6 +49,7 @@ function toResult(error: unknown, t: Translator): FieldWorkResult | null {
   if (error instanceof CampaignNotActivatable) {
     return { ok: false, error: t(CAMPAIGN_NOT_ACTIVATABLE_MESSAGES[error.reasonCode]) };
   }
+  if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
   if (error instanceof DomainError) return { ok: false, error: error.message };
   return null;
 }
