@@ -13,6 +13,25 @@
 > obligatoriedad, que es ninguna, y las dos cosas se imprimen en columnas distintas
 > (`requiredBySource` frente a `requiredForOperation`).
 
+## 0. El APK código 13 **no se distribuye**
+
+Las comprobaciones de este informe marcadas *Verificado desde el APK publicado* se hicieron sobre
+un binario de **código 13**, y ese binario **no está publicado y no debe instalarse**. Una revisión
+independiente señaló que esta rama cambiaba `apps/web/public/android.html` para publicar su enlace,
+su QR y su huella, y la publicación se ha retirado antes de integrar: la página sigue sirviendo el
+**código 12**, el que estaba aprobado.
+
+El motivo es el que este mismo informe ya reconocía en su §9: el 13 **no lleva** la corrección de
+TD-148, el aislamiento entre técnicos que comparten un teléfono, y arrastra además dos defectos de
+sincronización reproducidos después (TD-149 y la asignación que apunta a otra ficha). Publicar un
+binario cuya tarjeta anuncia funciones correctas y cuyo aislamiento no lo es sería repartir el
+problema por QR.
+
+El candidato distribuible es el **código 14 o posterior**, y su publicación es un cambio aparte que
+sólo se hace cuando ese binario haya pasado las comprobaciones de aislamiento y de recepción. Hasta
+entonces, cada afirmación de abajo hay que leerla como *comprobada sobre el 13 en emulador*, no como
+*disponible para quien descargue la página*.
+
 ## 1. Estados: qué significa cada palabra en este informe
 
 | Palabra | Qué afirma |
@@ -20,13 +39,14 @@
 | **Implementado** | existe en el código de `main` y sus pruebas pasan |
 | **Integrado** | está en `main` por una solicitud de cambios revisada y con CI en verde |
 | **Desplegado** | el contenedor que sirve `eia-staging.syntavera.dev` corre esa imagen, por digest |
-| **Verificado desde el APK publicado** | se hizo desde el archivo que se descarga del enlace público, no desde una compilación local |
+| **Verificado desde el APK publicado** | se hizo desde un archivo APK firmado y descargado, no desde una compilación local. **Ese archivo es el código 13, que no se distribuye** (§0) |
 
 ## 2. Dónde está cada cosa
 
 - Servidor: **https://eia-staging.syntavera.dev**
 - Proyecto: *Vía Puente del Amor – Los Hachos* (`vision-ambiental` / `puente-del-amor-los-hachos`)
-- Página de descarga del APK: **https://eia-staging.syntavera.dev/android.html**
+- Página de descarga del APK: **https://eia-staging.syntavera.dev/android.html** — sirve el
+  **código 12**. El 13 no se publica (§0) y el 14 no existe todavía.
 
 ## 3. Los campos mínimos para poder enviar una ficha (bloque B)
 
@@ -280,9 +300,10 @@ esperando. Queda anotado como **TD-149**.
 
 ## 10. Cómo repetir esta prueba
 
-1. **Descargue el APK** desde https://eia-staging.syntavera.dev/android.html (tarjeta *Staging*).
-   Ábralo en el teléfono y acepte instalar desde esa fuente. Si ya tenía una versión instalada, se
-   instala encima: la firma es la misma y Android la trata como actualización.
+1. **No descargue todavía el APK.** La página sirve el código 12, que no lleva las correcciones de
+   este informe, y el 13 no se distribuye (§0). Repita por ahora el recorrido **web**; el recorrido
+   de teléfono queda a la espera del código 14. Cuando exista, se instalará encima de lo que haya:
+   la firma es la misma y Android lo trata como actualización.
 2. **Entre** con la cuenta de técnico que le haya dado coordinación. Hace falta señal **una vez**;
    a partir de ahí el trabajo descargado dura hasta que caduque (como mucho siete días).
 3. En *Mi trabajo* elija un predio. Si el proyecto tiene varias fichas vigentes, el predio abre la
