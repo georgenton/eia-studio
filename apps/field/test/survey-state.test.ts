@@ -51,24 +51,118 @@ describe("the local survey state machine", () => {
 });
 
 describe("what each server outcome does to a local survey", () => {
-  const cases: ReadonlyArray<[CommandOutcome, LocalSurveyState]> = [
-    ["applied", "SYNCED"],
-    ["duplicate", "SYNCED"],
-    // The subtle one: the server says the intent is obsolete and the work is accounted for. The
-    // queue must stop, and the survey is done — not an error the technician has to look at.
-    ["superseded", "SYNCED"],
-    ["conflict", "CONFLICT"],
-    ["rejected", "SYNC_ERROR"],
+  const cases: ReadonlyArray<
+    [CommandOutcome, "IN_PROGRESS" | "SUBMITTED" | null, LocalSurveyState]
+  > = [
+    ["applied", "SUBMITTED", "SYNCED"],
+    ["duplicate", "SUBMITTED", "SYNCED"],
+    // The server made no statement and our intent was obsolete. Owed work, not delivered work.
+    ["superseded", null, "SYNC_ERROR"],
+    ["conflict", null, "CONFLICT"],
+    ["rejected", null, "SYNC_ERROR"],
   ];
 
-  for (const [outcome, expected] of cases) {
-    it(`${outcome} → ${expected}`, () => {
-      expect(stateForOutcome("READY_TO_SYNC", outcome)).toBe(expected);
+  for (const [outcome, status, expected] of cases) {
+    it(`a submit that comes back ${outcome} → ${expected}`, () => {
+      expect(
+        stateForOutcome("READY_TO_SYNC", {
+          commandType: "survey.submit",
+          outcome,
+          instanceStatus: status,
+        }),
+      ).toBe(expected);
     });
   }
 
   it("does not move a survey that is already settled", () => {
-    expect(stateForOutcome("SYNCED", "applied")).toBe("SYNCED");
-    expect(stateForOutcome("CONFLICT", "applied")).toBe("CONFLICT");
+    const ack = {
+      commandType: "survey.submit",
+      outcome: "applied",
+      instanceStatus: "SUBMITTED",
+    } as const;
+    expect(stateForOutcome("SYNCED", ack)).toBe("SYNCED");
+    expect(stateForOutcome("CONFLICT", ack)).toBe("CONFLICT");
+  });
+});
+
+/*
+ * The defect an independent review reproduced against SQLite with these very functions, and the
+ * reason this file now describes a command rather than an outcome.
+ */
+describe("a draft the server accepted does not mean the survey was delivered", () => {
+  const draftApplied = {
+    commandType: "survey.upsert_draft",
+    outcome: "applied",
+    instanceStatus: "IN_PROGRESS",
+  } as const;
+  const submitRejected = {
+    commandType: "survey.submit",
+    outcome: "rejected",
+    instanceStatus: null,
+  } as const;
+
+  it("the exact sequence that showed a rejected survey as sent", () => {
+    // A survey the technician has sent, waiting in the outbox with two commands behind it.
+    let state: LocalSurveyState = "READY_TO_SYNC";
+
+    // The draft (an older revision) is acknowledged first. It carries the server's ids, and that
+    // is all it carries: the server says the instance is still IN_PROGRESS.
+    state = stateForOutcome(state, draftApplied);
+    expect(state).toBe("READY_TO_SYNC");
+    expect(isPendingSync(state)).toBe(true);
+
+    // Then the submission itself is refused. Before the fix the survey was already SYNCED, which
+    // is terminal, so this did nothing and the technician was shown a delivered survey.
+    state = stateForOutcome(state, submitRejected);
+    expect(state).toBe("SYNC_ERROR");
+    expect(isPendingSync(state)).toBe(true);
+    expect(isLocallyEditable(state)).toBe(true);
+  });
+
+  it("a draft never settles a survey, whatever the server did with it", () => {
+    for (const outcome of ["applied", "duplicate", "superseded"] as const) {
+      expect(
+        stateForOutcome("READY_TO_SYNC", {
+          commandType: "survey.upsert_draft",
+          outcome,
+          instanceStatus: "IN_PROGRESS",
+        }),
+      ).toBe("READY_TO_SYNC");
+    }
+  });
+
+  it("a draft whose reply says the instance is submitted is unambiguous reconciliation", () => {
+    // The submit was accepted on an earlier sync and this is the replay behind it. The server's
+    // statement is what counts, not which command we happened to be holding.
+    expect(
+      stateForOutcome("READY_TO_SYNC", {
+        commandType: "survey.upsert_draft",
+        outcome: "duplicate",
+        instanceStatus: "SUBMITTED",
+      }),
+    ).toBe("SYNCED");
+  });
+
+  it("a submit whose reply says the instance is still in progress is not delivered", () => {
+    expect(
+      stateForOutcome("READY_TO_SYNC", {
+        commandType: "survey.submit",
+        outcome: "applied",
+        instanceStatus: "IN_PROGRESS",
+      }),
+    ).toBe("READY_TO_SYNC");
+  });
+
+  it("a rejection a second time keeps the survey correctable rather than settling it", () => {
+    const afterFirst = stateForOutcome("READY_TO_SYNC", submitRejected);
+    expect(stateForOutcome(afterFirst, submitRejected)).toBe("SYNC_ERROR");
+    // And a valid submission afterwards does settle it, which is the recovery path.
+    expect(
+      stateForOutcome(afterFirst, {
+        commandType: "survey.submit",
+        outcome: "applied",
+        instanceStatus: "SUBMITTED",
+      }),
+    ).toBe("SYNCED");
   });
 });

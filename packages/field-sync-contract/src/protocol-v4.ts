@@ -251,6 +251,26 @@ export const workPullRequestSchema = z
     /** Assignment ids this device holds. The server names the ones that are no longer its own. */
     knownAssignmentIds: z.array(uuid).max(2000).default([]),
     knownInvitationIds: z.array(uuid).max(2000).default([]),
+    /**
+     * What this application understands — the same declaration the pack request carries.
+     *
+     * It was missing here, and the omission was not cosmetic: the pack honoured
+     * `multiInstrument` and sent three instruments, and the **pull** had no way to ask for them,
+     * so every ordinary update after the first download answered about one campaign only. A
+     * device that downloaded three sheets and then synchronised normally stopped hearing about
+     * two of them — new assignments never arrived, withdrawn ones never disappeared, and nothing
+     * on screen said so.
+     *
+     * Optional, because an installed build sends nothing and must keep receiving exactly the
+     * response it parses today.
+     */
+    supports: z
+      .object({
+        controls: z.boolean().optional(),
+        multiInstrument: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type WorkPullRequest = z.infer<typeof workPullRequestSchema>;

@@ -194,12 +194,22 @@ export function SyncCenterScreen({ onBack }: { onBack: () => void }) {
                 <Body>
                   {t("mobile.parcel")} {assignment.parcelCode}
                 </Body>
+                {/*
+                 * What the server said, preferred over the closed vocabulary.
+                 *
+                 * A `conflictReason` has one translated label per member, which is right when the
+                 * reason is one of five. A refusal carries free Spanish the server wrote for this
+                 * case — *ya fue enviada con otras respuestas desde otro dispositivo* — and that
+                 * sentence is the difference between a technician who knows what to do and one
+                 * reading *no se pudo enviar*.
+                 */}
                 <Body muted>
-                  {assignment.conflictReason
-                    ? t(
-                        `mobile.conflictReason.${assignment.conflictReason as ConflictReason}` as "mobile.conflictReason.campaign_closed",
-                      )
-                    : t("mobile.localSurveyState.CONFLICT")}
+                  {assignment.lastMessage ??
+                    (assignment.conflictReason
+                      ? t(
+                          `mobile.conflictReason.${assignment.conflictReason as ConflictReason}` as "mobile.conflictReason.campaign_closed",
+                        )
+                      : t("mobile.localSurveyState.CONFLICT"))}
                 </Body>
               </View>
             ))}

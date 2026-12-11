@@ -7,6 +7,7 @@ import {
   invitationStatusAfter,
   NotFound,
   PermissionDenied,
+  SurveyAlreadySubmittedElsewhere,
   requireCapability,
   requirePermission,
   type RequestContext,
@@ -183,6 +184,21 @@ function answerForError(command: SyncCommand, error: unknown): CommandResult | n
       command.commandId,
       "campaign_closed",
       "La campaña ya no admite capturas. Tu trabajo local se conservó.",
+    );
+  }
+  /*
+   * Two devices, one assignment, different answers. This is a conflict and not a rejection: the
+   * command was well formed and the technician did nothing wrong, somebody simply filed this
+   * interview first. `conflict` is also the only outcome that leaves the capture on the device
+   * instead of settling it, which is the point — the work has to survive for a coordinator to
+   * look at. It must be tested **before** the general `DomainError` branch, which it extends.
+   */
+  if (error instanceof SurveyAlreadySubmittedElsewhere) {
+    return conflict(
+      command.commandId,
+      "submitted_server_side",
+      "Esta ficha ya fue enviada con otras respuestas desde otro dispositivo. " +
+        "Tu captura se conservó en el teléfono para que coordinación la revise.",
     );
   }
   if (error instanceof DomainError) return rejected(command.commandId, error.message);

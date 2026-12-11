@@ -2231,12 +2231,23 @@ export const messages: Messages = {
     signOutBlocked:
       "{count} item(s) have not been synced. Sync before signing out: signing out erases the work stored on this device.",
     signOutHint: "Erases the session and the data stored on this device.",
+    otherTechnicianTitle: "This phone is holding somebody else's work",
+    otherTechnicianBlocked:
+      "{count} item(s) of the previous technician have not been sent. That person must sign in and sync before this phone can be used by anybody else. Nothing has been erased.",
+    otherTechnicianClearable:
+      "Everything that was here is already on the server, so you can start clean. Continuing erases the previous download from this device.",
+    otherTechnicianClear: "Start clean",
+    otherTechnicianSignOut: "Sign out so the other person can sign in",
     offlineExpired:
       "The downloaded work expired. Connect to renew it; what you already captured is still stored and will sync.",
     offlineExpiring: "The downloaded work expires soon. Connect before going out to the field.",
     assignmentRevoked:
       "This assignment is no longer in your work on the server. What you captured here was kept, and the coordinator has to review it.",
     surveyUnavailable: "Form not available",
+    /** The assignment names a questionnaire this phone does not hold yet. */
+    surveyDefinitionMissing: "This sheet's questionnaire is missing",
+    surveyDefinitionMissingBody:
+      "This assignment belongs to an instrument this phone has not downloaded yet. Synchronise where there is signal and open it again. No other form is opened in its place: the answers would be stored against a questionnaire nobody asked.",
     surveyUnavailableBody: "Start the visit from the parcel to open the form.",
     parcelUnavailable: "Parcel not available",
     storageFailedTitle: "Local storage could not be opened",

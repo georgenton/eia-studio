@@ -313,6 +313,27 @@ export class InstanceAlreadySubmitted extends InvalidInput {
   }
 }
 
+/**
+ * A different interview arrived for a response somebody has already filed.
+ *
+ * Distinct from `InstanceAlreadySubmitted`, which answers *you cannot edit this*. This one answers
+ * *somebody else already answered this, and what you are sending disagrees with it* — two devices
+ * holding the same assignment, both capturing offline, both syncing. It is not the second
+ * technician's mistake and their work is not discarded: the device keeps the capture, marks it for
+ * review, and a coordinator decides, because correcting a filed response is a correction
+ * assignment (ADR-038) rather than whichever phone found signal last.
+ */
+export class SurveyAlreadySubmittedElsewhere extends InvalidInput {
+  constructor(readonly instanceId: string) {
+    super(
+      "this response was already submitted with different answers, so this capture has not been " +
+        "stored; the answers already accepted are never overwritten and this one is kept on the " +
+        "device for a coordinator to review",
+    );
+    this.name = "SurveyAlreadySubmittedElsewhere";
+  }
+}
+
 /** Guard for every mutation a technician can attempt on a response. */
 export function assertInstanceEditable(status: InstanceStatus, instanceId: string): void {
   if (status === "SUBMITTED") throw new InstanceAlreadySubmitted(instanceId);

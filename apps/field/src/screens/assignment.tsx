@@ -81,6 +81,18 @@ export function AssignmentScreen({
     };
   }, [assignmentId, db, mediaVersion, lastSyncAt]);
 
+  if (assignment && !pack) {
+    return (
+      <Screen>
+        <ScrollView contentContainerStyle={styles.content}>
+          <Title>{t("mobile.surveyDefinitionMissing")}</Title>
+          <Body muted>{t("mobile.surveyDefinitionMissingBody")}</Body>
+          <Button label={t("common.back")} onPress={onBack} tone="secondary" />
+        </ScrollView>
+      </Screen>
+    );
+  }
+
   if (!assignment || !pack) {
     return (
       <Screen>

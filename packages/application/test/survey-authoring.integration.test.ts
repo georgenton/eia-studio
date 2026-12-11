@@ -4,6 +4,7 @@ import { PermissionDenied, type SessionUser } from "@eia/domain";
 import {
   FIELD_PACK_SCHEMA_VERSION,
   FIELD_SYNC_PROTOCOL_VERSION,
+  workPullRequestSchema,
   type SyncCommand,
 } from "@eia/field-sync-contract";
 import {
@@ -33,6 +34,7 @@ import {
   loadTabulation,
   processSyncCommands,
   publishSurveyVersion,
+  pullWorkChanges,
   saveSurveyDefinition,
 } from "../src/index";
 
@@ -421,5 +423,373 @@ describe("3 · a questionnaire belongs to its project", () => {
       select count(*)::int as n from app.survey_template where project_id <> ${w.projectX.id}
     `);
     expect((rows.rows[0] as { n: number }).n).toBe(0);
+  });
+});
+
+/**
+ * 4 · the server applies the same condition the device applied.
+ *
+ * Observed on staging on 10 December 2026, on the commercial-value sheet: the device declared a
+ * response complete — *«Otro:» no aplica según la respuesta anterior* — and the server answered
+ * `these required questions have no answer: c_value_source_other`, naming the very question the
+ * product had just said did not apply. The technician could do nothing about it from the device,
+ * and the sync centre's advice ("no se resuelven esperando") was correct: the submission would
+ * have been refused for ever.
+ *
+ * The cause was not two implementations of the rule — there is one, `reviewSubmission`. It was
+ * that the submit path built its question definitions by hand and dropped `appliesWhen`, so the
+ * server ran the same function over a definition with the condition removed. These tests hold the
+ * field in place: the one that would have failed is the first.
+ */
+describe("4 · a condition the device applied is a condition the server applies", () => {
+  let conditionalVersionId: string;
+  let conditionalAssignmentId: string;
+
+  beforeAll(async () => {
+    const ctx = await contextFor(coordinator);
+    const template = await createSurveyTemplate(db.runtime, ctx, {
+      key: "ficha_condicional",
+      name: "Ficha con condición",
+      description: null,
+    });
+    // Creating the questionnaire opens its first draft; there is no second one to open.
+    conditionalVersionId = template.versionId;
+
+    await saveSurveyDefinition(db.runtime, ctx, {
+      versionId: conditionalVersionId,
+      definition: {
+        questions: [
+          {
+            code: "value_source",
+            ordinal: 0,
+            type: "SINGLE_CHOICE" as const,
+            prompt: "Fuente del valor",
+            helpText: null,
+            required: true,
+            sensitivity: "NON_PERSONAL" as const,
+            section: "Valor",
+            options: [
+              { code: "avaluo", label: "Avalúo catastral", ordinal: 0, translations: {} },
+              { code: "otro", label: "Otro", ordinal: 1, translations: {} },
+            ],
+            translations: {},
+          },
+          {
+            code: "value_source_other",
+            ordinal: 1,
+            type: "SHORT_TEXT" as const,
+            prompt: "Otro",
+            helpText: null,
+            // Required **and** conditional: the combination the field test broke on.
+            required: true,
+            sensitivity: "NON_PERSONAL" as const,
+            section: "Valor",
+            appliesWhen: { whenQuestionCode: "value_source", anyOfOptionCodes: ["otro"] },
+            options: [],
+            translations: {},
+          },
+        ],
+      },
+    });
+    await publishSurveyVersion(db.runtime, ctx, { versionId: conditionalVersionId });
+
+    const campaign = await createCampaign(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+      provenanceId: prov,
+      surveyVersionId: conditionalVersionId,
+      captureChannel: "EIA_FIELD_MOBILE",
+    });
+    const assignment = await createAssignment(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+      provenanceId: prov,
+      campaignId: campaign.id,
+      parcelId,
+      assigneeMembershipId: technician.membershipId,
+      assigneeUserId: technician.id,
+    });
+    conditionalAssignmentId = assignment.id;
+  });
+
+  it("accepts a response whose conditional question does not apply", async () => {
+    const ctx = await contextFor(technician);
+    const result = await processSyncCommands(db.runtime, ctx, [
+      command("survey.submit", {
+        assignmentId: conditionalAssignmentId,
+        visitId: null,
+        surveyVersionId: conditionalVersionId,
+        answers: { value_source: { kind: "option", optionCode: "avaluo" } },
+      }),
+    ]);
+    expect(result.results[0]!.message ?? null).toBeNull();
+    expect(result.results[0]!.outcome).toBe("applied");
+    expect(result.results[0]!.instanceStatus).toBe("SUBMITTED");
+  });
+
+  it("still refuses it when the condition is met and the answer is absent", async () => {
+    const ctx = await contextFor(technician);
+    // The project's one active dataset version: a second would violate the active-version index.
+    const datasets = await db.migrator.execute(sql`
+      select id from app.spatial_dataset_version
+      where project_id = ${w.projectX.id} and is_active
+    `);
+    const other = await createParcelWithGeometry(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+      datasetVersionId: (datasets.rows[0] as { id: string }).id,
+      provenanceId: prov,
+      parcelCode: "002",
+    });
+    const campaign = await db.migrator.execute(sql`
+      select id from app.survey_campaign where survey_version_id = ${conditionalVersionId}
+    `);
+    const assignment = await createAssignment(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+      provenanceId: prov,
+      campaignId: (campaign.rows[0] as { id: string }).id,
+      parcelId: other.parcelId,
+      assigneeMembershipId: technician.membershipId,
+      assigneeUserId: technician.id,
+    });
+
+    const result = await processSyncCommands(db.runtime, ctx, [
+      command("survey.submit", {
+        assignmentId: assignment.id,
+        visitId: null,
+        surveyVersionId: conditionalVersionId,
+        answers: { value_source: { kind: "option", optionCode: "otro" } },
+      }),
+    ]);
+    expect(result.results[0]!.outcome).toBe("rejected");
+    expect(result.results[0]!.message).toContain("value_source_other");
+  });
+});
+
+/**
+ * 5 · the server checks what the server is responsible for.
+ *
+ * Two more rules that existed, were written, were tested in the domain, were applied by the phone
+ * and the browser — and were **not applied by the server**, for two different reasons:
+ *
+ * - *at least one finding* (`countsAsEvaluation`) was lost with the rest of the definition, the
+ *   same way the condition of section 4 was;
+ * - the **territorial hierarchy** was lost differently and more quietly: `reviewSubmission` was
+ *   called with no catalogue, so the whole `catalog_*` family simply did not run. A sheet naming
+ *   a canton of another province was accepted and stored.
+ *
+ * The device checks both. A device is not the authority: a request reaches these use-cases from a
+ * phone, from the browser, and from anything else that holds a session.
+ */
+describe("5 · a sheet with no finding, and a canton of another province", () => {
+  let versionId: string;
+  let campaignId: string;
+  const assignments: string[] = [];
+
+  beforeAll(async () => {
+    const ctx = await contextFor(coordinator);
+    const template = await createSurveyTemplate(db.runtime, ctx, {
+      key: "ficha_territorio",
+      name: "Ficha con territorio y hallazgo",
+      description: null,
+    });
+    versionId = template.versionId;
+
+    await saveSurveyDefinition(db.runtime, ctx, {
+      versionId,
+      definition: {
+        questions: [
+          {
+            code: "visit_province",
+            ordinal: 0,
+            type: "SHORT_TEXT" as const,
+            prompt: "Provincia",
+            helpText: null,
+            required: true,
+            sensitivity: "NON_PERSONAL" as const,
+            section: "Ubicación",
+            catalog: { kind: "ec_province", parentQuestionCode: null },
+            options: [],
+            translations: {},
+          },
+          {
+            code: "visit_canton",
+            ordinal: 1,
+            type: "SHORT_TEXT" as const,
+            prompt: "Cantón",
+            helpText: null,
+            required: true,
+            sensitivity: "NON_PERSONAL" as const,
+            section: "Ubicación",
+            catalog: { kind: "ec_canton", parentQuestionCode: "visit_province" },
+            options: [],
+            translations: {},
+          },
+          {
+            code: "damage_observed",
+            ordinal: 2,
+            type: "BOOLEAN" as const,
+            prompt: "¿Se observa afectación?",
+            helpText: null,
+            // Not `required`: the rule is "at least one of the sheet's findings", which is a
+            // different statement from "this one in particular".
+            required: false,
+            sensitivity: "NON_PERSONAL" as const,
+            section: "Hallazgos",
+            countsAsEvaluation: true,
+            options: [],
+            translations: {},
+          },
+        ],
+      },
+    });
+    await publishSurveyVersion(db.runtime, ctx, { versionId });
+
+    const campaign = await createCampaign(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+      provenanceId: prov,
+      surveyVersionId: versionId,
+      captureChannel: "EIA_FIELD_MOBILE",
+    });
+    campaignId = campaign.id;
+
+    const datasets = await db.migrator.execute(sql`
+      select id from app.spatial_dataset_version
+      where project_id = ${w.projectX.id} and is_active
+    `);
+    const datasetVersionId = (datasets.rows[0] as { id: string }).id;
+    for (const parcelCode of ["101", "102", "103"]) {
+      const parcel = await createParcelWithGeometry(db.migrator, {
+        tenantId: w.tenantA.id,
+        projectId: w.projectX.id,
+        datasetVersionId,
+        provenanceId: prov,
+        parcelCode,
+      });
+      const assignment = await createAssignment(db.migrator, {
+        tenantId: w.tenantA.id,
+        projectId: w.projectX.id,
+        provenanceId: prov,
+        campaignId,
+        parcelId: parcel.parcelId,
+        assigneeMembershipId: technician.membershipId,
+        assigneeUserId: technician.id,
+      });
+      assignments.push(assignment.id);
+    }
+  });
+
+  async function submit(assignmentId: string, answers: Record<string, unknown>) {
+    const ctx = await contextFor(technician);
+    const result = await processSyncCommands(db.runtime, ctx, [
+      command("survey.submit", {
+        assignmentId,
+        visitId: null,
+        surveyVersionId: versionId,
+        answers,
+      }),
+    ]);
+    return result.results[0]!;
+  }
+
+  // 1905 is Yantzaza, a canton of 19 Zamora Chinchipe. Both codes are real; the pair is not.
+  it("refuses a canton that does not belong to the province answered", async () => {
+    const result = await submit(assignments[0]!, {
+      visit_province: { kind: "text", value: "17" },
+      visit_canton: { kind: "text", value: "1905" },
+      damage_observed: { kind: "boolean", value: true },
+    });
+    expect(result.outcome).toBe("rejected");
+    expect(result.message).toContain("visit_canton");
+  });
+
+  it("refuses a sheet whose only answers are its header", async () => {
+    const result = await submit(assignments[1]!, {
+      visit_province: { kind: "text", value: "19" },
+      visit_canton: { kind: "text", value: "1905" },
+    });
+    expect(result.outcome).toBe("rejected");
+    expect(result.message).toContain("damage_observed");
+  });
+
+  it("accepts the pair that is real, with one finding — and a false one counts", async () => {
+    const result = await submit(assignments[2]!, {
+      visit_province: { kind: "text", value: "19" },
+      visit_canton: { kind: "text", value: "1905" },
+      // *No* is something somebody looked at and recorded, so it discharges the rule.
+      damage_observed: { kind: "boolean", value: false },
+    });
+    expect(result.message ?? null).toBeNull();
+    expect(result.outcome).toBe("applied");
+    expect(result.instanceStatus).toBe("SUBMITTED");
+  });
+});
+
+/**
+ * 6 · the pull answers about every instrument, or about one, and the client decides which.
+ *
+ * The pack already honoured `supports.multiInstrument` and put all three delivered sheets on a
+ * phone. The **pull** — the ordinary update, the one that runs every time a technician taps
+ * *Sincronizar* — had no field for that capability at all, so it answered about the first
+ * campaign and nothing else. A device that downloaded three instruments and then synchronised
+ * normally stopped hearing about two of them: new assignments never arrived, withdrawn ones never
+ * disappeared, and the screen said *sincronizado* throughout.
+ *
+ * By this point in the file project X runs three campaigns on three different questionnaires
+ * (migración 0065), all assigned to the same technician, so the difference is visible.
+ */
+describe("6 · an ordinary update covers every instrument the device holds", () => {
+  const options = {
+    sessionExpiresAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
+    technician: { email: "tecnico@example.invalid", name: null },
+  };
+
+  it("answers about all three when the client says it can read them", async () => {
+    const ctx = await contextFor(technician);
+    const pulled = await pullWorkChanges(
+      db.runtime,
+      ctx,
+      { knownAssignmentIds: [], knownInvitationIds: [] },
+      { ...options, supports: { controls: true, multiInstrument: true } },
+    );
+    const versions = (pulled.surveyChangesList ?? []).map((work) => work.surveyVersionId);
+    expect(versions.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(versions).size).toBe(versions.length);
+    // The singular field still carries the first, so an installed build reads what it always did.
+    expect(pulled.surveyChanges?.surveyVersionId).toBe(versions[0]);
+  });
+
+  it("answers about one when the client says nothing, and says so by omission", async () => {
+    const ctx = await contextFor(technician);
+    const pulled = await pullWorkChanges(
+      db.runtime,
+      ctx,
+      { knownAssignmentIds: [], knownInvitationIds: [] },
+      options,
+    );
+    expect(pulled.surveyChanges).not.toBeNull();
+    // Absent rather than empty: an empty list would mean "no instruments", which is a different
+    // statement and the one a client would act on by dropping the work it holds.
+    expect(pulled.surveyChangesList ?? null).toBeNull();
+  });
+
+  /*
+   * The wire itself. The route parses this schema and the device sends it; while the field was
+   * missing from a `.strict()` object, a client that tried to declare the capability got a 400.
+   */
+  it("the shared request schema accepts the capability", () => {
+    const parsed = workPullRequestSchema.parse({
+      tenantSlug: "t",
+      projectSlug: "p",
+      knownAssignmentIds: [],
+      knownInvitationIds: [],
+      supports: { controls: true, multiInstrument: true },
+    });
+    expect(parsed.supports?.multiInstrument).toBe(true);
+    expect(workPullRequestSchema.safeParse({ tenantSlug: "t", projectSlug: "p" }).success).toBe(
+      true,
+    );
   });
 });

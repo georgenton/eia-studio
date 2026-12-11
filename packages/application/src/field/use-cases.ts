@@ -20,9 +20,13 @@ import {
   type InstanceStatus,
   type LocationOutcome,
   type RequestContext,
-  type SurveyQuestionDefinition,
+  type ReviewableQuestion,
+  buildTerritoryIndex,
   type SurveyVersionStatus,
+  sameAnswerContent,
+  SurveyAlreadySubmittedElsewhere,
 } from "@eia/domain";
+import { EC_TERRITORY } from "@eia/contracts/territory";
 import { and, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -31,7 +35,7 @@ import { recordAudit } from "../audit/record";
 import { applyCorrectionIfAny } from "./corrections";
 import { withFieldContext } from "./context";
 import { lockProjectForOperationChange } from "./project-operation-lock";
-import { loadSurveyQuestions } from "./read-models";
+import { loadInstanceAnswers, loadSurveyQuestions } from "./read-models";
 
 /**
  * FieldFlow mutations.
@@ -609,12 +613,55 @@ export interface InstanceResult {
   readonly alreadySubmitted: boolean;
 }
 
+/**
+ * What the server checks a submission against, beyond the definition itself.
+ *
+ * ## The catalogue
+ *
+ * A territorial answer is a **code**, and a code is only right in relation to its parent: a
+ * four-digit canton belongs to exactly one province, and to no other. Until this existed the server ran
+ * `reviewSubmission` with no lookup at all, so the whole `catalog_*` family of rules — unknown
+ * code, missing parent, parent mismatch — was skipped, and a sheet naming a canton of another
+ * province was accepted and stored. The device checks it; a device is not the authority.
+ *
+ * The edition is the one this deployment ships (`@eia/contracts/territory`), which is also the one
+ * the Field Pack sends, so the phone and the server read the same list.
+ *
+ * ## Today
+ *
+ * `maxDateIsToday` needs a day, and the server's day is UTC. Ecuador is UTC-5, so between 19:00
+ * and midnight local the server's "today" is already tomorrow, and a visit dated tomorrow would be
+ * accepted as though it had happened. The project's own calendar decides, not the host's.
+ */
+const TERRITORY_INDEX = buildTerritoryIndex(EC_TERRITORY);
+
+/** Ecuador's civil date, which is UTC-5 all year: the country keeps no daylight saving. */
+export function projectToday(now: Date = new Date()): string {
+  return new Date(now.getTime() - 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function serverReviewOptions(): { today: string; territory: typeof TERRITORY_INDEX.lookup } {
+  return { today: projectToday(), territory: TERRITORY_INDEX.lookup };
+}
+
+/**
+ * The questions of one version, in the shape the checks actually need.
+ *
+ * Every field a rule reads travels with the definition — the condition, the constraints, the
+ * catalogue and whether the question counts as a finding — because the server runs the *same*
+ * `reviewSubmission` the phone and the browser run, and a field dropped here is a rule the server
+ * silently stops applying. It did: until this function carried `appliesWhen`, a question whose
+ * condition was false was still *required* on the server, so a sheet the device had declared
+ * complete was refused with `these required questions have no answer`, naming a question the
+ * product itself had just said did not apply. The technician could not resolve that from the
+ * device, and waiting did not help (observed on staging, 10 December 2026; TD-147).
+ */
 async function questionsFor(
   tx: DbTx,
   ctx: RequestContext,
   versionId: string,
 ): Promise<{
-  definitions: ReadonlyArray<SurveyQuestionDefinition>;
+  definitions: ReadonlyArray<ReviewableQuestion>;
   optionIdByCode: Map<string, string>;
   questionIdByCode: Map<string, string>;
 }> {
@@ -632,12 +679,17 @@ async function questionsFor(
       helpText: view.helpText,
       required: view.required,
       sensitivity: view.sensitivity,
+      section: view.section,
+      constraints: view.constraints,
+      appliesWhen: view.appliesWhen,
+      catalog: view.catalog,
+      countsAsEvaluation: view.countsAsEvaluation,
       options: view.options.map((option) => ({
         code: option.code,
         label: option.label,
         ordinal: option.ordinal,
       })),
-    } satisfies SurveyQuestionDefinition;
+    } satisfies ReviewableQuestion;
   });
   return { definitions, optionIdByCode, questionIdByCode };
 }
@@ -649,7 +701,7 @@ async function writeAnswers(
   input: {
     instanceId: string;
     answers: ReadonlyMap<string, AnswerInput>;
-    definitions: ReadonlyArray<SurveyQuestionDefinition>;
+    definitions: ReadonlyArray<ReviewableQuestion>;
     optionIdByCode: Map<string, string>;
     questionIdByCode: Map<string, string>;
   },
@@ -826,6 +878,28 @@ export async function submitSurveyInstance(
     const instance = await ensureInstance(tx, ctx, assignment, input.visitId, projectId);
 
     if (instance.status === "SUBMITTED") {
+      /*
+       * Already submitted — but *by whom, and saying what?*
+       *
+       * Returning "already done" here without looking at what arrived was how a second device's
+       * interview disappeared. Two phones hold the same assignment, both capture offline, the
+       * first syncs and stores a price of 100, the second syncs and sends 250: the instance was
+       * already SUBMITTED, so this returned `alreadySubmitted`, the sync layer turned that into
+       * `applied` + `SUBMITTED`, and the second technician's screen said *enviada* over answers
+       * the server had thrown away. An independent review reproduced exactly that.
+       *
+       * So the content decides. Identical content is a retry — a phone that never heard the reply
+       * to a command it did send — and the honest answer is still *yes, I have it*. Different
+       * content is a **different interview**, and this product does not overwrite an accepted
+       * answer (invariant 9) nor silently drop one: it refuses, names the reason, and the device
+       * keeps its capture for review. Correcting a submitted response is a coordinator's
+       * correction assignment (ADR-038), not a second phone winning a race.
+       */
+      const stored = await loadInstanceAnswers(tx, ctx, instance.id);
+      const incoming = new Map(Object.entries(input.answers));
+      if (!sameAnswerContent(new Map(Object.entries(stored)), incoming)) {
+        throw new SurveyAlreadySubmittedElsewhere(instance.id);
+      }
       return {
         instanceId: instance.id,
         assignmentId: assignment.id,
@@ -842,8 +916,9 @@ export async function submitSurveyInstance(
     );
     const answers = new Map(Object.entries(input.answers));
 
-    // Types, option membership and required-ness, all against the version the campaign names.
-    assertSubmissionComplete(definitions, answers);
+    // Types, option membership, required-ness, constraints, conditions and the territorial
+    // hierarchy — all against the version the campaign names, and the catalogue it ships with.
+    assertSubmissionComplete(definitions, answers, serverReviewOptions());
 
     await writeAnswers(tx, ctx, {
       instanceId: instance.id,

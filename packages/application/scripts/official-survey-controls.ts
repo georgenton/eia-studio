@@ -24,9 +24,19 @@ import type { QuestionApplicability, QuestionCatalog, QuestionConstraints } from
  * The three delivered sheets mark **no** field as obligatory (`required_in_source` is null on
  * every one), and that fact is preserved: `requiredBySource` records what the paper demands, which
  * is nothing. What the product enforces is separate and declared as `requiredForOperation`, with
- * its own origin — Visión Ambiental's instruction of 18 September 2026 for the staging trial. The
- * two are different claims and the matrix prints them in different columns, because *«la fuente
- * original sigue describiendo su propia obligatoriedad»*.
+ * its own origin.
+ *
+ * **Whose rule it is.** An earlier version of this file attributed the minimums to an instruction
+ * of Visión Ambiental dated 18 September 2026. That attribution had no documentary backing — the
+ * repository holds no such instruction, and the date is the Go-Live readiness wave's, not a
+ * consultancy decision's. It is corrected here rather than left standing: these are **operating
+ * decisions of the development team for the December 2026 staging trial**, proposed by reading the
+ * delivered sheets, and they are pending confirmation by the consultancy (TD-144). Writing
+ * somebody else's name on a rule they did not make is the same failure as writing an obligation
+ * into a sheet that does not state one.
+ *
+ * The two claims are different and the matrix prints them in different columns, because the
+ * original source keeps describing its own obligatoriness.
  *
  * A minimum that makes a sheet sendable is also not a definition of a finished survey. Nothing
  * here says a levantamiento is complete or approved; `docs/SURVEY_AUTHORING.md` §13 records that
@@ -318,7 +328,7 @@ export function declaredControls(): ReadonlyArray<{
 }
 
 /* ---------------------------------------------------------------------------------------------
- * Visión Ambiental's operating rules for the staging trial (instruction of 18 September 2026)
+ * Operating rules proposed for the December 2026 staging trial — ours, not the consultancy's
  * ------------------------------------------------------------------------------------------ */
 
 /**
@@ -328,9 +338,9 @@ export function declaredControls(): ReadonlyArray<{
  * paraphrasing it twenty times would let the paraphrases drift apart.
  */
 export const OPERATIONAL_RULE_ORIGIN =
-  "Regla operativa de Visión Ambiental para la prueba en staging (instrucción del 18 sep 2026, " +
-  "bloques B y D). No es una exigencia de la hoja entregada, que no marca ningún campo como " +
-  "obligatorio.";
+  "Regla operativa propuesta por el equipo de desarrollo para la prueba en staging de diciembre " +
+  "de 2026, pendiente de confirmación por Visión Ambiental. No es una exigencia de la hoja " +
+  "entregada, que no marca ningún campo como obligatorio.";
 
 /**
  * What a new capture must carry before it can be sent, per instrument.

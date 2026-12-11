@@ -28,6 +28,8 @@ import {
   type LocalInvitationRow,
 } from "./db/repo-v4";
 import { EMPTY_PENDING, type PendingWorkSummary } from "./core/project-switch";
+import { sessionUserId } from "./core/device-owner";
+import { authClient } from "./auth/client";
 import { fieldPacksFromWorkPack } from "./core/pack-upgrade";
 import {
   discoverProjects,
@@ -69,6 +71,14 @@ export interface FieldState {
    */
   readonly packs: ReadonlyArray<FieldPack>;
   readonly packForAssignment: (assignmentId: string) => FieldPack | null;
+  /**
+   * Whose work this device is holding, as the server wrote it into the pack.
+   *
+   * `null` on a device that holds no pack at all. Read by the owner gate in `App.tsx`
+   * (`core/device-owner.ts`) so a second technician signing in is not shown the first one's
+   * assignments.
+   */
+  readonly localOwnerUserId: string | null;
   readonly assignments: ReadonlyArray<LocalAssignmentRow>;
   readonly invitations: ReadonlyArray<LocalInvitationRow>;
   readonly pending: number;
@@ -207,19 +217,29 @@ export function FieldProvider({ children }: { children: ReactNode }) {
    * button, the pull-to-refresh spinner — and that is all it is for now.
    */
   const syncingRef = useRef(false);
+  /*
+   * Whose session is driving this run.
+   *
+   * Read here, beside the engine call, rather than taken from the screen: the owner gate in
+   * `App.tsx` decides which screen to render, and the automatic synchronisation is an effect that
+   * has already run by then. `synchronise` refuses a run whose session does not match the
+   * technician the local pack was downloaded for, and this is where it is told which that is.
+   */
+  const { data: session } = authClient.useSession();
+  const signedInUserId = sessionUserId(session);
   const sync = useCallback(async () => {
     if (!db || syncingRef.current) return;
     syncingRef.current = true;
     setSyncing(true);
     try {
-      const outcome = await synchronise(db);
+      const outcome = await synchronise(db, signedInUserId);
       setLastOutcome(outcome);
       await refresh();
     } finally {
       syncingRef.current = false;
       setSyncing(false);
     }
-  }, [db, refresh]);
+  }, [db, refresh, signedInUserId]);
 
   const discover = useCallback(async () => {
     if (!db) return { ok: false as const, message: "la base local no está abierta" };
@@ -261,6 +281,17 @@ export function FieldProvider({ children }: { children: ReactNode }) {
     [workPack],
   );
 
+  /**
+   * The pack's technician, from the **active project** and then from the v3 pack behind it.
+   *
+   * Same reasoning as `offlineState` above: a socialization-only project has no `field_pack`, so
+   * asking `pack` alone would answer `null` on a device that is plainly somebody's.
+   */
+  const localOwnerUserId = useMemo<string | null>(
+    () => workPack?.technician.userId ?? pack?.technician.userId ?? null,
+    [workPack, pack],
+  );
+
   /** Every instrument the device holds, projected into the shape the survey screens read. */
   const packs = useMemo<ReadonlyArray<FieldPack>>(
     () => (workPack ? fieldPacksFromWorkPack(workPack) : pack ? [pack] : []),
@@ -273,10 +304,19 @@ export function FieldProvider({ children }: { children: ReactNode }) {
       const versionId = row?.surveyVersionId ?? null;
       if (versionId !== null) {
         const matched = packs.find((entry) => entry.campaign.surveyVersion.id === versionId);
-        if (matched !== undefined) return matched;
+        /*
+         * `null` when the row names a version this device does not hold — never the first pack.
+         *
+         * Falling back here used to look harmless and was the worst outcome in this file: an
+         * assignment for the commercial sheet would open the afectaciones questionnaire, the
+         * technician would fill in 79 questions, and the answers would be recorded against a
+         * form nobody asked. A missing definition is a state the screen can recover from —
+         * synchronise and it arrives; a silently substituted questionnaire is not.
+         */
+        return matched ?? null;
       }
       // A row from before migration 8 names no version, and belongs to the one campaign the
-      // device held when it was written.
+      // device held when it was written. That, and only that, is what the fallback is for.
       return packs[0] ?? pack;
     },
     [assignments, packs, pack],
@@ -289,6 +329,7 @@ export function FieldProvider({ children }: { children: ReactNode }) {
       pack,
       packs,
       packForAssignment,
+      localOwnerUserId,
       assignments,
       invitations,
       pending,
@@ -311,6 +352,7 @@ export function FieldProvider({ children }: { children: ReactNode }) {
       pack,
       packs,
       packForAssignment,
+      localOwnerUserId,
       assignments,
       invitations,
       pending,

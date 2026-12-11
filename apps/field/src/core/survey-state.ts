@@ -81,25 +81,66 @@ export function isPendingSync(state: LocalSurveyState): boolean {
 }
 
 /**
- * Map a server outcome onto the local state machine.
- *
- * `superseded` becomes `SYNCED`, which is the subtle one and deserves saying plainly: the server
- * is telling the device *this intent no longer applies, and the work it described is already
- * accounted for* — a draft that arrived behind its own submit, or a revision older than one
- * already stored. Treating that as an error would leave the queue retrying something that can
- * never succeed, which is how an outbox becomes permanently stuck.
+ * What the device learned about one command it sent, reduced to the three things that decide a
+ * survey's fate: which command it was, what the server did with it, and what the server says the
+ * instance **is** now.
  */
-export function stateForOutcome(from: LocalSurveyState, outcome: CommandOutcome): LocalSurveyState {
-  switch (outcome) {
+export interface SettledCommand {
+  /** `survey.upsert_draft` or `survey.submit`. */
+  readonly commandType: string;
+  readonly outcome: CommandOutcome;
+  /** The server's own statement about the instance, when it made one. */
+  readonly instanceStatus: "IN_PROGRESS" | "SUBMITTED" | null;
+}
+
+const SUBMIT = "survey.submit";
+
+/**
+ * Map a settled command onto the local state machine.
+ *
+ * **A survey is delivered when the server says the instance is submitted, and at no other time.**
+ * That sentence is the whole of this function, and it replaces an earlier version that read only
+ * the outcome. Reading the outcome alone cost us the worst defect in this application so far: a
+ * survey waiting in `READY_TO_SYNC` whose *draft* came back `applied` was acknowledged, went to
+ * `SYNCED`, was stamped `synced_at` and stopped being editable — and when the `survey.submit`
+ * behind it came back `rejected`, `SYNCED` is terminal, so nothing could move it. The technician
+ * was shown a delivered survey the server had never accepted, with no way to correct it and no
+ * reason on screen. An independent review reproduced it against SQLite with these functions.
+ *
+ * The acknowledgement a draft earns is the server's **ids**, which is what `applyResult` stores. It
+ * is not an acknowledgement of the submission, because the server has not had the submission yet;
+ * `instanceStatus` says `IN_PROGRESS` and means exactly that.
+ *
+ * `superseded` keeps its purpose — stop retrying what can never succeed — with one distinction.
+ * For a draft it settles nothing and changes nothing, which is the ordinary case the protocol
+ * describes: a draft that arrived behind its own submit. For a **submit** it means our intent was
+ * obsolete and the server made no statement about what it holds, so the survey goes to
+ * `SYNC_ERROR`: still owed, still editable, visible to the technician. Treating it as delivered
+ * would be inferring a newer revision's delivery from an older revision's receipt.
+ */
+export function stateForOutcome(from: LocalSurveyState, settled: SettledCommand): LocalSurveyState {
+  const acknowledge = (): LocalSurveyState =>
+    canApply(from, "sync_acknowledged")
+      ? nextSurveyState(from, { kind: "sync_acknowledged" })
+      : from;
+  const fail = (): LocalSurveyState => (canApply(from, "sync_failed") ? "SYNC_ERROR" : from);
+
+  switch (settled.outcome) {
+    case "rejected":
+      return fail();
+    case "conflict":
+      return canApply(from, "conflict") ? "CONFLICT" : from;
     case "applied":
     case "duplicate":
     case "superseded":
-      return canApply(from, "sync_acknowledged")
-        ? nextSurveyState(from, { kind: "sync_acknowledged" })
-        : from;
-    case "conflict":
-      return canApply(from, "conflict") ? "CONFLICT" : from;
-    case "rejected":
-      return canApply(from, "sync_failed") ? "SYNC_ERROR" : from;
+      // The server's statement wins over which command we happened to send, in both directions: a
+      // draft whose reply says SUBMITTED is unambiguous reconciliation (the submit was accepted
+      // earlier and this is a replay), and a submit whose reply says IN_PROGRESS is the server
+      // telling us it does not hold the submission, whatever we meant to do.
+      if (settled.instanceStatus === "SUBMITTED") return acknowledge();
+      if (settled.instanceStatus === "IN_PROGRESS") return from;
+      // No statement. A draft settles nothing; an obsolete submit is owed work, not delivered work.
+      if (settled.commandType !== SUBMIT) return from;
+      return settled.outcome === "superseded" ? fail() : acknowledge();
   }
 }

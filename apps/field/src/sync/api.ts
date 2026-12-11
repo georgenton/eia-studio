@@ -217,7 +217,15 @@ export async function pullWork(input: WorkPullRequest): Promise<WorkPullResponse
   // Parsed on the way **out** as well, against the same schema the route parses it with: a
   // request this client could not have formed is a bug found here rather than as a 400.
   return workPullResponseSchema.parse(
-    await post("/api/field/v4/pull", workPullRequestSchema.parse(input)),
+    await post(
+      "/api/field/v4/pull",
+      workPullRequestSchema.parse({
+        // The same declaration the pack request makes. Without it the server answers about the
+        // first instrument only, and a device holding three stops hearing about two of them.
+        supports: { controls: true, multiInstrument: true },
+        ...input,
+      }),
+    ),
   );
 }
 

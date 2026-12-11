@@ -89,10 +89,17 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     applicationId: "ec.eiastudio.field",
     name: "EIA Field Pruebas",
     scheme: "eiafield",
-    // 13: las tres fichas en el mismo proyecto (ADR-026 enmendada, 10 dic 2026). Sube sobre la 12
-    // instalada, con el mismo paquete y el mismo certificado, así que es una **actualización**:
+    // 15: integridad de la entrega, instrumento por asignación, aislamiento entre técnicos y la
+    // recuperación de las fichas que el código anterior marcó como enviadas sin estarlo
+    // (11 dic 2026).
+    //
+    // Ni la 13 ni la 14 se distribuyeron. La 14 se construyó antes de que existiera la migración
+    // local 10, y dos archivos distintos llamándose igual es precisamente lo que no debe llegar
+    // a un teléfono: el código sube porque el contenido cambió.
+    //
+    // Mismo paquete y mismo certificado que la 12 instalada, así que es una **actualización**:
     // conserva la base cifrada, los borradores, la bandeja de salida y las fotografías.
-    versionCode: 13,
+    versionCode: 15,
   },
   production: {
     applicationId: "ec.eiastudio.field.prod",
