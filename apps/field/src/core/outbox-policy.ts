@@ -20,6 +20,14 @@ export type OutboxDisposition =
   | { readonly kind: "conflict"; readonly reason: string; readonly message: string }
   /** Keep, and try again later: the network failed, not the command. */
   | { readonly kind: "retry"; readonly message: string }
+  /**
+   * Keep everything, and **stop trying automatically** until a person does something.
+   *
+   * Distinct from `retry` because retrying cannot help, and distinct from `failed` because the
+   * commands are not wrong — the device's standing to send them is. See
+   * `dispositionForTransportFailure`.
+   */
+  | { readonly kind: "paused"; readonly reason: SyncPauseReason; readonly message: string }
   /** Keep, but stop trying automatically: the command is wrong and a person must look. */
   | { readonly kind: "failed"; readonly message: string };
 
@@ -42,14 +50,81 @@ export function dispositionFor(result: CommandResult): OutboxDisposition {
 }
 
 /**
- * A command that never reached the server at all.
+ * Why automatic synchronisation has stopped, when it has.
  *
- * Always a retry, and deliberately so: an unanswered request is the one case where the device
- * genuinely does not know what happened, and re-sending it is safe precisely because the server
- * recognises the `commandId` it already processed.
+ * Two reasons and no third, because they are the two things a retry cannot fix and a person can.
+ * Both keep every draft and every photograph: nothing in this file deletes anything.
  */
-export function dispositionForTransportFailure(detail: string): OutboxDisposition {
-  return { kind: "retry", message: detail };
+export const SYNC_PAUSE_REASONS = ["reauthenticate", "upload_link_expired"] as const;
+export type SyncPauseReason = (typeof SYNC_PAUSE_REASONS)[number];
+
+/**
+ * What a push that did not come back with decisions actually was.
+ *
+ * `no_response` is the aeroplane-mode case: DNS, TCP, TLS or a timeout, where the device genuinely
+ * cannot know whether the server acted. `status` is the case where it answered with one.
+ */
+export type PushFailure =
+  | { readonly kind: "no_response"; readonly detail: string }
+  | { readonly kind: "status"; readonly status: number; readonly detail: string };
+
+/**
+ * A push that did not produce decisions, classified — which it was not, and that cost a queue.
+ *
+ * ## The defect
+ *
+ * This function returned `{kind: "retry"}` **unconditionally**, and `synchronise` routes both a
+ * `TransportError` and a `ServerError` through it. So a **401** — a session that has expired or
+ * been revoked — was treated as a lost signal: the commands stayed `PENDING`, the automatic
+ * trigger fired again the moment anything changed, and the device retried a request that could
+ * never succeed, for as long as the technician held it. Nothing was lost and nothing arrived, and
+ * the only thing on screen was a count that would not go down.
+ *
+ * ## The four cases, and why they are four
+ *
+ * They ask different things of the person holding the phone, which is the whole reason to tell
+ * them apart:
+ *
+ * - **A withdrawn permission** (401, 403) — *sign in again as the same technician*. Retrying is
+ *   pointless; the drafts and the photographs are kept and the queue is left exactly as it is.
+ * - **An expired upload link** (404, 410 on a provider PUT) — nothing to do: the file is still on
+ *   the phone and a fresh authorization is requested next time. Paused rather than retried in the
+ *   same breath, because asking the provider again with the same dead signature is one more
+ *   failure and one more entry in the error log.
+ * - **Signal loss** (no response at all) — *find a signal*. The safe retry, and the one case where
+ *   re-sending is not merely harmless but required, because the device cannot know what the server
+ *   did and the `commandId` is what makes asking again free.
+ * - **A temporary service failure** (408, 429, 5xx) — *it will be tried again*. The server is
+ *   there and said so; a 5xx is not a decision about the command.
+ *
+ * Anything else the server answered with a status — a 400, a 413 — is the command being wrong
+ * rather than the connection, so it stops automatically and a person is told. That is `failed`,
+ * and it is why this is not simply "retry unless 401".
+ */
+/**
+ * What a push that produced no decisions can be: never `done` and never `conflict`.
+ *
+ * A narrower type than `OutboxDisposition` because the caller reads `.message` unconditionally,
+ * and a union member without one would have made that a cast rather than a check.
+ */
+export type TransportDisposition = Extract<
+  OutboxDisposition,
+  { kind: "retry" } | { kind: "paused" } | { kind: "failed" }
+>;
+
+export function dispositionForTransportFailure(failure: PushFailure): TransportDisposition {
+  if (failure.kind === "no_response") return { kind: "retry", message: failure.detail };
+  const { status, detail } = failure;
+  if (status === 401 || status === 403) {
+    return { kind: "paused", reason: "reauthenticate", message: detail };
+  }
+  if (status === 404 || status === 410) {
+    return { kind: "paused", reason: "upload_link_expired", message: detail };
+  }
+  if (status === 408 || status === 429 || status >= 500) {
+    return { kind: "retry", message: detail };
+  }
+  return { kind: "failed", message: detail };
 }
 
 /**

@@ -8,6 +8,8 @@ import { decideDeviceOwner, sessionUserId } from "./src/core/device-owner";
 import { countPendingWork, retryableNow } from "./src/core/project-switch";
 import { AssignmentScreen } from "./src/screens/assignment";
 import { InvitationDeliveryScreen } from "./src/screens/invitation-delivery";
+import { LooseCaptureScreen } from "./src/screens/loose-capture";
+import { LooseNewScreen } from "./src/screens/loose-new";
 import { MyWorkScreen } from "./src/screens/my-work";
 import { OtherTechnicianScreen } from "./src/screens/other-technician";
 import { ParcelMapScreen } from "./src/screens/parcel-map";
@@ -37,6 +39,9 @@ type Route =
   | { readonly name: "projects" }
   | { readonly name: "delivery"; readonly invitationId: string }
   | { readonly name: "sync" }
+  // An interview that has no predio (migración 0066): choose the sheet, then capture it.
+  | { readonly name: "loose-new" }
+  | { readonly name: "loose-capture"; readonly captureId: string }
   | { readonly name: "settings" };
 
 export default function App() {
@@ -62,7 +67,8 @@ function Root() {
 function Routed({ session, sessionPending }: { session: unknown; sessionPending: boolean }) {
   const t = useT();
   const [route, setRoute] = useState<Route>({ name: "my-work" });
-  const { db, openError, sync, online, pendingWork, localOwnerUserId, refresh } = useField();
+  const { db, openError, sync, online, pendingWork, localOwnerUserId, refresh, syncPause } =
+    useField();
   /*
    * The fifth place this was counted differently.
    *
@@ -100,10 +106,20 @@ function Routed({ session, sessionPending }: { session: unknown; sessionPending:
    * changes — connectivity, or something new to deliver — and not when a synchronisation ends.
    */
   const attempt = useCallback(() => {
+    /*
+     * **Paused means paused**, and this is where that is enforced.
+     *
+     * A 401 used to be treated as a lost signal, so the effect below fired again the moment
+     * anything changed and the device retried a request that could never succeed for as long as
+     * somebody held it (`core/outbox-policy.ts`). Nothing is discarded; what stops is the
+     * *automatic* attempt. A technician's own press on *Reintentar la sincronización* clears the
+     * flag and tries anyway, because the thing they just fixed is usually the cause.
+     */
+    if (syncPause !== null) return;
     // A photograph whose upload failed has no outbox row until its bytes are stored, and it is
     // exactly the thing that should go when signal returns; `retryableNow` counts it.
     if (online && deliverable > 0) void sync();
-  }, [online, deliverable, sync]);
+  }, [online, deliverable, sync, syncPause]);
 
   useEffect(() => {
     attempt();
@@ -183,8 +199,10 @@ function Routed({ session, sessionPending }: { session: unknown; sessionPending:
       {route.name === "my-work" ? (
         <MyWorkScreen
           onChooseProject={() => setRoute({ name: "projects" })}
+          onNewLooseCapture={() => setRoute({ name: "loose-new" })}
           onOpen={(assignmentId) => setRoute({ name: "assignment", assignmentId })}
           onOpenInvitation={(invitationId) => setRoute({ name: "delivery", invitationId })}
+          onOpenLooseCapture={(captureId) => setRoute({ name: "loose-capture", captureId })}
         />
       ) : route.name === "projects" ? (
         <ProjectSelectorScreen onDone={() => setRoute({ name: "my-work" })} />
@@ -212,6 +230,18 @@ function Routed({ session, sessionPending }: { session: unknown; sessionPending:
         />
       ) : route.name === "sync" ? (
         <SyncCenterScreen onBack={() => setRoute({ name: "my-work" })} />
+      ) : route.name === "loose-new" ? (
+        <LooseNewScreen
+          onBack={() => setRoute({ name: "my-work" })}
+          // Straight into the interview that was just opened: the technician is standing in front
+          // of the person they are about to interview, not in front of a list.
+          onOpened={(captureId) => setRoute({ name: "loose-capture", captureId })}
+        />
+      ) : route.name === "loose-capture" ? (
+        <LooseCaptureScreen
+          captureId={route.captureId}
+          onBack={() => setRoute({ name: "my-work" })}
+        />
       ) : (
         <SettingsScreen
           onBack={() => setRoute({ name: "my-work" })}

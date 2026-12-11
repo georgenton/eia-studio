@@ -12,12 +12,21 @@ import { Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "reac
 import { CatalogField } from "../components/catalog-field";
 import { DateField } from "../components/date-field";
 import { reviewAnswers, toReviewableQuestion, type ReviewedIssue } from "../core/answers";
+import { looseCopy } from "../core/loose-copy";
 import { parseWrittenNumber } from "../core/numbers";
 import { localizedSections, type LocalizedQuestion } from "../core/localized-question";
 import { surveyDraftCommand, surveySubmitCommand } from "../core/commands";
 import { fieldConfig } from "../config";
 import { useLocaleState, useT } from "../i18n";
-import { bumpDeviceRevision, enqueue, readAnswers, saveAnswer, setSurveyState } from "../db/repo";
+import {
+  bumpDeviceRevision,
+  enqueue,
+  markSurveyDraftQueued,
+  readAnswerEntries,
+  saveAnswer,
+  setSurveyState,
+  surveyDraftNeedsQueueing,
+} from "../db/repo";
 import { isLocallyEditable } from "../core/survey-state";
 import { useField } from "../store";
 import { theme } from "../theme";
@@ -74,6 +83,16 @@ export function SurveyScreen({
    */
   const pack = packForAssignment(assignmentId);
   const [answers, setAnswers] = useState<Record<string, WireAnswer>>({});
+  /**
+   * What the technician **typed**, for the questions where the characters and the answer differ.
+   *
+   * It is also in the encrypted local database now, and that is the audited defect this fixes.
+   * It used to live only here, while `saveAnswer` persisted the *interpreted* answer — so closing
+   * the sheet and reopening it read back the reading and not the writing. `"1,23.5"` and `"-"`,
+   * neither of which `parseWrittenNumber` can read, came back **blank**; `"15,"` came back `"15"`.
+   * The first two take away the correction the person was about to make, and the third silently
+   * changes what they wrote into something else.
+   */
   const [raw, setRaw] = useState<Record<string, string>>({});
   const [reviewing, setReviewing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -127,8 +146,11 @@ export function SurveyScreen({
 
   useEffect(() => {
     if (!db || !surveyId) return;
-    void readAnswers(db, surveyId).then((stored) => {
-      setAnswers(stored);
+    void readAnswerEntries(db, surveyId).then((stored) => {
+      setAnswers(stored.answers);
+      // Restored exactly as typed, trailing separator and lone minus sign included. The warning
+      // beside such a question therefore reappears on reopen, which is the point of keeping it.
+      setRaw(stored.editTexts);
       setLoaded(true);
     });
   }, [db, surveyId]);
@@ -138,10 +160,19 @@ export function SurveyScreen({
    * clear the list. Derived rather than stored: a list of problems held in state is a list that
    * can disagree with the answers it describes.
    */
-  const issues = useMemo<ReadonlyArray<ReviewedIssue>>(
-    () => (reviewing ? reviewAnswers(questions, answers, raw, t, territory) : []),
-    [reviewing, questions, answers, raw, t, territory],
-  );
+  const issues = useMemo<ReadonlyArray<ReviewedIssue>>(() => {
+    const found = reviewAnswers(questions, answers, raw, t, territory);
+    /*
+     * Everything after a refused submit; **text that is not a number, always**.
+     *
+     * Unreadable text is a fact about what is on the screen, so it is shown the moment it is read
+     * back — now that `raw` is restored from the database, that includes a reopen hours later.
+     * Showing the rest unasked would be different: telling somebody halfway through a
+     * seventy-nine-question sheet about every answer they have not reached yet is noise, which is
+     * why the full list waits for *Enviar*.
+     */
+    return reviewing ? found : found.filter((entry) => entry.code === "expected_number");
+  }, [reviewing, questions, answers, raw, t, territory]);
 
   // Plain function rather than `useCallback`: the React Compiler memoizes it, and a manual
   // dependency list here fights it for no benefit.
@@ -154,9 +185,9 @@ export function SurveyScreen({
       else next[question.code] = rawText;
       return next;
     });
-    // Written as it is typed. A draft that only exists in React state is a draft that a phone
-    // call, a battery, or the OS reclaiming memory can take away.
-    await saveAnswer(db, surveyId, question.code, answer);
+    // Written as it is typed, **with the characters**. A draft that only exists in React state is
+    // a draft that a phone call, a battery, or the OS reclaiming memory can take away.
+    await saveAnswer(db, surveyId, question.code, answer, rawText ?? null);
   };
 
   /*
@@ -192,6 +223,25 @@ export function SurveyScreen({
 
   const saveDraft = async () => {
     if (!db) return;
+    /*
+     * ## Pressing *Guardar* without editing must deliver nothing
+     *
+     * This used to enqueue a command unconditionally — the opposite of what `core/media.ts` does
+     * for a photograph, which asks `pendingCommandExists` first. Four presses produced four
+     * identical deliveries of the same answers: harmless to the data, because the server replays
+     * its receipt, and ruinous to a count a technician is asked to trust. It is also a count that
+     * goes **up** when somebody is being careful.
+     *
+     * Everything is already saved either way; what the guard decides is whether there is anything
+     * new to *deliver*.
+     */
+    if (!(await surveyDraftNeedsQueueing(db, surveyId))) {
+      // Said rather than silently ignored: a button that does nothing and reports nothing is a
+      // button a technician presses again. The copy is local for the reason `core/loose-copy.ts`
+      // records — the shared catalogue belongs to another branch of this wave.
+      setMessage(looseCopy(locale).nothingToSave);
+      return;
+    }
     const revision = await bumpDeviceRevision(db, surveyId);
     await setSurveyState(db, surveyId, "DRAFT");
     await enqueue(db, {
@@ -212,6 +262,8 @@ export function SurveyScreen({
         },
       ),
     });
+    // The watermark the guard above measures "since" against.
+    await markSurveyDraftQueued(db, surveyId);
     setMessage(t("mobile.draftSaved"));
     await refresh();
   };
@@ -418,7 +470,15 @@ function parentCodeOf(question: PackQuestion, answers: Record<string, WireAnswer
   return answer.value.trim() === "" ? null : answer.value.trim();
 }
 
-function QuestionField({
+/**
+ * One question, exported so the loose-capture screen renders the **same** control.
+ *
+ * Exported rather than copied: this is where every answer this product has collected was typed —
+ * the date calendar, the catalogue picker, the number that keeps what was written when it cannot
+ * be read. A second renderer would be a second set of rules about what an answer is, and the two
+ * would disagree the first time one of them was corrected.
+ */
+export function QuestionField({
   question,
   prompts,
   localized,
