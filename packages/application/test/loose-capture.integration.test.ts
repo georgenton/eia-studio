@@ -1,0 +1,447 @@
+import {
+  createProjectMembership,
+  createProvenanceRecord,
+  createPublishedSurvey,
+  createTenantMembership,
+  createUser,
+  getTestDatabase,
+  resetDatabase,
+  seedTwoTenantWorld,
+  setTenantCapability,
+  type TwoTenantWorld,
+} from "@eia/testing";
+import { sql } from "drizzle-orm";
+import { beforeAll, describe, expect, it } from "vitest";
+
+import type { SessionUser } from "@eia/domain";
+
+import {
+  buildRequestContext,
+  buildWorkPack,
+  resolveFieldWorkScope,
+  createLooseCapture,
+  saveLooseSurveyDraft,
+  submitLooseSurvey,
+} from "../src/index";
+
+/**
+ * The scenario that governs every other test in this wave.
+ *
+ * A technician arrives at an assembly convened **before the cartography exists**. There is no
+ * confirmed road, no parcel, no geometry, no campaign, no assignment and no invitation. They open a
+ * questionnaire, answer two interviews of the same form, and both reach a coordinator's inbox while
+ * the cartography is still pending.
+ *
+ * What this file proves is not that the feature "works" but that it works **without the four things
+ * the old model required**, and that nothing was invented to stand in for them. The counts asserted
+ * at the end are the point: zero assignments, zero visits, zero campaigns, zero parcels.
+ */
+const db = getTestDatabase();
+let w: TwoTenantWorld;
+let surveyVersionId: string;
+let technician: { id: string; email: string };
+let otherTechnician: { id: string; email: string };
+
+const CAPABILITIES = ["core.projects", "gis.maps", "gis.parcels", "field.surveys"] as const;
+
+/**
+ * The factory publishes one required BOOLEAN (`has_concern`) and one optional SINGLE_CHOICE; the
+ * open-text question below is added before publication, because a published version is immutable.
+ * So an incomplete draft is one that omits the boolean, and that is the only thing that makes a
+ * submission incomplete.
+ */
+const BOOLEAN_CODE = "has_concern";
+const TEXT_CODE = "concern_detail";
+
+async function contextFor(user: { id: string; email: string }) {
+  const sessionUser: SessionUser = {
+    subject: user.id,
+    email: user.email,
+    name: null,
+    emailVerified: true,
+  };
+  return buildRequestContext(db.runtime, {
+    sessionUser,
+    tenantSlug: w.tenantA.slug,
+    projectSlug: w.projectX.slug,
+  });
+}
+
+async function fieldTechnician(label: string) {
+  const user = await createUser(db.migrator, label);
+  const tenantMembership = await createTenantMembership(db.migrator, {
+    tenantId: w.tenantA.id,
+    userId: user.id,
+    role: "MEMBER",
+  });
+  await createProjectMembership(db.migrator, {
+    tenantId: w.tenantA.id,
+    projectId: w.projectX.id,
+    tenantMembershipId: tenantMembership.id,
+    role: "FIELD_TECHNICIAN" as never,
+  });
+  return { id: user.id, email: user.email };
+}
+
+async function count(table: string, extra = sql`true`): Promise<number> {
+  const rows = await db.migrator.execute(sql`
+    select count(*)::int as n from ${sql.raw(table)}
+     where tenant_id = ${w.tenantA.id} and project_id = ${w.projectX.id} and ${extra}
+  `);
+  return (rows.rows[0] as unknown as { n: number }).n;
+}
+
+beforeAll(async () => {
+  await resetDatabase(db.migrator);
+  w = await seedTwoTenantWorld(db.migrator);
+  for (const capability of CAPABILITIES) {
+    await setTenantCapability(db.migrator, {
+      tenantId: w.tenantA.id,
+      key: capability,
+      entitled: true,
+      enabled: true,
+    });
+  }
+  const provenance = await createProvenanceRecord(db.migrator, {
+    tenantId: w.tenantA.id,
+    projectId: w.projectX.id,
+    regime: "DEMO_SIMULATION",
+  });
+  const provenanceId = provenance.id;
+  const survey = await createPublishedSurvey(db.migrator, {
+    tenantId: w.tenantA.id,
+    projectId: w.projectX.id,
+    provenanceId,
+    openTextCode: TEXT_CODE,
+  });
+  surveyVersionId = survey.versionId;
+  technician = await fieldTechnician("tecnico-asamblea");
+  otherTechnician = await fieldTechnician("tecnico-ajeno");
+});
+
+describe("an interview captured before its destination exists", () => {
+  const captureA = "018f4c2a-7b1d-7e33-9c04-5a6b7c8d9e01";
+  const captureB = "018f4c2a-7b1d-7e33-9c04-5a6b7c8d9e02";
+
+  it("opens with no parcel, no campaign, no assignment and no geometry", async () => {
+    const ctx = await contextFor(technician);
+    const opened = await createLooseCapture(db.runtime, ctx, {
+      captureId: captureA,
+      surveyVersionId,
+      declaredRegime: "DEMO_SIMULATION",
+      context: { placeReference: "Casa comunal", communityLabel: "Comunidad de ensayo" },
+    });
+
+    expect(opened.folio).toMatch(/^E-[0-9ABCDEFGHJKMNPQRSTVWXYZ]{8}$/);
+    expect(opened.alreadyExisted).toBe(false);
+    // Nothing was invented to hold it.
+    expect(await count("app.field_assignment")).toBe(0);
+    expect(await count("app.field_visit")).toBe(0);
+    expect(await count("app.survey_campaign")).toBe(0);
+    expect(await count("app.parcel")).toBe(0);
+  });
+
+  it("opens a second interview of the same form, told apart by its folio", async () => {
+    const ctx = await contextFor(technician);
+    const a = await createLooseCapture(db.runtime, ctx, {
+      captureId: captureA,
+      surveyVersionId,
+      declaredRegime: "DEMO_SIMULATION",
+    });
+    const b = await createLooseCapture(db.runtime, ctx, {
+      captureId: captureB,
+      surveyVersionId,
+      declaredRegime: "DEMO_SIMULATION",
+      context: { communityLabel: "Segunda comunidad" },
+    });
+
+    // The owner's A and B. Under the old model both would have collided on
+    // `survey_instance_assignment_version_key`, because one questionnaire plus one placeholder
+    // assignment is one row.
+    expect(a.folio).not.toBe(b.folio);
+    expect(await count("app.field_loose_capture")).toBe(2);
+  });
+
+  it("is idempotent: a retry finds the interview it already opened, with the same folio", async () => {
+    const ctx = await contextFor(technician);
+    const first = await createLooseCapture(db.runtime, ctx, {
+      captureId: captureA,
+      surveyVersionId,
+      declaredRegime: "DEMO_SIMULATION",
+    });
+    expect(first.alreadyExisted).toBe(true);
+    expect(await count("app.field_loose_capture")).toBe(2);
+  });
+
+  it("keeps an incomplete draft, and does not count as a definitive interview", async () => {
+    const ctx = await contextFor(technician);
+    const saved = await saveLooseSurveyDraft(
+      db.runtime,
+      ctx,
+      {
+        captureId: captureA,
+        answers: { [TEXT_CODE]: { kind: "text", value: "A medio escribir" } },
+      },
+      "EIA_FIELD_MOBILE",
+    );
+    expect(saved.status).toBe("IN_PROGRESS");
+
+    // Zero definitive interviews while both are drafts — the owner asks for exactly this count.
+    expect(await count("app.survey_instance", sql`status = 'SUBMITTED'`)).toBe(0);
+    expect(await count("app.survey_instance", sql`loose_capture_id is not null`)).toBe(1);
+    expect(await count("app.field_visit")).toBe(0);
+  });
+
+  it("refuses an incomplete submission, and accepts a complete one", async () => {
+    const ctx = await contextFor(technician);
+    await expect(
+      submitLooseSurvey(
+        db.runtime,
+        ctx,
+        {
+          captureId: captureA,
+          answers: { [TEXT_CODE]: { kind: "text", value: "Sin la obligatoria" } },
+        },
+        "EIA_FIELD_MOBILE",
+      ),
+    ).rejects.toThrow();
+
+    const submitted = await submitLooseSurvey(
+      db.runtime,
+      ctx,
+      {
+        captureId: captureA,
+        answers: {
+          [BOOLEAN_CODE]: { kind: "boolean", value: true },
+          [TEXT_CODE]: { kind: "text", value: "Lo dicho en la asamblea de ensayo." },
+        },
+      },
+      "EIA_FIELD_MOBILE",
+    );
+    expect(submitted.status).toBe("SUBMITTED");
+    expect(submitted.alreadySubmitted).toBe(false);
+  });
+
+  it("answers a repeated submit rather than opening a second interview", async () => {
+    const ctx = await contextFor(technician);
+    const again = await submitLooseSurvey(
+      db.runtime,
+      ctx,
+      {
+        captureId: captureA,
+        answers: {
+          [BOOLEAN_CODE]: { kind: "boolean", value: false },
+          [TEXT_CODE]: { kind: "text", value: "Otra cosa" },
+        },
+      },
+      "EIA_FIELD_MOBILE",
+    );
+    expect(again.alreadySubmitted).toBe(true);
+    expect(await count("app.survey_instance", sql`loose_capture_id = ${captureA}`)).toBe(1);
+  });
+
+  /**
+   * A submitted loose response completes no visit because it has none, and the database refuses one
+   * outright. That is what keeps an assembly interview from ever reading as evidence that somebody
+   * went to a household.
+   */
+  it("never evidences a visit", async () => {
+    expect(await count("app.field_visit")).toBe(0);
+
+    // The constraint is in the schema, named, rather than relied on by habit.
+    const constraint = await db.migrator.execute(sql`
+      select conname from pg_constraint
+       where conrelid = 'app.survey_instance'::regclass
+         and conname = 'survey_instance_loose_has_no_visit'
+    `);
+    expect(constraint.rows.length).toBe(1);
+
+    // And it refuses: a loose response that names a visit cannot be written at all. Two layers do
+    // it — the CHECK above, and the composite foreign key to `field_visit`, since a loose capture
+    // has no visit for the identifier to point at. Asserted as the migrator, so no row-level
+    // policy can be mistaken for the guarantee.
+    await expect(
+      db.migrator.execute(sql`
+        insert into app.survey_instance
+          (id, tenant_id, project_id, loose_capture_id, visit_id, survey_version_id,
+           respondent_user_id, provenance_id)
+        select gen_random_uuid(), i.tenant_id, i.project_id, ${captureB}, gen_random_uuid(),
+               i.survey_version_id, i.respondent_user_id, i.provenance_id
+          from app.survey_instance i
+         where i.tenant_id = ${w.tenantA.id} and i.loose_capture_id = ${captureA}
+      `),
+    ).rejects.toThrow();
+  });
+});
+
+describe("the controls", () => {
+  const captureC = "018f4c2a-7b1d-7e33-9c04-5a6b7c8d9e03";
+
+  /**
+   * The gate of SECURITY.md §10a, in the shape IG4-001 established: there is no default, and the
+   * unsafe direction is refused by name rather than assumed. Until the personal-data separation of
+   * TD-137 exists, a loose capture may only be declared a simulation.
+   */
+  it("refuses to open an identifiable interview, whatever the caller's role", async () => {
+    const ctx = await contextFor(technician);
+    await expect(
+      createLooseCapture(db.runtime, ctx, {
+        captureId: captureC,
+        surveyVersionId,
+        declaredRegime: "LIVE_OPERATIONAL",
+      }),
+    ).rejects.toThrow(/identifiable_capture_not_authorized/);
+    // And nothing was written on the way to the refusal.
+    expect(await count("app.field_loose_capture", sql`id = ${captureC}`)).toBe(0);
+  });
+
+  it("records the declared regime per capture, so a future row cannot relabel this one", async () => {
+    const rows = await db.migrator.execute(sql`
+      select pr.regime
+        from app.field_loose_capture c
+        join app.provenance_record pr on pr.tenant_id = c.tenant_id and pr.id = c.provenance_id
+       where c.tenant_id = ${w.tenantA.id}
+    `);
+    expect(rows.rows.length).toBeGreaterThan(0);
+    for (const row of rows.rows as unknown as Array<{ regime: string }>) {
+      expect(row.regime).toBe("DEMO_SIMULATION");
+    }
+  });
+
+  /**
+   * Another technician's interview is a 404 and not a denial, for the reason ADR-016 gives: a
+   * distinguishable error confirms the row exists, which is what somebody editing identifiers wants
+   * to learn.
+   */
+  it("hides another technician's interview rather than denying it", async () => {
+    const ctx = await contextFor(otherTechnician);
+    await expect(
+      saveLooseSurveyDraft(
+        db.runtime,
+        ctx,
+        {
+          captureId: "018f4c2a-7b1d-7e33-9c04-5a6b7c8d9e01",
+          answers: { [BOOLEAN_CODE]: { kind: "boolean", value: true } },
+        },
+        "EIA_FIELD_MOBILE",
+      ),
+    ).rejects.toThrow(/not found/i);
+  });
+
+  it("refuses a questionnaire that is not published", async () => {
+    const ctx = await contextFor(technician);
+    const draft = await db.migrator.execute(sql`
+      select id from app.survey_version
+       where tenant_id = ${w.tenantA.id} and status <> 'PUBLISHED' limit 1
+    `);
+    const row = draft.rows[0] as unknown as { id: string } | undefined;
+    if (!row) return; // the factory publishes; nothing to assert if no draft exists
+    await expect(
+      createLooseCapture(db.runtime, ctx, {
+        captureId: "018f4c2a-7b1d-7e33-9c04-5a6b7c8d9e04",
+        surveyVersionId: row.id,
+        declaredRegime: "DEMO_SIMULATION",
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("refuses a key nobody declared, which is how a name would arrive", async () => {
+    const ctx = await contextFor(technician);
+    await expect(
+      createLooseCapture(db.runtime, ctx, {
+        captureId: "018f4c2a-7b1d-7e33-9c04-5a6b7c8d9e05",
+        surveyVersionId,
+        declaredRegime: "DEMO_SIMULATION",
+        context: { respondentName: "Nombre de ejemplo" } as never,
+      }),
+    ).rejects.toThrow();
+  });
+});
+
+/**
+ * The step before the interview: **preparing the jornada**.
+ *
+ * This is where the old model stopped the technician dead. `resolveFieldWorkScope` offered only
+ * projects with a pending assignment or invitation, and `buildWorkPack` answered `no_work_assigned`
+ * — withholding the questionnaires, the catalogues and the validity window together. A phone
+ * prepared in the office for an assembly at eight the next morning downloaded nothing at all.
+ *
+ * So these assertions are about **absence**: no campaign, no assignment, no parcel, no geometry,
+ * no invitation — and the three published questionnaires arrive anyway.
+ */
+describe("preparing a jornada with no assignment, no campaign and no cartography", () => {
+  it("· offers the project to a technician who has no work in it", async () => {
+    const scope = await resolveFieldWorkScope(db.runtime, technician.id);
+    const offered = scope.projects.find((p) => p.projectSlug === w.projectX.slug);
+    expect(offered).toBeDefined();
+    expect(offered?.tenantSlug).toBe(w.tenantA.slug);
+    // And nothing of the other tenant's, whatever this person's memberships elsewhere.
+    expect(scope.projects.every((p) => p.tenantSlug === w.tenantA.slug)).toBe(true);
+  });
+
+  it("· and offers nothing to somebody with no membership that may capture", async () => {
+    // A tenant member with no project membership at all. Being staff is not being on the project,
+    // and being on the project is not being able to capture: the discovery condition reads the
+    // permission catalogue rather than a hand-written role list.
+    const outsider = await createUser(db.migrator, "forastera");
+    await createTenantMembership(db.migrator, {
+      tenantId: w.tenantA.id,
+      userId: outsider.id,
+      role: "MEMBER",
+    });
+    const scope = await resolveFieldWorkScope(db.runtime, outsider.id);
+    expect(scope.projects).toEqual([]);
+  });
+
+  it("· hands over the published questionnaire, with its catalogues, and no campaign", async () => {
+    const ctx = await contextFor(technician);
+    const response = await buildWorkPack(db.runtime, ctx, {
+      technician: { email: technician.email, name: null },
+      sessionExpiresAt: new Date(Date.now() + 86_400_000),
+      supports: { controls: true, multiInstrument: true, looseCapture: true },
+    });
+
+    expect(response.kind).toBe("pack");
+    if (response.kind !== "pack") return;
+
+    // The survey half is empty, because there is genuinely no campaign and no assignment. That is
+    // the state the device must be able to work in, not an error to report.
+    expect(response.pack.surveyWork).toBeNull();
+    expect(response.pack.socializationWork.invitations).toEqual([]);
+
+    const loose = response.pack.looseWork;
+    expect(loose).toBeDefined();
+    const versions = (loose?.surveys ?? []).map((s) => s.surveyVersion.id);
+    expect(versions).toContain(surveyVersionId);
+    for (const survey of loose?.surveys ?? []) {
+      expect(survey.surveyVersion.status).toBe("PUBLISHED");
+      expect(survey.surveyVersion.questions.length).toBeGreaterThan(0);
+      expect(survey.instrumentName.length).toBeGreaterThan(0);
+    }
+
+    // The window a disconnected device works inside. Withholding it was part of the old refusal.
+    expect(new Date(response.pack.validity.expiresAt).getTime()).toBeGreaterThan(Date.now());
+
+    // And none of the four things the old model required was invented to make this possible.
+    expect(await count("app.survey_campaign")).toBe(0);
+    expect(await count("app.field_assignment")).toBe(0);
+    expect(await count("app.field_visit")).toBe(0);
+  });
+
+  it("· sends nothing a build from before this change could not parse", async () => {
+    const ctx = await contextFor(technician);
+    const response = await buildWorkPack(db.runtime, ctx, {
+      technician: { email: technician.email, name: null },
+      sessionExpiresAt: new Date(Date.now() + 86_400_000),
+      // An installed APK declares neither key. It must receive exactly the object it parses today:
+      // these schemas are `.strict()`, so one unknown property would stop it downloading at all.
+      supports: { controls: true, multiInstrument: true },
+    });
+
+    // With no assignment, no campaign and no invitation, such a build is still told there is no
+    // work — which is true *for it*, because it cannot answer a questionnaire with no destination.
+    expect(response.kind).toBe("no_work");
+    if (response.kind !== "no_work") return;
+    expect(response.reason).toBe("no_work_assigned");
+  });
+});

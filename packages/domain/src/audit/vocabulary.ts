@@ -97,6 +97,11 @@ export const AUDIT_ACTIONS = [
   "field.capture_authorization.revoked",
   "field.survey.submitted",
   "field.media.declared",
+  // An interview opened and submitted before its destination existed (migration 0066). The folio
+  // and counts only: the place and the community are what somebody wrote about where they were.
+  "field.loose_capture.opened",
+  "field.loose_capture.submitted",
+  "field.loose_capture.linked",
   /*
    * Somebody was handed one photograph of a visit (ADR-034). A presigned GET over an object
    * that may show a house, a vehicle or a face is exactly the issuance SECURITY.md §9 requires

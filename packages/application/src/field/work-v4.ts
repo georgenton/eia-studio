@@ -3,6 +3,8 @@ import { withDbContext, type Database, type DbTx } from "@eia/db";
 import {
   deriveOfflineWindow,
   formatChainage,
+  PROJECT_ROLE_PERMISSIONS,
+  PROJECT_ROLES,
   requireCapability,
   requirePermission,
   type RequestContext,
@@ -15,6 +17,7 @@ import {
   type FieldProjectWithWork,
   type FieldWorkScopeResponse,
   type PackInvitation,
+  type PackLooseSurvey,
   type PackSurveyWork,
   type WorkPack,
   type WorkPackResponse,
@@ -24,7 +27,8 @@ import { sql } from "drizzle-orm";
 
 import { listUserTenants } from "../tenancy/request-context";
 import { withFieldContext } from "./context";
-import { buildSurveyWorks } from "./field-pack";
+import { buildSurveyWorks, packQuestions } from "./field-pack";
+import { loadSurveyQuestions } from "./read-models";
 import { pullWorkSurveyChanges } from "./sync";
 
 /**
@@ -65,6 +69,19 @@ import { pullWorkSurveyChanges } from "./sync";
  * each tenant is then adopted in turn, and the row-level policies return exactly this person's
  * own rows — the same ordering `resolveFieldScope` uses.
  */
+/**
+ * The project roles that may capture at all, **derived** from the permission catalogue.
+ *
+ * Not a list written here. `resolveFieldWorkScope` takes a user and no `RequestContext`, so it
+ * cannot ask the resolver whether this person holds `field.capture` on each project it is about to
+ * consider — and a hand-written role list in SQL would be a second copy of the catalogue, found
+ * wrong on a phone the day somebody edits the first one (CLAUDE.md rule 5). So the catalogue is
+ * read here and the answer travels into the query as a parameter.
+ */
+const ROLES_THAT_MAY_CAPTURE: readonly string[] = PROJECT_ROLES.filter((role) =>
+  PROJECT_ROLE_PERMISSIONS[role].has("field.capture"),
+);
+
 export async function resolveFieldWorkScope(
   db: Database,
   userId: string,
@@ -82,6 +99,7 @@ export async function resolveFieldWorkScope(
           project_name: string;
           has_survey: boolean;
           has_socialization: boolean;
+          has_loose: boolean;
         }>(sql`
           with survey_work as (
             select distinct a.project_id
@@ -100,15 +118,43 @@ export async function resolveFieldWorkScope(
              where i.assignee_user_id = ${userId}
                and i.status = 'PENDING'
                and e.status in ('DRAFT', 'SCHEDULED')
+          ),
+          /*
+           * A jornada needs no assignment, no invitation and no campaign — that is the whole point
+           * of it (ADR-028, migration 0066). The condition is narrower than *being a member*,
+           * which was the explicit worry: the roles are those the catalogue says may capture,
+           * and the project must actually have a published questionnaire to answer. A specialist
+           * added to six projects acquires none of them, because no role of theirs may capture.
+           */
+          loose_work as (
+            select distinct m.project_id
+              from app.project_membership m
+              join app.tenant_membership tm
+                on tm.tenant_id = m.tenant_id and tm.id = m.tenant_membership_id
+             where tm.user_id = ${userId}
+               and tm.status = 'active'
+               and m.status = 'active'
+               and m.role::text = any(${sql.raw(`array['${ROLES_THAT_MAY_CAPTURE.join("','")}']`)})
+               and exists (
+                 select 1
+                   from app.survey_version v
+                  where v.tenant_id = m.tenant_id
+                    and v.project_id = m.project_id
+                    and v.status = 'PUBLISHED'
+               )
           )
           select p.slug as project_slug,
                  p.name as project_name,
                  (sw.project_id is not null) as has_survey,
-                 (zw.project_id is not null) as has_socialization
+                 (zw.project_id is not null) as has_socialization,
+                 (lw.project_id is not null) as has_loose
             from app.project p
             left join survey_work sw on sw.project_id = p.id
             left join socialization_work zw on zw.project_id = p.id
-           where sw.project_id is not null or zw.project_id is not null
+            left join loose_work lw on lw.project_id = p.id
+           where sw.project_id is not null
+              or zw.project_id is not null
+              or lw.project_id is not null
            order by p.slug
         `);
         return found.rows;
@@ -119,6 +165,13 @@ export async function resolveFieldWorkScope(
       const work: Array<"survey" | "socialization"> = [];
       if (row.has_survey === true) work.push("survey");
       if (row.has_socialization === true) work.push("socialization");
+      /*
+       * A project offered *only* because a jornada is possible still has to appear, and `work` is
+       * what the device reads to decide there is something to do. It is reported as survey work
+       * because that is what a loose interview is — a questionnaire — and inventing a third
+       * literal would stop an installed build parsing the scope response at all.
+       */
+      if (row.has_loose === true && !work.includes("survey")) work.push("survey");
       if (work.length === 0) continue;
       projects.push({
         tenantSlug: tenant.slug,
@@ -158,6 +211,14 @@ export interface WorkPackOptions {
          * nothing else. It keeps working, on the instrument it already had.
          */
         readonly multiInstrument?: boolean | undefined;
+        /**
+         * This client can read `looseWork` — a questionnaire with no assignment behind it.
+         *
+         * Absent means a build from before migration 0066. It receives no such key, which is the
+         * requirement: it parses this object strictly and one unknown key would stop it
+         * downloading anything at all.
+         */
+        readonly looseCapture?: boolean | undefined;
       }
     | undefined;
 }
@@ -180,6 +241,7 @@ export async function buildWorkPack(
    */
   const { project: surveyProject, works } = await buildSurveyWorks(db, ctx, options);
   const wantsControls = options.supports?.controls === true;
+  const wantsLoose = options.supports?.looseCapture === true;
   /*
    * `surveyWork` is the first instrument and `surveyWorks` is all of them, for the compatibility
    * reason the contract states: an installed APK parses this object strictly, reads the singular
@@ -189,8 +251,9 @@ export async function buildWorkPack(
   const surveyWorks = options.supports?.multiInstrument === true ? works : null;
 
   const invitations = await readInvitations(db, ctx, ctx.projectId);
+  const looseSurveys = wantsLoose ? await readLooseSurveys(db, ctx, ctx.projectId) : [];
 
-  if (surveyWork === null && invitations.length === 0) {
+  if (surveyWork === null && invitations.length === 0 && looseSurveys.length === 0) {
     return {
       kind: "no_work",
       reason: "no_work_assigned",
@@ -222,9 +285,11 @@ export async function buildWorkPack(
      */
     catalogues:
       wantsControls &&
-      (surveyWorks ?? (surveyWork === null ? [] : [surveyWork])).some(usesTerritory)
+      ((surveyWorks ?? (surveyWork === null ? [] : [surveyWork])).some(usesTerritory) ||
+        looseSurveys.some((loose) => usesTerritoryQuestions(loose.surveyVersion.questions)))
         ? { territory: packedTerritory() }
         : null,
+    ...(wantsLoose ? { looseWork: { surveys: looseSurveys } } : {}),
     validity: {
       issuedAt: window.issuedAt.toISOString(),
       expiresAt: window.expiresAt.toISOString(),
@@ -240,9 +305,68 @@ export async function buildWorkPack(
 
 /** Does any question of this campaign draw its answer from the territorial catalogue? */
 function usesTerritory(surveyWork: PackSurveyWork): boolean {
-  return surveyWork.campaign.surveyVersion.questions.some(
+  return usesTerritoryQuestions(surveyWork.campaign.surveyVersion.questions);
+}
+
+/** Does any of these questions draw its answer from the territorial catalogue? */
+function usesTerritoryQuestions(
+  questions: ReadonlyArray<{ readonly catalog?: { readonly kind: string } | null | undefined }>,
+): boolean {
+  return questions.some(
     (question) => (question.catalog ?? null) !== null && question.catalog?.kind !== "country",
   );
+}
+
+/**
+ * Every published questionnaire of this project, with no campaign and no assignment.
+ *
+ * This is the query that makes a jornada possible: `readActiveSurveyWorks` sources campaigns and
+ * skips any with no assignment for the caller, which is correct for parcel work and is exactly why
+ * a technician at an assembly convened before the cartography arrived was told `no_work_assigned`
+ * and given nothing — not the definitions, not the catalogues, not even the validity window.
+ *
+ * `RETIRED` is excluded, `DRAFT` is excluded, and the order is the one a person would expect to
+ * see on a phone. Nothing here reads an answer, a respondent or a parcel: a definition is the form,
+ * not anybody's responses (SECURITY.md §10b).
+ */
+async function readLooseSurveys(
+  db: Database,
+  ctx: RequestContext,
+  projectId: string,
+): Promise<PackLooseSurvey[]> {
+  return withFieldContext(db, ctx, async (tx) => {
+    const rows = await tx.execute(sql`
+      select v.id as version_id, v.version_label, t.name as template_name
+        from app.survey_version v
+        join app.survey_template t on t.tenant_id = v.tenant_id and t.id = v.template_id
+       where v.tenant_id = ${ctx.tenantId}
+         and v.project_id = ${projectId}
+         and v.status = 'PUBLISHED'
+       order by t.name asc, v.id asc
+       limit 20
+    `);
+    const versions = (rows.rows ?? []) as unknown as ReadonlyArray<{
+      version_id: string;
+      version_label: string;
+      template_name: string;
+    }>;
+
+    const surveys: PackLooseSurvey[] = [];
+    for (const version of versions) {
+      const questions = await loadSurveyQuestions(tx, ctx, version.version_id);
+      surveys.push({
+        instrumentName: version.template_name,
+        surveyVersion: {
+          id: version.version_id,
+          versionLabel: version.version_label,
+          templateName: version.template_name,
+          status: "PUBLISHED",
+          questions: packQuestions(questions, true),
+        },
+      });
+    }
+    return surveys;
+  });
 }
 
 /** The shipped edition, in the pack's own shape. */

@@ -1,123 +1,119 @@
--- Una entrevista que existe antes de que exista su destino.
---
--- El trabajo de campo de este producto se repartía predio a predio, así que una ficha necesitaba
--- una asignación, la asignación un predio y una campaña, y la campaña al menos una asignación para
--- poder activarse. En una asamblea celebrada antes de que llegue la cartografía no hay ninguna de
--- las cuatro cosas, y sin embargo la entrevista ocurre.
---
--- Lo que NO se hace aquí, y es la decisión:
---
---  * no se inventa un predio, una campaña, una visita ni un técnico para sostener la fila. Además
---    de falsear el dato, es imposible: el único parcial (tenant, campaign, parcel) admitiría una
---    sola captura suelta por campaña, el único (tenant, assignment, version) colapsaría todas las
---    de un cuestionario en una fila, y el disparador de una campaña activa por instrumento choca
---    con la campaña real del mismo formulario;
---  * no se vuelven opcionales las relaciones de la ficha predial. `assignment_id` pasa a admitir
---    nulo, pero un CHECK exige **exactamente un** dueño, que es más estricto que lo que había y no
---    menos: antes nada impedía que una fila tuviera dos anclas, porque sólo existía una.
---
--- El vínculo territorial es tabla aparte y puede ser cero. Una entrevista comunitaria sirve a
--- varios predios y no por eso se duplica: se le añaden referencias. Y vincular no es entregar ni
--- acredita que alguien visitara un domicilio — el estado vive en `survey_instance`, no aquí.
---
--- Cierra TD-139: el formulario de servicios ecosistémicos pregunta por una comunidad, no por un
--- predio, y hasta ahora publicarlo no lo hacía levantable.
-
 CREATE TYPE "app"."loose_capture_link_kind" AS ENUM('ROAD', 'PARCEL');--> statement-breakpoint
-
--- El folio y el identificador son dos cosas. El identificador es un UUID que el dispositivo
--- acuña en el momento de la intención, sin red y una sola vez. El folio es su forma legible,
--- derivada de ese mismo identificador para que no haga falta pedirle un número a nadie: un folio
--- que el servidor asignara no existiría mientras el teléfono está en modo avión, que es
--- exactamente cuando hay que leerlo en voz alta.
+ALTER TYPE "app"."field_sync_command_type" ADD VALUE 'loose.open';--> statement-breakpoint
+ALTER TYPE "app"."field_sync_command_type" ADD VALUE 'loose.upsert_draft';--> statement-breakpoint
+ALTER TYPE "app"."field_sync_command_type" ADD VALUE 'loose.submit';--> statement-breakpoint
+ALTER TYPE "app"."field_sync_command_type" ADD VALUE 'loose.media.declare';--> statement-breakpoint
 CREATE TABLE "app"."field_loose_capture" (
-        "id" uuid PRIMARY KEY NOT NULL,
-        "tenant_id" uuid NOT NULL,
-        "project_id" uuid NOT NULL,
-        "folio" text NOT NULL,
-        "survey_version_id" uuid NOT NULL,
-        "captured_by_user_id" uuid NOT NULL,
-        -- Lo que el técnico sabe del sitio cuando todavía no hay mapa. Nada de esto es una
-        -- referencia a otra tabla: una vía escrita a mano no hace aparecer una vía real.
-        "place_reference" text,
-        "community_label" text,
-        "suggested_road_label" text,
-        "occurred_on" date,
-        "notes" text,
-        "provenance_id" uuid NOT NULL,
-        "created_at" timestamp with time zone DEFAULT now() NOT NULL,
-        CONSTRAINT "field_loose_capture_tenant_id_id_key" UNIQUE("tenant_id","id"),
-        CONSTRAINT "field_loose_capture_folio_key" UNIQUE("tenant_id","project_id","folio"),
-        CONSTRAINT "field_loose_capture_folio_shape" CHECK (btrim("folio") <> '' AND length("folio") <= 24)
-);--> statement-breakpoint
-
--- Cero, uno o varios destinos, añadidos cuando se sepan. Append-only: corregir un destino
--- equivocado es otra fila que supersede, nunca una reescritura, porque el autor y el lugar
--- originales son parte del dato.
+	"id" uuid PRIMARY KEY NOT NULL,
+	"tenant_id" uuid NOT NULL,
+	"project_id" uuid NOT NULL,
+	"folio" text NOT NULL,
+	"survey_version_id" uuid NOT NULL,
+	"captured_by_user_id" uuid NOT NULL,
+	"place_reference" text,
+	"community_label" text,
+	"suggested_road_label" text,
+	"occurred_on" date,
+	"notes" text,
+	"provenance_id" uuid NOT NULL,
+	"draft_edit_texts" jsonb,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "field_loose_capture_tenant_id_id_key" UNIQUE("tenant_id","id"),
+	CONSTRAINT "field_loose_capture_folio_key" UNIQUE("tenant_id","project_id","folio")
+);
+--> statement-breakpoint
 CREATE TABLE "app"."field_loose_capture_link" (
-        "id" uuid PRIMARY KEY NOT NULL,
-        "tenant_id" uuid NOT NULL,
-        "project_id" uuid NOT NULL,
-        "loose_capture_id" uuid NOT NULL,
-        "link_kind" "app"."loose_capture_link_kind" NOT NULL,
-        "parcel_id" uuid,
-        "road_label" text,
-        "is_primary" boolean DEFAULT false NOT NULL,
-        "supersedes_link_id" uuid,
-        "linked_by_user_id" uuid NOT NULL,
-        "reason" text NOT NULL,
-        "linked_at" timestamp with time zone DEFAULT now() NOT NULL,
-        CONSTRAINT "field_loose_capture_link_tenant_id_id_key" UNIQUE("tenant_id","id"),
-        -- Un vínculo de predio nombra un predio; uno de vía nombra una etiqueta y no un predio.
-        CONSTRAINT "field_loose_capture_link_kind_matches" CHECK (
-                ("link_kind" = 'PARCEL' AND "parcel_id" IS NOT NULL)
-             OR ("link_kind" = 'ROAD'   AND "parcel_id" IS NULL)
-        ),
-        CONSTRAINT "field_loose_capture_link_reason_present" CHECK (length(btrim("reason")) >= 4),
-        CONSTRAINT "field_loose_capture_link_not_self" CHECK ("supersedes_link_id" IS NULL OR "supersedes_link_id" <> "id")
-);--> statement-breakpoint
-
+	"id" uuid PRIMARY KEY NOT NULL,
+	"tenant_id" uuid NOT NULL,
+	"project_id" uuid NOT NULL,
+	"loose_capture_id" uuid NOT NULL,
+	"link_kind" "app"."loose_capture_link_kind" NOT NULL,
+	"parcel_id" uuid,
+	"road_label" text,
+	"is_primary" boolean DEFAULT false NOT NULL,
+	"supersedes_link_id" uuid,
+	"linked_by_user_id" uuid NOT NULL,
+	"reason" text NOT NULL,
+	"linked_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "field_loose_capture_link_tenant_id_id_key" UNIQUE("tenant_id","id")
+);
+--> statement-breakpoint
+ALTER TABLE "app"."survey_instance" DROP CONSTRAINT "survey_instance_assignment_version_key";--> statement-breakpoint
+ALTER TABLE "app"."field_media" ALTER COLUMN "visit_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "app"."field_media" ALTER COLUMN "assignment_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "app"."survey_instance" ALTER COLUMN "assignment_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "app"."field_media" ADD COLUMN "loose_capture_id" uuid;--> statement-breakpoint
+ALTER TABLE "app"."survey_instance" ADD COLUMN "loose_capture_id" uuid;--> statement-breakpoint
 ALTER TABLE "app"."field_loose_capture" ADD CONSTRAINT "field_loose_capture_project_fk" FOREIGN KEY ("tenant_id","project_id") REFERENCES "app"."project"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "app"."field_loose_capture" ADD CONSTRAINT "field_loose_capture_version_fk" FOREIGN KEY ("tenant_id","survey_version_id") REFERENCES "app"."survey_version"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "app"."field_loose_capture" ADD CONSTRAINT "field_loose_capture_provenance_fk" FOREIGN KEY ("tenant_id","provenance_id") REFERENCES "app"."provenance_record"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "app"."field_loose_capture" ADD CONSTRAINT "field_loose_capture_author_fk" FOREIGN KEY ("captured_by_user_id") REFERENCES "app"."user"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-
 ALTER TABLE "app"."field_loose_capture_link" ADD CONSTRAINT "field_loose_capture_link_project_fk" FOREIGN KEY ("tenant_id","project_id") REFERENCES "app"."project"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "app"."field_loose_capture_link" ADD CONSTRAINT "field_loose_capture_link_capture_fk" FOREIGN KEY ("tenant_id","loose_capture_id") REFERENCES "app"."field_loose_capture"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "app"."field_loose_capture_link" ADD CONSTRAINT "field_loose_capture_link_parcel_fk" FOREIGN KEY ("tenant_id","parcel_id") REFERENCES "app"."parcel"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "app"."field_loose_capture_link" ADD CONSTRAINT "field_loose_capture_link_supersedes_fk" FOREIGN KEY ("tenant_id","supersedes_link_id") REFERENCES "app"."field_loose_capture_link"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "app"."field_loose_capture_link" ADD CONSTRAINT "field_loose_capture_link_actor_fk" FOREIGN KEY ("linked_by_user_id") REFERENCES "app"."user"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-
 CREATE INDEX "field_loose_capture_author_idx" ON "app"."field_loose_capture" USING btree ("tenant_id","project_id","captured_by_user_id","created_at");--> statement-breakpoint
 CREATE INDEX "field_loose_capture_link_capture_idx" ON "app"."field_loose_capture_link" USING btree ("tenant_id","loose_capture_id","linked_at");--> statement-breakpoint
-
--- Un solo vínculo principal vigente por captura. Dos coordinaciones que vinculen a la vez
--- producen un conflicto visible en lugar de dos destinos principales en silencio.
-CREATE UNIQUE INDEX "field_loose_capture_one_primary_idx" ON "app"."field_loose_capture_link" USING btree ("tenant_id","loose_capture_id") WHERE "is_primary" AND "supersedes_link_id" IS NULL;--> statement-breakpoint
-
-/* ---------------------------------------------------------------------------------------------
- * El ancla de la respuesta: exactamente un dueño
- * ------------------------------------------------------------------------------------------ */
-
-ALTER TABLE "app"."survey_instance" ALTER COLUMN "assignment_id" DROP NOT NULL;--> statement-breakpoint
-ALTER TABLE "app"."survey_instance" ADD COLUMN "loose_capture_id" uuid;--> statement-breakpoint
 ALTER TABLE "app"."survey_instance" ADD CONSTRAINT "survey_instance_loose_capture_fk" FOREIGN KEY ("tenant_id","loose_capture_id") REFERENCES "app"."field_loose_capture"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 
--- Más estricto que lo anterior, no menos: una respuesta cuelga de una asignación o de una captura
--- suelta, nunca de las dos y nunca de ninguna.
-ALTER TABLE "app"."survey_instance" ADD CONSTRAINT "survey_instance_single_anchor" CHECK (num_nonnulls("assignment_id", "loose_capture_id") = 1);--> statement-breakpoint
+/* ---------------------------------------------------------------------------------------------
+ * Lo que Drizzle no sabe expresar, y una pieza que su generación deja caer
+ * ------------------------------------------------------------------------------------------ */
 
--- Una visita cuelga de una asignación, así que una respuesta suelta no puede tener visita. Es lo
--- que impide que vincular una entrevista de asamblea acredite una visita domiciliaria.
-ALTER TABLE "app"."survey_instance" ADD CONSTRAINT "survey_instance_loose_has_no_visit" CHECK ("loose_capture_id" IS NULL OR "visit_id" IS NULL);--> statement-breakpoint
-
--- El único que hacía idempotente un doble envío sólo puede hablar de filas con asignación.
-ALTER TABLE "app"."survey_instance" DROP CONSTRAINT "survey_instance_assignment_version_key";--> statement-breakpoint
+-- `survey_instance.assignment_id` deja de ser obligatorio, y con él se cae la unicidad
+-- `(assignment_id, survey_version_id)` que impedía dos fichas de un predio contra el mismo
+-- cuestionario. La generación la elimina y **no pone nada en su lugar**, así que se restituye aquí
+-- como índice parcial: una restricción UNIQUE no admite condición, un índice sí. Sin esto dos
+-- capturas del mismo predio y versión volverían a ser posibles, que es lo contrario de lo que
+-- este cambio busca.
 CREATE UNIQUE INDEX "survey_instance_assignment_version_idx" ON "app"."survey_instance" USING btree ("tenant_id","assignment_id","survey_version_id") WHERE "assignment_id" IS NOT NULL;--> statement-breakpoint
 
 -- Y su equivalente para la captura suelta: una captura, una respuesta. Un reintento encuentra la
 -- fila que ya escribió en lugar de abrir una segunda entrevista.
 CREATE UNIQUE INDEX "survey_instance_loose_capture_idx" ON "app"."survey_instance" USING btree ("tenant_id","loose_capture_id") WHERE "loose_capture_id" IS NOT NULL;--> statement-breakpoint
+
+-- Exactamente un ancla. Un folio o una asignación, nunca los dos y nunca ninguno.
+ALTER TABLE "app"."survey_instance" ADD CONSTRAINT "survey_instance_single_anchor" CHECK (num_nonnulls("assignment_id", "loose_capture_id") = 1);--> statement-breakpoint
+
+-- Una entrevista suelta **jamás acredita una visita**. No es una regla de pantalla: no hay dónde
+-- poner la visita, y el CHECK lo dice por si alguien lo intentara con SQL.
+ALTER TABLE "app"."survey_instance" ADD CONSTRAINT "survey_instance_loose_has_no_visit" CHECK ("loose_capture_id" IS NULL OR "visit_id" IS NULL);--> statement-breakpoint
+
+ALTER TABLE "app"."field_loose_capture" ADD CONSTRAINT "field_loose_capture_folio_present" CHECK (btrim("folio") <> '' AND length("folio") <= 24);--> statement-breakpoint
+
+-- El vínculo: su clase decide qué columna puede estar llena. PARCEL exige el predio; ROAD exige
+-- que no lo haya, porque una entrevista comunitaria vinculada sólo a su vía es un estado final
+-- legítimo y no una ficha predial a medio llenar.
+ALTER TABLE "app"."field_loose_capture_link" ADD CONSTRAINT "field_loose_capture_link_kind_matches" CHECK (
+       ("link_kind" = 'PARCEL' AND "parcel_id" IS NOT NULL)
+    OR ("link_kind" = 'ROAD'   AND "parcel_id" IS NULL)
+);--> statement-breakpoint
+ALTER TABLE "app"."field_loose_capture_link" ADD CONSTRAINT "field_loose_capture_link_reason_present" CHECK (length(btrim("reason")) >= 4);--> statement-breakpoint
+ALTER TABLE "app"."field_loose_capture_link" ADD CONSTRAINT "field_loose_capture_link_not_self" CHECK ("supersedes_link_id" IS NULL OR "supersedes_link_id" <> "id");--> statement-breakpoint
+ALTER TABLE "app"."field_loose_capture_link" ADD CONSTRAINT "field_loose_capture_link_supersedes_fk" FOREIGN KEY ("tenant_id","supersedes_link_id") REFERENCES "app"."field_loose_capture_link"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+
+-- Un destino vigente a la vez. Corregir uno equivocado es una fila nueva que supersede a la
+-- anterior, nunca un UPDATE, así que la condición excluye las ya superadas.
+CREATE UNIQUE INDEX "field_loose_capture_one_primary_idx" ON "app"."field_loose_capture_link" USING btree ("tenant_id","loose_capture_id") WHERE "is_primary" AND "supersedes_link_id" IS NULL;--> statement-breakpoint
+
+-- La fotografía cuelga del folio (ADR-032). Lo que NO hace falta cambiar, y conviene decirlo
+-- porque se comprobó antes de escribir nada: las políticas de `field_media` se apoyan en
+-- `captured_by_user_id`, nunca en la asignación ni en la visita, así que el aislamiento ya tolera
+-- esta fila sin tocar una política. El `select` admite la propia o cualquiera con permiso de leer
+-- respuestas ajenas; el `insert` no tiene esa escape. Ambos siguen valiendo tal cual.
+ALTER TABLE "app"."field_media" ADD CONSTRAINT "field_media_single_anchor" CHECK (
+       ("visit_id" IS NOT NULL AND "assignment_id" IS NOT NULL AND "loose_capture_id" IS NULL)
+    OR ("loose_capture_id" IS NOT NULL AND "visit_id" IS NULL AND "assignment_id" IS NULL)
+);--> statement-breakpoint
+
+-- La deduplicación por identificador local es lo que impide que un reintento suba dos veces la
+-- misma fotografía. Era un UNIQUE sobre (tenant, visit_id, local_id); con visit_id nulo dejaría
+-- de ser único, así que pasa a índice parcial y gana su gemelo para el folio.
+ALTER TABLE "app"."field_media" DROP CONSTRAINT IF EXISTS "field_media_local_key";--> statement-breakpoint
+CREATE UNIQUE INDEX "field_media_visit_local_idx" ON "app"."field_media" USING btree ("tenant_id","visit_id","local_id") WHERE "visit_id" IS NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "field_media_loose_local_idx" ON "app"."field_media" USING btree ("tenant_id","loose_capture_id","local_id") WHERE "loose_capture_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "field_media_loose_capture_idx" ON "app"."field_media" USING btree ("tenant_id","loose_capture_id");
+--> statement-breakpoint
 
 /* ---------------------------------------------------------------------------------------------
  * Aislamiento

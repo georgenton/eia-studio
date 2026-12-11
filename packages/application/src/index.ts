@@ -163,7 +163,10 @@ export {
   activateCampaign,
   closeCampaign,
   completeVisit,
+  createLooseCapture,
+  saveLooseSurveyDraft,
   saveSurveyDraft,
+  submitLooseSurvey,
   startVisit,
   submitSurveyInstance,
 } from "./field/use-cases";

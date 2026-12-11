@@ -458,7 +458,8 @@ const visitFinishPayload = z.object({ assignmentId: uuid, visitId: uuid }).stric
  * outcome is a photograph nobody can say anything about beyond whether a point arrived. Nothing
  * downstream derives these from `capturedAt`, from the point, or from each other.
  */
-const mediaLocationProvenance = {
+/** Exported so v4 reuses it rather than restating it. */
+export const mediaLocationProvenance = {
   /**
    * How the attempt ended. `timed_out` is the one the photograph can carry and the visit cannot:
    * `visit.start`'s own vocabulary predates it and adding a value there would be a parse error on

@@ -5,7 +5,13 @@ import {
   assertCampaignActivatable,
   assertCampaignClosable,
   assertInstanceEditable,
+  assertLooseCaptureRegimeAllowed,
   assertSubmissionComplete,
+  deriveFolio,
+  looseCaptureContextSchema,
+  looseCaptureRegimes,
+  mayCaptureLoosely,
+  type LooseCaptureContext,
   NotFound,
   PermissionDenied,
   readFieldOfflineMode,
@@ -1033,6 +1039,394 @@ export async function submitSurveyInstance(
       assignmentId: assignment.id,
       status: "SUBMITTED" as const,
       surveyVersionId: assignment.surveyVersionId,
+      alreadySubmitted: false,
+    };
+  });
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Capturing before the destination exists (migration 0066)
+ * ------------------------------------------------------------------------------------------ */
+
+const createLooseCaptureInputSchema = z
+  .object({
+    /** Minted on the device at the moment of intent, once, offline. The folio derives from it. */
+    captureId: z.string().uuid(),
+    surveyVersionId: z.string().uuid(),
+    declaredRegime: z.enum(looseCaptureRegimes),
+    context: looseCaptureContextSchema.default({}),
+  })
+  .strict();
+
+export type LooseCaptureResult = {
+  readonly captureId: string;
+  readonly folio: string;
+  readonly surveyVersionId: string;
+  readonly alreadyExisted: boolean;
+};
+
+/**
+ * Open an interview that has no destination yet.
+ *
+ * Idempotent on `captureId`: a device that retries finds the row it already wrote, with the same
+ * folio, rather than opening a second interview. That is the same discipline `commandId` follows,
+ * and here it is free — the folio is *derived* from the identifier, so a replay cannot produce a
+ * different readable reference for the same capture.
+ *
+ * Writes **no** assignment, visit, parcel or campaign. There is nowhere in the input for one.
+ */
+export async function createLooseCapture(
+  db: Database,
+  ctx: RequestContext,
+  raw: unknown,
+): Promise<LooseCaptureResult> {
+  requireCapability(ctx, "field.surveys");
+  requirePermission(ctx, "field.capture");
+  if (ctx.projectId === null) throw new Error("createLooseCapture requires a project context");
+  const projectId = ctx.projectId;
+  const input = createLooseCaptureInputSchema.parse(raw);
+
+  // Refused in the domain, on the path every caller takes, before a single row is read.
+  assertLooseCaptureRegimeAllowed(input.declaredRegime);
+
+  return withFieldContext(db, ctx, async (tx) => {
+    const existing = await tx.execute(sql`
+      select id, folio, survey_version_id
+        from app.field_loose_capture
+       where tenant_id = ${ctx.tenantId} and id = ${input.captureId}
+       limit 1
+    `);
+    const already = existing.rows[0] as unknown as
+      { id: string; folio: string; survey_version_id: string } | undefined;
+    if (already) {
+      return {
+        captureId: already.id,
+        folio: already.folio,
+        surveyVersionId: already.survey_version_id,
+        alreadyExisted: true,
+      };
+    }
+
+    const version = await tx.execute(sql`
+      select status from app.survey_version
+       where tenant_id = ${ctx.tenantId} and id = ${input.surveyVersionId} limit 1
+    `);
+    const versionRow = version.rows[0] as unknown as { status: SurveyVersionStatus } | undefined;
+    if (!versionRow) throw new NotFound("survey version");
+    if (!mayCaptureLoosely({ surveyVersion: { status: versionRow.status } })) {
+      throw new PermissionDenied({
+        role: ctx.projectRole,
+        restrictedData: "a loose capture answers a published questionnaire",
+      });
+    }
+
+    const folio = deriveFolio(input.captureId);
+    const provenanceId = await createFieldProvenance(tx, ctx, {
+      title: `Entrevista ${folio}`,
+      note:
+        "Capturada sin predio, campaña ni asignación: la entrevista ocurrió antes de que existiera " +
+        "su destino territorial. El vínculo, si llega, es un registro aparte.",
+      method: "Captura directa en EIA Field contra una versión publicada del cuestionario.",
+      demo: input.declaredRegime === "DEMO_SIMULATION",
+    });
+
+    await tx.insert(fieldSchema.fieldLooseCapture).values({
+      id: input.captureId,
+      tenantId: ctx.tenantId,
+      projectId,
+      folio,
+      surveyVersionId: input.surveyVersionId,
+      capturedByUserId: ctx.userId,
+      placeReference: input.context.placeReference ?? null,
+      communityLabel: input.context.communityLabel ?? null,
+      suggestedRoadLabel: input.context.suggestedRoadLabel ?? null,
+      occurredOn: input.context.occurredOn ?? null,
+      notes: input.context.notes ?? null,
+      provenanceId,
+    });
+
+    await recordAudit(
+      tx,
+      { tenantId: ctx.tenantId, projectId },
+      { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
+      {
+        action: "field.loose_capture.opened",
+        objectKind: "field_loose_capture",
+        objectId: input.captureId,
+        // The folio and the questionnaire. Never the place, the community or a note: those are
+        // what somebody wrote about where they were, and the row holds them under RLS already.
+        details: { folio, surveyVersionId: input.surveyVersionId },
+      },
+    );
+
+    return {
+      captureId: input.captureId,
+      folio,
+      surveyVersionId: input.surveyVersionId,
+      alreadyExisted: false,
+    };
+  });
+}
+
+/** The capture, read for a caller who must be allowed to write to it. */
+async function resolveOwnLooseCapture(
+  tx: DbTx,
+  ctx: RequestContext,
+  captureId: string,
+): Promise<{ id: string; surveyVersionId: string; folio: string }> {
+  const rows = await tx.execute(sql`
+    select id, survey_version_id, folio, captured_by_user_id
+      from app.field_loose_capture
+     where tenant_id = ${ctx.tenantId} and project_id = ${ctx.projectId} and id = ${captureId}
+     limit 1
+  `);
+  const row = rows.rows[0] as unknown as
+    | { id: string; survey_version_id: string; folio: string; captured_by_user_id: string }
+    | undefined;
+  // 404 rather than a denial, for the reason ADR-016 gives: a distinguishable error would confirm
+  // the row exists, which is what somebody editing identifiers wants to learn.
+  if (!row) throw new NotFound("loose capture");
+  if (row.captured_by_user_id !== ctx.userId) throw new NotFound("loose capture");
+  return { id: row.id, surveyVersionId: row.survey_version_id, folio: row.folio };
+}
+
+/** The response row anchored to a loose capture, created once and found on every retry. */
+async function ensureLooseInstance(
+  tx: DbTx,
+  ctx: RequestContext,
+  capture: { id: string; surveyVersionId: string },
+  projectId: string,
+  channel: CaptureChannel,
+): Promise<{ id: string; status: InstanceStatus }> {
+  const existing = await tx.execute(sql`
+    select id, status from app.survey_instance
+     where tenant_id = ${ctx.tenantId} and loose_capture_id = ${capture.id} limit 1
+  `);
+  const found = existing.rows[0] as unknown as { id: string; status: InstanceStatus } | undefined;
+  if (found) return found;
+
+  const provenanceId = await createFieldProvenance(tx, ctx, {
+    title: "Respuestas de una entrevista sin predio",
+    note: `Respuestas de la entrevista ${capture.id}, capturadas por el canal ${channel}.`,
+    method: "Respuestas tipadas contra la versión publicada que la entrevista declara.",
+    demo: await looseCaptureIsDemo(tx, ctx, capture.id),
+  });
+  const id = randomUUID();
+  await tx.insert(fieldSchema.surveyInstance).values({
+    id,
+    tenantId: ctx.tenantId,
+    projectId,
+    assignmentId: null,
+    looseCaptureId: capture.id,
+    visitId: null,
+    surveyVersionId: capture.surveyVersionId,
+    respondentUserId: ctx.userId,
+    status: "IN_PROGRESS",
+    provenanceId,
+  });
+  return { id, status: "IN_PROGRESS" };
+}
+
+/** The regime of a loose capture, read from its own provenance rather than from a campaign. */
+async function looseCaptureIsDemo(
+  tx: DbTx,
+  ctx: RequestContext,
+  captureId: string,
+): Promise<boolean> {
+  const rows = await tx.execute(sql`
+    select pr.regime
+      from app.field_loose_capture c
+      join app.provenance_record pr on pr.tenant_id = c.tenant_id and pr.id = c.provenance_id
+     where c.tenant_id = ${ctx.tenantId} and c.id = ${captureId}
+     limit 1
+  `);
+  const row = rows.rows[0] as unknown as { regime: string } | undefined;
+  return row?.regime === "DEMO_SIMULATION";
+}
+
+const looseAnswersInputSchema = z
+  .object({
+    captureId: z.string().uuid(),
+    context: looseCaptureContextSchema.optional(),
+    answers: z.record(z.string(), answerInputSchema),
+    /**
+     * What the technician literally typed, per question, while the draft is open.
+     *
+     * The audited defect: the device kept the raw numeric text only in screen state and persisted
+     * the *interpreted* answer, so `"1,23.5"` and `"-"` came back blank on reopen and `"15,"`
+     * became `"15"`. Stored verbatim, bounded, and **never promoted to a final answer** — a value
+     * that does not parse stays an edit text and the question stays unanswered.
+     */
+    editTexts: z.record(z.string().min(1).max(60), z.string().max(200)).optional(),
+  })
+  .strict();
+
+/**
+ * Store what the technician typed, verbatim, for an open draft.
+ *
+ * Whole-value rather than merged per key: the device sends the state of the form it is looking at,
+ * and merging would resurrect a value the person deleted.
+ */
+async function saveLooseEditTexts(
+  tx: DbTx,
+  ctx: RequestContext,
+  captureId: string,
+  editTexts: Record<string, string> | undefined,
+): Promise<void> {
+  if (editTexts === undefined) return;
+  await tx.execute(sql`
+    update app.field_loose_capture
+       set draft_edit_texts = ${JSON.stringify(editTexts)}::jsonb
+     where tenant_id = ${ctx.tenantId} and id = ${captureId}
+  `);
+}
+
+/** Correct the field notes of an open draft. Identity and authorship are frozen by trigger. */
+async function updateLooseContext(
+  tx: DbTx,
+  ctx: RequestContext,
+  captureId: string,
+  context: LooseCaptureContext,
+): Promise<void> {
+  await tx.execute(sql`
+    update app.field_loose_capture
+       set place_reference = ${context.placeReference ?? null},
+           community_label = ${context.communityLabel ?? null},
+           suggested_road_label = ${context.suggestedRoadLabel ?? null},
+           occurred_on = ${context.occurredOn ?? null},
+           notes = ${context.notes ?? null}
+     where tenant_id = ${ctx.tenantId} and id = ${captureId}
+  `);
+}
+
+/**
+ * Save a loose draft. Required questions are not enforced, for the same reason the assigned path
+ * gives: a technician saving half a form is the normal case, and refusing it invites invented values.
+ */
+export async function saveLooseSurveyDraft(
+  db: Database,
+  ctx: RequestContext,
+  raw: unknown,
+  channel: CaptureChannel,
+): Promise<{ instanceId: string; captureId: string; folio: string; status: InstanceStatus }> {
+  requireCapability(ctx, "field.surveys");
+  requirePermission(ctx, "field.capture");
+  if (ctx.projectId === null) throw new Error("saveLooseSurveyDraft requires a project context");
+  const projectId = ctx.projectId;
+  const input = looseAnswersInputSchema.parse(raw);
+
+  return withFieldContext(db, ctx, async (tx) => {
+    const capture = await resolveOwnLooseCapture(tx, ctx, input.captureId);
+    const instance = await ensureLooseInstance(tx, ctx, capture, projectId, channel);
+    assertInstanceEditable(instance.status, instance.id);
+    if (input.context) await updateLooseContext(tx, ctx, capture.id, input.context);
+    await saveLooseEditTexts(tx, ctx, capture.id, input.editTexts);
+
+    const { definitions, optionIdByCode, questionIdByCode } = await questionsFor(
+      tx,
+      ctx,
+      capture.surveyVersionId,
+    );
+    await writeAnswers(tx, ctx, {
+      instanceId: instance.id,
+      answers: new Map(Object.entries(input.answers)),
+      definitions,
+      optionIdByCode,
+      questionIdByCode,
+    });
+
+    return {
+      instanceId: instance.id,
+      captureId: capture.id,
+      folio: capture.folio,
+      status: "IN_PROGRESS" as const,
+    };
+  });
+}
+
+/**
+ * Submit a loose interview.
+ *
+ * It completes **no visit and no assignment**, because it has neither: a `CHECK` refuses a loose
+ * response that names a visit at all. That is what keeps an assembly interview from ever reading as
+ * evidence that somebody went to a house.
+ */
+export async function submitLooseSurvey(
+  db: Database,
+  ctx: RequestContext,
+  raw: unknown,
+  channel: CaptureChannel,
+): Promise<{
+  instanceId: string;
+  captureId: string;
+  folio: string;
+  status: InstanceStatus;
+  alreadySubmitted: boolean;
+}> {
+  requireCapability(ctx, "field.surveys");
+  requirePermission(ctx, "field.capture");
+  if (ctx.projectId === null) throw new Error("submitLooseSurvey requires a project context");
+  const projectId = ctx.projectId;
+  const input = looseAnswersInputSchema.parse(raw);
+
+  return withFieldContext(db, ctx, async (tx) => {
+    const capture = await resolveOwnLooseCapture(tx, ctx, input.captureId);
+    const instance = await ensureLooseInstance(tx, ctx, capture, projectId, channel);
+
+    if (instance.status === "SUBMITTED") {
+      return {
+        instanceId: instance.id,
+        captureId: capture.id,
+        folio: capture.folio,
+        status: instance.status,
+        alreadySubmitted: true,
+      };
+    }
+    if (input.context) await updateLooseContext(tx, ctx, capture.id, input.context);
+    await saveLooseEditTexts(tx, ctx, capture.id, input.editTexts);
+
+    const { definitions, optionIdByCode, questionIdByCode } = await questionsFor(
+      tx,
+      ctx,
+      capture.surveyVersionId,
+    );
+    const answers = new Map(Object.entries(input.answers));
+    assertSubmissionComplete(definitions, answers, serverReviewOptions());
+    await writeAnswers(tx, ctx, {
+      instanceId: instance.id,
+      answers,
+      definitions,
+      optionIdByCode,
+      questionIdByCode,
+    });
+
+    await tx
+      .update(fieldSchema.surveyInstance)
+      .set({ status: "SUBMITTED", submittedAt: new Date() })
+      .where(
+        and(
+          eq(fieldSchema.surveyInstance.tenantId, ctx.tenantId),
+          eq(fieldSchema.surveyInstance.id, instance.id),
+        ),
+      );
+
+    await recordAudit(
+      tx,
+      { tenantId: ctx.tenantId, projectId },
+      { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
+      {
+        action: "field.loose_capture.submitted",
+        objectKind: "field_loose_capture",
+        objectId: capture.id,
+        details: { folio: capture.folio, answerCount: answers.size },
+      },
+    );
+
+    return {
+      instanceId: instance.id,
+      captureId: capture.id,
+      folio: capture.folio,
+      status: "SUBMITTED" as const,
       alreadySubmitted: false,
     };
   });
