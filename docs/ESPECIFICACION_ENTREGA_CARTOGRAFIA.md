@@ -6,8 +6,11 @@
 > forma** entran al producto, con los nombres de campo que el importador lee de verdad
 > (`packages/application/src/gis/corridor-intake.ts`), no con nombres aproximados.
 >
-> Los dos ejemplos de `fixtures/examples/cartografia/` **pasaron el importador** el 11 dic 2026:
-> `problems: []`, 1 eje leído, 3 predios leídos. Son sintéticos y no son cartografía de nadie.
+> Los dos ejemplos de `fixtures/examples/cartografia/` pasaron la **planificación** del importador
+> el 11 dic 2026 contra PostGIS: `problems: []`, 1 eje leído, 3 predios leídos. Eso dice que el
+> formato es correcto y **no** dice que un mapa se haya importado: el plan se detuvo en
+> `refusal: IDENTITY_CONFIRMATION_REQUIRED` y `applicable: false`, sin ejecutar, sin activar y sin
+> escribir nada. Son sintéticos y no son cartografía de nadie.
 
 ## 1 · Dos archivos GeoJSON, uno por capa
 
@@ -21,16 +24,31 @@
 
 ## 2 · La línea que más importa
 
-**Las coordenadas tienen que venir ya en WGS 84, longitud y latitud (EPSG:4326).**
+**Las cifras del archivo tienen que estar ya en WGS 84: longitud primero, latitud después
+(EPSG:4326).**
 
-El importador declara el sistema de origen pero **no reproyecta nada**: cada geometría se lee como
-`ST_SetSRID(ST_GeomFromGeoJSON(...), 4326)`. Un archivo en UTM 17S se guardaría como si sus metros
-fueran grados, y el predio aparecería en el golfo de Guinea sin que nada fallara. El sistema
-proyectado (`analysisSrid`, para Ecuador continental **EPSG:32717**) se usa sólo para medir áreas,
-longitudes y abscisas.
+Y conviene decir por qué con precisión, porque aquí hay tres cosas distintas que el producto
+guarda por separado y que no hay que confundir:
 
-Si la fuente está en UTM, hay que convertirla **antes** de entregarla. Esto es una limitación del
-producto, no una preferencia, y está anotada para corregirse.
+| | Qué es | Dónde va |
+|---|---|---|
+| Sistema de origen | el que declara la fuente original del levantamiento | `sourceSrid`, se registra como procedencia |
+| Sistema de las cifras recibidas | el de los números que vienen dentro del GeoJSON | **tiene que ser 4326** |
+| Sistema de análisis | el proyectado con el que se mide en metros | `analysisSrid`, para Ecuador continental **EPSG:32717** |
+
+El importador lee cada geometría como `ST_SetSRID(ST_GeomFromGeoJSON(...), 4326)` y **no
+reproyecta**. Eso no es un descuido que haya que «arreglar reproyectando»: la convención vigente es
+que `sourceSrid` describe la fuente y las cifras llegan ya normalizadas —
+`packages/application/test/corridor-intake.integration.test.ts` declara `sourceSrid: 32717` con
+coordenadas en grados—, así que transformar de nuevo según `sourceSrid` **dañaría** los datos que ya
+siguen esa convención. El riesgo real es el inverso: una doble reproyección.
+
+Si la fuente está en UTM 17S, la conversión a grados se hace **antes** de entregar. Si más adelante
+se admite entrada en UTM, será por declaración inequívoca y separada, probando que los dos caminos
+dan el mismo resultado. Nunca se adivina el sistema.
+
+Lo que sí falta y voy a añadir: **validación de rango, extensión razonable y ubicación en la vista
+previa**, para que un archivo en metros no pueda entrar en silencio.
 
 ## 3 · El código del predio
 
@@ -65,17 +83,23 @@ consultar como referencia y **no acreditan geometría importable**.
 
 ## 6 · Dos entregas: el eje primero y los predios después
 
-Es lo que va a pasar y hoy **el producto lo rechaza**. Reproducido el 11 dic 2026 contra base
-local: una segunda entrega distinta devuelve `IDENTITY_CONFIRMATION_REQUIRED`, y el indicador de
-confirmación del operador se acepta pero **no se lee** — el rechazo es incondicional. Un destino
-que tenga una de las dos capas y no la otra devuelve `INCOMPLETE_IMPORT_STATE`.
+Es lo que va a pasar, y hoy el importador exige las dos colecciones juntas. Dos cosas distintas,
+que no hay que mezclar:
 
-La razón de fondo no es un descuido: el **lado** del predio y su **abscisa** se calculan contra el
-eje, y `app.parcel.side` es `NOT NULL`, así que no existe un valor «desconocido» que guardar. Una
-entrega de predios sin eje no tendría de dónde deducirlos.
+**`IDENTITY_CONFIRMATION_REQUIRED` es una protección deliberada**, no un defecto. Impide sustituir
+un paquete cartográfico por otro distinto sin que nadie lo decida, y el indicador del operador
+**no basta** — así lo fija una prueba existente. Esa protección se conserva.
 
-Mientras eso se implementa, el eje solo **sí** se puede entregar y sirve para ubicar y vincular;
-los predios llegan después.
+**Lo que falta es la etapa**, y es otra cosa: dar de alta la referencia de la vía o el eje solo,
+activarlo, consultarlo en el mapa, y más adelante **incorporar los polígonos a esa misma versión**.
+Eso es lo que voy a implementar.
+
+La razón de que hoy estén acopladas no es arbitraria: el **lado** del predio y su **abscisa** se
+calculan contra el eje, y `app.parcel.side` es `NOT NULL`, así que no existe un valor
+«desconocido» que guardar. Una entrega de predios sin eje no tendría de dónde deducirlos — y por
+eso el eje va primero y no al contrario.
+
+Mientras llega eso, el eje solo sirve para ubicar y para vincular una entrevista a la vía.
 
 ## 7 · Quién puede importar
 
