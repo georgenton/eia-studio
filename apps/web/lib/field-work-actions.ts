@@ -315,7 +315,6 @@ export async function reassignInvitationAction(raw: unknown): Promise<FieldWorkR
   }
 }
 
-
 /* ---------------------------------------------------------------------------------------------
  * «Asignar técnico»: one parcel, one person, every sheet the project asks
  * ------------------------------------------------------------------------------------------ */

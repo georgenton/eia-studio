@@ -136,9 +136,7 @@ export function ParcelWorkBoardSurface({
                           <span aria-hidden="true" className={styles.glyph}>
                             {FICHA_STATE_PRESENTATION[ficha.state].glyph}
                           </span>
-                          <span className={styles.muted}>
-                            {fichaStateLabel(t, ficha.state)}
-                          </span>
+                          <span className={styles.muted}>{fichaStateLabel(t, ficha.state)}</span>
                         </div>
                       </div>
                     ))}

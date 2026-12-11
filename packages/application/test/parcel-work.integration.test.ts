@@ -473,13 +473,16 @@ describe("one parcel, one person, three sheets", () => {
     await threeSheets();
     // A corrected questionnaire is the next version (ADR-037); both stay published.
     const ctx = coordinator();
-    const rows = await asContext(db.runtime, ctx, async (tx) =>
-      (
-        await tx.execute<{ id: string }>(
-          sql`select id from app.survey_template
+    const rows = await asContext(
+      db.runtime,
+      ctx,
+      async (tx) =>
+        (
+          await tx.execute<{ id: string }>(
+            sql`select id from app.survey_template
                where tenant_id = ${ctx.tenantId} and key = 'afectaciones' limit 1`,
-        )
-      ).rows,
+          )
+        ).rows,
     );
     const next = await createSurveyDraft(db.runtime, ctx, {
       templateId: rows[0]!.id,

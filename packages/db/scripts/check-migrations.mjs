@@ -26,7 +26,9 @@ if (complaint !== undefined) {
   console.error(
     "Two migrations generated from the same head collide. Regenerate the later one on top of the",
   );
-  console.error("earlier (delete its .sql, its meta snapshot and its journal entry, then generate).");
+  console.error(
+    "earlier (delete its .sql, its meta snapshot and its journal entry, then generate).",
+  );
   execSync("git checkout -- migrations/meta && git clean -fdq migrations", { cwd: pkg });
   process.exit(1);
 }
