@@ -89,14 +89,17 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     applicationId: "ec.eiastudio.field",
     name: "EIA Field Pruebas",
     scheme: "eiafield",
-    // 14: integridad de la entrega y aislamiento entre técnicos (11 dic 2026). Una ficha sólo
-    // queda entregada cuando el servidor dice que la instancia está enviada; una asignación abre
-    // su propio formulario; y el motor —no sólo la pantalla— rechaza mover el trabajo de otro
-    // técnico. La 13 se construyó pero **no se distribuyó**, porque carecía de estas tres.
+    // 15: integridad de la entrega, instrumento por asignación, aislamiento entre técnicos y la
+    // recuperación de las fichas que el código anterior marcó como enviadas sin estarlo
+    // (11 dic 2026).
+    //
+    // Ni la 13 ni la 14 se distribuyeron. La 14 se construyó antes de que existiera la migración
+    // local 10, y dos archivos distintos llamándose igual es precisamente lo que no debe llegar
+    // a un teléfono: el código sube porque el contenido cambió.
     //
     // Mismo paquete y mismo certificado que la 12 instalada, así que es una **actualización**:
     // conserva la base cifrada, los borradores, la bandeja de salida y las fotografías.
-    versionCode: 14,
+    versionCode: 15,
   },
   production: {
     applicationId: "ec.eiastudio.field.prod",
