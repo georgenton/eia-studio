@@ -45,9 +45,63 @@ describe("what the queue does with each answer", () => {
     expect(dispositionFor({ ...base, outcome: "rejected" }).kind).toBe("failed");
   });
 
-  it("always retries a command that never reached the server", () => {
-    const disposition = dispositionForTransportFailure("network request failed");
+  it("retries a command that never reached the server", () => {
+    // The aeroplane-mode case, and the one where re-sending is not merely harmless but required:
+    // the device cannot know what the server did, and the `commandId` is what makes asking again
+    // free.
+    const disposition = dispositionForTransportFailure({
+      kind: "no_response",
+      detail: "network request failed",
+    });
     expect(disposition.kind).toBe("retry");
+  });
+
+  /*
+   * ## The four causes, told apart
+   *
+   * Until this existed every outcome was a retry, so a 401 — a session expired or revoked — was
+   * handled as a lost signal: the commands stayed PENDING, the automatic trigger fired again the
+   * moment anything changed, and the device retried a request that could never succeed for as long
+   * as the technician held it. Nothing was lost and nothing arrived.
+   *
+   * They are four because they ask four different things of the person holding the phone.
+   */
+  it("pauses rather than retrying when the device's standing is withdrawn", () => {
+    for (const status of [401, 403]) {
+      const disposition = dispositionForTransportFailure({
+        kind: "status",
+        status,
+        detail: "unauthorized",
+      });
+      expect(disposition.kind).toBe("paused");
+      if (disposition.kind === "paused") expect(disposition.reason).toBe("reauthenticate");
+    }
+  });
+
+  it("pauses on an upload authorization that no longer exists", () => {
+    const disposition = dispositionForTransportFailure({
+      kind: "status",
+      status: 410,
+      detail: "gone",
+    });
+    expect(disposition.kind).toBe("paused");
+    if (disposition.kind === "paused") expect(disposition.reason).toBe("upload_link_expired");
+  });
+
+  it("retries a temporary service failure, because a 5xx is not a decision", () => {
+    for (const status of [408, 429, 500, 503]) {
+      expect(
+        dispositionForTransportFailure({ kind: "status", status, detail: "unwell" }).kind,
+      ).toBe("retry");
+    }
+  });
+
+  it("stops automatically on a status that means the command itself is wrong", () => {
+    // A 400 or a 413 is the command being wrong rather than the connection, so it is not retried
+    // and not paused: a person is told. This is why the rule is not simply "retry unless 401".
+    expect(
+      dispositionForTransportFailure({ kind: "status", status: 400, detail: "bad" }).kind,
+    ).toBe("failed");
   });
 });
 

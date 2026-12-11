@@ -103,12 +103,24 @@ export async function captureMedia(
  * The picker's cache is cleared by the operating system on its own schedule, which for a
  * photograph waiting a week for signal is a deleted file and a row pointing at nothing.
  */
+const EXTENSIONS: Readonly<Record<string, string>> = { "image/jpeg": ".jpg", "image/png": ".png" };
+
 async function keepFile(sourceUri: string, localId: string, mimeType: string): Promise<string> {
   const FileSystem = await import("expo-file-system/legacy");
   const directory = `${FileSystem.documentDirectory ?? ""}${MEDIA_DIRECTORY_NAME}/`;
   const info = await FileSystem.getInfoAsync(directory);
   if (!info.exists) await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
-  const target = `${directory}${localId}${mimeType === "image/png" ? ".png" : ".jpg"}`;
+  /*
+   * The extension follows the **detected** format, and an unknown type stops here.
+   *
+   * It used to be `mimeType === "image/png" ? ".png" : ".jpg"`, which named every non-PNG file
+   * `.jpg` — the same collapse the caller's declared type suffered. The caller now reads the first
+   * bytes (`core/image-format.ts`), so by the time a type reaches this function it is one of two;
+   * refusing anything else keeps that true rather than assuming it.
+   */
+  const extension = EXTENSIONS[mimeType];
+  if (extension === undefined) throw new Error("unsupported_image_format");
+  const target = `${directory}${localId}${extension}`;
   await FileSystem.copyAsync({ from: sourceUri, to: target });
   return target;
 }

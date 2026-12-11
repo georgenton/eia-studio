@@ -207,10 +207,39 @@ export async function downloadWorkPack(input: {
     await post("/api/field/v4/pack", {
       ...input,
       // What this build can read. `multiInstrument` is why a project running three delivered
-      // sheets puts all three on the phone rather than only the first (migración 0065).
-      supports: { controls: true, multiInstrument: true },
+      // sheets puts all three on the phone rather than only the first (migración 0065);
+      // `looseCapture` is why it also carries the questionnaires that may be answered with no
+      // predio at all (migración 0066). A server that predates either key ignores it, so an
+      // installed older build and an older server both keep behaving exactly as they did.
+      supports: SUPPORTS,
     }),
   );
+}
+
+/**
+ * What this build of EIA Field can read, declared in one place.
+ *
+ * It is one constant and not two literals because the pack and the pull **must agree**: the pack
+ * honoured `multiInstrument` and sent three instruments while the pull had no way to ask for them,
+ * so every ordinary update after the first download answered about one campaign only and a device
+ * holding three stopped hearing about two of them. One object, two call sites, no drift.
+ */
+const SUPPORTS = { controls: true, multiInstrument: true, looseCapture: true } as const;
+
+/**
+ * The same declaration, added to a request the contract has already validated.
+ *
+ * `workPullRequestSchema` is `.strict()` and its `supports` object names the keys it knows, so
+ * parsing a body that already carries `looseCapture` would be refused **by this client** — which
+ * is the one place a refusal buys nothing, because the key is this client's own statement about
+ * itself. The ids and the slugs are still validated on the way out, which is what that parse is
+ * for; the declaration is attached afterwards.
+ *
+ * **Removal trigger:** when `supports.looseCapture` is part of `workPullRequestSchema`, pass
+ * `SUPPORTS` straight into the parse and delete this function.
+ */
+function withLooseCaptureSupport(body: WorkPullRequest): unknown {
+  return { ...body, supports: { ...(body.supports ?? {}), looseCapture: true } };
 }
 
 export async function pullWork(input: WorkPullRequest): Promise<WorkPullResponse> {
@@ -219,12 +248,14 @@ export async function pullWork(input: WorkPullRequest): Promise<WorkPullResponse
   return workPullResponseSchema.parse(
     await post(
       "/api/field/v4/pull",
-      workPullRequestSchema.parse({
-        // The same declaration the pack request makes. Without it the server answers about the
-        // first instrument only, and a device holding three stops hearing about two of them.
-        supports: { controls: true, multiInstrument: true },
-        ...input,
-      }),
+      withLooseCaptureSupport(
+        workPullRequestSchema.parse({
+          // The same declaration the pack request makes. Without it the server answers about the
+          // first instrument only, and a device holding three stops hearing about two of them.
+          supports: { controls: SUPPORTS.controls, multiInstrument: SUPPORTS.multiInstrument },
+          ...input,
+        }),
+      ),
     ),
   );
 }

@@ -28,12 +28,17 @@ import {
   type LocalInvitationRow,
 } from "./db/repo-v4";
 import { EMPTY_PENDING, type PendingWorkSummary } from "./core/project-switch";
+import { looseWorkOf, type LooseWork } from "./core/loose-work";
+import type { SyncPauseReason } from "./core/outbox-policy";
+import { listLooseCaptures, type LooseCaptureRow } from "./db/loose-repo";
 import { sessionUserId } from "./core/device-owner";
 import { authClient } from "./auth/client";
 import { fieldPacksFromWorkPack } from "./core/pack-upgrade";
 import {
+  clearSyncPause,
   discoverProjects,
   downloadProject,
+  readSyncPause,
   switchProject,
   synchronise,
   type SwitchProjectResult,
@@ -81,6 +86,23 @@ export interface FieldState {
   readonly localOwnerUserId: string | null;
   readonly assignments: ReadonlyArray<LocalAssignmentRow>;
   readonly invitations: ReadonlyArray<LocalInvitationRow>;
+  /**
+   * Interviews this device holds that belong to no predio.
+   *
+   * A list of its own, beside `assignments`, because they are a different kind of thing: nobody
+   * handed them out, nothing can revoke them, and they survive every pack refresh. Two interviews
+   * of the same form are two entries here and are **never** merged — they are told apart by their
+   * folio and by the reference the technician wrote.
+   */
+  readonly looseCaptures: ReadonlyArray<LooseCaptureRow>;
+  /**
+   * The questionnaires that may be answered with no predio, as the pack declared them.
+   *
+   * `null` on a device whose pack predates the section, or whose server does not send it. The
+   * screens read it to decide whether to offer *Nueva encuesta sin predio* at all, which is the
+   * honest answer: a build that cannot name a questionnaire must not offer to open one.
+   */
+  readonly looseWork: LooseWork | null;
   readonly pending: number;
   readonly pendingWork: PendingWorkSummary;
   readonly lastSyncAt: string | null;
@@ -89,8 +111,23 @@ export interface FieldState {
   readonly lastOutcome: SyncOutcome | null;
   readonly offlineState: OfflineAccessState | null;
   readonly openError: string | null;
+  /**
+   * Why automatic synchronisation has stopped, when it has, read from the local database.
+   *
+   * Survives a relaunch, because the cause does: a session revoked while the technician was in a
+   * valley is still revoked when they reopen the application. `App.tsx` reads it before every
+   * automatic attempt, so a 401 stops retrying instead of retrying for ever.
+   */
+  readonly syncPause: SyncPauseReason | null;
   readonly refresh: () => Promise<void>;
   readonly sync: () => Promise<void>;
+  /**
+   * Let the automatic attempts start again, at the technician's say-so.
+   *
+   * Clears the flag and **nothing else**: no draft, no photograph and no queued command is
+   * touched. That is the promise the pause makes, and it is why pausing is not failing.
+   */
+  readonly resumeSync: () => Promise<void>;
   readonly discover: () => Promise<
     | { readonly ok: true; readonly projects: ReadonlyArray<FieldProjectWithWork> }
     | { readonly ok: false; readonly message: string }
@@ -121,6 +158,8 @@ export function FieldProvider({ children }: { children: ReactNode }) {
   const [pack, setPack] = useState<FieldPack | null>(null);
   const [assignments, setAssignments] = useState<ReadonlyArray<LocalAssignmentRow>>([]);
   const [invitations, setInvitations] = useState<ReadonlyArray<LocalInvitationRow>>([]);
+  const [looseCaptures, setLooseCaptures] = useState<ReadonlyArray<LooseCaptureRow>>([]);
+  const [syncPause, setSyncPause] = useState<SyncPauseReason | null>(null);
   const [pending, setPending] = useState(0);
   const [pendingWork, setPendingWork] = useState<PendingWorkSummary>(EMPTY_PENDING);
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
@@ -140,6 +179,10 @@ export function FieldProvider({ children }: { children: ReactNode }) {
     setPack(await readPack(handle));
     setAssignments(await listAssignments(handle));
     setInvitations(await listInvitations(handle));
+    // Read unconditionally, and **not** from the pack: a loose interview belongs to no assignment
+    // and must be visible on a device whose pack was replaced or never downloaded.
+    setLooseCaptures(await listLooseCaptures(handle));
+    setSyncPause(await readSyncPause(handle));
     setPending(await countPending(handle));
     setPendingWork(await summarisePendingWork(handle));
     setLastSyncAt((await readCursor(handle))?.lastSyncAt ?? null);
@@ -241,6 +284,12 @@ export function FieldProvider({ children }: { children: ReactNode }) {
     }
   }, [db, refresh, signedInUserId]);
 
+  const resumeSync = useCallback(async () => {
+    if (!db) return;
+    await clearSyncPause(db);
+    await refresh();
+  }, [db, refresh]);
+
   const discover = useCallback(async () => {
     if (!db) return { ok: false as const, message: "la base local no está abierta" };
     return discoverProjects(db);
@@ -292,6 +341,9 @@ export function FieldProvider({ children }: { children: ReactNode }) {
     [workPack, pack],
   );
 
+  /** The questionnaires answerable with no predio, from the active pack. `null` when absent. */
+  const looseWork = useMemo<LooseWork | null>(() => looseWorkOf(workPack), [workPack]);
+
   /** Every instrument the device holds, projected into the shape the survey screens read. */
   const packs = useMemo<ReadonlyArray<FieldPack>>(
     () => (workPack ? fieldPacksFromWorkPack(workPack) : pack ? [pack] : []),
@@ -332,6 +384,8 @@ export function FieldProvider({ children }: { children: ReactNode }) {
       localOwnerUserId,
       assignments,
       invitations,
+      looseCaptures,
+      looseWork,
       pending,
       pendingWork,
       lastSyncAt,
@@ -340,8 +394,10 @@ export function FieldProvider({ children }: { children: ReactNode }) {
       lastOutcome,
       offlineState,
       openError,
+      syncPause,
       refresh,
       sync,
+      resumeSync,
       discover,
       adopt,
       switchTo,
@@ -355,6 +411,8 @@ export function FieldProvider({ children }: { children: ReactNode }) {
       localOwnerUserId,
       assignments,
       invitations,
+      looseCaptures,
+      looseWork,
       pending,
       pendingWork,
       lastSyncAt,
@@ -363,8 +421,10 @@ export function FieldProvider({ children }: { children: ReactNode }) {
       lastOutcome,
       offlineState,
       openError,
+      syncPause,
       refresh,
       sync,
+      resumeSync,
       discover,
       adopt,
       switchTo,

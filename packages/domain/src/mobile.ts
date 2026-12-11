@@ -128,4 +128,23 @@ export {
 } from "./field/media";
 export type { FieldMediaKind, LocalMediaState, MediaHoldReason } from "./field/media";
 
+/*
+ * The folio, and the vocabulary a loose capture's context may hold (migración 0066).
+ *
+ * The device derives the folio itself, from the identifier it minted, because a folio the server
+ * handed out would not exist while the phone is in airplane mode — which is exactly when somebody
+ * has to read it aloud and say which of two interviews they mean. `loose-capture.ts` imports zod
+ * and `core/errors` and nothing else, so it is inside this entry point's import budget and
+ * `purity.test.ts` walks it.
+ */
+export {
+  assertLooseCaptureRegimeAllowed,
+  deriveFolio,
+  FOLIO_PREFIX,
+  isFolio,
+  looseCaptureContextSchema,
+  looseCaptureRegimes,
+} from "./field/loose-capture";
+export type { LooseCaptureContext, LooseCaptureRegime } from "./field/loose-capture";
+
 export { InvalidInput } from "./core/errors";
