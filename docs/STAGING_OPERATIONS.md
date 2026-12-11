@@ -17,8 +17,9 @@ out, and §0 records what it found.
 | Migrations **0050 … 0051** applied to staging | **DONE** — 1 new table (`app.survey_correction`), 1 new column (`field_assignment.corrects_assignment_id`), and the first **view** this schema has ever had: `app.effective_survey_instance`, confirmed `security_invoker=true` on the real database. Ledger 50 → 52 | 18 September 2026, Go-Live Wave A PR B |
 | Baseline before and after, and the table diff | **DONE** — §2 records the exact diff | same |
 | `pnpm test:staging` | **DONE — 99 passed, 8 files**, including 8 new Wave 3 assertions against the real database | same |
-| Object storage activated on staging | **BLOCKED** — there is no bucket; §3 is the four-step activation and every step is an owner action (TD-090) | — |
-| Document and media smoke tests on staging | **BLOCKED** by the above: with no bucket, `resolveStorageAvailability` reports `NOT_CONFIGURED` and no upload can be attempted | — |
+| Object storage activated on staging | **DONE 11 Dec 2026** — Cloudflare R2 `syntavera-eia-staging`, provisioned by the owner (TD-090) | — |
+| Media smoke test on staging | **DONE 11 Dec 2026** — a photograph captured on an Android handset reached the bucket and the workspace serves it back; the key carries no filename (§3a) | — |
+| Document smoke test on staging | **BLOCKED** — the bucket has no CORS rule for the staging origin, so a browser's preflight answers 403 and the PUT never happens (TD-150). The device channel is unaffected | — |
 
 Facts about staging, recorded so the next operator does not have to rediscover them:
 
@@ -116,10 +117,10 @@ container rather than staging. That is the guard, and it is meant to be believed
 **Do not** run `pnpm test:integration` against these URLs. It truncates (IG3-001), and it refuses
 to run against anything without the marker, but the separation is the point.
 
-## 3. Object storage (TD-090)
+## 3. Object storage (TD-090 — resolved for staging, 11 Dec 2026)
 
-Staging has no bucket, so **no document can be uploaded and no photograph can leave a phone**.
-`docs/OBJECT_STORAGE.md` §7 is the four-step activation; the variables are:
+Staging has a bucket: Cloudflare R2 `syntavera-eia-staging`. It was verified **functionally**, not by
+reading configuration — see §3a. A browser still cannot upload to it (TD-150). The variables are:
 
 ```
 STORAGE_PROVIDER=s3
@@ -144,6 +145,33 @@ Afterwards, four things to try in staging, in order:
 
 If step 2 does not happen, the worker's log says which: `document extraction disabled` means its
 own storage variables are missing.
+
+
+### 3a. What was actually verified, and how (11 Dec 2026)
+
+Configuration being present is not the same as storage working, so this was checked by moving a
+file rather than by reading variables.
+
+A synthetic photograph was captured on an Android handset running the staging APK (código 15),
+on an assignment of the trial campaign, with the device **offline** at capture time. On
+reconnection the device synchronised and the on-screen line *«1 fotografía(s) todavía en el
+teléfono»* disappeared — the local file is released only when the server acknowledges the row,
+never when the PUT returns 200 (ADR-032).
+
+| Checked | Result |
+|---|---|
+| `app.field_media` row | written, kind `parcel`, `location_outcome = captured`, `location_mocked = false` |
+| `app.stored_object` row | `image/jpeg`, 27 908 bytes, namespace `field-media`, SHA-256 **computed from the bytes read back** |
+| Provenance regime | `LIVE_OPERATIONAL` — a real capture on a real campaign, not a simulation |
+| Key layout | `t/{tenantId}/p/{projectId}/field-media/{objectId}` — six segments, **no filename**, verified over all 22 stored objects |
+| The workspace | the parcel's *Fotografías* tab lists it with type, time, location and size |
+| *Abrir* | 303 → presigned R2 GET → **200**, filename supplied by `Content-Disposition` (ADR-034) |
+
+**The browser gap (TD-150).** An upload started from *Documentos* fails at the CORS preflight:
+`OPTIONS` answers **403** because the bucket has no rule for `https://eia-staging.syntavera.dev`.
+The product's behaviour is right — it reports `uploadTransferFailed`, **not** `storageUnavailable`,
+and writes no version row, so there is no record pointing at a file that is not there. React
+Native issues no preflight, which is why the handset path works and the browser path does not.
 
 ## 4. What must never be done here
 
