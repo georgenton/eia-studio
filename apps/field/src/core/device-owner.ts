@@ -56,3 +56,18 @@ export function decideDeviceOwner(input: {
   if (!hasPendingWork(pending)) return { kind: "clearable" };
   return { kind: "blocked", total: countPendingWork(pending) };
 }
+
+/**
+ * The session's technician, when the client has resolved one.
+ *
+ * Here rather than in `App.tsx` because the screen is no longer the only reader: the store asks
+ * it too, to tell the synchronisation engine whose work it is allowed to move. Two parsings of
+ * one session is two chances to disagree about who is signed in.
+ */
+export function sessionUserId(session: unknown): string | null {
+  if (typeof session !== "object" || session === null) return null;
+  const user = (session as { user?: unknown }).user;
+  if (typeof user !== "object" || user === null) return null;
+  const id = (user as { id?: unknown }).id;
+  return typeof id === "string" && id !== "" ? id : null;
+}

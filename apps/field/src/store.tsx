@@ -28,6 +28,8 @@ import {
   type LocalInvitationRow,
 } from "./db/repo-v4";
 import { EMPTY_PENDING, type PendingWorkSummary } from "./core/project-switch";
+import { sessionUserId } from "./core/device-owner";
+import { authClient } from "./auth/client";
 import { fieldPacksFromWorkPack } from "./core/pack-upgrade";
 import {
   discoverProjects,
@@ -215,19 +217,29 @@ export function FieldProvider({ children }: { children: ReactNode }) {
    * button, the pull-to-refresh spinner — and that is all it is for now.
    */
   const syncingRef = useRef(false);
+  /*
+   * Whose session is driving this run.
+   *
+   * Read here, beside the engine call, rather than taken from the screen: the owner gate in
+   * `App.tsx` decides which screen to render, and the automatic synchronisation is an effect that
+   * has already run by then. `synchronise` refuses a run whose session does not match the
+   * technician the local pack was downloaded for, and this is where it is told which that is.
+   */
+  const { data: session } = authClient.useSession();
+  const signedInUserId = sessionUserId(session);
   const sync = useCallback(async () => {
     if (!db || syncingRef.current) return;
     syncingRef.current = true;
     setSyncing(true);
     try {
-      const outcome = await synchronise(db);
+      const outcome = await synchronise(db, signedInUserId);
       setLastOutcome(outcome);
       await refresh();
     } finally {
       syncingRef.current = false;
       setSyncing(false);
     }
-  }, [db, refresh]);
+  }, [db, refresh, signedInUserId]);
 
   const discover = useCallback(async () => {
     if (!db) return { ok: false as const, message: "la base local no está abierta" };

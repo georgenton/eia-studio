@@ -154,6 +154,21 @@ export async function applyAssignments(
   } | null,
 ): Promise<void> {
   for (const assignment of assignments) {
+    /*
+     * The fallback to the stored pack is for **insert only**, and the update branch takes the
+     * caller's raw values rather than `excluded`.
+     *
+     * That distinction is the whole defect. `excluded` holds what the VALUES clause produced,
+     * and VALUES has already substituted `field_pack` row 1 for an unnamed instrument — so
+     * `coalesce(excluded.campaign_id, …)` could never see "the caller said nothing", and a
+     * second write with no instrument overwrote a correct campaign B with campaign A. The row
+     * then survived a close and a reopen, and a technician opened the wrong sheet.
+     *
+     * Reading the raw parameter again gives the update branch the one fact it needs: *did the
+     * caller name an instrument?* No means keep what the row already has. The pack fallback
+     * stays last, so a row carrying nothing — a device upgraded from the single-campaign
+     * protocol — still ends up with something rather than a null nobody can open.
+     */
     await db.runAsync(
       `insert into local_assignment
          (id, parcel_code, sector_label, chainage_label, side, server_status, open_visit_id,
@@ -165,10 +180,11 @@ export async function applyAssignments(
                coalesce(?, (select survey_version_id from field_pack where id = 1)),
                ?)
        on conflict(id) do update set
-         campaign_id = coalesce(excluded.campaign_id, local_assignment.campaign_id),
+         campaign_id = coalesce(?, local_assignment.campaign_id, excluded.campaign_id),
          survey_version_id =
-           coalesce(excluded.survey_version_id, local_assignment.survey_version_id),
-         instrument_name = coalesce(excluded.instrument_name, local_assignment.instrument_name),
+           coalesce(?, local_assignment.survey_version_id, excluded.survey_version_id),
+         instrument_name =
+           coalesce(?, local_assignment.instrument_name, excluded.instrument_name),
          parcel_code = excluded.parcel_code, sector_label = excluded.sector_label,
          chainage_label = excluded.chainage_label, side = excluded.side,
          server_status = excluded.server_status, open_visit_id = excluded.open_visit_id,
@@ -191,6 +207,11 @@ export async function applyAssignments(
       assignment.correction?.correctsAssignmentId ?? null,
       assignment.correction?.reason ?? null,
       assignment.correction?.requestedAt ?? null,
+      instrument?.campaignId ?? null,
+      instrument?.surveyVersionId ?? null,
+      instrument?.instrumentName ?? null,
+      // Again, for the update branch — deliberately the **raw** values, not the ones the insert
+      // branch already defaulted. See the comment above the statement.
       instrument?.campaignId ?? null,
       instrument?.surveyVersionId ?? null,
       instrument?.instrumentName ?? null,

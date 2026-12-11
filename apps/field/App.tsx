@@ -4,7 +4,7 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { authClient } from "./src/auth/client";
-import { decideDeviceOwner } from "./src/core/device-owner";
+import { decideDeviceOwner, sessionUserId } from "./src/core/device-owner";
 import { countPendingWork, retryableNow } from "./src/core/project-switch";
 import { AssignmentScreen } from "./src/screens/assignment";
 import { InvitationDeliveryScreen } from "./src/screens/invitation-delivery";
@@ -57,15 +57,6 @@ function Root() {
       <Routed session={session} sessionPending={isPending} />
     </LocaleGate>
   );
-}
-
-/** The session's technician, when the client has resolved one. */
-function sessionUserId(session: unknown): string | null {
-  if (typeof session !== "object" || session === null) return null;
-  const user = (session as { user?: unknown }).user;
-  if (typeof user !== "object" || user === null) return null;
-  const id = (user as { id?: unknown }).id;
-  return typeof id === "string" && id !== "" ? id : null;
 }
 
 function Routed({ session, sessionPending }: { session: unknown; sessionPending: boolean }) {

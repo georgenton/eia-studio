@@ -21,7 +21,6 @@ import {
   withholdClosuresForUndeliveredMedia,
 } from "../core/outbox-policy";
 import {
-  applyAssignments,
   applyResult,
   assignmentsHoldingMedia,
   countPending,
@@ -37,7 +36,6 @@ import {
 import { decideProjectSwitch, type PendingKind } from "../core/project-switch";
 import { changedWorks, heldWorks, reconcileWorks } from "../core/work-reconcile";
 import {
-  applyInvitations,
   ensureWorkPack,
   listInvitations,
   replaceActiveProject,
@@ -128,7 +126,41 @@ async function noteWithheld(db: SQLite.SQLiteDatabase, count: number): Promise<v
   await recordSyncError(db, "media", `${count} orden(es) en espera de la fotografía de su visita`);
 }
 
-export async function synchronise(db: SQLite.SQLiteDatabase): Promise<SyncOutcome> {
+/**
+ * Whose work may this run move?
+ *
+ * The owner check lived only in `App.tsx`, between the session gate and the screens, and that was
+ * one layer short. The automatic synchronisation is an **effect**, and an effect runs before the
+ * render decides which screen to show — so a second technician signing in on a colleague's phone,
+ * with connectivity returning, started a run that pushed the **first** technician's queued
+ * commands under the **second** one's session. The server would have refused them, each one as a
+ * row that is not the caller's (SECURITY §10b), and the refusals would have come back and marked
+ * a day of somebody's field work failed. Nothing crossed a tenant boundary; the damage would have
+ * been to the person whose work it was.
+ *
+ * So the engine asks too, from the database rather than from a screen's state, and refuses before
+ * a single command is read. `null` refuses as well: a session still resolving is not a licence to
+ * send somebody's interviews, and the run is retried a second later at no cost.
+ */
+function ownerRefusal(packOwnerUserId: string, sessionUserId: string | null): string | null {
+  if (sessionUserId === null) {
+    return "La sesión todavía no está resuelta. No se envió nada; se reintentará enseguida.";
+  }
+  if (sessionUserId === packOwnerUserId) return null;
+  return (
+    "Este teléfono guarda el trabajo de otro técnico. No se envió, descargó ni modificó nada: " +
+    "debe iniciar sesión quien lo capturó y sincronizar, o cerrar sesión desde su cuenta."
+  );
+}
+
+export async function synchronise(
+  db: SQLite.SQLiteDatabase,
+  /**
+   * The signed-in technician. Required rather than optional, so that adding a caller is a
+   * compile error instead of a silent hole — which is what the optional version would have been.
+   */
+  sessionUserId: string | null,
+): Promise<SyncOutcome> {
   /*
    * The active project is the **v4** one, and `ensureWorkPack` is what makes that true on a
    * handset that was in the field when the application was updated: it converts the v3 pack it
@@ -152,6 +184,26 @@ export async function synchronise(db: SQLite.SQLiteDatabase): Promise<SyncOutcom
       mediaHeldForVisit: 0,
     };
   }
+  const refusal = ownerRefusal(pack.technician.userId, sessionUserId);
+  if (refusal !== null) {
+    return {
+      pushed: 0,
+      settled: 0,
+      conflicts: 0,
+      // What the device is holding is reported honestly; it is simply not this caller's to move.
+      pendingAfter: await countPending(db),
+      pulled: false,
+      error: refusal,
+      mediaUploaded: 0,
+      mediaPending: await countPendingMedia(db),
+      evidenceUploaded: 0,
+      deliveriesQueued: 0,
+      evidenceReleased: 0,
+      withheldForMedia: 0,
+      mediaHeldForVisit: 0,
+    };
+  }
+
   const scope = {
     tenantSlug: pack.project.tenantSlug,
     projectSlug: pack.project.projectSlug,
@@ -366,51 +418,41 @@ export async function synchronise(db: SQLite.SQLiteDatabase): Promise<SyncOutcom
       knownInvitationIds: known.map((invitation) => invitation.id),
     });
 
-    await applyInvitations(db, changes.socializationWork.invitations, changes.revokedInvitationIds);
-    /*
-     * One list of assignments across every instrument, written once: `applyAssignments`
-     * reconciles against what it is given, so calling it per instrument would make each call
-     * treat the other instruments' rows as absent.
-     */
     const changed = changedWorks(changes);
     const reconciled = reconcileWorks(held, changed);
-    if (changed.length > 0) {
-      await applyAssignments(db, [...reconciled.assignments], changes.revokedAssignmentIds);
-    }
 
     /*
-     * The stored pack is rewritten from what the pull said, so the offline window is the
-     * server's renewed one and — when `surveyChanges` is null — **no closed campaign is left
-     * standing as current work**. `saveWorkPack` clears `field_pack` in that case; a device that
-     * kept it would show a technician a campaign nobody is running.
-     */
-    /*
-     * The stored pack is rewritten per instrument, matched by **survey version** rather than by
-     * position. A list zipped by index would hand one campaign another campaign's assignments
-     * the first time the server returned them in a different order, which is the kind of mistake
-     * nobody notices until a technician is looking at the wrong sheet.
+     * **Definitions before data.** This block used to write the pull's assignments first and
+     * fetch the questionnaires afterwards, and the two mistakes compounded.
      *
-     * An instrument the pull no longer mentions is dropped: its campaign is closed, and a device
-     * that kept it would show a technician work nobody is running.
-     */
-    /*
-     * A version the pull names and this device does not hold is a **new questionnaire**, and the
-     * pull cannot deliver one: it carries `surveyVersionId` and assignments, deliberately, because
-     * a questionnaire is large and unchanged between pulls. So the pack is fetched again.
+     * The write was flat — one `applyAssignments` over every instrument's assignments with no
+     * instrument named — and the local writer fills an unnamed campaign and version from
+     * `field_pack` row 1. So an assignment belonging to the second campaign was stored as the
+     * **first** one's, and the row survived a close and a reopen: a technician opened *Precio
+     * comercial* and was handed another sheet entirely. An independent review reproduced it.
      *
-     * This is what makes a third instrument opened by coordination *appear* on a phone that is
-     * already set up, without reinstalling and without erasing anything. Without it the
-     * assignments arrived and had no sheet behind them.
+     * And the fetch that would have made the row correct came after, over the network, so losing
+     * signal in between left exactly that state behind — while the run still reported itself
+     * synchronised, because `pulled` was set regardless of whether the download had succeeded.
+     *
+     * Both are gone. The definitions are resolved first; a pull that cannot resolve them changes
+     * nothing locally and **fails**, so the screen says so instead of claiming to be up to date.
+     * Then one coherent snapshot is written by `saveWorkPack`, which stamps each assignment with
+     * its own campaign and version and does it inside a single SQLite transaction. No request is
+     * awaited while that transaction is open, and no assignment is ever written without its
+     * instrument: a missing definition is a reason to stop, never to substitute the first one.
      */
     if (reconciled.needsDefinitions) {
       const response = await downloadWorkPack(scope);
-      if (response.kind === "pack") {
-        await saveWorkPack(db, response.pack, "download");
-        await setCursor(db, response.pack.cursor);
-        pulled = true;
+      if (response.kind !== "pack") {
+        throw new Error(
+          "La sincronización trajo trabajo de un cuestionario que este teléfono todavía no " +
+            "tiene, y no se pudo descargar. No se modificó nada; se reintentará con señal.",
+        );
       }
-    }
-    if (!reconciled.needsDefinitions || !pulled) {
+      await saveWorkPack(db, response.pack, "download");
+      await setCursor(db, response.pack.cursor);
+    } else {
       await saveWorkPack(
         db,
         {

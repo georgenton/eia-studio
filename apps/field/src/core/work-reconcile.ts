@@ -26,8 +26,16 @@ import type { PackSurveyWork, PullSurveyChanges, WorkPack } from "@eia/field-syn
 export interface WorkReconciliation {
   /** The instruments this device should hold after the pull, in the order it held them. */
   readonly works: ReadonlyArray<PackSurveyWork>;
-  /** Every assignment across every instrument, which is the unit the local writer takes. */
-  readonly assignments: ReadonlyArray<PackSurveyWork["assignments"][number]>;
+  /*
+   * There is deliberately **no flat list of assignments here.**
+   *
+   * There was one, and the engine wrote it in a single call with no instrument named, so the
+   * local writer filled the campaign and version from the stored pack's first row and an
+   * assignment of the second campaign became the first one's. A technician opened one sheet and
+   * was handed another. The unit that may be written is a *work* — assignments together with the
+   * campaign and version they belong to — and keeping the flattened one available for
+   * convenience is keeping the mistake available.
+   */
   /** The pull named a questionnaire this device does not have; fetch the pack. */
   readonly needsDefinitions: boolean;
 }
@@ -69,7 +77,6 @@ export function reconcileWorks(
 
   return {
     works,
-    assignments: changed.flatMap((work) => work.assignments),
     needsDefinitions: changed.some((work) => !heldVersions.has(work.surveyVersionId)),
   };
 }

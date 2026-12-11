@@ -88,7 +88,8 @@ describe("reconciling three instruments", () => {
       ["b1"],
       ["c1", "c2"],
     ]);
-    expect(result.assignments.map((a) => a.id)).toEqual(["a1", "a2", "b1", "c1", "c2"]);
+    // Deliberately asserted per work rather than over a flattened list: the flattened one was
+    // removed, because writing it was how an assignment lost the instrument it belongs to.
     expect(result.needsDefinitions).toBe(false);
   });
 
