@@ -239,10 +239,10 @@ describe("a device that was in the field when the application was updated", () =
 });
 
 describe("the local database upgrades forward", () => {
-  it("adds migrations 4 to 10, and drops nothing a handset is holding", () => {
-    expect(LOCAL_SCHEMA_VERSION).toBe(10);
+  it("adds migrations 4 to 11, and drops nothing a handset is holding", () => {
+    expect(LOCAL_SCHEMA_VERSION).toBe(11);
     const upgrade = pendingMigrations(3);
-    expect(upgrade.map((m) => m.version)).toEqual([4, 5, 6, 7, 8, 9, 10]);
+    expect(upgrade.map((m) => m.version)).toEqual([4, 5, 6, 7, 8, 9, 10, 11]);
     const sql = upgrade
       .flatMap((m) => m.statements)
       .join("\n")
@@ -276,6 +276,20 @@ describe("the local database upgrades forward", () => {
     expect(sql).toContain("alter table local_assignment add column survey_version_id");
     expect(sql).toContain("alter table local_assignment add column instrument_name");
     expect(sql).toContain("where campaign_id is null");
+    /*
+     * 11 adds the interview that has no predio (migración 0066), as three tables of its own.
+     *
+     * Tables rather than nullable columns on `local_assignment`, so the parcel queries cannot
+     * reach a loose capture: `assignmentsHoldingMedia` must not see a loose photograph and
+     * `applyAssignments` must not be able to revoke an interview nobody handed out. It also adds
+     * what the technician typed, beside the interpreted answer, on **both** kinds of answer.
+     */
+    expect(sql).toContain("create table if not exists local_loose_capture");
+    expect(sql).toContain("create table if not exists local_loose_answer");
+    expect(sql).toContain("create table if not exists local_loose_media");
+    expect(sql).toContain("alter table local_answer add column edit_text");
+    expect(sql).toContain("alter table local_survey add column edit_seq");
+    expect(sql).toContain("alter table local_survey add column draft_queued_seq");
   });
 
   it("and every migration is still forward-only, from 1", () => {

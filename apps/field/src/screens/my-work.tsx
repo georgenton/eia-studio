@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, TextInput, View } from "react-native";
 
+import { looseCopy } from "../core/loose-copy";
 import { countPendingWork } from "../core/project-switch";
 import { downloadProject } from "../sync/engine";
-import { useT } from "../i18n";
+import { useLocaleState, useT } from "../i18n";
 import { useField } from "../store";
 import { theme } from "../theme";
 import { Body, Button, Card, Chip, Heading, Label, Notice, Screen, Title } from "../ui";
 import type { LocalAssignmentRow } from "../db/repo";
 import type { LocalInvitationRow } from "../db/repo-v4";
+import type { LooseCaptureRow } from "../db/loose-repo";
 
 /**
  * The visible rows, in the order they came, grouped by the sheet each is for.
@@ -45,12 +47,18 @@ export function MyWorkScreen({
   onOpen,
   onOpenInvitation,
   onChooseProject,
+  onNewLooseCapture,
+  onOpenLooseCapture,
 }: {
   onOpen: (assignmentId: string) => void;
   onOpenInvitation: (invitationId: string) => void;
   onChooseProject: () => void;
+  onNewLooseCapture: () => void;
+  onOpenLooseCapture: (captureId: string) => void;
 }) {
   const t = useT();
+  const { locale } = useLocaleState();
+  const copy = looseCopy(locale);
   const {
     workPack,
     pack,
@@ -63,6 +71,10 @@ export function MyWorkScreen({
     refresh,
     db,
     offlineState,
+    looseCaptures,
+    looseWork,
+    syncPause,
+    resumeSync,
   } = useField();
   /*
    * What the chip counts.
@@ -142,6 +154,23 @@ export function MyWorkScreen({
           <Notice text={t("mobile.offlineExpiring")} tone="warn" />
         ) : null}
 
+        {/*
+         * Synchronisation has stopped and a retry cannot help: say which cause it is, and offer
+         * the one action that can. Until this existed a 401 retried for ever behind a count that
+         * would not go down (`core/outbox-policy.ts`). Every draft and every photograph is kept.
+         */}
+        {syncPause !== null ? (
+          <Card>
+            <Notice
+              text={
+                syncPause === "reauthenticate" ? copy.pausedReauthenticate : copy.pausedUploadLink
+              }
+              tone="warn"
+            />
+            <Button label={copy.resumeSync} onPress={() => void resumeSync()} tone="secondary" />
+          </Card>
+        ) : null}
+
         {message ? <Notice text={message} tone="ok" /> : null}
 
         <TextInput
@@ -198,6 +227,52 @@ export function MyWorkScreen({
             </View>
           ))
         )}
+
+        {/*
+         * ## Encuestas sueltas — a list of its own, and never a merged one
+         *
+         * Separate from *Mis predios* because they are a different kind of thing: nobody handed
+         * them out, nothing can revoke them, and they survive every pack refresh.
+         *
+         * **Two interviews of the same form are two rows.** They are told apart by their folio and
+         * by the reference the technician typed, and they are never deduplicated by a coincidence
+         * of words or of position — two households at one assembly write the same place name, and
+         * merging them would throw an interview away.
+         */}
+        <Label>{copy.sectionTitle}</Label>
+        {looseCaptures.length === 0 ? (
+          <Card>
+            <Heading>{copy.sectionEmpty}</Heading>
+            <Body muted>{copy.sectionEmptyBody}</Body>
+          </Card>
+        ) : (
+          looseCaptures
+            .filter(
+              (capture) =>
+                needle === "" ||
+                capture.folio.toLowerCase().includes(needle) ||
+                (capture.context.placeReference ?? "").toLowerCase().includes(needle) ||
+                (capture.context.communityLabel ?? "").toLowerCase().includes(needle),
+            )
+            .map((capture) => (
+              <LooseRow
+                capture={capture}
+                copy={copy}
+                key={capture.id}
+                onOpen={onOpenLooseCapture}
+              />
+            ))
+        )}
+        <Button
+          /*
+           * Offered only when the device can actually name a questionnaire to open. A build that
+           * would have to guess must not offer to start an interview against nothing.
+           */
+          disabled={looseWork === null || looseWork.surveys.length === 0}
+          label={copy.newCapture}
+          onPress={onNewLooseCapture}
+          tone="secondary"
+        />
 
         <Label>{t("mobile.invitations")}</Label>
         {visibleInvitations.length === 0 ? (
@@ -351,3 +426,54 @@ const styles = StyleSheet.create({
   },
   actions: { gap: theme.space.sm, marginTop: theme.space.md },
 });
+
+/**
+ * One loose interview, identified the only two ways it can honestly be identified.
+ *
+ * **The folio and the reference the technician wrote.** No person's name appears here: an
+ * interview is identified by where it happened, never by who answered — and `local_loose_capture`
+ * has nowhere to put a respondent even if a screen wanted one.
+ *
+ * The photograph count is on the row because *did my two photographs attach to A and not to B?*
+ * is the question the owner's own test asks, and answering it should not require opening anything.
+ */
+function LooseRow({
+  capture,
+  copy,
+  onOpen,
+}: {
+  capture: LooseCaptureRow;
+  copy: ReturnType<typeof looseCopy>;
+  onOpen: (captureId: string) => void;
+}) {
+  // A **label for** the stored state, never the stored value (ADR-025, invariant 13). The key is
+  // derived from the enum so a state the database can hold and the screen cannot name does not
+  // compile.
+  const stateLabel = copy[`state${capture.state}`];
+  return (
+    <Card onPress={() => onOpen(capture.id)}>
+      <Heading>{capture.folio}</Heading>
+      <Body muted>{capture.context.placeReference ?? copy.noReference}</Body>
+      <Body muted>
+        {[capture.instrumentName, capture.context.communityLabel].filter(Boolean).join(" · ")}
+      </Body>
+      <View style={styles.chips}>
+        <Chip
+          text={stateLabel}
+          tone={
+            capture.state === "SYNCED"
+              ? "ok"
+              : capture.state === "CONFLICT" || capture.state === "SYNC_ERROR"
+                ? "crit"
+                : "warn"
+          }
+        />
+        {capture.photographs > 0 ? (
+          <Chip text={`${capture.photographs} ${copy.photographCount}`} tone="ok" />
+        ) : null}
+        {/* The regime is a label for a stored value, never the stored value itself (ADR-025). */}
+        <Chip text={copy.declaredRegime} tone="warn" />
+      </View>
+    </Card>
+  );
+}

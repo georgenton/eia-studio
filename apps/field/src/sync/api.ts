@@ -207,11 +207,24 @@ export async function downloadWorkPack(input: {
     await post("/api/field/v4/pack", {
       ...input,
       // What this build can read. `multiInstrument` is why a project running three delivered
-      // sheets puts all three on the phone rather than only the first (migración 0065).
-      supports: { controls: true, multiInstrument: true },
+      // sheets puts all three on the phone rather than only the first (migración 0065);
+      // `looseCapture` is why it also carries the questionnaires that may be answered with no
+      // predio at all (migración 0066). A server that predates either key ignores it, so an
+      // installed older build and an older server both keep behaving exactly as they did.
+      supports: SUPPORTS,
     }),
   );
 }
+
+/**
+ * What this build of EIA Field can read, declared in one place.
+ *
+ * It is one constant and not two literals because the pack and the pull **must agree**: the pack
+ * honoured `multiInstrument` and sent three instruments while the pull had no way to ask for them,
+ * so every ordinary update after the first download answered about one campaign only and a device
+ * holding three stopped hearing about two of them. One object, two call sites, no drift.
+ */
+const SUPPORTS = { controls: true, multiInstrument: true, looseCapture: true } as const;
 
 export async function pullWork(input: WorkPullRequest): Promise<WorkPullResponse> {
   // Parsed on the way **out** as well, against the same schema the route parses it with: a
@@ -220,9 +233,10 @@ export async function pullWork(input: WorkPullRequest): Promise<WorkPullResponse
     await post(
       "/api/field/v4/pull",
       workPullRequestSchema.parse({
-        // The same declaration the pack request makes. Without it the server answers about the
-        // first instrument only, and a device holding three stops hearing about two of them.
-        supports: { controls: true, multiInstrument: true },
+        // The same declaration the pack request makes, through the same constant. Without it the
+        // server answers about the first instrument only, and a device holding three stops hearing
+        // about two of them.
+        supports: SUPPORTS,
         ...input,
       }),
     ),

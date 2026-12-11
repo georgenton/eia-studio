@@ -393,21 +393,46 @@ export async function upsertSurvey(
   );
 }
 
+/**
+ * Write one answer, **and the characters the technician typed for it**.
+ *
+ * ## The audited defect
+ *
+ * `editText` did not exist. `screens/survey.tsx` kept what was typed in React state and this
+ * function persisted the *interpreted* answer, so a reopen read back the reading and not the
+ * writing: `"1,23.5"` and `"-"` — neither of which `parseWrittenNumber` can read — came back
+ * **blank**, and `"15,"` came back `"15"`. The first two lose the correction the person was about
+ * to make; the third quietly changes what they wrote into something else.
+ *
+ * `null` when the control produced the answer directly — a switch, an option, a calendar — and a
+ * string when a person typed it. Stored even when the text cannot be read as a number, because
+ * that is the case it exists for, and an incomplete draft is never refused over it.
+ */
 export async function saveAnswer(
   db: SQLite.SQLiteDatabase,
   surveyId: string,
   questionCode: string,
   answer: WireAnswer,
+  editText: string | null = null,
 ): Promise<void> {
   await db.runAsync(
-    `insert into local_answer (survey_id, question_code, answer_json, updated_at)
-     values (?, ?, ?, ?)
+    `insert into local_answer (survey_id, question_code, answer_json, edit_text, updated_at)
+     values (?, ?, ?, ?, ?)
      on conflict(survey_id, question_code) do update set
-       answer_json = excluded.answer_json, updated_at = excluded.updated_at`,
+       answer_json = excluded.answer_json, edit_text = excluded.edit_text,
+       updated_at = excluded.updated_at`,
     surveyId,
     questionCode,
     JSON.stringify(answer),
+    editText,
     nowIso(),
+  );
+  // The counter the draft guard reads. One extra UPDATE on a primary key per keystroke, in
+  // exchange for a question about change that a clock cannot answer wrongly.
+  await db.runAsync(
+    "update local_survey set edit_seq = edit_seq + 1, updated_at = ? where id = ?",
+    nowIso(),
+    surveyId,
   );
 }
 
@@ -415,13 +440,80 @@ export async function readAnswers(
   db: SQLite.SQLiteDatabase,
   surveyId: string,
 ): Promise<Record<string, WireAnswer>> {
-  const rows = await db.getAllAsync<{ question_code: string; answer_json: string }>(
-    "select question_code, answer_json from local_answer where survey_id = ?",
+  return (await readAnswerEntries(db, surveyId)).answers;
+}
+
+export interface StoredAnswers {
+  readonly answers: Record<string, WireAnswer>;
+  /** Restored **exactly**, trailing separator and lone minus sign included. */
+  readonly editTexts: Record<string, string>;
+}
+
+/**
+ * The answers and what was typed for them, which is what a reopen has to restore.
+ *
+ * A second reader rather than a changed `readAnswers`, so every existing caller keeps the shape it
+ * was written against and only the screen that needs the characters asks for them.
+ */
+export async function readAnswerEntries(
+  db: SQLite.SQLiteDatabase,
+  surveyId: string,
+): Promise<StoredAnswers> {
+  const rows = await db.getAllAsync<{
+    question_code: string;
+    answer_json: string;
+    edit_text: string | null;
+  }>(
+    "select question_code, answer_json, edit_text from local_answer where survey_id = ?",
     surveyId,
   );
   const answers: Record<string, WireAnswer> = {};
-  for (const row of rows) answers[row.question_code] = JSON.parse(row.answer_json) as WireAnswer;
-  return answers;
+  const editTexts: Record<string, string> = {};
+  for (const row of rows) {
+    answers[row.question_code] = JSON.parse(row.answer_json) as WireAnswer;
+    if (row.edit_text !== null) editTexts[row.question_code] = row.edit_text;
+  }
+  return { answers, editTexts };
+}
+
+/**
+ * Is there anything for *Guardar borrador* to deliver for this survey?
+ *
+ * The same rule, and the same recorded defect, as `looseDraftNeedsQueueing` in `loose-repo.ts`:
+ * `saveDraft` enqueued a command on every press with no guard, so pressing it four times produced
+ * four identical deliveries — and a count that goes up when somebody is being careful. A press
+ * delivers unless a draft is already waiting **and** nothing has been edited since it was queued.
+ */
+export async function surveyDraftNeedsQueueing(
+  db: SQLite.SQLiteDatabase,
+  surveyId: string,
+): Promise<boolean> {
+  const waiting = await db.getFirstAsync<{ n: number }>(
+    `select count(*) as n from sync_outbox
+      where state = 'PENDING' and entity_kind = 'survey' and entity_local_id = ?
+        and command_type = 'survey.upsert_draft'`,
+    surveyId,
+  );
+  if ((waiting?.n ?? 0) === 0) return true;
+
+  const row = await db.getFirstAsync<{ edit_seq: number; draft_queued_seq: number }>(
+    "select edit_seq, draft_queued_seq from local_survey where id = ?",
+    surveyId,
+  );
+  // Strictly greater means an answer was written after the draft was queued — exactly, with no
+  // clock. A row the query could not find is sent, which is the safe direction.
+  return row === null ? true : row.edit_seq > row.draft_queued_seq;
+}
+
+export async function markSurveyDraftQueued(
+  db: SQLite.SQLiteDatabase,
+  surveyId: string,
+): Promise<void> {
+  await db.runAsync(
+    "update local_survey set draft_queued_seq = edit_seq, updated_at = ? where id = ?",
+    nowIso(),
+    surveyId,
+  );
 }
 
 export async function setSurveyState(
@@ -491,7 +583,16 @@ export async function enqueue(
   db: SQLite.SQLiteDatabase,
   input: {
     command: SyncCommand | { commandId: string; type: string };
-    entityKind: "visit" | "survey" | "media" | "delivery";
+    /**
+     * `loose` and `loose-media` are two more members, and no second queue.
+     *
+     * A loose capture's commands share the outbox for the reason a delivery does: minted once,
+     * retried by the same rules, settled by the same answers, and they must not overtake anything.
+     * The kinds are **separate** from `survey` and `media` because the settlement path is
+     * different — `applyResult` writes visit and instance ids onto rows a loose capture does not
+     * have — and because `assignmentsHoldingMedia` must not see a loose photograph.
+     */
+    entityKind: "visit" | "survey" | "media" | "delivery" | "loose" | "loose-media";
     entityLocalId: string;
   },
 ): Promise<void> {

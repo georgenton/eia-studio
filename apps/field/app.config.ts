@@ -99,7 +99,13 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     //
     // Mismo paquete y mismo certificado que la 12 instalada, así que es una **actualización**:
     // conserva la base cifrada, los borradores, la bandeja de salida y las fotografías.
-    versionCode: 15,
+    //
+    // 16: una entrevista sin predio, su folio, sus fotografías y el trabajo sin conexión antes de
+    // que exista cartografía (migración local 11, protocolo de sincronización 4 con la sección
+    // `looseWork`). Sube también porque el texto numérico de un borrador pasa a guardarse tal como
+    // se escribió, y porque un 401 deja de reintentarse en bucle: dos arreglos que cambian lo que
+    // el teléfono conserva, no sólo lo que muestra (11 dic 2026).
+    versionCode: 16,
   },
   production: {
     applicationId: "ec.eiastudio.field.prod",

@@ -18,20 +18,26 @@ import { withResolvedVisitId } from "../core/commands";
 import {
   dispositionFor,
   dispositionForTransportFailure,
+  SYNC_PAUSE_REASONS,
   withholdClosuresForUndeliveredMedia,
+  type PushFailure,
+  type SyncPauseReason,
 } from "../core/outbox-policy";
+import { looseScopesAwaitingSync, summariseLoosePending } from "../db/loose-repo";
 import {
   applyResult,
   assignmentsHoldingMedia,
   countPending,
   countPendingMedia,
   pendingCommands,
+  readMeta,
   recordAttempt,
   recordSyncError,
   saveFieldPack,
   setCursor,
   settleCommand,
   supersedeResolvedCommands,
+  writeMeta,
 } from "../db/repo";
 import { decideProjectSwitch, type PendingKind } from "../core/project-switch";
 import { changedWorks, heldWorks, reconcileWorks } from "../core/work-reconcile";
@@ -58,7 +64,18 @@ import {
   sweepAcknowledgedEvidence,
   uploadPendingEvidence,
 } from "./deliveries";
+import {
+  acknowledgeLooseMedia,
+  settleLooseCommand,
+  sweepUploadedLooseMedia,
+  uploadPendingLooseMedia,
+} from "./loose";
 import { acknowledgeMedia, appVersion, sweepUploadedMedia, uploadPendingMedia } from "./media";
+
+/** Loose photographs the server has not acknowledged a row for; the honest half of a count. */
+async function countPendingLooseMedia(db: SQLite.SQLiteDatabase): Promise<number> {
+  return (await summariseLoosePending(db)).media;
+}
 
 /**
  * One synchronisation, start to finish.
@@ -109,7 +126,36 @@ export interface SyncOutcome {
    * waited **without saying so** (ADR-032, `mediaHoldReason`).
    */
   readonly mediaHeldForVisit: number;
+  /** Photographs of loose interviews whose bytes reached the provider in this run. */
+  readonly looseMediaUploaded: number;
+  /** Photographs of loose interviews the server has not acknowledged a row for. */
+  readonly looseMediaPending: number;
+  /**
+   * Why automatic synchronisation has stopped, when it has.
+   *
+   * `null` is the ordinary case. A value here means a retry cannot help and a person must act —
+   * sign in again, most often — and the screens read it rather than showing a count that will
+   * never reach zero (`core/outbox-policy.ts`).
+   */
+  readonly pausedReason: SyncPauseReason | null;
 }
+
+/** Every field zero and nothing paused: the shape an early return has to produce. */
+const NOTHING_HAPPENED = {
+  pushed: 0,
+  settled: 0,
+  conflicts: 0,
+  pulled: false,
+  error: null,
+  mediaUploaded: 0,
+  evidenceUploaded: 0,
+  deliveriesQueued: 0,
+  evidenceReleased: 0,
+  withheldForMedia: 0,
+  mediaHeldForVisit: 0,
+  looseMediaUploaded: 0,
+  pausedReason: null,
+} as const;
 
 /**
  * How many times one synchronisation may advance the queue.
@@ -168,39 +214,32 @@ export async function synchronise(
    */
   const pack = await ensureWorkPack(db);
   if (!pack) {
-    return {
-      pushed: 0,
-      settled: 0,
-      conflicts: 0,
-      pendingAfter: 0,
-      pulled: false,
-      error: null,
-      mediaUploaded: 0,
-      mediaPending: 0,
-      evidenceUploaded: 0,
-      deliveriesQueued: 0,
-      evidenceReleased: 0,
-      withheldForMedia: 0,
-      mediaHeldForVisit: 0,
-    };
+    /*
+     * ## No pack is not "nothing to do"
+     *
+     * This branch used to return an all-zero `SyncOutcome`: no push, and `pendingAfter: 0`. With
+     * no pack that was *almost* true — every other local entity reads its tenant and project from
+     * `work_pack`, so there was no request to make — but the zero was reported as a **count**, and
+     * the chip that reads it said *Todo sincronizado* on a phone holding work. A count a
+     * technician is asked to trust must not be a placeholder for "I could not look".
+     *
+     * A loose capture makes it plainly false as well. It belongs to no assignment, nothing may
+     * delete it, and it carries its own scope on its own row (`looseScopesAwaitingSync`) — so it
+     * is deliverable on a device whose pack was replaced by a project switch, or which never
+     * downloaded one, and leaving it unsent because *the parcel half* has no pack would be losing
+     * a day of interviews to an unrelated absence.
+     */
+    return synchroniseLooseOnly(db, sessionUserId);
   }
   const refusal = ownerRefusal(pack.technician.userId, sessionUserId);
   if (refusal !== null) {
     return {
-      pushed: 0,
-      settled: 0,
-      conflicts: 0,
+      ...NOTHING_HAPPENED,
       // What the device is holding is reported honestly; it is simply not this caller's to move.
       pendingAfter: await countPending(db),
-      pulled: false,
       error: refusal,
-      mediaUploaded: 0,
       mediaPending: await countPendingMedia(db),
-      evidenceUploaded: 0,
-      deliveriesQueued: 0,
-      evidenceReleased: 0,
-      withheldForMedia: 0,
-      mediaHeldForVisit: 0,
+      looseMediaPending: await countPendingLooseMedia(db),
     };
   }
 
@@ -220,6 +259,9 @@ export async function synchronise(
   let deliveriesQueued = 0;
   let withheldForMedia = 0;
   let mediaHeldForVisit = 0;
+  let looseMediaUploaded = 0;
+  let looseMediaPendingAfter = await countPendingLooseMedia(db);
+  let pausedReason: SyncPauseReason | null = null;
 
   /*
    * ## Why the push is a loop
@@ -271,6 +313,16 @@ export async function synchronise(
       await recordSyncError(db, "evidence", `${deliveries.repaired} entrega(s) reencoladas`);
     }
     deliveriesQueued += deliveries.queued;
+
+    /*
+     * And the loose half, in the same window and the same order: bytes to the provider, the id
+     * back, and only then a command. A folio's photograph has no visit, so nothing about it is
+     * held by the visit-closing rule below — the thing it waits for is its own upload.
+     */
+    const looseMedia = await uploadPendingLooseMedia(db, scope, appVersion());
+    if (looseMedia.error) await recordSyncError(db, "loose-media", looseMedia.error);
+    looseMediaUploaded += looseMedia.uploaded;
+    looseMediaPendingAfter = looseMedia.pendingAfter;
 
     /*
      * A visit must not be closed while this device is still holding a photograph of it.
@@ -326,7 +378,21 @@ export async function synchronise(
             conflictReason: result.conflictReason,
             message: result.message,
           });
-        } else {
+        } else if (entry.row.entityKind === "loose") {
+          /*
+           * A loose capture settles through its own handler, for the same reason a delivery does:
+           * `applyResult` writes visit and instance ids onto survey rows, and a loose capture has
+           * neither. Both then share the outbox disposition below, because what the queue does
+           * with an answer is one rule.
+           */
+          await settleLooseCommand(db, {
+            commandType: entry.row.commandType,
+            captureId: entry.row.entityLocalId,
+            outcome: result.outcome,
+            conflictReason: result.conflictReason,
+            message: result.message,
+          });
+        } else if (entry.row.entityKind !== "loose-media") {
           await applyResult(db, entry.row, narrowToV3Result(result));
         }
 
@@ -336,6 +402,19 @@ export async function synchronise(
           settled += 1;
           // The only thing that releases a local file. Not the PUT, not the finalize: the server
           // saying the row exists (ADR-032).
+          /*
+           * The only thing that releases a loose photograph's file, and it is the acknowledgement
+           * of the **row** rather than the PUT or the finalize — `mayDeleteLocalFile`'s rule, the
+           * same predicate the parcel sweep asks (ADR-032).
+           */
+          if (entry.row.entityKind === "loose-media") {
+            await acknowledgeLooseMedia(db, entry.row.entityLocalId);
+            await supersedeResolvedCommands(db, {
+              entityKind: "loose-media",
+              entityLocalId: entry.row.entityLocalId,
+              byCommandId: entry.command.commandId,
+            });
+          }
           if (entry.row.entityKind === "media") {
             await acknowledgeMedia(db, entry.row.entityLocalId);
             /*
@@ -362,33 +441,51 @@ export async function synchronise(
       }
       await setCursor(db, response.cursor);
     } catch (cause) {
-      // Transport: the commands stay queued, untouched, and are tried again. Anything the server
-      // answered with a status is recorded but also left queued, because a 5xx is not a decision.
-      const detail =
-        cause instanceof TransportError || cause instanceof ServerError
-          ? cause.message
-          : "error desconocido";
-      const retry = dispositionForTransportFailure(detail);
-      error = retry.kind === "retry" ? retry.message : detail;
+      /*
+       * ## The push did not come back with decisions — but *which* failure was it?
+       *
+       * Every outcome here used to be a retry, because `dispositionForTransportFailure` returned
+       * one unconditionally and this `catch` routes a `TransportError` and a `ServerError` through
+       * it alike. So a **401** — an expired or revoked session — was handled as a lost signal: the
+       * commands stayed `PENDING`, the automatic trigger fired again the moment anything changed,
+       * and the device retried a request that could never succeed for as long as somebody held it.
+       *
+       * The four causes are now told apart (`core/outbox-policy.ts`) because they ask different
+       * things of the technician: sign in again, wait for a fresh upload link, find a signal, or
+       * nothing at all. In every one of them the commands **stay queued**, untouched, with their
+       * drafts and their photographs — the classification decides whether to keep *trying*, never
+       * whether to keep the work.
+       */
+      const failure = pushFailureOf(cause);
+      const detail = failure.detail;
+      const disposition = dispositionForTransportFailure(failure);
+      error = disposition.message;
+      if (disposition.kind === "paused") {
+        pausedReason = disposition.reason;
+        // Written down, so the automatic trigger stops rather than the technician watching a
+        // count that cannot move. A manual press clears it and tries anyway.
+        await pauseAutomaticSync(db, disposition.reason);
+      }
       // Only what was actually sent. A withheld command was never attempted, and counting an
       // attempt against it would walk it up the backoff for somebody else's failure.
       for (const entry of queue) await recordAttempt(db, entry.seq, detail);
       await recordSyncError(db, "push", detail);
       if (withheldForMedia > 0) await noteWithheld(db, withheldForMedia);
       return {
-        pushed: 0,
+        ...NOTHING_HAPPENED,
         settled,
         conflicts,
         pendingAfter: await countPending(db),
-        pulled: false,
         error,
         mediaUploaded,
         mediaPending: mediaPendingAfter,
         evidenceUploaded,
         deliveriesQueued,
-        evidenceReleased: 0,
         withheldForMedia,
         mediaHeldForVisit,
+        looseMediaUploaded,
+        looseMediaPending: looseMediaPendingAfter,
+        pausedReason,
       };
     }
   }
@@ -476,7 +573,15 @@ export async function synchronise(
 
   // Last, and only for files the server acknowledged in this run or an earlier one.
   await sweepUploadedMedia(db);
+  await sweepUploadedLooseMedia(db);
   const swept = await sweepAcknowledgedEvidence(db);
+
+  /*
+   * A run that reached the server clears the pause: whatever had stopped the automatic attempts
+   * is no longer stopping them. Cleared here rather than at the first successful request because
+   * *this* is the point at which the whole exchange is known to have worked.
+   */
+  if (pausedReason === null) await resumeAutomaticSync(db);
 
   return {
     pushed,
@@ -492,7 +597,183 @@ export async function synchronise(
     evidenceReleased: swept.released,
     withheldForMedia,
     mediaHeldForVisit,
+    looseMediaUploaded,
+    looseMediaPending: await countPendingLooseMedia(db),
+    pausedReason,
   };
+}
+
+/**
+ * What a thrown push actually was, in the two shapes the policy classifies.
+ *
+ * `ServerError` carries the status, which is the whole point: it is what distinguishes a session
+ * that has been withdrawn from a service that is briefly unwell. Anything that is neither a
+ * transport nor a server error is treated as no response — the conservative reading, because a
+ * device that does not know what happened must keep its work and ask again.
+ */
+function pushFailureOf(cause: unknown): PushFailure {
+  if (cause instanceof ServerError) {
+    return { kind: "status", status: cause.status, detail: cause.message };
+  }
+  if (cause instanceof TransportError) return { kind: "no_response", detail: cause.message };
+  return { kind: "no_response", detail: "error desconocido" };
+}
+
+/**
+ * Synchronise a device that holds **loose work and no pack**.
+ *
+ * The scope comes from the captures themselves rather than from `work_pack`, which is what makes
+ * this possible at all: a loose interview records the tenant, the project and the technician it was
+ * opened under, so it stays deliverable after a project switch replaced the pack and on a device
+ * that never downloaded one.
+ *
+ * There is no pull, and that is correct rather than a shortcut: a pull reconciles assignments and
+ * invitations, and this device holds neither. The owner check is the same check — read from the
+ * capture's own `technician_user_id` — so a second technician signing in on a colleague's phone
+ * still cannot push the first one's interviews.
+ */
+async function synchroniseLooseOnly(
+  db: SQLite.SQLiteDatabase,
+  sessionUserId: string | null,
+): Promise<SyncOutcome> {
+  const scopes = await looseScopesAwaitingSync(db);
+  const held = {
+    ...NOTHING_HAPPENED,
+    // Honest even when nothing can be sent. The zero this replaced is what told a technician
+    // *Todo sincronizado* about a phone that was holding a day of interviews.
+    pendingAfter: await countPending(db),
+    mediaPending: await countPendingMedia(db),
+    looseMediaPending: await countPendingLooseMedia(db),
+  };
+  const scope = scopes[0];
+  if (scope === undefined) return held;
+
+  const refusal = ownerRefusal(scope.technicianUserId, sessionUserId);
+  if (refusal !== null) return { ...held, error: refusal };
+
+  let pushed = 0;
+  let settled = 0;
+  let conflicts = 0;
+  let looseMediaUploaded = 0;
+  let pausedReason: SyncPauseReason | null = null;
+  let error: string | null = null;
+
+  const media = await uploadPendingLooseMedia(db, scope, appVersion());
+  if (media.error) await recordSyncError(db, "loose-media", media.error);
+  looseMediaUploaded = media.uploaded;
+
+  const queue = (await pendingCommands(db, SYNC_PUSH_LIMIT)).filter(
+    (row) => row.entityKind === "loose" || row.entityKind === "loose-media",
+  );
+  if (queue.length > 0) {
+    try {
+      const response = await pushWorkCommands({
+        tenantSlug: scope.tenantSlug,
+        projectSlug: scope.projectSlug,
+        commands: queue.map((row) => row.command),
+      });
+      pushed = queue.length;
+      const byId = new Map(response.results.map((result) => [result.commandId, result]));
+      for (const row of queue) {
+        const result = byId.get(row.commandId);
+        if (!result) continue;
+        if (row.entityKind === "loose") {
+          await settleLooseCommand(db, {
+            commandType: row.commandType,
+            captureId: row.entityLocalId,
+            outcome: result.outcome,
+            conflictReason: result.conflictReason,
+            message: result.message,
+          });
+        }
+        const disposition = dispositionFor(narrowToV3Result(result));
+        if (disposition.kind === "done") {
+          await settleCommand(db, row.seq, "DONE", null);
+          settled += 1;
+          if (row.entityKind === "loose-media") await acknowledgeLooseMedia(db, row.entityLocalId);
+        } else if (disposition.kind === "conflict") {
+          await settleCommand(db, row.seq, "CONFLICT", disposition.message);
+          await recordSyncError(db, "conflict", disposition.message);
+          conflicts += 1;
+        } else {
+          await settleCommand(db, row.seq, "FAILED", disposition.message);
+          await recordSyncError(db, "rejected", disposition.message);
+        }
+      }
+      await setCursor(db, response.cursor);
+    } catch (cause) {
+      const failure = pushFailureOf(cause);
+      const disposition = dispositionForTransportFailure(failure);
+      error = disposition.message;
+      if (disposition.kind === "paused") {
+        pausedReason = disposition.reason;
+        await pauseAutomaticSync(db, disposition.reason);
+      }
+      for (const row of queue) await recordAttempt(db, row.seq, failure.detail);
+      await recordSyncError(db, "push", failure.detail);
+    }
+  }
+
+  await sweepUploadedLooseMedia(db);
+  if (pausedReason === null && (pushed > 0 || looseMediaUploaded > 0)) {
+    await resumeAutomaticSync(db);
+  }
+
+  return {
+    ...NOTHING_HAPPENED,
+    pushed,
+    settled,
+    conflicts,
+    pendingAfter: await countPending(db),
+    error,
+    mediaPending: await countPendingMedia(db),
+    looseMediaUploaded,
+    looseMediaPending: await countPendingLooseMedia(db),
+    pausedReason,
+  };
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Pausing the automatic trigger
+ * ------------------------------------------------------------------------------------------ */
+
+const PAUSE_KEY = "sync_paused_reason";
+
+/**
+ * Stop the automatic attempts, in the local database rather than in memory.
+ *
+ * It has to survive a relaunch: a session revoked while the technician was in a valley is still
+ * revoked when they reopen the application, and a flag held in React state would restart the loop
+ * the moment they did. `mobile_meta` is where the device's own facts live.
+ */
+async function pauseAutomaticSync(
+  db: SQLite.SQLiteDatabase,
+  reason: SyncPauseReason,
+): Promise<void> {
+  await writeMeta(db, PAUSE_KEY, reason);
+}
+
+async function resumeAutomaticSync(db: SQLite.SQLiteDatabase): Promise<void> {
+  await writeMeta(db, PAUSE_KEY, "");
+}
+
+/** Why automatic synchronisation is stopped, or `null` when it is not. */
+export async function readSyncPause(db: SQLite.SQLiteDatabase): Promise<SyncPauseReason | null> {
+  const stored = await readMeta(db, PAUSE_KEY);
+  if (stored === null || stored === "") return null;
+  return (SYNC_PAUSE_REASONS as ReadonlyArray<string>).includes(stored)
+    ? (stored as SyncPauseReason)
+    : null;
+}
+
+/**
+ * Let the automatic attempts start again, at the technician's say-so.
+ *
+ * Offered beside the sentence that explains the pause. It clears the flag and nothing else: no
+ * draft, no photograph and no queued command is touched, which is the promise the pause makes.
+ */
+export async function clearSyncPause(db: SQLite.SQLiteDatabase): Promise<void> {
+  await resumeAutomaticSync(db);
 }
 
 /**

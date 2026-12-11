@@ -15,6 +15,7 @@ import {
   type WorkPackOrigin,
 } from "../core/pack-upgrade";
 import type { PendingWorkSummary } from "../core/project-switch";
+import { summariseLoosePending } from "./loose-repo";
 import { applyAssignments, readPack } from "./repo";
 
 /**
@@ -810,13 +811,30 @@ export async function summarisePendingWork(db: SQLite.SQLiteDatabase): Promise<P
     const row = await db.getFirstAsync<{ n: number }>(sql);
     return row?.n ?? 0;
   };
+  /*
+   * Loose work is counted into the **existing** kinds, and that is a decision rather than a
+   * shortcut (`db/loose-repo.ts`, `summariseLoosePending`).
+   *
+   * `unsyncedSurveys` already means *surveys captured locally and not yet on the server* and a
+   * loose capture is one; `pendingMedia` already means *photographs whose file has not been
+   * released* and a loose photograph is one. Two new kinds would need two new labels, and a
+   * technician reading *1 ficha sin enviar · 1 encuesta suelta sin enviar* reads one fact twice.
+   *
+   * The consequence is the one that matters: the chip, the badge, Ajustes, the sign-out refusal
+   * and the project-switch block all count loose work without learning a new word — while
+   * `retryableNow` still counts only `outboxPending + pendingMedia + pendingEvidence`, so a loose
+   * draft nobody submitted is held and shown and never starts a request.
+   */
+  const loose = await summariseLoosePending(db);
   return {
     outboxPending: await one("select count(*) as n from sync_outbox where state = 'PENDING'"),
     outboxFailed: await one("select count(*) as n from sync_outbox where state = 'FAILED'"),
-    unsyncedSurveys: await one(
-      "select count(*) as n from local_survey where state not in ('SYNCED', 'NOT_STARTED')",
-    ),
-    pendingMedia: await one("select count(*) as n from local_media where state <> 'UPLOADED'"),
+    unsyncedSurveys:
+      (await one(
+        "select count(*) as n from local_survey where state not in ('SYNCED', 'NOT_STARTED')",
+      )) + loose.unsent,
+    pendingMedia:
+      (await one("select count(*) as n from local_media where state <> 'UPLOADED'")) + loose.media,
     unsettledDeliveries: await one(
       "select count(*) as n from local_delivery_attempt where state <> 'SYNCED'",
     ),
@@ -851,6 +869,11 @@ export async function replaceActiveProject(
    * What is **not** deleted: `mobile_meta`, the outbox, captured surveys, media and delivery
    * attempts. The guard has already proved none of them is pending; deleting them here as well
    * would mean this function, rather than the guard, deciding that somebody's work was safe.
+   *
+   * And **not** the loose tables, which is why they are tables of their own (migración 0066). An
+   * interview that has no predio belongs to no assignment and nothing handed it out, so there is
+   * nothing about changing road that could revoke one — it carries its own tenant and project and
+   * stays deliverable. There is deliberately no `delete from local_loose_capture` to forget.
    */
   await db.withTransactionAsync(async () => {
     await db.runAsync("delete from local_invitation");
