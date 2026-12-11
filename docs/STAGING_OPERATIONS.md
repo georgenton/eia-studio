@@ -19,7 +19,7 @@ out, and §0 records what it found.
 | `pnpm test:staging` | **DONE — 99 passed, 8 files**, including 8 new Wave 3 assertions against the real database | same |
 | Object storage activated on staging | **DONE 11 Dec 2026** — Cloudflare R2 `syntavera-eia-staging`, provisioned by the owner (TD-090) | — |
 | Media smoke test on staging | **DONE 11 Dec 2026** — a photograph captured on an Android handset reached the bucket and the workspace serves it back; the key carries no filename (§3a) | — |
-| Document smoke test on staging | **BLOCKED** — the bucket has no CORS rule for the staging origin, so a browser's preflight answers 403 and the PUT never happens (TD-150). The device channel is unaffected | — |
+| Document smoke test on staging | **DONE, 11 Dec 2026.** A synthetic PDF uploaded from *Documentos* became v1, the worker extracted it to 1 page and 1 passage, a corrected file became v2 with v1's passage intact, and the download returned the same bytes. The CORS rule existed but named the Coolify service hostname instead of the public one (TD-150). |
 
 Facts about staging, recorded so the next operator does not have to rediscover them:
 
@@ -120,7 +120,7 @@ to run against anything without the marker, but the separation is the point.
 ## 3. Object storage (TD-090 — resolved for staging, 11 Dec 2026)
 
 Staging has a bucket: Cloudflare R2 `syntavera-eia-staging`. It was verified **functionally**, not by
-reading configuration — see §3a. A browser still cannot upload to it (TD-150). The variables are:
+reading configuration — see §3a. A browser can now upload to it as well: TD-150 is closed and §3b records what it actually was. The variables are:
 
 ```
 STORAGE_PROVIDER=s3
@@ -167,11 +167,40 @@ never when the PUT returns 200 (ADR-032).
 | The workspace | the parcel's *Fotografías* tab lists it with type, time, location and size |
 | *Abrir* | 303 → presigned R2 GET → **200**, filename supplied by `Content-Disposition` (ADR-034) |
 
-**The browser gap (TD-150).** An upload started from *Documentos* fails at the CORS preflight:
-`OPTIONS` answers **403** because the bucket has no rule for `https://eia-staging.syntavera.dev`.
-The product's behaviour is right — it reports `uploadTransferFailed`, **not** `storageUnavailable`,
-and writes no version row, so there is no record pointing at a file that is not there. React
-Native issues no preflight, which is why the handset path works and the browser path does not.
+### 3b. The browser gap, and what it actually was (TD-150, closed 11 Dec 2026)
+
+An upload started from *Documentos* used to fail at the CORS preflight. The first reading of it was
+wrong in a way worth keeping: the bucket was described as having **no** CORS rule. It had one, and
+its single allowed origin was `https://vih786wuduzmldekoq3zdies.syntavera.dev` — the **Coolify
+service hostname**, not the public name a browser sends. At the preflight a rule that does not match
+and a rule that does not exist give the same 403, and only reading the dashboard told them apart.
+
+The product's behaviour throughout was right: it reported `uploadTransferFailed`, **not**
+`storageUnavailable`, and wrote no version row, so nothing ever pointed at a file that was not
+there. React Native issues no preflight, which is why the handset path worked all along.
+
+The fix added the public origin and changed nothing else — methods, headers, `ExposeHeaders: ETag`
+and `MaxAgeSeconds: 3600` are byte-identical, no rule was removed, no wildcard was used, and the
+bucket still has no custom domain and no public development URL. The previous policy is kept
+privately outside the repository so it can be restored exactly.
+
+**GET was deliberately not added.** The download is a navigation to a 303, which a browser does not
+preflight; only a cross-origin `fetch()` of that link fails, and that is an artificial flow rather
+than the product's. A permission widened to make a test pass is a permission nobody asked for.
+
+| Check | Result |
+|---|---|
+| `OPTIONS` with `Origin: https://eia-staging.syntavera.dev` | **204**, origin echoed, `Allow-Methods: PUT`, `Allow-Headers: content-type`, `Max-Age: 3600` |
+| `OPTIONS` with an unlisted origin (negative control) | **403** |
+| Upload a synthetic PDF from *Documentos* | *Cargado como versión v1* |
+| Extraction by the separate worker | **READY · 1 page · 1 passage**, "Texto extraído de un PDF" |
+| Upload a corrected file to the same document | *Cargado como versión v2*, listed as **v2 de 2**; v1 keeps its passage |
+| Stored SHA-256 of both versions | equal to the local files — and computed by the server from the bytes read back, never from what the client declared |
+| Storage keys | six segments, no filename, no extension; the name kept on the row |
+| *Descargar original* | 303 → presigned GET → **200**, filename only on `Content-Disposition` |
+| The downloaded file | byte-identical to the original |
+| Download without `documents.read` (`GIS_SPECIALIST` holds none) | **404** |
+| Download with no session | **404** — the same answer, so it confirms nothing |
 
 ## 4. What must never be done here
 
