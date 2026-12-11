@@ -439,3 +439,172 @@ function requireProject(ctx: RequestContext): string {
   if (ctx.projectId === null) throw new NotFound("this action needs a project context");
   return ctx.projectId;
 }
+
+/* ---------------------------------------------------------------------------------------------
+ * A photograph of an interview that has no destination yet (migration 0068)
+ * ------------------------------------------------------------------------------------------ */
+
+export interface DeclaredLooseMedia {
+  readonly mediaId: string;
+  /** True when this photograph was already here: a retry replays, it does not duplicate. */
+  readonly alreadyDeclared: boolean;
+}
+
+export interface LooseMediaDeclaration {
+  readonly captureId: string;
+  readonly localId: string;
+  readonly storedObjectId: string;
+  readonly kind: FieldMediaKind;
+  readonly capturedAt: string;
+  readonly note: string | null;
+  readonly location: {
+    readonly longitude: number;
+    readonly latitude: number;
+    readonly accuracyM?: number | null;
+    /** The fix's own moment, which `wireLocationSchema` carries under this name. */
+    readonly capturedAt: string;
+  } | null;
+  readonly locationOutcome?: string | null;
+  readonly locationMocked?: boolean | null;
+  readonly locationSource?: string | null;
+}
+
+/**
+ * A photograph hangs from the folio, and that is the whole point of it (ADR-032, migration 0068).
+ *
+ * The sibling above files evidence of a **visit**. This one cannot and must not: a photograph taken
+ * at an assembly convened before the cartography arrived is not evidence that anybody went to a
+ * parcel, and the database says so — `field_media_single_anchor` admits the visit-and-assignment
+ * pair or the folio, never both and never neither. So there is no field here to put a visit in, and
+ * no query written for the parcel ficha can reach this row by accident.
+ *
+ * Everything else is deliberately identical to its sibling, because the risks are: the bytes were
+ * already verified by the upload path, the object must be this project's and this caller's and in
+ * the `field-media` namespace, `localId` deduplicates twice — once by lookup for the ordinary
+ * retry, once by a partial unique index for the race a single-row lookup cannot see — and nothing
+ * here reads an image.
+ *
+ * The local file is released by the **server acknowledging this row**, never by the PUT returning
+ * 200 (`mayDeleteLocalFile`). A photograph whose bytes are stored but whose row is not written is a
+ * photograph nobody can find.
+ */
+export async function declareLooseMedia(
+  db: Database,
+  ctx: RequestContext,
+  input: LooseMediaDeclaration,
+): Promise<DeclaredLooseMedia> {
+  requireCapability(ctx, "field.surveys");
+  requirePermission(ctx, "media.upload");
+  const projectId = requireProject(ctx);
+
+  return withFieldContext(db, ctx, async (tx) => {
+    /*
+     * The capture must be the caller's own. `field_loose_capture`'s select policy already admits
+     * anyone with `field.responses.read`, so this is the narrowing that matters: reading a loose
+     * interview and filing evidence into it are different acts, and only its author does the second
+     * — the same asymmetry `field_media`'s insert policy makes (SECURITY.md §10e.1).
+     */
+    const [capture] = await tx
+      .select({
+        id: fieldSchema.fieldLooseCapture.id,
+        capturedBy: fieldSchema.fieldLooseCapture.capturedByUserId,
+        provenanceId: fieldSchema.fieldLooseCapture.provenanceId,
+      })
+      .from(fieldSchema.fieldLooseCapture)
+      .where(
+        and(
+          eq(fieldSchema.fieldLooseCapture.id, input.captureId),
+          eq(fieldSchema.fieldLooseCapture.projectId, projectId),
+        ),
+      );
+    // 404 rather than a denial, for the reason every field route gives: a distinguishable error
+    // would confirm the row exists, which is what somebody editing identifiers wants to learn.
+    if (!capture || capture.capturedBy !== ctx.userId) throw new NotFound("no such loose capture");
+
+    const [existing] = await tx
+      .select({ id: fieldSchema.fieldMedia.id })
+      .from(fieldSchema.fieldMedia)
+      .where(
+        and(
+          eq(fieldSchema.fieldMedia.looseCaptureId, capture.id),
+          eq(fieldSchema.fieldMedia.localId, input.localId),
+        ),
+      );
+    if (existing) return { mediaId: existing.id, alreadyDeclared: true };
+
+    const [object] = await tx
+      .select({
+        id: storageSchema.storedObject.id,
+        namespace: storageSchema.storedObject.namespace,
+        uploadedByUserId: storageSchema.storedObject.uploadedByUserId,
+      })
+      .from(storageSchema.storedObject)
+      .where(
+        and(
+          eq(storageSchema.storedObject.id, input.storedObjectId),
+          eq(storageSchema.storedObject.projectId, projectId),
+        ),
+      );
+    if (!object) throw new NotFound("no such uploaded file in this project");
+    if (object.namespace !== "field-media") {
+      throw new InvalidInput("that file was uploaded as a document, not as field media");
+    }
+    if (object.uploadedByUserId !== ctx.userId) {
+      throw new InvalidInput("that file was uploaded by another person");
+    }
+
+    const counted = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(fieldSchema.fieldMedia)
+      .where(eq(fieldSchema.fieldMedia.looseCaptureId, capture.id));
+    assertVisitMediaWithinLimit(Number(counted[0]?.count ?? 0));
+
+    const mediaId = randomUUID();
+    await tx.insert(fieldSchema.fieldMedia).values({
+      id: mediaId,
+      tenantId: ctx.tenantId,
+      projectId,
+      // No visit and no assignment. The CHECK would refuse the row if either were set.
+      visitId: null,
+      assignmentId: null,
+      looseCaptureId: capture.id,
+      capturedByUserId: ctx.userId,
+      localId: input.localId,
+      storedObjectId: object.id,
+      kind: input.kind,
+      capturedAt: new Date(input.capturedAt),
+      note: input.note,
+      location:
+        input.location === null
+          ? null
+          : sql`ST_SetSRID(ST_MakePoint(${input.location.longitude}, ${input.location.latitude}), 4326)`,
+      locationAccuracyM:
+        input.location?.accuracyM == null ? null : String(input.location.accuracyM),
+      locatedAt: input.location === null ? null : new Date(input.location.capturedAt),
+      locationOutcome: (input.locationOutcome ?? null) as never,
+      locationMocked: input.locationMocked ?? null,
+      locationSource: input.locationSource ?? null,
+      /*
+       * The folio's own provenance record, reused rather than minted again. The photograph and the
+       * answers it accompanies are one act of capture under one regime, and two records would let
+       * them disagree about whether this interview is a simulation.
+       */
+      provenanceId: capture.provenanceId,
+    });
+
+    await recordAudit(
+      tx,
+      { tenantId: ctx.tenantId, projectId },
+      { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
+      {
+        action: "field.media.declared",
+        objectKind: "field_media",
+        objectId: mediaId,
+        // The folio and the kind. Never the note and never the coordinates.
+        details: { looseCaptureId: capture.id, kind: input.kind },
+      },
+    );
+
+    return { mediaId, alreadyDeclared: false };
+  });
+}

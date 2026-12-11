@@ -31,6 +31,8 @@ const requestSchema = z
         controls: z.boolean().optional(),
         /** This client can read more than one current instrument (migration 0065). */
         multiInstrument: z.boolean().optional(),
+        /** This client can answer a questionnaire with no assignment behind it (0066). */
+        looseCapture: z.boolean().optional(),
       })
       .strict()
       .optional(),

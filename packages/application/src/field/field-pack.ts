@@ -236,55 +236,69 @@ export async function readActiveSurveyWorks(
           versionLabel: campaign.version_label,
           templateName: campaign.template_name,
           status: "PUBLISHED",
-          questions: questions.map((question) => ({
-            code: question.code,
-            ordinal: question.ordinal,
-            type: question.type,
-            prompt: question.prompt,
-            helpText: question.helpText,
-            required: question.required,
-            sensitivity: question.sensitivity,
-            section: question.section,
-            options: question.options.map((option) => ({
-              code: option.code,
-              label: option.label,
-              ordinal: option.ordinal,
-            })),
-            translations: Object.fromEntries(
-              Object.entries(question.translations).map(([locale, translated]) => [
-                locale,
-                {
-                  prompt: translated.prompt,
-                  helpText: translated.helpText,
-                  section: translated.section,
-                  options: question.optionTranslations[locale] ?? {},
-                },
-              ]),
-            ),
-            /*
-             * What the sheet asks for beyond the type, to a client that said it can read it.
-             *
-             * Spread rather than set to `null`, because `null` is itself a key an older schema has
-             * never seen: the object a pre-ADR-042 device receives must have no such property at
-             * all. `usesTerritory` reads `catalog` back off these questions to decide whether the
-             * territorial catalogue travels, so omitting them here would also silently leave a
-             * cascade with nothing to cascade over — which is exactly the bug this spread fixes.
-             */
-            ...(options.supports?.controls === true
-              ? {
-                  constraints: question.constraints,
-                  appliesWhen: question.appliesWhen,
-                  catalog: question.catalog,
-                  countsAsEvaluation: question.countsAsEvaluation,
-                }
-              : {}),
-          })),
+          questions: packQuestions(questions, options.supports?.controls === true),
         },
       },
       assignments: [...assignments],
     });
   }
   return { works, activeCampaigns: campaigns.length };
+}
+
+/**
+ * A questionnaire's questions in the pack's shape — **one** implementation.
+ *
+ * Extracted when a loose capture needed the same definition without a campaign behind it
+ * (migration 0066). Copying it would have been a second mapping of the same fact, and this file
+ * already says what that costs: the copy that drifts is found on a phone in a valley.
+ */
+export function packQuestions(
+  questions: Awaited<ReturnType<typeof loadSurveyQuestions>>,
+  wantsControls: boolean,
+) {
+  return questions.map((question) => ({
+    code: question.code,
+    ordinal: question.ordinal,
+    type: question.type,
+    prompt: question.prompt,
+    helpText: question.helpText,
+    required: question.required,
+    sensitivity: question.sensitivity,
+    section: question.section,
+    options: question.options.map((option) => ({
+      code: option.code,
+      label: option.label,
+      ordinal: option.ordinal,
+    })),
+    translations: Object.fromEntries(
+      Object.entries(question.translations).map(([locale, translated]) => [
+        locale,
+        {
+          prompt: translated.prompt,
+          helpText: translated.helpText,
+          section: translated.section,
+          options: question.optionTranslations[locale] ?? {},
+        },
+      ]),
+    ),
+    /*
+     * What the sheet asks for beyond the type, to a client that said it can read it.
+     *
+     * Spread rather than set to `null`, because `null` is itself a key an older schema has
+     * never seen: the object a pre-ADR-042 device receives must have no such property at
+     * all. `usesTerritory` reads `catalog` back off these questions to decide whether the
+     * territorial catalogue travels, so omitting them here would also silently leave a
+     * cascade with nothing to cascade over — which is exactly the bug this spread fixes.
+     */
+    ...(wantsControls
+      ? {
+          constraints: question.constraints,
+          appliesWhen: question.appliesWhen,
+          catalog: question.catalog,
+          countsAsEvaluation: question.countsAsEvaluation,
+        }
+      : {}),
+  }));
 }
 
 async function readProject(

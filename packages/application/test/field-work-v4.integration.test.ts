@@ -262,7 +262,16 @@ describe("a project with invitations and no campaign", () => {
     const x = scope.projects.find((p) => p.projectSlug === w.projectX.slug);
     expect(x).toBeDefined();
     expect(x?.work).toContain("socialization");
-    expect(x?.work).not.toContain("survey");
+    /*
+     * It also reports survey work now, and that is a change of fact rather than a weakened
+     * assertion. Until migration 0066 "survey work" meant *an assignment against an active
+     * campaign*, and this technician has none — hence the original `not.toContain`. A loose
+     * interview needs no campaign and no assignment, so in a project with a published
+     * questionnaire this person genuinely can answer one, which is precisely the case the
+     * assembly-before-the-cartography scenario is about. Asserting the old absence would now be
+     * asserting that the device must not be told about work it can actually do.
+     */
+    expect(x?.work).toContain("survey");
   });
 
   it("16 · and produces a valid, operable pack with no survey half at all", async () => {
