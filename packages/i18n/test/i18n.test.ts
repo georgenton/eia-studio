@@ -18,6 +18,8 @@ import {
   LAYER_PROVENANCE_LEGENDS,
   LOCAL_MEDIA_STATES,
   LOCATION_OUTCOMES,
+  looseCaptureLinkKinds,
+  looseCaptureLinkStates,
   MEDIA_HOLD_REASONS,
   PARCEL_SIDES,
   QUESTION_SENSITIVITY,
@@ -257,6 +259,11 @@ const RENDERED_VALUES: ReadonlyArray<[string, ReadonlyArray<string>]> = [
   // Why a photograph is still on the phone (ADR-032). A reason with no word would be a chip
   // reading `awaiting_visit` on a technician's screen, which is invariant 13's failure exactly.
   ["mediaHold", MEDIA_HOLD_REASONS],
+  // Where an interview captured before its destination existed stands (migration 0066). A state
+  // with no word would render `LINKED_TO_ROAD` on a coordinator's screen, and `UNLINKED` would
+  // read as a failure rather than as the queue this product put there on purpose.
+  ["looseLinkState", looseCaptureLinkStates],
+  ["looseLinkKind", looseCaptureLinkKinds],
 ];
 
 describe("the words for stored values", () => {

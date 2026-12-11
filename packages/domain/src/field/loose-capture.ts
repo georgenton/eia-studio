@@ -176,8 +176,13 @@ export type LooseCaptureLinkRequest = z.infer<typeof looseCaptureLinkRequestSche
  *
  * `UNLINKED` is a legitimate resting state, not an error: an interview nobody has placed yet is
  * waiting for cartography, and the inbox exists to show exactly those.
+ *
+ * The three are a list rather than a bare union because the inbox surface has to **iterate** them
+ * — a filter offers one row per state — and a second hand-written copy of the same three strings
+ * is exactly how a surface ends up offering a state the domain no longer has.
  */
-export type LooseCaptureLinkState = "UNLINKED" | "LINKED_TO_ROAD" | "LINKED_TO_PARCEL";
+export const looseCaptureLinkStates = ["UNLINKED", "LINKED_TO_ROAD", "LINKED_TO_PARCEL"] as const;
+export type LooseCaptureLinkState = (typeof looseCaptureLinkStates)[number];
 
 export function readLinkState(
   links: ReadonlyArray<{ linkKind: LooseCaptureLinkKind; isPrimary: boolean }>,
