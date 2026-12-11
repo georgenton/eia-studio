@@ -42,6 +42,15 @@ export interface LocalAssignmentRow {
   readonly campaignId: string | null;
   readonly surveyVersionId: string | null;
   readonly instrumentName: string | null;
+  /**
+   * What the server actually said about this sheet, in its own words.
+   *
+   * `conflictReason` is a closed vocabulary with a translated label for each member; a refusal
+   * is free Spanish text the server wrote for this case — *ya fue enviada desde otro
+   * dispositivo*, *el técnico ya no tiene esta asignación*. A technician reading *no se pudo
+   * enviar* learns nothing and has nothing to do about it.
+   */
+  readonly lastMessage: string | null;
   /** Local survey state, joined; `NOT_STARTED` when no local survey row exists yet. */
   readonly surveyState: LocalSurveyState;
   readonly localSurveyId: string | null;
@@ -255,12 +264,13 @@ export async function listAssignments(
     campaign_id: string | null;
     survey_version_id: string | null;
     instrument_name: string | null;
+    last_message: string | null;
   }>(
     `select a.id, a.parcel_code, a.sector_label, a.chainage_label, a.side, a.server_status,
             a.open_visit_id, a.instance_id, a.instance_status, a.revoked_at, a.conflict_reason,
             a.corrects_assignment_id, a.correction_reason, a.correction_requested_at,
             a.campaign_id, a.survey_version_id, a.instrument_name,
-            s.state as survey_state, s.id as survey_id, v.id as visit_id
+            s.state as survey_state, s.id as survey_id, s.last_message, v.id as visit_id
        from local_assignment a
        left join local_survey s on s.assignment_id = a.id
        left join local_visit v on v.assignment_id = a.id and v.status = 'IN_PROGRESS'
@@ -278,6 +288,7 @@ export async function listAssignments(
     instanceStatus: row.instance_status,
     revokedAt: row.revoked_at,
     conflictReason: row.conflict_reason,
+    lastMessage: row.last_message,
     correctsAssignmentId: row.corrects_assignment_id,
     correctionReason: row.correction_reason,
     correctionRequestedAt: row.correction_requested_at,

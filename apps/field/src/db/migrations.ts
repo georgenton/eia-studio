@@ -449,6 +449,52 @@ export const LOCAL_MIGRATIONS: ReadonlyArray<LocalMigration> = [
     name: "survey_last_message",
     statements: [`alter table local_survey add column last_message text`],
   },
+  {
+    /*
+     * The repair for phones that were already told a lie.
+     *
+     * Before version 9 a draft the server accepted drove the survey to `SYNCED` — a terminal
+     * state — so the `survey.submit` that was *rejected* afterwards could not move it. Those
+     * handsets are sitting on a sheet that says *sincronizada* over answers the server never
+     * stored, and updating the application does not by itself undo what the old code wrote.
+     *
+     * The contradiction is exact and local: a survey marked delivered while its own submission
+     * is sitting in the outbox FAILED or CONFLICT. A submission that failed cannot have
+     * delivered anything, so the row is wrong and can be said to be wrong without asking the
+     * server. That precision is the whole point — **only** these rows move:
+     *
+     *   - a survey genuinely delivered has no failed submit and is not touched, which is why
+     *     this is not `update local_survey set state = …` over everything marked SYNCED;
+     *   - the answers are not read, rewritten or cleared. `SYNC_ERROR` keeps them, keeps the
+     *     sheet editable and counts it as pending again, which is what a technician needs;
+     *   - the outbox row stays exactly as it is. The rejected receipt and the server's words are
+     *     the evidence of what happened and are not this migration's to tidy away;
+     *   - `last_message` is filled only where it is empty, so a reason the server gave survives.
+     *
+     * The next synchronisation settles it properly: the submission is sent again, and if the
+     * server refuses it again the technician is told why, on the sheet, with the answers intact.
+     */
+    version: 10,
+    name: "repair_surveys_marked_delivered_by_an_accepted_draft",
+    statements: [
+      `update local_survey
+          set state = 'SYNC_ERROR',
+              synced_at = null,
+              last_message = coalesce(
+                last_message,
+                'Esta ficha figuraba como enviada, pero el servidor no llegó a aceptarla. ' ||
+                'Tus respuestas están intactas: revísalas y vuelve a enviarla.'
+              )
+        where state = 'SYNCED'
+          and exists (
+            select 1 from sync_outbox o
+             where o.entity_kind = 'survey'
+               and o.entity_local_id = local_survey.id
+               and o.command_type = 'survey.submit'
+               and o.state in ('FAILED', 'CONFLICT')
+          )`,
+    ],
+  },
 ];
 
 export const LOCAL_SCHEMA_VERSION = LOCAL_MIGRATIONS[LOCAL_MIGRATIONS.length - 1]!.version;
