@@ -247,11 +247,12 @@ beforeAll(async () => {
 
   // Through the use-case, not a factory: the visit a photograph attaches to is the one a
   // technician actually starts.
-  const visit = await startVisit(db.runtime, await contextFor(technician), {
-    assignmentId,
-    location: null,
-    locationOutcome: "not_attempted",
-  });
+  const visit = await startVisit(
+    db.runtime,
+    await contextFor(technician),
+    { assignmentId, location: null, locationOutcome: "not_attempted" },
+    "EIA_FIELD_MOBILE",
+  );
   visitId = visit.visitId;
 
   const config = inject("eiaTestStorage");

@@ -795,3 +795,136 @@ describe("a second device submitting the same assignment", () => {
     expect(partial.results[0]!.outcome).toBe("conflict");
   });
 });
+
+describe("a capture says where it came from", () => {
+  /*
+   * A provenance record whose method reads "Captura web de EIA Studio" for work a technician did
+   * on a phone, in a valley, with no signal, is simply false — and provenance is the one place in
+   * this product where a convenient wording is the whole defect. The regime was always derived
+   * from the campaign and was never wrong; the words beside it were written for the only channel
+   * that existed when they were written, and said "web" for every capture ever since.
+   *
+   * Each case takes its **own** assignment. Sharing the suite's one would have these tests pass
+   * or fail according to what ran before them, which is how a regression test stops being one.
+   */
+  let serial = 0;
+  let liveSurvey: SeededQuestionnaire | null = null;
+  async function ownAssignment(options: { live?: boolean } = {}): Promise<string> {
+    const parcel = await createParcelWithGeometry(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+      datasetVersionId,
+      provenanceId: prov,
+      parcelCode: `8${String(serial++).padStart(2, "0")}`,
+    });
+    /*
+     * A campaign whose provenance is `LIVE_OPERATIONAL`, so the "is this a simulation?" branch is
+     * actually taken. The rest of this suite runs on a demonstration campaign, and a test that
+     * only ever sees the demo branch could not fail if a live capture were called synthetic —
+     * which is the whole thing being guarded here.
+     */
+    let campaign = campaignId;
+    if (options.live === true) {
+      const liveProv = await createProvenanceRecord(db.migrator, {
+        tenantId: w.tenantA.id,
+        projectId: w.projectX.id,
+        regime: "LIVE_OPERATIONAL",
+      });
+      /*
+       * Its own questionnaire, because a project may hold only one ACTIVE campaign per
+       * instrument (migration 0065) — the same rule that refuses a second live campaign in
+       * the product, and one a test has no business working around.
+       */
+      liveSurvey = await createPublishedSurvey(db.migrator, {
+        tenantId: w.tenantA.id,
+        projectId: w.projectX.id,
+        provenanceId: prov,
+        versionLabel: `real-${serial}`,
+      });
+      campaign = (
+        await createCampaign(db.migrator, {
+          tenantId: w.tenantA.id,
+          projectId: w.projectX.id,
+          provenanceId: liveProv.id,
+          surveyVersionId: liveSurvey.versionId,
+          status: "ACTIVE",
+          captureChannel: "EIA_FIELD_MOBILE",
+          name: `Campaña real ${serial}`,
+        })
+      ).id;
+    }
+    const created = await createAssignment(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+      provenanceId: prov,
+      campaignId: campaign,
+      parcelId: parcel.parcelId,
+      assigneeMembershipId: technician.membershipId,
+      assigneeUserId: technician.id,
+    });
+    return created.id;
+  }
+
+  it("records a phone capture as the phone, never as the browser", async () => {
+    const ctx = await contextFor(technician);
+    const own = await ownAssignment();
+    const start = await processSyncCommands(db.runtime, ctx, [
+      command("visit.start", { assignmentId: own, location: null, locationOutcome: "denied" }),
+    ]);
+    expect(start.results[0]!.outcome).toBe("applied");
+
+    const rows = await db.migrator.execute(sql`
+      select pr.method, pr.note
+      from app.field_visit v
+      join app.provenance_record pr on pr.tenant_id = v.tenant_id and pr.id = v.provenance_id
+      where v.tenant_id = ${w.tenantA.id} and v.id = ${start.results[0]!.visitId}
+    `);
+    const visit = rows.rows[0] as unknown as { method: string; note: string };
+
+    expect(visit.method).toContain("EIA Field");
+    expect(visit.method).not.toContain("web");
+    expect(visit.method).not.toContain("navegador");
+    expect(visit.note).toContain("el dispositivo");
+    expect(visit.note).not.toContain("navegador");
+  });
+
+  it("does not call a live capture a simulation", async () => {
+    const ctx = await contextFor(technician);
+    const own = await ownAssignment({ live: true });
+    await processSyncCommands(db.runtime, ctx, [
+      command("visit.start", { assignmentId: own, location: null, locationOutcome: "denied" }),
+    ]);
+    const sent = await processSyncCommands(db.runtime, ctx, [
+      command("survey.upsert_draft", {
+        assignmentId: own,
+        visitId: null,
+        surveyVersionId: liveSurvey!.versionId,
+        answers: COMPLETE_ANSWERS,
+      }),
+    ]);
+    expect(sent.results[0]!.outcome).toBe("applied");
+
+    const rows = await db.migrator.execute(sql`
+      select pr.method, pr.note, pr.regime
+      from app.survey_instance i
+      join app.provenance_record pr on pr.tenant_id = i.tenant_id and pr.id = i.provenance_id
+      where i.tenant_id = ${w.tenantA.id} and i.id = ${sent.results[0]!.instanceId}
+    `);
+    const instance = rows.rows[0] as unknown as {
+      method: string;
+      note: string;
+      regime: string;
+    };
+
+    expect(instance.method).toContain("EIA Field");
+    expect(instance.method).not.toContain("canal web");
+    /*
+     * This fixture's campaign is not a demonstration, so neither the regime nor the words beside
+     * it may say it is. A note claiming synthetic data over a real household's answers is the
+     * failure invariant 4 exists to prevent, pointing the other way.
+     */
+    expect(instance.regime).not.toBe("DEMO_SIMULATION");
+    expect(instance.note).not.toContain("sintéticos");
+    expect(instance.note).not.toContain("demostración");
+  });
+});

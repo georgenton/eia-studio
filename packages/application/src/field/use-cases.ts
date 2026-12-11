@@ -131,7 +131,37 @@ async function resolveAssignmentForCapture(
   };
 }
 
-/** Provenance for anything a technician captures through the demo FieldFlow (gate §14). */
+/**
+ * Whether a capture reached us from a browser or from a technician's phone.
+ *
+ * It is a **parameter of the server-side caller**, never a field of the request: a client that
+ * could declare its own channel could declare somebody else's, and the whole point of this value
+ * is to say truthfully where the capture came from. `sync.ts` passes `EIA_FIELD_MOBILE` because
+ * that route exists only for the device; the web server actions pass `NATIVE_WEB`.
+ */
+const CAPTURE_WORDS: Readonly<
+  Record<
+    CaptureChannel,
+    { readonly source: string; readonly visitMethod: string; readonly instrumentMethod: string }
+  >
+> = {
+  NATIVE_WEB: {
+    source: "el navegador",
+    visitMethod:
+      "Captura web de EIA Studio; ubicación del navegador cuando el técnico la autoriza.",
+    instrumentMethod:
+      "Capturada en el canal web de EIA Studio contra una versión publicada del cuestionario.",
+  },
+  EIA_FIELD_MOBILE: {
+    source: "el dispositivo",
+    visitMethod:
+      "Captura en EIA Field para Android; ubicación del dispositivo cuando el técnico la autoriza.",
+    instrumentMethod:
+      "Capturada en EIA Field para Android contra una versión publicada del cuestionario.",
+  },
+};
+
+/** Provenance for anything a technician captures through FieldFlow (gate §14). */
 async function createFieldProvenance(
   tx: DbTx,
   ctx: RequestContext,
@@ -434,6 +464,7 @@ export async function startVisit(
   db: Database,
   ctx: RequestContext,
   raw: unknown,
+  channel: CaptureChannel,
 ): Promise<VisitResult> {
   requireCapability(ctx, "field.surveys");
   requirePermission(ctx, "field.capture");
@@ -478,12 +509,13 @@ export async function startVisit(
     }
 
     const demo = await campaignIsDemo(tx, ctx, assignment.campaignId);
+    const words = CAPTURE_WORDS[channel];
     const provenanceId = await createFieldProvenance(tx, ctx, {
       title: "Visita de campo",
       note:
         "Evento de campo registrado por el técnico asignado. La ubicación, cuando existe, es la " +
-        "que reportó el navegador; nunca se inventa una.",
-      method: "Captura web de EIA Studio; ubicación del navegador cuando el técnico la autoriza.",
+        `que reportó ${words.source}; nunca se inventa una.`,
+      method: words.visitMethod,
       demo,
     });
 
@@ -767,6 +799,7 @@ export async function saveSurveyDraft(
   db: Database,
   ctx: RequestContext,
   raw: unknown,
+  channel: CaptureChannel,
 ): Promise<InstanceResult> {
   requireCapability(ctx, "field.surveys");
   requirePermission(ctx, "field.capture");
@@ -776,7 +809,7 @@ export async function saveSurveyDraft(
 
   return withFieldContext(db, ctx, async (tx) => {
     const assignment = await resolveAssignmentForCapture(tx, ctx, input.assignmentId);
-    const instance = await ensureInstance(tx, ctx, assignment, input.visitId, projectId);
+    const instance = await ensureInstance(tx, ctx, assignment, input.visitId, projectId, channel);
     assertInstanceEditable(instance.status, instance.id);
 
     const { definitions, optionIdByCode, questionIdByCode } = await questionsFor(
@@ -808,6 +841,7 @@ async function ensureInstance(
   assignment: ResolvedAssignment,
   visitId: string | null,
   projectId: string,
+  channel: CaptureChannel,
 ): Promise<{ id: string; status: InstanceStatus }> {
   const existing = await tx.execute(sql`
     select id, status from app.survey_instance
@@ -822,11 +856,11 @@ async function ensureInstance(
   const demo = await campaignIsDemo(tx, ctx, assignment.campaignId);
   const provenanceId = await createFieldProvenance(tx, ctx, {
     title: "Respuesta de ficha socioeconómica",
-    note:
-      "Respuesta individual capturada en el flujo de campo. Los datos son sintéticos de " +
-      "demostración; el flujo de captura es real.",
-    method:
-      "Capturada en el canal web de EIA Studio contra una versión publicada del cuestionario.",
+    note: demo
+      ? "Respuesta individual capturada en el flujo de campo. Los datos son sintéticos de " +
+        "demostración; el flujo de captura es real."
+      : "Respuesta individual capturada en el flujo de campo.",
+    method: CAPTURE_WORDS[channel].instrumentMethod,
     demo,
   });
 
@@ -866,6 +900,7 @@ export async function submitSurveyInstance(
   db: Database,
   ctx: RequestContext,
   raw: unknown,
+  channel: CaptureChannel,
 ): Promise<InstanceResult> {
   requireCapability(ctx, "field.surveys");
   requirePermission(ctx, "field.capture");
@@ -875,7 +910,7 @@ export async function submitSurveyInstance(
 
   return withFieldContext(db, ctx, async (tx) => {
     const assignment = await resolveAssignmentForCapture(tx, ctx, input.assignmentId);
-    const instance = await ensureInstance(tx, ctx, assignment, input.visitId, projectId);
+    const instance = await ensureInstance(tx, ctx, assignment, input.visitId, projectId, channel);
 
     if (instance.status === "SUBMITTED") {
       /*

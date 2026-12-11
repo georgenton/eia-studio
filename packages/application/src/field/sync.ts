@@ -219,18 +219,23 @@ async function execute(
 ): Promise<CommandResult> {
   switch (command.type) {
     case "visit.start": {
-      const result = await startVisit(db, ctx, {
-        assignmentId: command.payload.assignmentId,
-        location: command.payload.location
-          ? {
-              latitude: command.payload.location.latitude,
-              longitude: command.payload.location.longitude,
-              accuracyM: command.payload.location.accuracyM,
-              capturedAt: new Date(command.payload.location.capturedAt),
-            }
-          : null,
-        locationOutcome: command.payload.locationOutcome,
-      });
+      const result = await startVisit(
+        db,
+        ctx,
+        {
+          assignmentId: command.payload.assignmentId,
+          location: command.payload.location
+            ? {
+                latitude: command.payload.location.latitude,
+                longitude: command.payload.location.longitude,
+                accuracyM: command.payload.location.accuracyM,
+                capturedAt: new Date(command.payload.location.capturedAt),
+              }
+            : null,
+          locationOutcome: command.payload.locationOutcome,
+        },
+        "EIA_FIELD_MOBILE",
+      );
       return {
         ...EMPTY,
         commandId: command.commandId,
@@ -239,11 +244,16 @@ async function execute(
       };
     }
     case "survey.upsert_draft": {
-      const result = await saveSurveyDraft(db, ctx, {
-        assignmentId: command.payload.assignmentId,
-        visitId: command.payload.visitId,
-        answers: command.payload.answers,
-      });
+      const result = await saveSurveyDraft(
+        db,
+        ctx,
+        {
+          assignmentId: command.payload.assignmentId,
+          visitId: command.payload.visitId,
+          answers: command.payload.answers,
+        },
+        "EIA_FIELD_MOBILE",
+      );
       return {
         ...EMPTY,
         commandId: command.commandId,
@@ -253,11 +263,16 @@ async function execute(
       };
     }
     case "survey.submit": {
-      const result = await submitSurveyInstance(db, ctx, {
-        assignmentId: command.payload.assignmentId,
-        visitId: command.payload.visitId,
-        answers: command.payload.answers,
-      });
+      const result = await submitSurveyInstance(
+        db,
+        ctx,
+        {
+          assignmentId: command.payload.assignmentId,
+          visitId: command.payload.visitId,
+          answers: command.payload.answers,
+        },
+        "EIA_FIELD_MOBILE",
+      );
       return {
         ...EMPTY,
         commandId: command.commandId,
