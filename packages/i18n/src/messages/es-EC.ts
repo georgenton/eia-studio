@@ -376,6 +376,74 @@ export const messages = {
       noInstruments:
         "Este proyecto todavía no tiene fichas. Se escriben y se publican en Preparar proyecto › Formularios.",
     },
+    /* ---- Autorización de captura propia (ADR-043) ---- */
+    captureAuthorization: {
+      title: "Autorización de captura propia",
+      lead: "Coordinación autoriza a una persona concreta a levantar fichas en un operativo, durante un plazo. No cambia su rol ni los permisos de nadie más.",
+      scopeNote:
+        "Una autorización alcanza dos cosas: iniciar la visita y enviar la ficha de sus propias asignaciones, y declarar la fotografía de su propia visita. No da acceso a las respuestas ni a las fotografías de otras personas, ni a los predios de otros técnicos, ni la convierte en candidata para las asignaciones prediales ordinarias.",
+      assemblyNote:
+        "El encargo de una asamblea es otra cosa y se registra en la invitación: autorizar la captura de una ficha no autoriza nada sobre una convocatoria, y viceversa.",
+      grantTitle: "Autorizar a una persona",
+      person: "Persona",
+      choosePerson: "Elegir persona",
+      operationKind: "Clase de operativo",
+      operationKindCampaign: "Operativo predial",
+      operationKindJornada: "Jornada sin campaña",
+      operation: "Operativo",
+      chooseOperation: "Elegir operativo",
+      operationLabel: "Nombre de la jornada",
+      operationLabelPlaceholder: "Asamblea de Los Hachos, 11 de diciembre",
+      operationLabelHelp:
+        "Una entrevista levantada antes de que llegue la cartografía no pertenece a ninguna campaña: no hay predio, ni geometría, ni asignación. La jornada se nombra en palabras, porque no existe ninguna fila que señalar y crear una campaña para sostener el dato mostraría un operativo que nadie abrió.",
+      instruments: "Fichas autorizadas",
+      instrumentsHelp:
+        "Se nombran una por una. No hay «todas las fichas del proyecto»: una ficha publicada el mes que viene no se añadiría sola.",
+      validFrom: "Desde",
+      validUntil: "Hasta",
+      reason: "¿Por qué se autoriza?",
+      reasonHelp:
+        "Queda en el registro, atribuido a quien autoriza, y no se modifica después. Una autorización nueva es otra fila; retirarla es una revocación.",
+      grant: "Autorizar",
+      granting: "Autorizando…",
+      granted: "Autorización registrada.",
+      revoke: "Revocar",
+      revokeReason: "¿Por qué se revoca?",
+      revoked: "Autorización revocada. Deja de tener efecto de inmediato.",
+      listTitle: "Autorizaciones de este proyecto",
+      empty: "Todavía no hay autorizaciones en este proyecto.",
+      noPeople:
+        "No hay a quién autorizar: un técnico de campo ya levanta por su rol, y nadie se autoriza a sí mismo.",
+      noOperations:
+        "No hay operativos prediales abiertos. Una autorización todavía puede nombrar una jornada, que es la clase que no necesita campaña.",
+      window: "Del {from} al {until}",
+      grantedBy: "Autorizada por {name}",
+      unknownPerson: "Sin nombre registrado",
+      state: {
+        active: "Vigente",
+        scheduled: "Programada",
+        expired: "Vencida",
+        revoked: "Revocada",
+        suspended: "Suspendida — la membresía de la persona no está activa",
+      },
+      pendingEffect:
+        "Registro y comprobación. El efecto sobre la captura queda pendiente de la confirmación del alcance y la vigencia; hasta entonces esta pantalla registra la decisión y deja comprobarla, y no amplía lo que nadie puede hacer hoy.",
+      checkTitle: "Comprobar",
+      check: "Comprobar esta autorización",
+      checkAllowed: "Autorizada ahora mismo.",
+      checkRefused: "No autorizada ahora mismo: {reason}",
+      refusal: {
+        none_granted: "no hay ninguna autorización para esta persona",
+        not_this_person: "la autorización es de otra persona",
+        not_this_operation:
+          "la autorización es de otro operativo: una de operativo predial no responde por una captura sin campaña, ni una de jornada por la de una campaña",
+        instrument_not_allowed: "la ficha no está en la lista autorizada",
+        not_yet_valid: "el plazo todavía no empieza",
+        expired: "el plazo terminó",
+        revoked: "fue revocada",
+        membership_inactive: "la membresía de la persona no está activa",
+      },
+    },
     /* ---- Socializaciones (bloque 3, ADR-041) ---- */
     socializations: {
       title: "Socializaciones",

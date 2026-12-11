@@ -472,6 +472,13 @@
       "breakpoints": true
     },
     {
+      "idx": 67,
+      "version": "7",
+      "when": 1797024093759,
+      "tag": "0067_capture_authorization",
+      "breakpoints": true
+    },
+    {
       "idx": 69,
       "version": "7",
       "when": 1797027463777,

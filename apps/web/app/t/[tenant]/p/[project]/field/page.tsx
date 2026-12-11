@@ -136,6 +136,16 @@ export default async function FieldPage({
             {can(ctx, "field.socializations.manage") ? (
               <Link href={`${basePath}/socializations`}>{t("field.socializations.title")}</Link>
             ) : null}
+            {/*
+             * Who, exceptionally, may capture (ADR-043). Behind the coordinator's campaign key,
+             * because authorizing a person for an operation is a decision about that operation's
+             * terms — and because no role gained a permission to make this page reachable.
+             */}
+            {can(ctx, "field.campaigns.manage") ? (
+              <Link href={`${basePath}/capture-authorizations`}>
+                {t("field.captureAuthorization.title")}
+              </Link>
+            ) : null}
           </nav>
           <FieldOverviewSurface
             basePath={basePath}
