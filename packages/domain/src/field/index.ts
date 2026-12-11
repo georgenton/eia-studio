@@ -9,5 +9,6 @@ export * from "./workflow";
 export * from "./media";
 export * from "./authoring";
 export * from "./corrections";
+export * from "./loose-capture";
 export * from "./socializations";
 export * from "./parcel-progress";
