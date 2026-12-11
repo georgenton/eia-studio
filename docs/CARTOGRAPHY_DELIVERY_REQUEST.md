@@ -38,8 +38,11 @@ Esto no es burocracia: el importador lo exige y **no lo deduce**.
 
 - **Preferido: GeoJSON** (`FeatureCollection`), un archivo por capa. Es lo que el importador lee
   hoy, sin conversión intermedia.
-- **Shapefile** (`.shp` + `.dbf` + `.shx` + `.prj`) o **GeoPackage** sirven: se convierten aquí, y
-  el `.prj` es justamente la declaración del sistema de coordenadas de la fila anterior.
+- **Shapefile** (`.shp` + `.dbf` + `.shx` + `.prj`) o **GeoPackage**: sirven, pero conviene decir
+  cómo. **No hay conversor en el producto**; convertirlos es un paso manual fuera de él, hecho por
+  quien recibe. El `.prj` es justamente la declaración del sistema de coordenadas de la fila
+  anterior, y hace falta porque el importador no reproyecta: ver
+  `docs/ESPECIFICACION_ENTREGA_CARTOGRAFIA.md` §2.
 - **KMZ/KML** sirve para el eje, con la salvedad de que KML es siempre WGS 84 y pierde los
   atributos de los predios.
 - **DWG/DXF** es lo más costoso: suele venir sin sistema de coordenadas declarado y con la

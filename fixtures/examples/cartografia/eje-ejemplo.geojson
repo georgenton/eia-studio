@@ -1,0 +1,37 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "nombre": "Eje de ejemplo sintetico",
+        "condicion": "borrador"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -78.76,
+            -3.83
+          ],
+          [
+            -78.756,
+            -3.829
+          ],
+          [
+            -78.752,
+            -3.8275
+          ],
+          [
+            -78.748,
+            -3.8255
+          ],
+          [
+            -78.744,
+            -3.823
+          ]
+        ]
+      }
+    }
+  ]
+}
