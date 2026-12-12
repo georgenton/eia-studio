@@ -697,6 +697,64 @@ const looseLinkWithdrawPayload = z
   })
   .strict();
 
+/* ------------------------------------------------------------------------------------------------
+ * A parcel the cartography does not have
+ * --------------------------------------------------------------------------------------------- */
+
+/**
+ * What a technician can say about a place the delivered cartography does not contain: a **closed**
+ * object, for the reason the loose-capture context above is closed.
+ *
+ * `neighbourReference` is what somebody says out loud — *entre el 118 y el 119* — and deliberately
+ * not a parcel identifier: it is a hint for whoever later places this on a map, and nothing in the
+ * product resolves it.
+ */
+export const temporaryParcelContextWireSchema = z
+  .object({
+    placeReference: z.string().trim().min(1).max(200).optional(),
+    communityLabel: z.string().trim().min(1).max(200).optional(),
+    suggestedRoadLabel: z.string().trim().min(1).max(200).optional(),
+    neighbourReference: z.string().trim().min(1).max(200).optional(),
+  })
+  .strict();
+export type TemporaryParcelContextWire = z.infer<typeof temporaryParcelContextWireSchema>;
+
+/**
+ * Declaring a parcel the cartography does not have, from the roadside and with no connectivity.
+ *
+ * The identifier is minted once on the device at the moment of intent and the folio is **derived**
+ * from it, so the folio a technician reads aloud in the field is the folio the server writes — no
+ * round trip, no renumbering, and the same folio on a retry.
+ *
+ * The position is the technician's own, optional, and a *suggestion*: it never decides where the
+ * parcel is. `locationOutcome` carries why there is none when there is none, because "the platform
+ * refused" and "there was no fix" are different facts and neither is a coordinate.
+ */
+const temporaryDeclarePayload = z
+  .object({
+    temporaryParcelId: uuid,
+    declaredRegime: looseDeclaredRegimeSchema,
+    context: temporaryParcelContextWireSchema.default({}),
+    declaredOn: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+    notes: z.string().trim().min(1).max(500).optional(),
+    location: wireLocationSchema.nullable().default(null),
+    locationOutcome: z
+      .enum(["not_attempted", "captured", "denied", "unavailable"])
+      .default("not_attempted"),
+  })
+  .strict();
+
+export const temporaryDeclareCommandSchema = z
+  .object({
+    ...v4Envelope,
+    type: z.literal("temporary.declare"),
+    payload: temporaryDeclarePayload,
+  })
+  .strict();
+
 export const looseOpenCommandSchema = z
   .object({ ...v4Envelope, type: z.literal("loose.open"), payload: looseOpenPayload })
   .strict();
@@ -725,12 +783,12 @@ export const looseLinkWithdrawCommandSchema = z
   .strict();
 
 /**
- * The six together, for a route that accepts any of them.
+ * The seven together, for a route that accepts any of them.
  *
- * The last two were added **without** bumping `FIELD_SYNC_PROTOCOL_VERSION`, for the reason stated
- * at `COMMAND_TYPES` in `protocol.ts`: a new discriminant changes no existing command's meaning, an
- * older device never sends it, and `commandResultSchema` gained no field — which is the thing that
- * would actually break an older device's `.strict()` parse.
+ * The last three were added **without** bumping `FIELD_SYNC_PROTOCOL_VERSION`, for the reason
+ * stated at `COMMAND_TYPES` in `protocol.ts`: a new discriminant changes no existing command's
+ * meaning, an older device never sends it, and `commandResultSchema` gained no field — which is the
+ * thing that would actually break an older device's `.strict()` parse.
  */
 export const looseCaptureCommandSchema = z.discriminatedUnion("type", [
   looseOpenCommandSchema,
@@ -739,5 +797,6 @@ export const looseCaptureCommandSchema = z.discriminatedUnion("type", [
   looseMediaCommandSchema,
   looseLinkCommandSchema,
   looseLinkWithdrawCommandSchema,
+  temporaryDeclareCommandSchema,
 ]);
 export type LooseCaptureCommand = z.infer<typeof looseCaptureCommandSchema>;

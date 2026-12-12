@@ -529,7 +529,12 @@ export const fieldVisit = app.table(
  * An interview that exists before its destination does
  * ------------------------------------------------------------------------------------------ */
 
-export const looseCaptureLinkKind = app.enum("loose_capture_link_kind", ["ROAD", "PARCEL"]);
+export const looseCaptureLinkKind = app.enum("loose_capture_link_kind", [
+  "ROAD",
+  "PARCEL",
+  // Migration 0073: a placeholder for a parcel the cartography does not have (ADR-051).
+  "TEMPORARY_PARCEL",
+]);
 
 /**
  * A survey captured at an assembly held before the cartography arrived (ADR, migration 0066).
@@ -627,6 +632,8 @@ export const fieldLooseCaptureLink = app.table(
     projectId: uuid("project_id").notNull(),
     looseCaptureId: uuid("loose_capture_id").notNull(),
     linkKind: looseCaptureLinkKind("link_kind").notNull(),
+    /** Set only by a `TEMPORARY_PARCEL` link; a CHECK admits exactly one destination column. */
+    temporaryParcelId: uuid("temporary_parcel_id"),
     parcelId: uuid("parcel_id"),
     roadLabel: text("road_label"),
     isPrimary: boolean("is_primary").notNull().default(false),
@@ -1015,6 +1022,11 @@ export const syncCommandType = app.enum("field_sync_command_type", [
    */
   "loose.link",
   "loose.link.withdraw",
+  /*
+   * A parcel the cartography does not have, declared from the roadside (migration 0073, ADR-051).
+   * Its own literal for the same reason: declaring a placeholder is not opening an interview.
+   */
+  "temporary.declare",
 ]);
 
 export const syncCommandOutcome = app.enum("field_sync_outcome", [
@@ -1177,5 +1189,120 @@ export const fieldMedia = app.table(
     }),
     index("field_media_visit_idx").on(t.tenantId, t.visitId),
     index("field_media_technician_idx").on(t.tenantId, t.projectId, t.capturedByUserId),
+  ],
+);
+
+/** What Cartography decided about a placeholder. Three values, and no `CREATE_PARCEL` (ADR-051). */
+export const temporaryParcelDecisionKind = app.enum("temporary_parcel_decision", [
+  "MATCHES_EXISTING_PARCEL",
+  "AWAITS_NEW_CARTOGRAPHY",
+  "DISMISSED",
+]);
+
+/**
+ * A parcel the cartography does not have, declared by the technician who found it (migration 0073).
+ *
+ * The decision and the reasoning are in `docs/DECISIONS/ADR-051`; what matters when reading this
+ * table is what is **absent** from it: no parcel code, no polygon, no owner, no respondent. The
+ * point is where the technician stood — optional, with the same vocabulary `field_visit` uses for
+ * why there is none when there is none — and never a household's address.
+ *
+ * Editable by its author while they are still in the field, and frozen in identity and authorship
+ * by trigger. What the placeholder *is* gets decided in the table below, not by editing this one.
+ */
+export const fieldTemporaryParcel = app.table(
+  "field_temporary_parcel",
+  {
+    id: uuid("id").primaryKey(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    /** `TMP-` and six symbols, derived from the identifier on the device. A CHECK holds the shape. */
+    folio: text("folio").notNull(),
+    declaredByUserId: uuid("declared_by_user_id").notNull(),
+    placeReference: text("place_reference"),
+    communityLabel: text("community_label"),
+    suggestedRoadLabel: text("suggested_road_label"),
+    /** "Entre el 118 y el 119", in the technician's words. Deliberately not a parcel reference. */
+    neighbourReference: text("neighbour_reference"),
+    declaredOn: date("declared_on", { mode: "string" }),
+    notes: text("notes"),
+    location: pointColumn("location"),
+    locationAccuracyM: numeric("location_accuracy_m", { precision: 10, scale: 1 }),
+    locationCapturedAt: timestamp("location_captured_at", { withTimezone: true, mode: "date" }),
+    locationOutcome: locationOutcome("location_outcome").notNull().default("not_attempted"),
+    provenanceId: uuid("provenance_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("field_temporary_parcel_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("field_temporary_parcel_folio_key").on(t.tenantId, t.projectId, t.folio),
+    foreignKey({
+      name: "field_temporary_parcel_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "field_temporary_parcel_provenance_fk",
+      columns: [t.tenantId, t.provenanceId],
+      foreignColumns: [provenanceRecord.tenantId, provenanceRecord.id],
+    }),
+    foreignKey({
+      name: "field_temporary_parcel_author_fk",
+      columns: [t.declaredByUserId],
+      foreignColumns: [user.id],
+    }),
+    index("field_temporary_parcel_project_idx").on(t.tenantId, t.projectId, t.createdAt),
+  ],
+);
+
+/**
+ * What somebody in Cartography decided, and why. Append-only by grant *and* trigger.
+ *
+ * A change of mind is a newer row, so the placeholder's state is **derived from the last decision**
+ * and stored nowhere: a status column would be a second answer to a question these rows already
+ * answer, and the two would eventually disagree.
+ */
+export const fieldTemporaryParcelDecision = app.table(
+  "field_temporary_parcel_decision",
+  {
+    id: uuid("id").primaryKey(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    temporaryParcelId: uuid("temporary_parcel_id").notNull(),
+    decision: temporaryParcelDecisionKind("decision").notNull(),
+    /** Only a `MATCHES_EXISTING_PARCEL` decision may name one; a CHECK says so. */
+    parcelId: uuid("parcel_id"),
+    /** Twelve characters minimum, like a specialist review's (ADR-020). */
+    justification: text("justification").notNull(),
+    decidedByUserId: uuid("decided_by_user_id").notNull(),
+    decidedAt: timestamp("decided_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("field_temporary_parcel_decision_tenant_id_id_key").on(t.tenantId, t.id),
+    foreignKey({
+      name: "field_temporary_parcel_decision_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "field_temporary_parcel_decision_parcel_temp_fk",
+      columns: [t.tenantId, t.temporaryParcelId],
+      foreignColumns: [fieldTemporaryParcel.tenantId, fieldTemporaryParcel.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "field_temporary_parcel_decision_parcel_fk",
+      columns: [t.tenantId, t.parcelId],
+      foreignColumns: [parcel.tenantId, parcel.id],
+    }),
+    foreignKey({
+      name: "field_temporary_parcel_decision_actor_fk",
+      columns: [t.decidedByUserId],
+      foreignColumns: [user.id],
+    }),
+    index("field_temporary_parcel_decision_parcel_idx").on(
+      t.tenantId,
+      t.temporaryParcelId,
+      t.decidedAt,
+    ),
   ],
 );

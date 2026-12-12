@@ -49,7 +49,17 @@ export function LooseCaptureLinkFlow({
    */
   submitted: boolean;
   suggestedRoadLabel: string | null;
-  liveLink: { linkId: string; kind: "ROAD" | "PARCEL"; label: string } | null;
+  /*
+   * The destination the study currently takes, whatever kind it is — including a placeholder a
+   * technician declared from the roadside (ADR-051), which this form does not offer and must still
+   * be able to read: a correction starts from the current destination, and a kind this component
+   * did not know would make the one surface that can correct it refuse to render.
+   */
+  liveLink: {
+    linkId: string;
+    kind: "ROAD" | "PARCEL" | "TEMPORARY_PARCEL";
+    label: string;
+  } | null;
 }) {
   const { t } = useI18n();
   const formId = useId();

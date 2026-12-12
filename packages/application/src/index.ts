@@ -260,6 +260,24 @@ export type {
   LooseLinkWithdrawalOutcome,
   WithdrawLooseCaptureLinkInput,
 } from "./field/loose-capture-links";
+/* Parcels the cartography does not have, and what Cartography decides about them (ADR-051). */
+export {
+  decideTemporaryParcel,
+  decideTemporaryParcelInputSchema,
+  declareTemporaryParcel,
+  declareTemporaryParcelInputSchema,
+  listOwnTemporaryParcels,
+  listTemporaryParcelChoices,
+  listTemporaryParcels,
+} from "./field/temporary-parcels";
+export type {
+  DecideTemporaryParcelInput,
+  DeclareTemporaryParcelInput,
+  TemporaryParcelDecisionOutcome,
+  TemporaryParcelDecisionView,
+  TemporaryParcelResult,
+  TemporaryParcelSummary,
+} from "./field/temporary-parcels";
 export { readsAllFieldResponses, withFieldContext } from "./field/context";
 /* Own-capture authorization: granting, revoking, reading and resolving one (ADR-043). */
 export {

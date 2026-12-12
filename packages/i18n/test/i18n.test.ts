@@ -41,6 +41,8 @@ import {
   TRANSFORMATIONS,
   REVIEW_DECISIONS,
   SURFACE_DEFINITIONS,
+  TEMPORARY_PARCEL_DECISIONS,
+  TEMPORARY_PARCEL_STATES,
   TENANT_ROLES,
   TEXT_SOURCES,
   VALIDATION_STATES,
@@ -246,6 +248,11 @@ const RENDERED_VALUES: ReadonlyArray<[string, ReadonlyArray<string>]> = [
   ["lifecycle", PROJECT_LIFECYCLES],
   ["profile", [...SYSTEM_PROFILES.keys()]],
   ["profileDescription", [...SYSTEM_PROFILES.keys()]],
+  // A placeholder's state is derived from its newest decision and stored nowhere (ADR-051), but a
+  // surface filters by it, so both lists need a word in both languages or a filter would offer
+  // `PENDING_CARTOGRAPHY`.
+  ["temporaryParcelState", TEMPORARY_PARCEL_STATES],
+  ["temporaryParcelDecision", TEMPORARY_PARCEL_DECISIONS],
   ["assignmentStatus", ASSIGNMENT_STATUSES],
   ["campaignStatus", CAMPAIGN_STATUSES],
   ["visitStatus", VISIT_STATUSES],

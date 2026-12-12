@@ -102,6 +102,21 @@ export const PROJECT_PERMISSIONS = [
    */
   "field.corrections.request",
   /*
+   * Reading the queue of parcels the cartography does not have, and settling each one (ADR-051).
+   *
+   * Its own key rather than `parcels.write` or `geometry.import`, because the December order asks
+   * for a **specific permission verified on the server** for this inbox and because the act is
+   * neither of those two: nothing here edits a parcel and nothing here imports geometry — somebody
+   * says whether a placeholder a technician declared from the roadside is a parcel this study
+   * already has, one the next delivery must bring, or a duplicate.
+   *
+   * Not `field.responses.read` either: a placeholder is a statement about territory, not about
+   * what a household answered, and a cartographer must be able to settle one without being able to
+   * read an interview (SECURITY.md §10b). What the queue returns carries no answer, no photograph
+   * and nobody's identity, which is a property of the read model rather than a promise.
+   */
+  "field.temporary_parcels.review",
+  /*
    * Convening the people a road runs past, and keeping track of who has been told.
    *
    * One key for the whole socialization surface — creating an event, generating invitations,

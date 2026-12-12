@@ -40,6 +40,7 @@ import { declareLooseMedia } from "./media";
 import { createLooseCapture, saveLooseSurveyDraft, submitLooseSurvey } from "./use-cases";
 import { declareFieldMedia } from "./media";
 import { recordDeliveryAttempt } from "./socializations";
+import { declareTemporaryParcel } from "./temporary-parcels";
 import { encodeCursor, readAssignmentsForPull } from "./field-pack";
 import { completeVisit, saveSurveyDraft, startVisit, submitSurveyInstance } from "./use-cases";
 
@@ -1103,6 +1104,32 @@ async function applyLoose(
               message: withdrawn.refusal,
             };
       }
+      case "temporary.declare": {
+        /*
+         * A parcel the cartography does not have, declared from the roadside (ADR-051).
+         *
+         * The folio comes back in `message` because it is what the technician reads on the card
+         * and says out loud, and because the device derived the same one locally: matching them is
+         * how a phone confirms the server wrote the placeholder it declared, not another.
+         */
+        const declared = await declareTemporaryParcel(db, ctx, {
+          temporaryParcelId: command.payload.temporaryParcelId,
+          declaredRegime: command.payload.declaredRegime,
+          context: command.payload.context,
+          ...(command.payload.declaredOn === undefined
+            ? {}
+            : { declaredOn: command.payload.declaredOn }),
+          ...(command.payload.notes === undefined ? {} : { notes: command.payload.notes }),
+          location: command.payload.location ?? null,
+          locationOutcome: command.payload.locationOutcome,
+        });
+        return {
+          ...EMPTY_V4,
+          commandId: command.commandId,
+          outcome: declared.alreadyExisted ? "duplicate" : "applied",
+          message: declared.folio,
+        };
+      }
       case "loose.media.declare": {
         const declared = await declareLooseMedia(db, ctx, {
           captureId: command.payload.captureId,
@@ -1172,8 +1199,19 @@ async function recordLooseReceipt(
         commandId: command.commandId,
         commandType: command.type,
         outcome: result.outcome,
-        entityKind: "field_loose_capture",
-        entityId: command.payload.captureId,
+        /*
+         * What the command was about. A placeholder is not a capture, and a receipt read later to
+         * answer *what did this device do?* must not say it was.
+         */
+        ...(command.type === "temporary.declare"
+          ? {
+              entityKind: "field_temporary_parcel" as const,
+              entityId: command.payload.temporaryParcelId,
+            }
+          : {
+              entityKind: "field_loose_capture" as const,
+              entityId: command.payload.captureId,
+            }),
         deviceRevision: command.deviceRevision,
         result,
       })

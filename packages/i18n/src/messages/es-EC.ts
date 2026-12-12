@@ -681,6 +681,78 @@ export const messages = {
           "Otra persona registró un destino para esta entrevista mientras la revisabas. Abre el historial: para cambiarlo se corrige el destino vigente.",
       },
     },
+    temporaryParcels: {
+      title: "Predios temporales por revisar",
+      lead: "Predios que un técnico encontró en campo y que la cartografía entregada no contiene. Un temporal no es un predio del estudio: no tiene código catastral, no tiene geometría y no cuenta para la cobertura. Resolver uno es decir si corresponde a un predio que ya existe, si debe llegar en la próxima entrega cartográfica, o si no procede.",
+      pendingCount: "{count} sin resolver",
+      allSettled: "Todos los predios temporales declarados tienen una decisión registrada.",
+      none: "Todavía no hay predios temporales declarados en este proyecto.",
+      noneNote:
+        "Aquí aparecen los predios que un técnico declara desde el sitio cuando la cartografía no los contiene. Mientras no haya ninguno, esta pantalla no muestra cifras.",
+      folio: "Folio",
+      folioNote:
+        "Identificador de EIA Studio para este marcador. No es, y nunca llega a ser, un código catastral.",
+      declaredBy: "Declarado por",
+      declaredOn: "Día de la declaración",
+      receivedOn: "Recibido",
+      place: "Lugar referido",
+      community: "Comunidad",
+      suggestedRoad: "Vía anotada en campo",
+      neighbourReference: "Referencia de vecindad",
+      neighbourNote:
+        "Lo que el técnico dijo para ubicarlo. Es una pista para quien lo revise; el producto no la resuelve contra ningún predio.",
+      fieldNote: "Nota de campo",
+      technicianPosition: "Posición del técnico",
+      technicianPositionNote:
+        "Dónde estaba quien declaró, no dónde está el domicilio. Es una referencia: la cercanía no decide a qué predio corresponde un temporal, lo decide una persona y escribe por qué.",
+      noPosition: "Sin posición registrada",
+      positionOutcome: {
+        not_attempted: "No se intentó obtener la posición",
+        captured: "Posición obtenida",
+        denied: "El dispositivo no autorizó la ubicación",
+        unavailable: "No hubo señal para obtener la posición",
+      },
+      accuracy: "Precisión declarada: {value} m",
+      linkedCaptures: "Encuestas asociadas",
+      linkedCapturesNote:
+        "Cuántas entrevistas sueltas tienen este marcador como destino vigente. Abrirlas es la bandeja de encuestas, con su propio permiso.",
+      decisionTitle: "Resolver este predio temporal",
+      decisionNote:
+        "Queda con tu nombre, su fecha y su justificación, y no se puede editar. Cambiar de criterio es una decisión nueva que deja la anterior a la vista.",
+      decisionHelp: {
+        MATCHES_EXISTING_PARCEL:
+          "El técnico encontró un predio que sí está en la cartografía, con otro nombre o sin que lo reconociera en el momento.",
+        AWAITS_NEW_CARTOGRAPHY:
+          "El predio existe y falta en la cartografía. Registrarlo aquí **no** crea el predio: entra cuando llegue la entrega, con su geometría y su origen.",
+        DISMISSED:
+          "Duplicado, un error de captura, o un sitio que no corresponde al proyecto. Nada se borra: la declaración y esta decisión quedan.",
+      },
+      chooseParcel: "Predio al que corresponde",
+      noParcels:
+        "Este proyecto todavía no tiene predios en su cartografía, así que no se puede señalar uno. Se puede registrar que debe llegar en la próxima entrega.",
+      justification: "Por qué",
+      justificationHint: "Queda en el historial con tu nombre. Mínimo 12 caracteres.",
+      decide: "Registrar decisión",
+      deciding: "Registrando…",
+      decided: "Decisión registrada.",
+      historyTitle: "Decisiones",
+      historyEmpty: "Todavía nadie ha resuelto este predio temporal.",
+      decidedBy: "Resuelto por {name}",
+      noParcelCreatedNotice:
+        "Resolver un temporal no crea un predio, no modifica la cartografía y no cambia cuántos predios tiene el proyecto. La cartografía entra por una entrega, con su archivo, su huella y su responsable.",
+      readOnlyNote:
+        "Tu rol puede consultar estos predios temporales; resolverlos corresponde a Cartografía o a la coordinación del proyecto.",
+      unknownPerson: "Sin nombre registrado",
+      refusal: {
+        justification_too_short:
+          "La justificación es demasiado corta. Esta decisión es el motivo registrado por el que el predio de un hogar existe o no existe en el estudio.",
+        parcel_not_in_this_project: "Ese predio no pertenece a este proyecto.",
+        parcel_required_for_match:
+          "Para decir que corresponde a un predio existente hay que señalar cuál.",
+        parcel_named_without_match:
+          "Esta decisión no señala ningún predio. Un predio solo se nombra al decir que el temporal corresponde a ese predio.",
+      },
+    },
   },
   quality: {
     title: "Control de consistencia",
@@ -2530,10 +2602,23 @@ export const messages = {
       UNLINKED: "Sin vincular",
       LINKED_TO_ROAD: "Vinculada a la vía",
       LINKED_TO_PARCEL: "Vinculada a un predio",
+      LINKED_TO_TEMPORARY_PARCEL: "Vinculada a un predio temporal",
+    },
+    temporaryParcelState: {
+      PENDING_CARTOGRAPHY: "Pendiente de Cartografía",
+      MATCHED: "Corresponde a un predio existente",
+      AWAITING_DELIVERY: "Debe llegar en la próxima entrega",
+      DISMISSED: "No procede",
+    },
+    temporaryParcelDecision: {
+      MATCHES_EXISTING_PARCEL: "Corresponde a un predio que ya existe",
+      AWAITS_NEW_CARTOGRAPHY: "Debe llegar en la próxima entrega cartográfica",
+      DISMISSED: "No procede",
     },
     looseLinkKind: {
       ROAD: "Vía",
       PARCEL: "Predio",
+      TEMPORARY_PARCEL: "Predio temporal",
     },
     /*
      * Lo que una ficha suelta dice de sí misma, en una línea. Son tres hechos distintos — si la

@@ -39,6 +39,15 @@ export interface DbContext {
    * migration 0059 ask for this rather than for `has_project_access` alone. Default `false`.
    */
   readonly fieldWorkflowAccess?: boolean;
+  /**
+   * Whether this unit of work may read and settle the queue of parcels the cartography lacks.
+   *
+   * Set from `field.temporary_parcels.review` by the application layer, in the same shape and for
+   * the same reason as the two above (ADR-051). It is **not** `field.responses.read`: a
+   * cartographer settles where a parcel is without reading what a household answered, and a
+   * technician sees their own placeholders without seeing the project's queue. Default `false`.
+   */
+  readonly temporaryParcelsReview?: boolean;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -60,6 +69,7 @@ export async function withDbContext<T>(
   const surface = ctx.surface ?? "internal";
   const fieldResponses = ctx.fieldResponsesAccess === true ? "on" : "off";
   const fieldWorkflow = ctx.fieldWorkflowAccess === true ? "on" : "off";
+  const temporaryParcels = ctx.temporaryParcelsReview === true ? "on" : "off";
   return db.transaction(async (tx) => {
     await tx.execute(
       sql`select set_config('app.user_id', ${userId}, true),
@@ -67,7 +77,8 @@ export async function withDbContext<T>(
                  set_config('app.project_id', ${projectId}, true),
                  set_config('app.surface', ${surface}, true),
                  set_config('app.field_responses_access', ${fieldResponses}, true),
-                 set_config('app.field_read_access', ${fieldWorkflow}, true)`,
+                 set_config('app.field_read_access', ${fieldWorkflow}, true),
+                 set_config('app.temporary_parcels_review', ${temporaryParcels}, true)`,
     );
     return fn(tx);
   });

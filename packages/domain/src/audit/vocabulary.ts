@@ -120,6 +120,14 @@ export const AUDIT_ACTIONS = [
   // and both authors in the history. The row names which link it undid and nothing about why.
   "field.loose_capture.link_withdrawn",
   /*
+   * A parcel the cartography does not have, declared from the roadside, and what Cartography
+   * decided about it (ADR-051). The folio, whether a position arrived, and which decision was
+   * taken. Never the place, the community, the neighbour reference, the note, the coordinate or
+   * the justification's prose — which can quote what somebody said at an assembly.
+   */
+  "field.temporary_parcel.declared",
+  "field.temporary_parcel.decided",
+  /*
    * Somebody was handed one photograph of a visit (ADR-034). A presigned GET over an object
    * that may show a house, a vehicle or a face is exactly the issuance SECURITY.md §9 requires
    * to be recorded. The row carries the visit and the kind; never the filename, the key, the

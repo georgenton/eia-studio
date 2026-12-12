@@ -161,4 +161,24 @@ export type {
   LooseCaptureSyncState,
 } from "./field/loose-capture";
 
+/*
+ * The placeholder a technician declares for a parcel the cartography does not have (ADR-051). The
+ * folio is derived on the device, offline, from the identifier it minted — the same discipline as a
+ * loose capture's — so the phone needs the derivation and the vocabulary, and nothing else.
+ */
+export {
+  deriveTemporaryFolio,
+  isTemporaryFolio,
+  readTemporaryParcelState,
+  TEMPORARY_FOLIO_PREFIX,
+  TEMPORARY_PARCEL_DECISIONS,
+  TEMPORARY_PARCEL_STATES,
+  temporaryParcelContextSchema,
+} from "./field/temporary-parcel";
+export type {
+  TemporaryParcelContext,
+  TemporaryParcelDecision,
+  TemporaryParcelState,
+} from "./field/temporary-parcel";
+
 export { InvalidInput } from "./core/errors";

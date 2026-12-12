@@ -10,6 +10,7 @@ export * from "./media";
 export * from "./authoring";
 export * from "./corrections";
 export * from "./loose-capture";
+export * from "./temporary-parcel";
 export * from "./socializations";
 export * from "./parcel-progress";
 export * from "./capture-authorization";
