@@ -204,6 +204,55 @@ single selection whose help text says exactly that, in the specification's own w
 The specification file is the consultancy's delivery and is **not** committed: the sheets it
 describes are completed and signed.
 
+### 11.1 Las tres, en una sola corrida (11 de diciembre de 2026)
+
+Una consultora entrega **tres** formularios para una vía, y lo que el proyecto necesita no es «las
+tres se escribieron» sino «las tres son lo que hay»: una campaña se asigna eligiendo un
+cuestionario de una lista, y una versión de capacitación o un borrador olvidado en esa lista es un
+formulario equivocado que un técnico puede elegir.
+
+`--document all` recorre los tres **en el orden de la entrega**, que no es alfabético:
+
+| # | Documento | Plantilla | Preguntas |
+|---|---|---|---|
+| 1 | `affected_areas_land_acquisition` | `levantamiento_areas_afectadas` | 79 |
+| 2 | `commercial_value_affected_parcels` | `precio_comercial_predios` | 38 |
+| 3 | `ecosystem_services` | `servicios_ecosistemicos` | 57 |
+
+Una corrida se aprueba con **una** huella sobre las tres, no con tres banderas: quien tuviera que
+pegar tres podría pegar dos y una vieja, y el comando no tendría forma de notarlo. Al terminar
+—también tras un `plan`— vuelve a leer el selector del proyecto y nombra todo lo que hay en él que
+no sea una de las tres: otra plantilla, una segunda versión publicada, un borrador abierto.
+`apply` falla si esa lista no está vacía.
+
+**Las cuentas no son las de la hoja, y la diferencia es el punto.** La especificación declara 79,
+37 y 55 campos escalares impresos; el motor llega a 79, 38 y 57. La hoja de precio comercial
+imprime la condición *CULTIVOS (SI APLICA)* y no imprime la pregunta que la decide, así que el
+producto añade una (`c_crops_apply`, +1); la de servicios ecosistémicos imprime un solo espacio
+*«Provincia – Cantón – Parroquia»*, que se convierte en los tres selectores dependientes del
+catálogo del Estado (−1 + 3). La ficha de afectaciones no se adapta en nada.
+
+**Y no se adaptan dos veces.** Cada adaptación está indexada por el identificador de un campo
+**impreso**, y la construcción *falla* cuando ese campo no está en lugar de saltarse la adaptación.
+Una definición ya adaptada no imprime `eco_location` ni `c_crop_type`, así que devolvérsela al
+importador se rechaza en vez de volver a adaptarse: 38 no puede llegar a 39.
+
+**Lo que cada instrumento debe dar está declarado.** `OFFICIAL_SURVEYS`, en
+`packages/application/scripts/official-survey-definition.ts`, escribe las tres cifras junto con los
+mínimos operativos y las preguntas personales de cada ficha, y el comando **se niega a importar**
+una definición que no coincida —en `plan` también, y antes de escribir nada. Es la única cosa que se
+interpone entre un cambio del motor y una cuenta que se mueve sin que nadie lo compare, porque la
+especificación no está en el repositorio y ninguna prueba puede abrirla.
+`packages/application/test/official-survey-import.test.ts` fija la tabla y demuestra la aritmética
+sobre una hoja que se inventa a sí misma.
+
+**La procedencia dice de dónde salió.** Un cuestionario escrito en *Preparar proyecto* es
+`SYSTEM_GENERATED`; uno transcrito de un ejemplar entregado es `IMPORTED_DOCUMENT`, y su método
+nombra el archivo y su sha256. Los dos son `LIVE_OPERATIONAL` —un instrumento es un documento de
+trabajo vivo de la firma, llegara como llegara—; una **respuesta** de ensayo lleva su propio régimen
+en su propia ficha de procedencia. Llamar «escrito aquí» a una transcripción sería el único trabajo
+del cajón de procedencia hecho mal.
+
 ## 12. Lo que una pregunta pide, además de su tipo (9 de diciembre de 2026)
 
 ADR-042 añade tres declaraciones opcionales a una pregunta, y la razón de cada una está en una
@@ -231,12 +280,20 @@ y unas opciones que existan en esa misma versión; no puede haber ciclos; un niv
 colgar de otro que la hoja pregunte antes. Lo que una fila sola no puede saber se comprueba donde
 se ve la definición entera, que es la publicación.
 
-## 13. El mínimo operativo de Visión Ambiental (10 de diciembre de 2026)
+## 13. El mínimo operativo propuesto (10 de diciembre de 2026, corregido el 11)
 
 Las tres fichas entregadas no marcan ningún campo como obligatorio. Eso es un hecho de la fuente y
-se conserva. Lo que sigue son **reglas de operación** que Visión Ambiental fijó para la prueba en
-staging (instrucción del 18 sep 2026, bloque B), aplicadas mediante una nueva versión publicada de
+se conserva. Lo que sigue son **reglas de operación** aplicadas mediante una versión publicada de
 cada instrumento y declaradas en `packages/application/scripts/official-survey-controls.ts`.
+
+**De quién son.** Una versión anterior de esta sección —y del propio *overlay*— las atribuía a una
+instrucción de Visión Ambiental del 18 de septiembre de 2026. Esa atribución no tiene respaldo
+documental: el repositorio no guarda tal instrucción y la fecha es la de la ola de preparación para
+el go-live, no la de una decisión de la consultora. Son **decisiones operativas del equipo de
+desarrollo para la prueba en staging de diciembre de 2026**, propuestas leyendo las fichas
+entregadas, y están pendientes de confirmación por la consultora (TD-144). `OPERATIONAL_RULE_ORIGIN`
+lo dice con esas palabras y un test lo comprueba: escribir el nombre de otro en una regla que no
+tomó es la misma falla que escribir una obligación en una hoja que no la declara.
 
 ### 13.1 Qué queda obligatorio, por instrumento
 

@@ -1,0 +1,688 @@
+import { createHash } from "node:crypto";
+
+import {
+  EVALUATION_QUESTIONS,
+  OFFICIAL_SURVEY_CONTROLS,
+  OPERATIONAL_ADDITIONS,
+  REQUIRED_FOR_OPERATION,
+  SPLIT_FIELDS,
+  type AddedQuestion,
+  type FieldControls,
+} from "./official-survey-controls";
+
+/**
+ * Turning the specification of a **printed** questionnaire into a definition, and nothing else.
+ *
+ * This module holds the whole of that translation and **touches no database, no environment and no
+ * process**: `import-official-survey.ts` is the operator's command and this is the arithmetic it
+ * runs, which is why the arithmetic can be pinned by a test (`official-survey-import.test.ts`)
+ * without a connection and without the delivered file, which is never committed.
+ *
+ * The rules it follows — invent nothing, load no handwritten answer, make nothing required that the
+ * paper does not, represent no drawing or signature as a question, truncate nothing — are written
+ * out in the command's own header and in `docs/SURVEY_AUTHORING.md` §11.
+ */
+/* ---------------------------------------------------------------------------------------------
+ * the printed sheet
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * The three delivered instruments, in the delivery's own order, with what each must come to.
+ *
+ * ## Why the counts are declared here and not only measured
+ *
+ * The specification file is the consultancy's delivery and is **never committed** (§11 of
+ * `docs/SURVEY_AUTHORING.md`), so no test in this repository can open it. That leaves one way for a
+ * change to this engine to move a question count without anybody noticing: nothing to compare
+ * against. So the count each instrument must come to is written down, the command refuses an import
+ * whose build disagrees, and a test pins the table. The engine and the expectation now have to be
+ * changed in the same commit, by somebody who says why.
+ *
+ * ## The arithmetic, which is not the same in all three
+ *
+ * `questions` is **not** the specification's `scalar_field_inventory_count`, and the difference is
+ * the point:
+ *
+ * | Instrument | printed scalar fields | engine | why |
+ * |---|---|---|---|
+ * | `levantamiento_areas_afectadas` | 79 | 79 | nothing added, nothing split |
+ * | `precio_comercial_predios` | 37 | 38 | `c_crops_apply` — the sheet prints the condition *CULTIVOS (SI APLICA)* and never prints the question that decides it (`OPERATIONAL_ADDITIONS`) |
+ * | `servicios_ecosistemicos` | 55 | 57 | one printed blank *«Provincia – Cantón – Parroquia»* becomes the three dependent selectors of the state's catalogue (`SPLIT_FIELDS`): −1 + 3 |
+ *
+ * Each adaptation is keyed by the identifier of a **printed** field, and the build fails when that
+ * field is absent. So an import can only ever start from the printed sheet: a definition that has
+ * already been adapted no longer prints `eco_location` or `c_crop_type` to adapt, and 38 cannot
+ * become 39. `official-survey-import.test.ts` asserts that rather than leaving it to be inferred.
+ *
+ * `requiredForOperation` and `personal` are declared for the same reason: an engine change that
+ * quietly made a personal field required, or dropped a minimum, would otherwise pass every check.
+ *
+ * Everything in this table is **pilot data** — this consultancy's instruments, their titles and
+ * their sizes — and lives here, in the import path, never in `@eia/domain`, `apps/*` or
+ * `@eia/ui` (CLAUDE.md rule 3).
+ */
+export interface OfficialSurveyExpectation {
+  /** The id the specification gives the document. */
+  readonly documentId: string;
+  /**
+   * The questionnaire key.
+   *
+   * Declared rather than derived from the document id, because a key is a durable identifier a
+   * campaign and a field pack carry: it is chosen once, in Spanish, and never reshaped by a change
+   * to the specification file.
+   */
+  readonly templateKey: string;
+  /** The printed title, verbatim, which becomes the template's name. */
+  readonly title: string;
+  /** How many questions the engine must come to. */
+  readonly questions: number;
+  /** How many `REQUIRED_FOR_OPERATION` names, which the paper itself demands of none. */
+  readonly requiredForOperation: number;
+  /** How many carry a sensitivity other than `NON_PERSONAL` (TD-137). */
+  readonly personal: number;
+}
+
+export const OFFICIAL_SURVEYS: ReadonlyArray<OfficialSurveyExpectation> = [
+  {
+    documentId: "affected_areas_land_acquisition",
+    templateKey: "levantamiento_areas_afectadas",
+    title: "FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS / ADQUISICIÓN DE TIERRAS",
+    questions: 79,
+    requiredForOperation: 5,
+    personal: 8,
+  },
+  {
+    documentId: "commercial_value_affected_parcels",
+    templateKey: "precio_comercial_predios",
+    title: "ANÁLISIS DE PRECIO COMERCIAL DE PREDIOS AFECTADOS",
+    questions: 38,
+    requiredForOperation: 8,
+    personal: 4,
+  },
+  {
+    documentId: "ecosystem_services",
+    templateKey: "servicios_ecosistemicos",
+    title: "FORMULARIO DE IDENTIFICACIÓN Y VALORACIÓN DE SERVICIOS ECOSISTÉMICOS",
+    questions: 57,
+    requiredForOperation: 5,
+    personal: 1,
+  },
+];
+
+/** Derived from the table above, so the keys and their order cannot drift from the expectations. */
+export const TEMPLATE_KEYS: Record<string, string> = Object.fromEntries(
+  OFFICIAL_SURVEYS.map((survey) => [survey.documentId, survey.templateKey]),
+);
+
+export function expectationOf(documentId: string): OfficialSurveyExpectation | undefined {
+  return OFFICIAL_SURVEYS.find((survey) => survey.documentId === documentId);
+}
+
+/**
+ * What the built definition disagrees with the declared expectation about, if anything.
+ *
+ * Returned rather than thrown so the plan can print every disagreement at once: an operator who
+ * has to re-run three times to learn three numbers reads the third and forgets the first.
+ */
+export function expectationMismatches(built: Built): ReadonlyArray<string> {
+  const expected = expectationOf(built.documentId);
+  if (expected === undefined) return [`no expectation is declared for ${built.documentId}`];
+  const mismatches: string[] = [];
+  const check = (what: string, actual: unknown, declared: unknown): void => {
+    if (actual !== declared) {
+      mismatches.push(`${what}: built ${String(actual)}, declared ${String(declared)}`);
+    }
+  };
+  check("questionnaire key", built.templateKey, expected.templateKey);
+  check("title", built.name, expected.title);
+  check("questions", built.questions.length, expected.questions);
+  check(
+    "required for operation",
+    built.questions.filter((question) => question.required).length,
+    expected.requiredForOperation,
+  );
+  check(
+    "personal questions",
+    built.questions.filter((question) => question.sensitivity !== "NON_PERSONAL").length,
+    expected.personal,
+  );
+  return mismatches;
+}
+
+export type Json = Record<string, unknown>;
+
+export interface SourceField {
+  readonly id: string;
+  readonly source_label: string;
+  readonly source_response_kind: string;
+  readonly required_in_source: boolean | null;
+  readonly source_options?: ReadonlyArray<string>;
+  readonly source_option_row_cells?: ReadonlyArray<string>;
+  readonly selection_cardinality_in_source?: string | null;
+  readonly personal_data?: string;
+  readonly printed_unit?: string;
+  readonly unit_explicit_in_row?: string | null;
+  readonly printed_column_units?: ReadonlyArray<string>;
+  readonly printed_denominator?: string;
+  readonly currency_printed?: string | null;
+  readonly ambiguity?: string;
+  readonly implementation_note?: string;
+}
+
+interface Placed {
+  readonly field: SourceField;
+  readonly section: string;
+  /**
+   * What the printed row this field sits in is called, repeated into the prompt.
+   *
+   * A phone shows one question at a time, so "SI/NO SE AFECTA" without "TERRENO (m²)" in front of
+   * it is a question about nothing. When the row carries no printed label at all — the two blank
+   * vertex rows — its identity is its printed position, and the prompt says so rather than
+   * borrowing a letter the sheet does not print.
+   */
+  readonly promptPrefix: string | null;
+  readonly rowOrdinalOnly: number | null;
+  readonly context: ReadonlyArray<string>;
+}
+
+const QUESTION_TYPE_OF: Record<
+  string,
+  "SHORT_TEXT" | "LONG_TEXT" | "DECIMAL" | "DATE" | "SINGLE_CHOICE" | "MULTI_CHOICE"
+> = {
+  free_text: "SHORT_TEXT",
+  multiline_text_area: "LONG_TEXT",
+  date_blank: "DATE",
+  measurement_blank: "DECIMAL",
+  coordinate_blank: "DECIMAL",
+  amount_blank: "DECIMAL",
+  number_blank: "DECIMAL",
+  printed_alternatives: "SINGLE_CHOICE",
+  single_choice_explicit: "SINGLE_CHOICE",
+  yes_no_boxes: "SINGLE_CHOICE",
+  yes_no_in_example: "SINGLE_CHOICE",
+  // Four printed boxes and no instruction about how many may be ticked. The specification says not
+  // to invent a cardinality; of the two available types only the multiple one forbids nothing the
+  // paper does not forbid, so that is the honest reading.
+  checkbox_group: "MULTI_CHOICE",
+  checkbox_options_unspecified_cardinality: "MULTI_CHOICE",
+};
+/** Not answers. A sketch and a signature are photographed evidence of a visit (ADR-032). */
+const GRAPHIC_KINDS = new Set(["drawing_area", "signature_area"]);
+/** Labels whose answer is a paragraph rather than a line. */
+const LONG_LABEL = /observaci|comentari|caracter[íi]stic|descripci/i;
+const PERSONAL_KINDS = new Set(["name", "identity_or_tax_identifier", "phone", "home_address"]);
+
+export function asArray(value: unknown): ReadonlyArray<Json> {
+  return Array.isArray(value) ? (value as ReadonlyArray<Json>) : [];
+}
+
+/** Walk the sheet in printed order: a section's own fields, then its groups, then its tables. */
+function place(document: Json, headingFallbacks: string[]): ReadonlyArray<Placed> {
+  const placed: Placed[] = [];
+  for (const section of asArray(document["sections"])) {
+    const heading = String(section["source_heading"]);
+    const sectionContext: string[] = [];
+    if (typeof section["source_applicability"] === "string") {
+      sectionContext.push(`Aplica: ${section["source_applicability"]}.`);
+    }
+    for (const field of asArray(section["fields"])) {
+      placed.push({
+        field: field as unknown as SourceField,
+        section: heading,
+        promptPrefix: null,
+        rowOrdinalOnly: null,
+        context: sectionContext,
+      });
+    }
+    for (const group of asArray(section["groups"])) {
+      const groupHeading = String(group["source_heading"]);
+      const context = [...sectionContext];
+      if (typeof group["source_applicability"] === "string") {
+        context.push(`Aplica: ${group["source_applicability"]}.`);
+      }
+      for (const field of asArray(group["fields"])) {
+        placed.push({
+          field: field as unknown as SourceField,
+          section: compose(heading, groupHeading, headingFallbacks),
+          promptPrefix: null,
+          rowOrdinalOnly: null,
+          context,
+        });
+      }
+    }
+    for (const table of asArray(section["tables"])) {
+      const title = typeof table["source_title"] === "string" ? table["source_title"] : heading;
+      const context = [...sectionContext];
+      if (typeof table["source_crs_label"] === "string") {
+        context.push(
+          table["utm_zone_in_source"] === null || table["utm_zone_in_source"] === undefined
+            ? `${table["source_crs_label"]}; la fuente no imprime la zona UTM.`
+            : `${table["source_crs_label"]} zona ${table["utm_zone_in_source"]}.`,
+        );
+      }
+      /*
+       * A row the sheet does not name is identified by its printed position. When the table has an
+       * identifier column — a one- or two-letter header such as the coordinate table's "V" — that
+       * letter is what the surveyor writes next to, so the row reads "V 5"; otherwise it is simply
+       * the fifth printed row, and calling it a vertex would be inventing a geometry the table
+       * does not have.
+       */
+      const headers = (table["source_headers"] ?? []) as ReadonlyArray<string>;
+      const identifierColumn =
+        Array.isArray(headers) && typeof headers[0] === "string" && headers[0].length <= 3
+          ? headers[0]
+          : null;
+      for (const row of asArray(table["rows"])) {
+        const printed =
+          typeof row["source_row_label"] === "string"
+            ? row["source_row_label"]
+            : typeof row["printed_vertex"] === "string"
+              ? `V ${row["printed_vertex"]}`
+              : null;
+        const ordinal = Number(row["row_index"] ?? 0) || null;
+        const label =
+          printed ??
+          (identifierColumn === null
+            ? `fila ${String(row["row_index"] ?? "")}`.trim()
+            : `${identifierColumn} ${String(row["row_index"] ?? "")}`.trim());
+        const rowContext =
+          printed === null ? [...context, "La fila no trae rótulo impreso."] : context;
+        for (const field of asArray(row["fields"])) {
+          placed.push({
+            field: field as unknown as SourceField,
+            section: compose(title, label, headingFallbacks),
+            promptPrefix: printed,
+            rowOrdinalOnly: printed === null ? ordinal : null,
+            context: rowContext,
+          });
+        }
+      }
+    }
+  }
+  return placed;
+}
+
+const MAX_SECTION = 80;
+const MAX_PROMPT = 400;
+const MAX_HELP = 600;
+
+/**
+ * A heading a reader sees, built from the two the sheet prints.
+ *
+ * When the pair does not fit the engine's heading, the inner one — the row or the group, which is
+ * what distinguishes this question from its neighbours — is kept alone. Nothing is cut mid-word,
+ * and the fallback is reported in the plan.
+ *
+ * The fallbacks are collected into the caller's own array rather than a module-level one, so two
+ * documents built in the same process — which is what `--document all` does — cannot report each
+ * other's.
+ */
+function compose(outer: string, inner: string, headingFallbacks: string[]): string {
+  const both = `${outer} · ${inner}`;
+  if (both.length <= MAX_SECTION) return both;
+  headingFallbacks.push(both);
+  if (inner.length <= MAX_SECTION) return inner;
+  throw new Error(`printed heading does not fit a section label: ${both}`);
+}
+
+function slug(label: string): string {
+  const base = label
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 38);
+  if (base === "") throw new Error(`printed option has no usable code: ${label}`);
+  return /^[a-z]/.test(base) ? base : `o_${base}`;
+}
+
+export interface AuthoredQuestion {
+  readonly code: string;
+  readonly ordinal: number;
+  readonly type: string;
+  readonly prompt: string;
+  readonly helpText: string | null;
+  readonly constraints: Record<string, unknown> | null;
+  readonly appliesWhen: Record<string, unknown> | null;
+  readonly catalog: Record<string, unknown> | null;
+  readonly required: boolean;
+  readonly countsAsEvaluation: boolean;
+  readonly sensitivity: "NON_PERSONAL" | "PERSONAL" | "SENSITIVE";
+  readonly section: string;
+  readonly options: ReadonlyArray<{
+    code: string;
+    ordinal: number;
+    label: string;
+    translations: Record<string, string>;
+  }>;
+  readonly translations: Record<string, never>;
+}
+
+export interface Built {
+  readonly documentId: string;
+  readonly templateKey: string;
+  readonly name: string;
+  readonly description: string;
+  readonly questions: ReadonlyArray<AuthoredQuestion>;
+  readonly graphicEvidence: ReadonlyArray<{
+    id: string;
+    label: string;
+    section: string;
+    kind: string;
+  }>;
+  readonly staticTexts: ReadonlyArray<{ section: string; text: string }>;
+  readonly headingFallbacks: ReadonlyArray<string>;
+  /**
+   * Notes that did not fit the help text, reported rather than written to `stderr`.
+   *
+   * Three documents are now built in one process, so a warning printed from inside the build
+   * would reach a reader with no document beside it. The plan prints these itself.
+   */
+  readonly droppedNotes: ReadonlyArray<{ code: string; dropped: number }>;
+}
+
+export function buildOfficialSurveyDefinition(document: Json): Built {
+  const headingFallbacks: string[] = [];
+  const droppedNotes: Array<{ code: string; dropped: number }> = [];
+  const documentId = String(document["id"]);
+  const templateKey = TEMPLATE_KEYS[documentId];
+  if (templateKey === undefined) throw new Error(`no questionnaire key declared for ${documentId}`);
+
+  const questions: AuthoredQuestion[] = [];
+  const graphicEvidence: Built["graphicEvidence"] = [];
+  const codes = new Set<string>();
+
+  const splits = SPLIT_FIELDS[documentId] ?? {};
+  const additions = OPERATIONAL_ADDITIONS[documentId] ?? [];
+  const usedSplits = new Set<string>();
+  const usedAdditions = new Set<string>();
+
+  /** A question this product adds or substitutes, built in the same shape as a printed one. */
+  const pushAdded = (added: AddedQuestion): void => {
+    if (codes.has(added.code)) throw new Error(`added question collides: ${added.code}`);
+    codes.add(added.code);
+    questions.push({
+      code: added.code,
+      ordinal: questions.length,
+      type: added.type,
+      prompt: added.prompt,
+      helpText: added.helpText,
+      constraints:
+        added.constraints === undefined
+          ? null
+          : {
+              minNumber: added.constraints.minNumber ?? null,
+              maxNumber: added.constraints.maxNumber ?? null,
+              maxLength: added.constraints.maxLength ?? null,
+              minDate: added.constraints.minDate ?? null,
+              maxDate: added.constraints.maxDate ?? null,
+              maxDateIsToday: added.constraints.maxDateIsToday ?? false,
+              format: added.constraints.format ?? ("plain" as const),
+              unit: added.constraints.unit ?? null,
+            },
+      appliesWhen: added.appliesWhen ?? null,
+      catalog: added.catalog ?? null,
+      /* The paper demands nothing of a question the paper does not print. */
+      required: false,
+      countsAsEvaluation: false,
+      sensitivity: "NON_PERSONAL",
+      section: added.section,
+      options: (added.options ?? []).map((option, ordinal) => ({
+        code: option.code,
+        ordinal,
+        label: option.label,
+        translations: {},
+      })),
+      translations: {},
+    });
+  };
+
+  for (const item of place(document, headingFallbacks)) {
+    const { field, section, promptPrefix, rowOrdinalOnly, context } = item;
+
+    for (const addition of additions) {
+      if (addition.before === field.id && !usedAdditions.has(addition.question.code)) {
+        usedAdditions.add(addition.question.code);
+        pushAdded(addition.question);
+      }
+    }
+
+    /*
+     * A printed blank that became several controls (`SPLIT_FIELDS`). The printed field itself is
+     * not emitted: emitting both would ask a technician for the same datum twice, once in a form
+     * the product cannot check.
+     */
+    const replacement = splits[field.id];
+    if (replacement !== undefined) {
+      usedSplits.add(field.id);
+      codes.add(field.id);
+      for (const added of replacement) pushAdded(added);
+      continue;
+    }
+    if (GRAPHIC_KINDS.has(field.source_response_kind)) {
+      (graphicEvidence as Array<{ id: string; label: string; section: string; kind: string }>).push(
+        {
+          id: field.id,
+          label: field.source_label,
+          section,
+          kind: field.source_response_kind,
+        },
+      );
+      continue;
+    }
+    let type: string | undefined = QUESTION_TYPE_OF[field.source_response_kind];
+    if (type === undefined) {
+      throw new Error(
+        `printed response kind "${field.source_response_kind}" (${field.id}) has no representation`,
+      );
+    }
+    if (type === "SHORT_TEXT" && LONG_LABEL.test(field.source_label)) type = "LONG_TEXT";
+
+    let prompt = field.source_label;
+    if (promptPrefix !== null) prompt = `${promptPrefix} · ${field.source_label}`;
+    else if (rowOrdinalOnly !== null) prompt = `${field.source_label} · fila ${rowOrdinalOnly}`;
+    if (prompt.length > MAX_PROMPT)
+      throw new Error(`printed label does not fit a prompt: ${field.id}`);
+
+    const notes = [...context];
+    if (typeof field.printed_unit === "string")
+      notes.push(`Unidad impresa: ${field.printed_unit}.`);
+    if (typeof field.unit_explicit_in_row === "string") {
+      notes.push(`Unidad impresa en la fila: ${field.unit_explicit_in_row}.`);
+    } else if (field.printed_column_units !== undefined) {
+      notes.push(
+        `La columna imprime ${field.printed_column_units.join(" / ")} y la fuente no fija una para esta fila.`,
+      );
+    }
+    if (typeof field.printed_denominator === "string")
+      notes.push(`Por ${field.printed_denominator}.`);
+    if (
+      field.source_response_kind === "amount_blank" &&
+      (field.currency_printed ?? null) === null
+    ) {
+      notes.push("La fuente no imprime moneda.");
+    }
+    if (field.source_option_row_cells !== undefined) {
+      notes.push(`Cada fila impresa muestra ${field.source_option_row_cells.join(" / ")}.`);
+    }
+    if (type === "MULTI_CHOICE") {
+      // Only where the control really admits several. Saying it under a single-selection control
+      // would contradict the control itself, which is worse than saying nothing.
+      notes.push(
+        "La fuente imprime las casillas y no declara cuántas pueden marcarse; aquí admite una o varias.",
+      );
+    }
+    if (typeof field.ambiguity === "string") notes.push(field.ambiguity);
+    if (typeof field.implementation_note === "string") notes.push(field.implementation_note);
+
+    let helpText: string | null = notes.length > 0 ? notes.join(" ") : null;
+    if (helpText !== null && helpText.length > MAX_HELP) {
+      // Drop this importer's own additions before the sheet's own words, and never mid-sentence.
+      const kept: string[] = [];
+      for (const note of notes) {
+        if ([...kept, note].join(" ").length <= MAX_HELP) kept.push(note);
+      }
+      helpText = kept.length > 0 ? kept.join(" ") : null;
+      if (notes.length !== kept.length) {
+        droppedNotes.push({ code: field.id, dropped: notes.length - kept.length });
+      }
+    }
+
+    const options =
+      type === "SINGLE_CHOICE" || type === "MULTI_CHOICE"
+        ? (field.source_options ?? []).map((label, index) => ({
+            code: slug(label),
+            ordinal: index,
+            label,
+            translations: {},
+          }))
+        : [];
+    if (options.length > 0 && new Set(options.map((o) => o.code)).size !== options.length) {
+      throw new Error(`printed options collide on a code: ${field.id}`);
+    }
+    if ((type === "SINGLE_CHOICE" || type === "MULTI_CHOICE") && options.length === 0) {
+      throw new Error(`a choice question with no printed options: ${field.id}`);
+    }
+
+    if (codes.has(field.id)) throw new Error(`two fields share an identifier: ${field.id}`);
+    codes.add(field.id);
+
+    /*
+     * What the sheet asks for beyond the type, from the declared overlay (ADR-042). Every entry
+     * carries its basis — printed, a product decision with its reason, or pending somebody's
+     * decision — and a `pending` entry deliberately enforces nothing.
+     */
+    const declared: FieldControls | undefined = (OFFICIAL_SURVEY_CONTROLS[documentId] ?? {})[
+      field.id
+    ];
+    if (declared?.type !== undefined) type = declared.type;
+    const constraints =
+      declared?.constraints === undefined
+        ? null
+        : {
+            minNumber: declared.constraints.minNumber ?? null,
+            maxNumber: declared.constraints.maxNumber ?? null,
+            maxLength: declared.constraints.maxLength ?? null,
+            minDate: declared.constraints.minDate ?? null,
+            maxDate: declared.constraints.maxDate ?? null,
+            maxDateIsToday: declared.constraints.maxDateIsToday ?? false,
+            format: declared.constraints.format ?? ("plain" as const),
+            unit: declared.constraints.unit ?? null,
+          };
+
+    questions.push({
+      code: field.id,
+      ordinal: questions.length,
+      type,
+      prompt,
+      helpText,
+      constraints,
+      appliesWhen: declared?.appliesWhen ?? null,
+      catalog: declared?.catalog ?? null,
+      /*
+       * What the **paper** demands, which for these three sheets is nothing: `required_in_source`
+       * is null on every printed field. The operating minimum is applied afterwards, as its own
+       * pass, so the two claims never get mixed up in one assignment.
+       */
+      required: field.required_in_source === true,
+      countsAsEvaluation: false,
+      sensitivity:
+        typeof field.personal_data === "string" && PERSONAL_KINDS.has(field.personal_data)
+          ? "PERSONAL"
+          : "NON_PERSONAL",
+      section,
+      options,
+      translations: {},
+    });
+  }
+
+  for (const [printed] of Object.entries(splits)) {
+    if (!usedSplits.has(printed)) {
+      throw new Error(`SPLIT_FIELDS names ${printed}, which this specification does not print`);
+    }
+  }
+  for (const addition of additions) {
+    if (!usedAdditions.has(addition.question.code)) {
+      throw new Error(
+        `OPERATIONAL_ADDITIONS places ${addition.question.code} before ${addition.before}, ` +
+          "which this specification does not print",
+      );
+    }
+  }
+
+  /*
+   * Visión Ambiental's operating minimum, applied as its own pass over the built definition.
+   *
+   * Two rules, and both fail the import rather than being skipped when they name something that
+   * is not there: a required field nobody can answer, or an evaluation set that silently resolved
+   * to nothing, would each produce a questionnaire whose behaviour nobody declared.
+   */
+  const byCode = new Map(questions.map((question, index) => [question.code, index]));
+  for (const code of REQUIRED_FOR_OPERATION[documentId] ?? []) {
+    const index = byCode.get(code);
+    if (index === undefined) {
+      throw new Error(
+        `REQUIRED_FOR_OPERATION names ${code}, which this definition has no question for`,
+      );
+    }
+    const question = questions[index];
+    if (question !== undefined) questions[index] = { ...question, required: true };
+  }
+  for (const pattern of EVALUATION_QUESTIONS[documentId] ?? []) {
+    const matches = pattern.endsWith("*")
+      ? questions.filter((question) => question.code.startsWith(pattern.slice(0, -1)))
+      : questions.filter((question) => question.code === pattern);
+    if (matches.length === 0) {
+      throw new Error(
+        `EVALUATION_QUESTIONS pattern "${pattern}" matched no question of ${documentId}`,
+      );
+    }
+    for (const match of matches) {
+      const index = byCode.get(match.code);
+      const question = index === undefined ? undefined : questions[index];
+      if (index !== undefined && question !== undefined) {
+        questions[index] = { ...question, countsAsEvaluation: true };
+      }
+    }
+  }
+
+  const staticTexts: Array<{ section: string; text: string }> = [];
+  for (const section of asArray(document["sections"])) {
+    for (const text of asArray(section["static_texts"]) as unknown as string[]) {
+      staticTexts.push({ section: String(section["source_heading"]), text: String(text) });
+    }
+  }
+
+  const sha = String(document["source_sha256"] ?? "");
+  const description =
+    `Transcripción de las etiquetas impresas del ejemplar oficial ` +
+    `(${String(document["source_file"])}, sha256 ${sha.slice(0, 12)}…, ${String(document["page_count"] ?? "?")} pp.). ` +
+    `Las respuestas manuscritas del ejemplar no se cargaron.`;
+
+  return {
+    documentId,
+    templateKey,
+    name: String(document["title"]),
+    description,
+    questions,
+    graphicEvidence,
+    staticTexts,
+    headingFallbacks,
+    droppedNotes,
+  };
+}
+
+export function fingerprintOfOfficialSurvey(built: Built): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify({
+        documentId: built.documentId,
+        templateKey: built.templateKey,
+        name: built.name,
+        description: built.description,
+        questions: built.questions,
+      }),
+    )
+    .digest("hex");
+}
