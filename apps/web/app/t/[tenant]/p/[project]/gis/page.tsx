@@ -1,7 +1,9 @@
 import {
+  loadCorridorStage,
   loadParcelExplorer,
   loadParcelFieldProgress,
   loadWorkspaceHeader,
+  type CorridorStageView,
   type ParcelFieldProgressView,
 } from "@eia/application";
 import { type BasemapCatalogue } from "@eia/domain";
@@ -106,6 +108,14 @@ export default async function GisPage({
    */
   const fieldProgress = await loadParcelFieldProgress(getDb(), ctx);
 
+  /*
+   * Which stage the cartography is at — read **only** when there is no parcel to draw, because
+   * that is the one case where "no geometry" was the wrong thing to say. A project whose axis is
+   * loaded and whose polygons have not arrived has a corridor; calling it *sin geometría* told a
+   * cartographer their delivery had not landed (ADR-045).
+   */
+  const corridorStage = view.parcels.length === 0 ? await loadCorridorStage(getDb(), ctx) : null;
+
   return (
     <WorkspaceShell
       {...shell}
@@ -116,7 +126,9 @@ export default async function GisPage({
       <GisSurface
         basemap={getEnv().basemap}
         basePath={basePath}
+        corridorStage={corridorStage}
         fieldProgress={fieldProgress}
+        intakePath={`${basePath}/intake`}
         parcelsPath={parcelsPath}
         t={t}
         view={view}
@@ -129,37 +141,64 @@ function GisSurface({
   view,
   basePath,
   parcelsPath,
+  intakePath,
   basemap,
+  corridorStage,
   fieldProgress,
   t,
 }: {
   view: Awaited<ReturnType<typeof loadParcelExplorer>>;
   basePath: string;
   parcelsPath: string;
+  intakePath: string;
   basemap: BasemapCatalogue;
+  corridorStage: CorridorStageView | null;
   fieldProgress: ParcelFieldProgressView;
   t: Translator;
 }) {
-  // `no GIS yet` (system state 9): the project has the capability but no geometry has been loaded.
+  /*
+   * `no GIS yet` (system state 9) — but which of the two it is. With an active axis and no
+   * polygons the honest heading is *predios pendientes de carga*: there is a corridor, and no
+   * parcel is invented to fill the map.
+   */
   if (view.parcels.length === 0) {
+    const pending = corridorStage?.state === "PARCELS_PENDING";
     return (
       <div style={{ padding: "24px 0" }}>
         <h1 style={{ fontFamily: "var(--eia-font-serif)", fontSize: 23, margin: 0 }}>
-          {t("gis.noGeometryTitle")}
+          {pending ? t("gis.intake.statePending") : t("gis.noGeometryTitle")}
         </h1>
         <p style={{ fontSize: 12.5, color: "var(--eia-text-secondary)", maxWidth: 560 }}>
-          {t("gis.noGeometryBody")}
+          {pending ? t("gis.intake.statePendingBody") : t("gis.noGeometryBody")}
+        </p>
+        <p style={{ fontSize: 12.5 }}>
+          <a href={intakePath}>{t("gis.intake.title")}</a>
         </p>
       </div>
     );
   }
   return (
-    <ParcelExplorer
-      basemap={basemap}
-      basePath={basePath}
-      fieldProgress={fieldProgress}
-      parcelsPath={parcelsPath}
-      view={view}
-    />
+    <>
+      {/*
+       * The way back to *Carga de cartografía* once there are parcels to draw.
+       *
+       * The link used to exist only in the empty state, which is the one moment an operator does
+       * not need it twice: the next delivery — a corrected package, the polygons after the axis —
+       * arrives at a project whose map is already populated, and there was nothing on this screen
+       * that led there. It is a plain link rather than a button: reading the delivery history needs
+       * `parcels.read`, and whether this reader may *import* is decided on that page and again in
+       * the use-case.
+       */}
+      <p style={{ fontSize: 12.5, margin: "0 0 10px" }}>
+        <a href={intakePath}>{t("gis.intake.title")}</a>
+      </p>
+      <ParcelExplorer
+        basemap={basemap}
+        basePath={basePath}
+        fieldProgress={fieldProgress}
+        parcelsPath={parcelsPath}
+        view={view}
+      />
+    </>
   );
 }

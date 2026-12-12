@@ -71,6 +71,24 @@ export const spatialDatasetOrigin = app.enum("spatial_dataset_origin", [
   "imported",
   "field_captured",
 ]);
+/**
+ * What a cartographic delivery says about itself (ADR-045). Both are **nullable** on the version:
+ * a row produced by the generator or by an older import stated neither, and a DEFAULT would put a
+ * declaration on it that nobody made.
+ */
+export const spatialDeliveryCondition = app.enum("spatial_delivery_condition", [
+  "PRELIMINARY_DRAFT",
+  "FINAL",
+]);
+/**
+ * Which stage of a staged delivery wrote this version. The axis may arrive on its own and be
+ * activated; the polygons are incorporated days later and are measured against it.
+ */
+export const corridorIntakeStage = app.enum("corridor_intake_stage", [
+  "AXIS_ONLY",
+  "PARCELS_INCORPORATION",
+  "AXIS_AND_PARCELS",
+]);
 export const parcelSide = app.enum("parcel_side", ["left", "right", "both"]);
 export const parcelStatus = app.enum("parcel_status", [
   "confirmed",
@@ -148,6 +166,18 @@ export const spatialDatasetVersion = app.table(
     supersedesVersionId: uuid("supersedes_version_id"),
     producedAt: timestamp("produced_at", { withTimezone: true, mode: "date" }).notNull(),
     note: text("note"),
+    /** Which stage of a staged delivery wrote this version; null when it was not staged. */
+    intakeStage: corridorIntakeStage("intake_stage"),
+    /** *Preliminary draft* or *definitive*, as the delivery declared it. Shown, never inferred. */
+    deliveryCondition: spatialDeliveryCondition("delivery_condition"),
+    /**
+     * The alignment version this delivery's side and chainage were derived against.
+     *
+     * Only a delivery carrying polygons has one. When the polygons arrive days after the axis this
+     * is the link that keeps the derivation explainable: *measured against that axis*, not against
+     * whichever one happens to be active when somebody asks.
+     */
+    measuredAgainstVersionId: uuid("measured_against_version_id"),
     provenanceId: uuid("provenance_id").notNull(),
     createdAt: createdAt(),
   },
@@ -174,7 +204,14 @@ export const spatialDatasetVersion = app.table(
       columns: [t.tenantId, t.supersedesVersionId],
       foreignColumns: [t.tenantId, t.id],
     }),
+    foreignKey({
+      name: "spatial_dataset_version_measured_against_fk",
+      columns: [t.tenantId, t.measuredAgainstVersionId],
+      foreignColumns: [t.tenantId, t.id],
+    }),
     index("spatial_dataset_version_active_idx").on(t.tenantId, t.datasetId, t.isActive),
+    /** *Which stage is this project at?* is asked by the map, the field inbox and the intake. */
+    index("spatial_dataset_version_stage_idx").on(t.tenantId, t.projectId, t.intakeStage),
   ],
 );
 
