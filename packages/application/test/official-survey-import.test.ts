@@ -255,6 +255,54 @@ describe("an adaptation applies once", () => {
     );
   });
 
+  /**
+   * And refuses the shape a re-feed actually has.
+   *
+   * Handing the importer its own output back does not usually *remove* the printed field — the
+   * already-adapted definition still carries `c_crop_type` **and** the question the product added
+   * before it. That is the second guard: a code the sheet now prints which an addition is about to
+   * mint collides, and the build stops. Measured on the delivered specification on 11 December
+   * 2026, a re-feed is refused for both adapted instruments and is a no-op for the third, which
+   * declares no adaptation at all.
+   */
+  it("refuses a sheet that already prints the question the product adds", () => {
+    // In the delivered definition `c_crops_apply` sits *before* `c_crop_type`, which is where the
+    // addition would put it, so that is the order a re-feed has.
+    const at = COMMERCIAL_FIELDS.findIndex((field) => field["id"] === "c_crop_type");
+    const withBoth = [
+      ...COMMERCIAL_FIELDS.slice(0, at),
+      text("c_crops_apply"),
+      ...COMMERCIAL_FIELDS.slice(at),
+    ];
+    expect(() => buildOfficialSurveyDefinition(commercialSheet(withBoth))).toThrow(
+      /added question collides: c_crops_apply/,
+    );
+
+    // Whichever side of the printed field it lands on, the build stops rather than asking a
+    // technician for the same datum twice.
+    expect(() =>
+      buildOfficialSurveyDefinition(
+        commercialSheet(COMMERCIAL_FIELDS.concat([text("c_crops_apply")])),
+      ),
+    ).toThrow(/two fields share an identifier: c_crops_apply/);
+
+    const atLocation = ECOSYSTEM_FIELDS.findIndex((field) => field["id"] === "eco_location");
+    expect(() =>
+      buildOfficialSurveyDefinition(
+        ecosystemSheet([
+          ...ECOSYSTEM_FIELDS.slice(0, atLocation),
+          text("eco_location_province"),
+          ...ECOSYSTEM_FIELDS.slice(atLocation),
+        ]),
+      ),
+    ).toThrow(/added question collides: eco_location_province/);
+    expect(() =>
+      buildOfficialSurveyDefinition(
+        ecosystemSheet(ECOSYSTEM_FIELDS.concat([text("eco_location_province")])),
+      ),
+    ).toThrow(/two fields share an identifier: eco_location_province/);
+  });
+
   it("builds the same sheet twice in one process to the same definition", () => {
     const first = buildOfficialSurveyDefinition(ecosystemSheet());
     const second = buildOfficialSurveyDefinition(ecosystemSheet());
