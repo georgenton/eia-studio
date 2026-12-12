@@ -77,6 +77,9 @@ export const PROJECT_ROLE_PERMISSIONS: Readonly<
     "field.instruments.author",
     "field.instruments.publish",
     "field.corrections.request",
+    // And the queue of parcels the cartography does not have, because a coordinator answers for the
+    // study's coverage and a placeholder nobody settles is a hole in it (ADR-051).
+    "field.temporary_parcels.review",
     "field.socializations.manage",
     "documents.read",
     "documents.write",
@@ -161,6 +164,11 @@ export const PROJECT_ROLE_PERMISSIONS: Readonly<
     "parcels.write",
     "geometry.import",
     "field.read",
+    // The queue of parcels the cartography does not have is this role's work: somebody who reads
+    // the delivered dataset is the person who can say whether a placeholder is already in it
+    // (ADR-051). Still *not* `field.responses.read`: settling where a parcel is does not require
+    // reading what a household answered.
+    "field.temporary_parcels.review",
     "quality.read",
     "provenance.read",
   ]),

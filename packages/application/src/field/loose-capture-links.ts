@@ -171,10 +171,16 @@ export async function listLooseCaptures(
     const links = await readLinks(tx, ctx, projectId, null);
     const summaries = rows.rows.map((row) => toSummary(row, links.get(row.id) ?? []));
 
+    /*
+     * Unplaced first, because that is the only reason the screen exists. A capture placed on a
+     * temporary parcel sits between a road label and a parcel: somebody said which piece of land it
+     * is, and what is still pending is the cartography rather than the technician's work.
+     */
     const rank: Record<LooseCaptureLinkState, number> = {
       UNLINKED: 0,
       LINKED_TO_ROAD: 1,
-      LINKED_TO_PARCEL: 2,
+      LINKED_TO_TEMPORARY_PARCEL: 2,
+      LINKED_TO_PARCEL: 3,
     };
     return [...summaries].sort(
       (a, b) => rank[a.linkState] - rank[b.linkState] || a.createdAt.localeCompare(b.createdAt),

@@ -30,6 +30,9 @@ export function withFieldContext<T>(
       ...ctx,
       fieldResponsesAccess: can(ctx, "field.responses.read"),
       fieldWorkflowAccess: can(ctx, "field.read"),
+      // The queue of parcels the cartography does not have (ADR-051). Resolved here with the other
+      // two so a new read model cannot forget it and quietly show a technician the whole queue.
+      temporaryParcelsReview: can(ctx, "field.temporary_parcels.review"),
     },
     fn,
   );

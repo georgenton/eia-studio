@@ -131,13 +131,18 @@ export type LooseCaptureContext = z.infer<typeof looseCaptureContextSchema>;
  * --------------------------------------------------------------------------------------------- */
 
 /**
- * Two kinds, and the asymmetry is the point.
+ * Three kinds, and the asymmetry is the point.
  *
  * A `PARCEL` link names a parcel of this project. A `ROAD` link names a label, because when only
  * the axis has been imported there is no parcel to name yet and a road the product can point at may
- * not exist either — the cartography arrives in two deliveries (ADR for staged intake).
+ * not exist either — the cartography arrives in two deliveries (ADR-045).
+ *
+ * A `TEMPORARY_PARCEL` link names a placeholder a technician declared from the roadside for a
+ * parcel the cartography does not contain (ADR-051). It is the destination that says *this parcel,
+ * the one I found* without inventing a number: what the placeholder turns out to be is settled by
+ * somebody in Cartography, afterwards, in a table of its own.
  */
-export const looseCaptureLinkKinds = ["ROAD", "PARCEL"] as const;
+export const looseCaptureLinkKinds = ["ROAD", "PARCEL", "TEMPORARY_PARCEL"] as const;
 export type LooseCaptureLinkKind = (typeof looseCaptureLinkKinds)[number];
 
 export const looseCaptureLinkRequestSchema = z
@@ -166,6 +171,15 @@ export const looseCaptureLinkRequestSchema = z
         supersedesLinkId: z.string().uuid().optional(),
       })
       .strict(),
+    z
+      .object({
+        linkKind: z.literal("TEMPORARY_PARCEL"),
+        temporaryParcelId: z.string().uuid(),
+        isPrimary: z.boolean(),
+        reason: z.string().trim().min(4).max(500),
+        supersedesLinkId: z.string().uuid().optional(),
+      })
+      .strict(),
   ])
   .describe("one destination, proposed or corrected");
 
@@ -181,14 +195,31 @@ export type LooseCaptureLinkRequest = z.infer<typeof looseCaptureLinkRequestSche
  * — a filter offers one row per state — and a second hand-written copy of the same three strings
  * is exactly how a surface ends up offering a state the domain no longer has.
  */
-export const looseCaptureLinkStates = ["UNLINKED", "LINKED_TO_ROAD", "LINKED_TO_PARCEL"] as const;
+export const looseCaptureLinkStates = [
+  "UNLINKED",
+  "LINKED_TO_ROAD",
+  "LINKED_TO_PARCEL",
+  "LINKED_TO_TEMPORARY_PARCEL",
+] as const;
 export type LooseCaptureLinkState = (typeof looseCaptureLinkStates)[number];
 
+/**
+ * A placeholder outranks a road label, and a parcel outranks both.
+ *
+ * Not because one is better work than another, but because they answer the territorial question
+ * with different precision: a parcel of the delivered cartography settles it, a placeholder names a
+ * specific piece of land nobody has mapped, and a road label says which axis it fronts. A capture
+ * placed on a placeholder **is not pending**: somebody said where it is, and what is pending is the
+ * cartography.
+ */
 export function readLinkState(
   links: ReadonlyArray<{ linkKind: LooseCaptureLinkKind; isPrimary: boolean }>,
 ): LooseCaptureLinkState {
   const live = links.filter((link) => link.isPrimary);
   if (live.some((link) => link.linkKind === "PARCEL")) return "LINKED_TO_PARCEL";
+  if (live.some((link) => link.linkKind === "TEMPORARY_PARCEL")) {
+    return "LINKED_TO_TEMPORARY_PARCEL";
+  }
   if (live.some((link) => link.linkKind === "ROAD")) return "LINKED_TO_ROAD";
   return "UNLINKED";
 }
