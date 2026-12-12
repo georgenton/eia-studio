@@ -519,6 +519,13 @@
       "when": 1797121453000,
       "tag": "0073_temporary_parcel",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1797121454000,
+      "tag": "0074_instance_draft_edit_texts",
+      "breakpoints": true
     }
   ]
 }

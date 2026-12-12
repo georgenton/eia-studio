@@ -114,11 +114,11 @@ export function LooseCaptureScreen({
   const territory = useMemo(() => territoryIndexOf(workPack), [workPack]);
 
   const issues = useMemo<ReadonlyArray<ReviewedIssue>>(() => {
-    const found = reviewAnswers(questions, answers, raw, t, territory);
+    const found = reviewAnswers(questions, answers, raw, t, territory, locale);
     // Unreadable text always; the rest once a submit has been asked for. The same rule the
     // ordinary sheet follows, and for the same reason.
     return reviewing ? found : found.filter((entry) => entry.code === "expected_number");
-  }, [reviewing, questions, answers, raw, t, territory]);
+  }, [reviewing, questions, answers, raw, t, territory, locale]);
 
   const issuesBySection = useMemo(
     () =>
@@ -229,7 +229,7 @@ export function LooseCaptureScreen({
   const submit = async () => {
     if (!db) return;
     setReviewing(true);
-    const found = reviewAnswers(questions, answers, raw, t, territory);
+    const found = reviewAnswers(questions, answers, raw, t, territory, locale);
     if (found.length > 0) {
       // The index above now says **what** is missing and **where**, and each row jumps to the
       // question. A refusal with no index is a refusal a technician cannot act on.

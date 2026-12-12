@@ -192,6 +192,7 @@ export const ANSWER_ISSUE_CODES = [
   "future_date",
   "identifier_not_digits",
   "phone_not_digits",
+  "chainage_not_abscissa",
   "catalog_unknown_code",
   "catalog_parent_missing",
   "catalog_parent_mismatch",
@@ -275,6 +276,30 @@ export function isRealDate(value: string): boolean {
 const DIGITS = /^[0-9]+$/;
 const PHONE_SHAPE = /^[0-9()+\-\s]+$/;
 
+/**
+ * An abscissa, as this country's road surveying writes one: `2+840`, `0+000`, `12+345,50`.
+ *
+ * `format: "chainage"` was a declared format **nobody applied** (matrix defect D7): two questions
+ * of the affectation sheet carried it, with the delivered instruction *«conservar la notación de
+ * abscisa y no convertirla a un número desnudo»* printed beside them, and any text at all was
+ * accepted — including the bare `2840` the instruction exists to prevent.
+ *
+ * Deliberately permissive about everything that is not the notation itself: spaces around the `+`,
+ * one to three kilometre digits, and an optional decimal written with either separator. What it
+ * refuses is a number with no `+` in it, which is the mistake the sheet warns about.
+ */
+const CHAINAGE_SHAPE = /^\d{1,3}\s*\+\s*\d{3}([.,]\d+)?$/;
+
+/**
+ * How long a text answer may be when its question declares no limit of its own.
+ *
+ * Exported because the **controls** must carry the same number: a form whose textarea accepts five
+ * thousand characters and whose review refuses four thousand teaches a technician to write a
+ * paragraph twice (matrix defect D16). One declaration, three readers — the review here, the web
+ * textarea, the phone's input.
+ */
+export const DEFAULT_MAX_LENGTH = { SHORT_TEXT: 300, LONG_TEXT: 4000 } as const;
+
 function reviewText(
   question: ReviewableQuestion,
   value: string,
@@ -282,7 +307,9 @@ function reviewText(
   issues: AnswerIssue[],
 ): void {
   const trimmed = value.trim();
-  const ceiling = constraints.maxLength ?? (question.type === "SHORT_TEXT" ? 300 : 4000);
+  const ceiling =
+    constraints.maxLength ??
+    (question.type === "SHORT_TEXT" ? DEFAULT_MAX_LENGTH.SHORT_TEXT : DEFAULT_MAX_LENGTH.LONG_TEXT);
   if (value.length > ceiling) {
     issues.push({
       questionCode: question.code,
@@ -295,6 +322,9 @@ function reviewText(
   }
   if (constraints.format === "phone" && !PHONE_SHAPE.test(trimmed)) {
     issues.push({ questionCode: question.code, code: "phone_not_digits" });
+  }
+  if (constraints.format === "chainage" && !CHAINAGE_SHAPE.test(trimmed)) {
+    issues.push({ questionCode: question.code, code: "chainage_not_abscissa" });
   }
 }
 
@@ -473,6 +503,21 @@ export function reviewSubmission(
     }
     // Narrow for TypeScript: `isBlankAnswer` already returned for `undefined` and `blank`.
     if (input === undefined || input.kind === "blank") continue;
+
+    /*
+     * A question that does not apply is not checked any further (matrix defect D10).
+     *
+     * Applicability used to exempt an answer from being *required* and from nothing else, so an
+     * answer left behind by an earlier choice — the area of a building after *¿hay construcción?*
+     * became «no» — went on being measured against a range nobody is asking about. On the phone
+     * that was a dead end: the control is disabled precisely because the question does not apply,
+     * so the technician was shown a problem they could not reach, on a question the product had
+     * just said was irrelevant, and the sheet would not go.
+     *
+     * The answer is **not** discarded here. What is stored is a decision for the capture
+     * use-cases; this function only says what a reader must still fix.
+     */
+    if (!applicable) continue;
 
     switch (question.type) {
       case "SHORT_TEXT":

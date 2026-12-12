@@ -1,5 +1,11 @@
 import type { PackQuestion, WireAnswer } from "@eia/field-sync-contract";
-import { isApplicable, type ReviewableQuestion, type TerritoryIndex } from "@eia/domain/mobile";
+import {
+  DEFAULT_MAX_LENGTH,
+  incompatibleTerritorialAnswers,
+  isApplicable,
+  type ReviewableQuestion,
+  type TerritoryIndex,
+} from "@eia/domain/mobile";
 import * as Crypto from "expo-crypto";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
@@ -27,7 +33,7 @@ import {
 import { isLocallyEditable } from "../core/survey-state";
 import { useField } from "../store";
 import { theme } from "../theme";
-import { Body, Button, Card, Chip, Heading, Label, Notice, Screen, Title } from "../ui";
+import { Body, Button, Caption, Card, Chip, Heading, Label, Notice, Screen, Title } from "../ui";
 
 /**
  * The questionnaire, rendered from the downloaded version and validated with the server's rules.
@@ -116,7 +122,7 @@ export function SurveyScreen({
    * can disagree with the answers it describes.
    */
   const issues = useMemo<ReadonlyArray<ReviewedIssue>>(() => {
-    const found = reviewAnswers(questions, answers, raw, t, territory);
+    const found = reviewAnswers(questions, answers, raw, t, territory, locale);
     /*
      * Everything after a refused submit; **text that is not a number, always**.
      *
@@ -127,7 +133,7 @@ export function SurveyScreen({
      * why the full list waits for *Enviar*.
      */
     return reviewing ? found : found.filter((entry) => entry.code === "expected_number");
-  }, [reviewing, questions, answers, raw, t, territory]);
+  }, [reviewing, questions, answers, raw, t, territory, locale]);
 
   // Plain function rather than `useCallback`: the React Compiler memoizes it, and a manual
   // dependency list here fights it for no benefit.
@@ -143,6 +149,26 @@ export function SurveyScreen({
     // Written as it is typed, **with the characters**. A draft that only exists in React state is
     // a draft that a phone call, a battery, or the OS reclaiming memory can take away.
     await saveAnswer(db, surveyId, question.code, answer, rawText ?? null);
+
+    /*
+     * Changing a province is said out loud, at the moment it is changed (matrix defect D4).
+     *
+     * The canton underneath is **not** rewritten — the technician chose it and only they may
+     * choose again — but until now nothing was said either: the sheet simply carried a canton that
+     * does not belong to the province above it until *Enviar* refused the whole thing. The copy
+     * for this (`field.territory.cleared`) had been written and wired to nothing, and so had the
+     * function that finds the dangling answers.
+     */
+    if (question.catalog && territory) {
+      const next = new Map(toMap({ ...answers, [question.code]: answer }));
+      const dangling = incompatibleTerritorialAnswers(reviewable, next, territory.lookup);
+      const child = dangling
+        .map((code) => questions.find((entry) => entry.code === code)?.prompt ?? code)
+        .join(", ");
+      if (child !== "") {
+        setMessage(t("field.territory.cleared", { parent: question.prompt, child }));
+      }
+    }
   };
 
   /*
@@ -226,7 +252,7 @@ export function SurveyScreen({
   const submitLocally = async () => {
     if (!db) return;
     setReviewing(true);
-    const found = reviewAnswers(questions, answers, raw, t, territory);
+    const found = reviewAnswers(questions, answers, raw, t, territory, locale);
     if (found.length > 0) {
       setMessage(null);
       return;
@@ -262,12 +288,28 @@ export function SurveyScreen({
     );
     if (index >= 0) setSectionIndex(index);
     setFocusCode(code);
-    // The layout for that section has not happened yet; the offset is read after it does.
-    setTimeout(() => {
+    /*
+     * The layout of that apartado has not happened yet, so the offset is read after it does — and
+     * it is **looked for again** if it is not there yet (matrix defect D19).
+     *
+     * A single `setTimeout(120)` was a guess about how long a phone takes to lay out a screen, and
+     * when the guess was wrong — a long apartado, a slow device, a cold start — nothing happened
+     * at all: the technician tapped a problem in the summary and the list simply did not move. Ten
+     * tries of 60 ms is six hundred milliseconds of patience; if the offset never appears the
+     * apartado has still changed and the question is still highlighted, which is the part that
+     * matters most.
+     */
+    let attempts = 0;
+    const seek = () => {
       const offset = offsets.current[code];
-      if (offset !== undefined)
+      if (offset !== undefined) {
         scrollRef.current?.scrollTo({ y: Math.max(offset - 80, 0), animated: true });
-    }, 120);
+        return;
+      }
+      attempts += 1;
+      if (attempts < 10) setTimeout(seek, 60);
+    };
+    setTimeout(seek, 60);
   };
 
   const current = sections[Math.min(sectionIndex, Math.max(sections.length - 1, 0))];
@@ -314,10 +356,44 @@ export function SurveyScreen({
                   style={styles.issue}
                 >
                   <Body>{issue.prompt}</Body>
-                  <Label>{issue.message}</Label>
+                  <Caption tone="crit">{issue.message}</Caption>
                 </Pressable>
               ))}
             </View>
+            {/*
+             * Which apartados have problems, and not only this one (matrix defect D12).
+             *
+             * The counts were already computed for every section and only the current one was
+             * printed, so a technician standing on a clean section saw a summary of N problems
+             * with nothing on screen to look at and no way to tell where they were. Each entry
+             * jumps to its section, which is the same movement the list above makes.
+             */}
+            {issuesBySection.filter((count) => count > 0).length > 1 ? (
+              <View style={styles.sectionIssues}>
+                <Label>{t("field.sections.index")}</Label>
+                {sections.map((group, index) =>
+                  (issuesBySection[index] ?? 0) === 0 ? null : (
+                    <Pressable
+                      accessibilityHint={t("field.review.goTo")}
+                      accessibilityRole="button"
+                      key={group.section ?? `#${index}`}
+                      onPress={() => {
+                        const first = group.questions.find((question) =>
+                          issues.some((issue) => issue.questionCode === question.code),
+                        );
+                        if (first) goToQuestion(first.code);
+                      }}
+                      style={styles.issue}
+                    >
+                      <Body>{group.section ?? t("field.sections.ungrouped")}</Body>
+                      <Caption tone="crit">
+                        {t("field.sections.withIssues", { count: issuesBySection[index] ?? 0 })}
+                      </Caption>
+                    </Pressable>
+                  ),
+                )}
+              </View>
+            ) : null}
           </Card>
         ) : null}
 
@@ -396,7 +472,18 @@ export function SurveyScreen({
           <View style={styles.actions}>
             <Button
               label={t("mobile.saveDraft")}
-              onPress={() => void saveDraft()}
+              /*
+               * A failure is said out loud (matrix defect D13).
+               *
+               * `void saveDraft()` discarded the rejection of a promise that writes to SQLite and
+               * to the outbox: a draft that could not be stored — a disk full, a database locked
+               * by a sync in flight — left the button looking as though it had worked, and the
+               * technician learned otherwise after closing the sheet. The error text is bounded
+               * operational copy; nothing of the answers reaches it.
+               */
+              onPress={() => {
+                void saveDraft().catch(() => setMessage(t("mobile.draftSaveFailed")));
+              }}
               tone="secondary"
             />
             <Button
@@ -462,20 +549,30 @@ export function QuestionField({
           {question.required ? " *" : ""}
         </Heading>
         {localized.helpText ? <Body muted>{localized.helpText}</Body> : null}
-        {applicable ? null : <Label>{t("field.territory.notApplicable")}</Label>}
+        {applicable ? null : <Caption>{t("field.territory.notApplicable")}</Caption>}
         {renderControl({
           question,
           prompts,
           localized,
           answer,
           raw,
-          editable: editable && applicable,
+          /*
+           * A question that does not apply stays **editable**, as it is in the browser (matrix
+           * defect D18, and the other half of D10).
+           *
+           * The copy beside it promises that what was typed is kept, and the review no longer
+           * measures it; disabling the control on top of that left the only person who could
+           * remove a stale answer unable to touch it. A technician who answered «¿hay
+           * construcción? Sí», filled in the area and then corrected the first answer can now
+           * clear the second. Marked, not locked.
+           */
+          editable,
           locale,
           territory,
           territoryParent,
           onChange,
         })}
-        {question.constraints?.unit ? <Label>{question.constraints.unit}</Label> : null}
+        {question.constraints?.unit ? <Caption>{question.constraints.unit}</Caption> : null}
         {issue ? <Notice text={issue.message} tone="crit" /> : null}
       </View>
     </Card>
@@ -571,7 +668,20 @@ function renderControl({
                 accessibilityState={{ selected, disabled: !editable }}
                 disabled={!editable}
                 key={option.code}
-                onPress={() => onChange({ kind: "option", optionCode: option.code })}
+                /*
+                 * Touching the chosen option again clears it (matrix defect D11).
+                 *
+                 * Until this the control could only ever *change* an answer, never withdraw one:
+                 * a technician who tapped «Sí» on a question that turned out not to apply had no
+                 * way back, while the catalogue and the date fields both offer one. A question
+                 * nobody answered and a question answered wrongly are different facts, and the
+                 * screen has to be able to say the first.
+                 */
+                onPress={() =>
+                  onChange(
+                    selected ? { kind: "blank" } : { kind: "option", optionCode: option.code },
+                  )
+                }
                 style={[styles.option, selected ? styles.optionSelected : null]}
               >
                 <Body>{option.label}</Body>
@@ -635,13 +745,25 @@ function renderControl({
         <TextInput
           accessibilityLabel={localized.prompt}
           editable={editable}
+          /*
+           * A telephone is not an identifier. The validator admits `+`, parentheses, hyphens and
+           * spaces, and Android's numeric keypad has none of those keys: a technician asked for
+           * `+593 (07) 260 1234` could not type what the household dictated (matrix defect D8).
+           */
           inputMode={
-            question.constraints?.format === "identifier" ||
-            question.constraints?.format === "phone"
+            question.constraints?.format === "identifier"
               ? "numeric"
-              : "text"
+              : question.constraints?.format === "phone"
+                ? "tel"
+                : "text"
           }
-          maxLength={question.constraints?.maxLength ?? undefined}
+          /* The same ceiling the review applies, so a paragraph is stopped here and not after (D16). */
+          maxLength={
+            question.constraints?.maxLength ??
+            (question.type === "LONG_TEXT"
+              ? DEFAULT_MAX_LENGTH.LONG_TEXT
+              : DEFAULT_MAX_LENGTH.SHORT_TEXT)
+          }
           multiline={question.type === "LONG_TEXT"}
           onChangeText={(text) => onChange({ kind: "text", value: text })}
           style={[styles.input, question.type === "LONG_TEXT" ? styles.inputLong : null]}
@@ -659,6 +781,7 @@ const styles = StyleSheet.create({
   sectionNav: { flexDirection: "row", gap: theme.space.sm },
   actions: { gap: theme.space.sm, marginTop: theme.space.md },
   issueList: { gap: theme.space.xs, marginTop: theme.space.sm },
+  sectionIssues: { gap: theme.space.xs, marginTop: theme.space.md },
   issue: {
     minHeight: theme.touch,
     justifyContent: "center",

@@ -2,6 +2,8 @@
 
 import type { AnswerView, AssignmentDetail, SurveyQuestionView } from "@eia/application";
 import {
+  DEFAULT_MAX_LENGTH,
+  incompatibleTerritorialAnswers,
   isApplicable,
   isChoiceQuestion,
   type LocationOutcome,
@@ -115,6 +117,7 @@ export function SurveyForm({
   backHref,
   locale,
   territory,
+  today,
 }: {
   detail: AssignmentDetail;
   tenant: string;
@@ -122,6 +125,16 @@ export function SurveyForm({
   backHref: string;
   /** Resolved by the page; the questionnaire is rendered in it, the answers are not. */
   locale: Locale;
+  /**
+   * The project's civil date, computed by the server and sent down with the page.
+   *
+   * The browser is **not** asked for it. `maxDateIsToday` is the one constraint whose answer
+   * depends on when it is asked, and a browser reading UTC offered tomorrow's date all evening
+   * while the server refused it — the review said nothing was missing and the sheet would not go
+   * (matrix defect D1). Sending it from the side that decides means the two cannot disagree, and
+   * a page left open past midnight is stale in the safe direction: it offers yesterday.
+   */
+  today: string;
   /**
    * The official territorial catalogue, or null when no question of this version draws on one.
    * The page decides, so a questionnaire with no territorial question ships none of it.
@@ -131,7 +144,14 @@ export function SurveyForm({
   const { t } = useI18n();
   const [state, setState] = useState<FormState>(() => ({
     answers: initialAnswers(detail),
-    raw: {},
+    /*
+     * What was typed and could not be read, restored from the draft (matrix defect D2).
+     *
+     * It used to start empty on every load while the sheet's own copy promised the characters are
+     * kept: a technician who typed `1,23.5`, saved and came back found the question blank, with no
+     * way to tell whether they had typed it at all.
+     */
+    raw: { ...detail.editTexts },
   }));
   const [result, setResult] = useState<FieldActionResult | null>(null);
   const [reviewing, setReviewing] = useState(false);
@@ -159,16 +179,40 @@ export function SurveyForm({
       reviewing
         ? resolveIssues(detail.questions, state.answers, state.raw, t, {
             territory: territoryIndex,
+            today,
           })
         : [],
-    [reviewing, detail.questions, state.answers, state.raw, t, territoryIndex],
+    [reviewing, detail.questions, state.answers, state.raw, t, territoryIndex, today],
   );
+  /*
+   * What is wrong, question by question: this form's own review first, and then whatever the
+   * server said about a particular question.
+   *
+   * The second half was missing. A refusal that named a field — a text over the ceiling, an answer
+   * the server could not read — arrived as `fieldErrors` and the component painted only the
+   * general sentence, so *«Revisa el formulario»* appeared with nothing marked anywhere (matrix
+   * defect D16). The server's word is added rather than preferred: a question this form has
+   * already explained keeps the explanation written for the person filling it in.
+   */
   const issueByQuestion = useMemo(() => {
     const map = new Map<string, ResolvedIssue>();
     for (const issue of issues)
       if (!map.has(issue.questionCode)) map.set(issue.questionCode, issue);
+    const fromServer = result !== null && !result.ok ? (result.fieldErrors ?? {}) : {};
+    for (const [code, message] of Object.entries(fromServer)) {
+      if (map.has(code)) continue;
+      const question = detail.questions.find((entry) => entry.code === code);
+      if (question === undefined) continue;
+      map.set(code, {
+        questionCode: code,
+        code: "server_refusal",
+        prompt: question.prompt,
+        section: question.section,
+        message,
+      });
+    }
     return map;
-  }, [issues]);
+  }, [issues, result, detail.questions]);
 
   const setAnswer = useCallback((code: string, value: AnswerView | undefined, raw?: string) => {
     setState((current) => {
@@ -181,6 +225,34 @@ export function SurveyForm({
       return { answers, raw: rawValues };
     });
   }, []);
+
+  /*
+   * Which answers a territorial change left dangling, said at once rather than at *Enviar*
+   * (matrix defect D4).
+   *
+   * The review stays silent until the first send on purpose — a form that objects while you are
+   * still filling it in teaches people to ignore it — but a province that no longer matches the
+   * canton under it is not an objection to an unfinished sheet: it is something that *just
+   * happened* because of the keystroke before this one, and the copy for it
+   * (`field.territory.cleared`) had been written and wired to nothing.
+   */
+  const dangling = useMemo(() => {
+    if (territoryIndex === null) return null;
+    const codes = incompatibleTerritorialAnswers(reviewable, answerMap, territoryIndex.lookup);
+    if (codes.length === 0) return null;
+    const names = codes
+      .map((code) => detail.questions.find((entry) => entry.code === code)?.prompt ?? code)
+      .join(", ");
+    const parent = codes
+      .map(
+        (code) =>
+          detail.questions.find((entry) => entry.code === code)?.catalog?.parentQuestionCode ??
+          null,
+      )
+      .find((value) => value !== null);
+    const parentPrompt = detail.questions.find((entry) => entry.code === parent)?.prompt ?? "";
+    return t("field.territory.cleared", { parent: parentPrompt, child: names });
+  }, [reviewable, answerMap, territoryIndex, detail.questions, t]);
 
   /**
    * Changing a province does not rewrite the canton underneath it.
@@ -239,6 +311,8 @@ export function SurveyForm({
         assignmentId: detail.assignment.id,
         visitId: detail.visit?.id ?? null,
         answers: toPayload(state.answers, detail.questions),
+        // Only what did not parse: an answer that reads correctly needs no second copy of itself.
+        editTexts: unreadableTexts(state, detail.questions),
       });
       setResult(outcome);
       if (outcome.ok && action === submitSurveyAction) window.location.reload();
@@ -257,6 +331,7 @@ export function SurveyForm({
     setReviewing(true);
     const found = resolveIssues(detail.questions, state.answers, state.raw, t, {
       territory: territoryIndex,
+      today,
     });
     if (found.length > 0) {
       setResult(null);
@@ -387,6 +462,7 @@ export function SurveyForm({
                       t={t}
                       territory={territoryIndex}
                       territoryParentCode={parentCodeOf(question, state.answers)}
+                      today={today}
                     />
                   );
                 })}
@@ -394,6 +470,12 @@ export function SurveyForm({
             </section>
           ))}
         </>
+      )}
+
+      {dangling === null ? null : (
+        <p aria-live="polite" className={styles.error}>
+          {dangling}
+        </p>
       )}
 
       <div aria-live="polite" className={styles.status} id={statusId}>
@@ -443,6 +525,27 @@ function parentCodeOf(question: SurveyQuestionView, answers: AnswerState): strin
   return answer.value.trim() === "" ? null : answer.value.trim();
 }
 
+/**
+ * The characters a technician typed into a question that could not read them (matrix defect D2).
+ *
+ * A question with a parsed answer is not here: the answer *is* the record, and storing the keystrokes
+ * beside it would be a second version of the same figure. What is here is exactly what the review
+ * reports as `expected_number` — the text that would otherwise be lost on save.
+ */
+function unreadableTexts(
+  state: FormState,
+  questions: ReadonlyArray<SurveyQuestionView>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [code, raw] of Object.entries(state.raw)) {
+    if (raw.trim() === "") continue;
+    if (state.answers[code] !== undefined) continue;
+    if (!questions.some((question) => question.code === code)) continue;
+    out[code] = raw.slice(0, 200);
+  }
+  return out;
+}
+
 function toPayload(answers: AnswerState, questions: ReadonlyArray<SurveyQuestionView>) {
   const known = new Set(questions.map((question) => question.code));
   return Object.fromEntries(Object.entries(answers).filter(([code]) => known.has(code))) as Record<
@@ -462,6 +565,7 @@ function QuestionField({
   locale,
   territory,
   territoryParentCode,
+  today,
   onChange,
   t,
 }: {
@@ -475,6 +579,8 @@ function QuestionField({
   locale: Locale;
   territory: ReturnType<typeof territoryIndexOf>;
   territoryParentCode: string | null;
+  /** The project's civil date, from the server. See `SurveyForm`'s prop of the same name. */
+  today: string;
   onChange: (code: string, value: AnswerView | undefined, raw?: string) => void;
   t: Translator;
 }) {
@@ -528,6 +634,7 @@ function QuestionField({
         t={t}
         territory={territory}
         territoryParentCode={territoryParentCode}
+        today={today}
       />
 
       {question.constraints?.unit ? (
@@ -578,6 +685,7 @@ function QuestionControl({
   locale,
   territory,
   territoryParentCode,
+  today,
   onChange,
   t,
 }: {
@@ -592,6 +700,8 @@ function QuestionControl({
   locale: Locale;
   territory: ReturnType<typeof territoryIndexOf>;
   territoryParentCode: string | null;
+  /** The project's civil date, from the server. See `SurveyForm`'s prop of the same name. */
+  today: string;
   onChange: (code: string, value: AnswerView | undefined, raw?: string) => void;
   t: Translator;
 }) {
@@ -637,7 +747,13 @@ function QuestionControl({
         <textarea
           {...common}
           className={`${styles.control} ${styles.textarea}`}
-          maxLength={question.constraints?.maxLength ?? undefined}
+          /*
+           * The same ceiling the review and the server apply, which is what makes it a ceiling.
+           * Without the default a 5 000-character paragraph was typed without obstacle and then
+           * refused with *«Revisa el formulario»* and no explanation (matrix defect D16); the
+           * number is the domain's, not this component's (`review.ts`, `DEFAULT_MAX_LENGTH`).
+           */
+          maxLength={question.constraints?.maxLength ?? DEFAULT_MAX_LENGTH.LONG_TEXT}
           onChange={(event) => onChange(question.code, { kind: "text", value: event.target.value })}
           rows={4}
           value={answer?.kind === "text" ? answer.value : ""}
@@ -649,10 +765,17 @@ function QuestionControl({
       return (
         <input
           {...common}
-          // An identifier is digits a person reads back, not a number: a numeric keypad helps and
-          // `type="number"` would strip the leading zero that makes it findable.
-          inputMode={format === "identifier" || format === "phone" ? "numeric" : undefined}
-          maxLength={question.constraints?.maxLength ?? 300}
+          /*
+           * An identifier is digits a person reads back, not a number: a numeric keypad helps and
+           * `type="number"` would strip the leading zero that makes it findable.
+           *
+           * A telephone is **not** the same keypad. The validator admits `+`, parentheses, hyphens
+           * and spaces (`PHONE_SHAPE`), and a pure-numeric keypad cannot type any of them: a
+           * technician asked for `+593 (07) 260 1234` had to abandon the form of the number the
+           * household dictated (matrix defect D8). `tel` brings up the keypad *with* those keys.
+           */
+          inputMode={format === "identifier" ? "numeric" : format === "phone" ? "tel" : undefined}
+          maxLength={question.constraints?.maxLength ?? DEFAULT_MAX_LENGTH.SHORT_TEXT}
           onChange={(event) => onChange(question.code, { kind: "text", value: event.target.value })}
           type="text"
           value={answer?.kind === "text" ? answer.value : ""}
@@ -694,7 +817,7 @@ function QuestionControl({
           {...common}
           max={
             question.constraints?.maxDateIsToday
-              ? new Date().toISOString().slice(0, 10)
+              ? today
               : (question.constraints?.maxDate ?? undefined)
           }
           min={question.constraints?.minDate ?? undefined}
@@ -711,7 +834,13 @@ function QuestionControl({
 
     case "BOOLEAN":
       return (
-        <div className={styles.choices} role="radiogroup" aria-describedby={describedBy}>
+        <div
+          aria-describedby={describedBy}
+          aria-invalid={invalid || undefined}
+          aria-required={question.required || undefined}
+          className={styles.choices}
+          role="radiogroup"
+        >
           {[
             { value: true, label: t("common.yes") },
             { value: false, label: t("common.no") },
@@ -732,7 +861,13 @@ function QuestionControl({
 
     case "SINGLE_CHOICE":
       return (
-        <div className={styles.choices} role="radiogroup" aria-describedby={describedBy}>
+        <div
+          aria-describedby={describedBy}
+          aria-invalid={invalid || undefined}
+          aria-required={question.required || undefined}
+          className={styles.choices}
+          role="radiogroup"
+        >
           {question.options.map((option) => (
             <label className={styles.choice} key={option.id}>
               <input
@@ -753,7 +888,18 @@ function QuestionControl({
     case "MULTI_CHOICE": {
       const selected = answer?.kind === "options" ? answer.optionCodes : [];
       return (
-        <div className={styles.choices}>
+        /*
+         * `role="group"` and the same three attributes the single controls carry. A checkbox list
+         * used to be a bare `<div>`: a reader heard the options and neither the help text, nor
+         * that an answer was required, nor that the one given was wrong (matrix defects D5, D6).
+         */
+        <div
+          aria-describedby={describedBy}
+          aria-invalid={invalid || undefined}
+          aria-required={question.required || undefined}
+          className={styles.choices}
+          role="group"
+        >
           {question.options.map((option) => (
             <label className={styles.choice} key={option.id}>
               <input

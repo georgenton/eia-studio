@@ -692,6 +692,17 @@ export const surveyInstance = app.table(
     startedAt: timestamp("started_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
     submittedAt: timestamp("submitted_at", { withTimezone: true, mode: "date" }),
     provenanceId: uuid("provenance_id").notNull(),
+    /**
+     * What the technician literally typed, per question, while this response is a draft.
+     *
+     * The twin of `field_loose_capture.draft_edit_texts`, and for the same reason: until migration
+     * 0074 an assignment's draft kept the raw text only in screen state, so `"1,23.5"`, `"-"` and
+     * `"15,"` came back blank or straightened on reopen while the sheet's own copy promised that
+     * what was typed is kept (matrix defect D2). Stored verbatim, bounded, and **never promoted to
+     * an answer**: a value that does not parse stays an edit text and the question stays
+     * unanswered.
+     */
+    draftEditTexts: jsonb("draft_edit_texts").$type<Record<string, string>>(),
     createdAt: createdAt(),
   },
   (t) => [

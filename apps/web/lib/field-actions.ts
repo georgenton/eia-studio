@@ -7,7 +7,7 @@ import {
   startVisit as startVisitUseCase,
   submitSurveyInstance,
 } from "@eia/application";
-import { DomainError, PayloadRejected } from "@eia/domain";
+import { AnswerTypeMismatch, DomainError, PayloadRejected } from "@eia/domain";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -15,6 +15,11 @@ import { getDb } from "@/lib/db";
 import { getTranslator } from "@/lib/locale";
 
 const noAccess = async () => (await getTranslator())("actions.noAssignmentAccess");
+
+/** One line of copy, in the reader's language. Every message these actions return goes through it. */
+async function translate(key: Parameters<Awaited<ReturnType<typeof getTranslator>>>[0]) {
+  return (await getTranslator())(key);
+}
 import { resolveSurfaceAccess } from "@/lib/surface-access";
 
 /**
@@ -59,6 +64,20 @@ async function resolveFieldContext(raw: unknown) {
 async function failureFor(error: unknown): Promise<FieldActionResult> {
   const t = await getTranslator();
   if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
+  /*
+   * A mismatched answer is named in the reader's language and by its question.
+   *
+   * `DomainError.message` below is English prose written for a log — *«INTEGER expects a whole
+   * number, got 1.5»* — and a technician reading that learns nothing about which of forty
+   * questions to look at (matrix defect D3). This one carries the code, so the sentence can.
+   */
+  if (error instanceof AnswerTypeMismatch) {
+    return {
+      ok: false,
+      error: t("field.answerNotValid", { code: error.questionCode }),
+      fieldErrors: { [error.questionCode]: t("field.issue.expected_number") },
+    };
+  }
   if (error instanceof DomainError) {
     return { ok: false, error: error.message };
   }
@@ -206,6 +225,11 @@ const answerActionSchema = z
     assignmentId: z.string().uuid(),
     visitId: z.string().uuid().nullable(),
     answers: answerPayloadSchema,
+    /**
+     * What was literally typed into a question whose text could not be read as the question asks
+     * (matrix defect D2). Bounded exactly as the use-case bounds it, and never an answer.
+     */
+    editTexts: z.record(z.string().min(1).max(60), z.string().max(200)).optional(),
   })
   .strict();
 
@@ -216,13 +240,20 @@ export async function saveDraftAction(raw: unknown): Promise<FieldActionResult> 
     return { ok: false, error: await noAccess() };
   }
 
+  let rejected: ReadonlyArray<string> = [];
   try {
-    await saveSurveyDraft(
+    const saved = await saveSurveyDraft(
       getDb(),
       access.ctx,
-      { assignmentId: input.assignmentId, visitId: input.visitId, answers: input.answers },
+      {
+        assignmentId: input.assignmentId,
+        visitId: input.visitId,
+        answers: input.answers,
+        ...(input.editTexts === undefined ? {} : { editTexts: input.editTexts }),
+      },
       "NATIVE_WEB",
     );
+    rejected = saved.rejectedQuestionCodes ?? [];
   } catch (error) {
     return await failureFor(error);
   }
@@ -231,7 +262,22 @@ export async function saveDraftAction(raw: unknown): Promise<FieldActionResult> 
     `/t/${input.tenant}/p/${input.project}/field/assignments/${input.assignmentId}`,
     "page",
   );
-  return { ok: true, message: "Borrador guardado." };
+  const t = await getTranslator();
+  /*
+   * A draft that dropped an answer says so, by question (matrix defect D3). Claiming «Borrador
+   * guardado» over a save that stored thirty-nine of forty answers is the version of this defect
+   * that a technician only discovers on the next reopen.
+   */
+  return {
+    ok: true,
+    message:
+      rejected.length === 0
+        ? t("field.draftSaved")
+        : t("field.draftSavedWithRejected", {
+            count: rejected.length,
+            codes: rejected.join(", "),
+          }),
+  };
 }
 
 export async function submitSurveyAction(raw: unknown): Promise<FieldActionResult> {
@@ -252,7 +298,9 @@ export async function submitSurveyAction(raw: unknown): Promise<FieldActionResul
     return {
       ok: true,
       // A retried submit is not an error: the caller's intent is already true.
-      message: result.alreadySubmitted ? "Esta ficha ya estaba enviada." : "Ficha enviada.",
+      message: result.alreadySubmitted
+        ? await translate("field.sheetAlreadySent")
+        : await translate("field.sheetSent"),
     };
   } catch (error) {
     return await failureFor(error);
@@ -271,7 +319,7 @@ export async function completeVisitAction(raw: unknown): Promise<FieldActionResu
 
   const { access } = await resolveFieldContext(input);
   if (access.kind !== "ok") {
-    return { ok: false, error: "No tienes acceso a esta visita." };
+    return { ok: false, error: await translate("actions.noVisitAccess") };
   }
 
   try {

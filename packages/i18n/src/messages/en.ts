@@ -223,6 +223,13 @@ export const messages: Messages = {
     submitting: "Submitting…",
     submitForm: "Submit form",
     questionCount: "{count} questions",
+    draftSaved: "Draft saved.",
+    draftSavedWithRejected:
+      "Draft saved, but {count} answer(s) were not stored because they cannot be read as the question asks: {codes}. What you typed is still on screen: correct it and save again.",
+    sheetSent: "Sheet submitted.",
+    sheetAlreadySent: "This sheet had already been submitted.",
+    answerNotValid:
+      "The answer to \u00ab{code}\u00bb is not in the format the question asks for. Correct it and try again.",
     /* ---- What is missing, question by question ---- */
     issue: {
       required: "This question has no answer yet.",
@@ -243,6 +250,8 @@ export const messages: Messages = {
       future_date: "The date cannot be later than today ({today}).",
       identifier_not_digits: "Write digits only, with no dots or dashes. Leading zeros are kept.",
       phone_not_digits: "Write the phone number in digits; spaces, + and dashes are allowed.",
+      chainage_not_abscissa:
+        "Write the chainage in its own notation, for example 2+840. Do not turn it into a bare number.",
       catalog_unknown_code: "That entry is not in the official catalogue.",
       catalog_parent_missing: "Choose {parent} first.",
       catalog_parent_mismatch: "This entry does not belong to {parent}. Choose it again.",
@@ -1634,6 +1643,7 @@ export const messages: Messages = {
     campaignNotActivatableSameInstrument:
       "This project already has a current campaign for this same sheet. Close it before activating another, so the campaign that ran keeps its own record. Campaigns for the other sheets are unaffected.",
     noAssignmentAccess: "You do not have access to this assignment.",
+    noVisitAccess: "You do not have access to this visit.",
     checkPayload: "Check the data you sent.",
     checkForm: "Check the form's fields.",
     checkQuestion: "Check the question you sent.",
@@ -2755,6 +2765,8 @@ export const messages: Messages = {
     continueSurvey: "Continue form",
     saveDraft: "Save draft",
     draftSaved: "Draft saved on this device.",
+    draftSaveFailed:
+      "The draft could not be saved on this phone. What you typed is still on screen: do not close the sheet, and try again.",
     submitOnDevice: "Submit on device",
     submittedOnDevice: "Submitted on this device. It stays pending until there is a signal.",
     readOnlyNotice:

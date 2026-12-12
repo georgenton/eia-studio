@@ -34,6 +34,7 @@ export type { AnswerInput } from "./field/answers";
 export {
   ANSWER_ISSUE_CODES,
   DEFAULT_CONSTRAINTS,
+  DEFAULT_MAX_LENGTH,
   incompatibleTerritorialAnswers,
   isApplicable,
   isRealDate,
@@ -51,6 +52,9 @@ export type {
   ReviewOptions,
   TerritoryLookup,
 } from "./field/review";
+
+/* The day the device is standing in, for `maxDateIsToday` (matrix defect D1). */
+export { civilDate } from "./field/civil-date";
 
 export {
   buildTerritoryIndex,

@@ -27,7 +27,14 @@ import {
 } from "../src/field/authoring";
 import { createSurveyCampaign, listPublishableSurveyVersions } from "../src/field/create-campaign";
 import { buildFieldPack } from "../src/field/field-pack";
-import { activateCampaign, closeCampaign } from "../src/field/use-cases";
+import { loadAssignmentDetail } from "../src/field/read-models";
+import {
+  activateCampaign,
+  closeCampaign,
+  saveSurveyDraft,
+  startVisit,
+  submitSurveyInstance,
+} from "../src/field/use-cases";
 import { buildWorkPack, pullWorkChanges } from "../src/field/work-v4";
 
 /**
@@ -962,5 +969,136 @@ describe("a technician with work in two sheets", () => {
     expect(pulled.revokedAssignmentIds).toEqual([]);
     expect(pulled.surveyChangesList).toBeUndefined();
     expect(pulled.surveyChanges?.campaignStatus).toBe("ACTIVE");
+  });
+});
+
+/**
+ * The draft defects of the 174-question matrix, against the database rather than against a mock.
+ *
+ * Both are about the same promise the sheet makes on screen — *what you typed is kept* — and both
+ * were false in different ways: one number the question could not read discarded the whole save
+ * (D3), and the characters themselves were never stored at all (D2).
+ */
+describe("a draft keeps what was typed, including what could not be read", () => {
+  async function openAssignment(): Promise<{
+    ctx: RequestContext;
+    techCtx: RequestContext;
+    assignmentId: string;
+    visitId: string | null;
+  }> {
+    const versionId = await publishedVersion(`ficha_borrador_${randomUUID().slice(0, 8)}`);
+    const ctx = coordinator();
+    const [parcelId] = await synthParcels(1);
+    const tech = await technicianMembership();
+    const c = await createSurveyCampaign(db.runtime, ctx, {
+      name: "Campaña de borradores",
+      surveyVersionId: versionId,
+      captureChannel: "NATIVE_WEB",
+    });
+    const assigned = await assignParcel(db.runtime, ctx, {
+      campaignId: c.campaignId,
+      parcelId: parcelId!,
+      assigneeMembershipId: tech.membershipId,
+      note: null,
+    });
+    await activateCampaign(db.runtime, ctx, c.campaignId);
+    const techCtx = ctxFor("FIELD_TECHNICIAN", w.projectX, w.tenantA, tech.userId);
+    const visit = await startVisit(
+      db.runtime,
+      techCtx,
+      { assignmentId: assigned.assignmentId, location: null, locationOutcome: "not_attempted" },
+      "NATIVE_WEB",
+    );
+    return { ctx, techCtx, assignmentId: assigned.assignmentId, visitId: visit.visitId };
+  }
+
+  it("D3 · one answer the question cannot read does not discard the rest of the save", async () => {
+    const { techCtx, assignmentId, visitId } = await openAssignment();
+
+    const saved = await saveSurveyDraft(
+      db.runtime,
+      techCtx,
+      {
+        assignmentId,
+        visitId,
+        answers: {
+          fence_present: { kind: "boolean" as const, value: true },
+          // A whole-number question handed two and a half: refused, named, and not fatal.
+          gate_count: { kind: "number" as const, value: 2.5 },
+        },
+      },
+      "NATIVE_WEB",
+    );
+
+    expect(saved.rejectedQuestionCodes).toEqual(["gate_count"]);
+
+    const detail = await loadAssignmentDetail(db.runtime, techCtx, assignmentId);
+    expect(detail.answers["fence_present"]).toEqual({ kind: "boolean", value: true });
+    expect(detail.answers["gate_count"]).toBeUndefined();
+  });
+
+  it("D2 · the characters themselves survive the save, and are not an answer", async () => {
+    const { techCtx, assignmentId, visitId } = await openAssignment();
+
+    await saveSurveyDraft(
+      db.runtime,
+      techCtx,
+      {
+        assignmentId,
+        visitId,
+        answers: { fence_present: { kind: "boolean" as const, value: false } },
+        editTexts: { gate_count: "1,23.5" },
+      },
+      "NATIVE_WEB",
+    );
+
+    const detail = await loadAssignmentDetail(db.runtime, techCtx, assignmentId);
+    expect(detail.editTexts).toEqual({ gate_count: "1,23.5" });
+    // Kept, and still not an answer: the question is unanswered and the figure is nobody's.
+    expect(detail.answers["gate_count"]).toBeUndefined();
+
+    // A second save sends the state of the form it is looking at: a deleted value stays deleted.
+    await saveSurveyDraft(
+      db.runtime,
+      techCtx,
+      {
+        assignmentId,
+        visitId,
+        answers: { fence_present: { kind: "boolean" as const, value: false } },
+        editTexts: {},
+      },
+      "NATIVE_WEB",
+    );
+    expect((await loadAssignmentDetail(db.runtime, techCtx, assignmentId)).editTexts).toEqual({});
+  });
+
+  it("D2 · a submitted response has no draft text left", async () => {
+    const { techCtx, assignmentId, visitId } = await openAssignment();
+
+    await saveSurveyDraft(
+      db.runtime,
+      techCtx,
+      {
+        assignmentId,
+        visitId,
+        answers: { fence_present: { kind: "boolean" as const, value: true } },
+        editTexts: { gate_count: "15," },
+      },
+      "NATIVE_WEB",
+    );
+    await submitSurveyInstance(
+      db.runtime,
+      techCtx,
+      {
+        assignmentId,
+        visitId,
+        answers: { fence_present: { kind: "boolean" as const, value: true } },
+      },
+      "NATIVE_WEB",
+    );
+
+    const detail = await loadAssignmentDetail(db.runtime, techCtx, assignmentId);
+    expect(detail.assignment.instanceStatus).toBe("SUBMITTED");
+    expect(detail.editTexts).toEqual({});
   });
 });
