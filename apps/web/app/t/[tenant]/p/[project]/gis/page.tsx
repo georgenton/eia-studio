@@ -1,12 +1,13 @@
 import {
   loadCorridorStage,
   loadParcelExplorer,
+  listTemporaryParcels,
   loadParcelFieldProgress,
   loadWorkspaceHeader,
   type CorridorStageView,
   type ParcelFieldProgressView,
 } from "@eia/application";
-import { type BasemapCatalogue } from "@eia/domain";
+import { can, type BasemapCatalogue, type RequestContext } from "@eia/domain";
 import { notFound, redirect } from "next/navigation";
 
 import { ParcelExplorer } from "@/components/gis/parcel-explorer";
@@ -15,7 +16,7 @@ import { projectBreadcrumb, projectLabel, WorkspaceShell } from "@/components/wo
 import { getSessionUser } from "@/lib/context";
 import { getDb } from "@/lib/db";
 import { surfaceLabel } from "@/lib/labels";
-import { getI18n } from "@/lib/locale";
+import { getI18n, type I18n } from "@/lib/locale";
 import type { Translator } from "@eia/i18n";
 import { getEnv } from "@/lib/env";
 import { projectPath } from "@/lib/navigation";
@@ -129,6 +130,14 @@ export default async function GisPage({
         corridorStage={corridorStage}
         fieldProgress={fieldProgress}
         intakePath={`${basePath}/intake`}
+        /*
+         * *Predios temporales por revisar* — shown only to somebody who may settle them (ADR-051).
+         *
+         * Hiding it is presentation, not the control: the route re-checks the permission, the
+         * use-case checks it again, and the row-level policy a third time. It is shown as a count
+         * rather than a standing link because a queue with nothing in it is not work.
+         */
+        temporaryParcels={await temporaryParcelQueue(ctx, basePath, i18n)}
         parcelsPath={parcelsPath}
         t={t}
         view={view}
@@ -142,6 +151,7 @@ function GisSurface({
   basePath,
   parcelsPath,
   intakePath,
+  temporaryParcels,
   basemap,
   corridorStage,
   fieldProgress,
@@ -151,6 +161,7 @@ function GisSurface({
   basePath: string;
   parcelsPath: string;
   intakePath: string;
+  temporaryParcels: { readonly path: string; readonly label: string } | null;
   basemap: BasemapCatalogue;
   corridorStage: CorridorStageView | null;
   fieldProgress: ParcelFieldProgressView;
@@ -174,6 +185,7 @@ function GisSurface({
         <p style={{ fontSize: 12.5 }}>
           <a href={intakePath}>{t("gis.intake.title")}</a>
         </p>
+        <TemporaryParcelsLink queue={temporaryParcels} />
       </div>
     );
   }
@@ -192,6 +204,7 @@ function GisSurface({
       <p style={{ fontSize: 12.5, margin: "0 0 10px" }}>
         <a href={intakePath}>{t("gis.intake.title")}</a>
       </p>
+      <TemporaryParcelsLink queue={temporaryParcels} />
       <ParcelExplorer
         basemap={basemap}
         basePath={basePath}
@@ -201,4 +214,49 @@ function GisSurface({
       />
     </>
   );
+}
+
+/**
+ * The way into *Predios temporales por revisar*, when there is something to review (ADR-051).
+ *
+ * A count rather than a standing link, because a queue with nothing in it is not work and a link
+ * that always reads the same teaches a reader to stop seeing it. `null` means this reader does not
+ * settle placeholders — the permission was resolved on the server, and hiding the link authorizes
+ * nothing either way.
+ */
+function TemporaryParcelsLink({
+  queue,
+}: {
+  queue: { readonly path: string; readonly label: string } | null;
+}) {
+  if (queue === null) return null;
+  return (
+    <p style={{ fontSize: 12.5, margin: "0 0 10px" }}>
+      <a href={queue.path}>{queue.label}</a>
+    </p>
+  );
+}
+
+/**
+ * How many placeholders are waiting, resolved and **worded** on the server.
+ *
+ * The figure is formatted here, with the surface's own `fmt`, rather than in the component: no
+ * component decides for itself how a number reads (ADR-029). `null` is both *this reader does not
+ * settle placeholders* and *there are none waiting*, because the link is drawn in neither case.
+ */
+async function temporaryParcelQueue(
+  ctx: RequestContext,
+  basePath: string,
+  { t, fmt }: I18n,
+): Promise<{ path: string; label: string } | null> {
+  if (!can(ctx, "field.temporary_parcels.review")) return null;
+  const queue = await listTemporaryParcels(getDb(), ctx);
+  const pending = queue.filter((parcel) => parcel.state === "PENDING_CARTOGRAPHY").length;
+  if (pending === 0) return null;
+  return {
+    path: `${basePath}/temporary-parcels`,
+    label: `${t("field.temporaryParcels.title")} · ${t("field.temporaryParcels.pendingCount", {
+      count: fmt.count(pending),
+    })}`,
+  };
 }

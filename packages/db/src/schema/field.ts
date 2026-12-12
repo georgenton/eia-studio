@@ -1022,6 +1022,11 @@ export const syncCommandType = app.enum("field_sync_command_type", [
    */
   "loose.link",
   "loose.link.withdraw",
+  /*
+   * A parcel the cartography does not have, declared from the roadside (migration 0073, ADR-051).
+   * Its own literal for the same reason: declaring a placeholder is not opening an interview.
+   */
+  "temporary.declare",
 ]);
 
 export const syncCommandOutcome = app.enum("field_sync_outcome", [

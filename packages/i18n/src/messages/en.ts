@@ -662,6 +662,77 @@ export const messages: Messages = {
           "Somebody else recorded a destination for this interview while you were reading it. Open the history: changing it means correcting the current destination.",
       },
     },
+    temporaryParcels: {
+      title: "Temporary parcels to review",
+      lead: "Parcels a technician found in the field that the delivered cartography does not contain. A placeholder is not a parcel of the study: it has no cadastral code, no geometry, and counts towards no coverage. Settling one means saying whether it matches a parcel that already exists, whether it has to arrive in the next cartographic delivery, or whether it does not apply.",
+      pendingCount: "{count} unsettled",
+      allSettled: "Every temporary parcel declared has a recorded decision.",
+      none: "No temporary parcels have been declared in this project yet.",
+      noneNote:
+        "Parcels a technician declares from the site, when the cartography does not contain them, appear here. While there are none, this screen shows no figures.",
+      folio: "Folio",
+      folioNote:
+        "EIA Studio's identifier for this placeholder. It is not, and never becomes, a cadastral code.",
+      declaredBy: "Declared by",
+      declaredOn: "Day of the declaration",
+      receivedOn: "Received",
+      place: "Place referred to",
+      community: "Community",
+      suggestedRoad: "Road noted in the field",
+      neighbourReference: "Neighbouring reference",
+      neighbourNote:
+        "What the technician said in order to locate it. It is a hint for whoever reviews it; the product resolves it against no parcel.",
+      fieldNote: "Field note",
+      technicianPosition: "Technician's position",
+      technicianPositionNote:
+        "Where the person who declared it was standing, not where the household is. It is a reference: proximity does not decide which parcel a placeholder corresponds to — a person decides, and writes why.",
+      noPosition: "No position recorded",
+      positionOutcome: {
+        not_attempted: "No position was attempted",
+        captured: "Position obtained",
+        denied: "The device did not allow location",
+        unavailable: "There was no signal to obtain a position",
+      },
+      accuracy: "Declared accuracy: {value} m",
+      linkedCaptures: "Associated interviews",
+      linkedCapturesNote:
+        "How many loose interviews have this placeholder as their current destination. Opening them is the interviews inbox, behind its own permission.",
+      decisionTitle: "Settle this temporary parcel",
+      decisionNote:
+        "It is recorded with your name, its date and its justification, and cannot be edited. Changing your mind is a new decision that leaves the earlier one in plain view.",
+      decisionHelp: {
+        MATCHES_EXISTING_PARCEL:
+          "The technician found a parcel that is in the cartography, under another name or without recognising it at the time.",
+        AWAITS_NEW_CARTOGRAPHY:
+          "The parcel exists and is missing from the cartography. Recording it here does **not** create the parcel: it enters when the delivery arrives, with its geometry and its origin.",
+        DISMISSED:
+          "A duplicate, a capture error, or a site that does not belong to the project. Nothing is deleted: the declaration and this decision remain.",
+      },
+      chooseParcel: "Parcel it corresponds to",
+      noParcels:
+        "This project has no parcels in its cartography yet, so none can be named. It can be recorded as having to arrive in the next delivery.",
+      justification: "Why",
+      justificationHint: "Recorded in the history with your name. At least 12 characters.",
+      decide: "Record decision",
+      deciding: "Recording…",
+      decided: "Decision recorded.",
+      historyTitle: "Decisions",
+      historyEmpty: "Nobody has settled this temporary parcel yet.",
+      decidedBy: "Settled by {name}",
+      noParcelCreatedNotice:
+        "Settling a placeholder creates no parcel, changes no cartography, and changes how many parcels the project has not at all. Cartography enters through a delivery, with its file, its fingerprint and the person responsible for it.",
+      readOnlyNote:
+        "Your role can read these temporary parcels; settling them belongs to Cartography or to the project's coordination.",
+      unknownPerson: "No name recorded",
+      refusal: {
+        justification_too_short:
+          "The justification is too short. This decision is the recorded reason why a household's parcel does or does not exist in the study.",
+        parcel_not_in_this_project: "That parcel does not belong to this project.",
+        parcel_required_for_match: "Saying it matches an existing parcel means naming which one.",
+        parcel_named_without_match:
+          "This decision names no parcel. A parcel is named only when saying the placeholder matches that parcel.",
+      },
+    },
   },
   quality: {
     title: "Consistency control",
@@ -2488,10 +2559,23 @@ export const messages: Messages = {
       UNLINKED: "Not linked yet",
       LINKED_TO_ROAD: "Linked to the road",
       LINKED_TO_PARCEL: "Linked to a parcel",
+      LINKED_TO_TEMPORARY_PARCEL: "Linked to a temporary parcel",
+    },
+    temporaryParcelState: {
+      PENDING_CARTOGRAPHY: "Awaiting Cartography",
+      MATCHED: "Matches an existing parcel",
+      AWAITING_DELIVERY: "Has to arrive in the next delivery",
+      DISMISSED: "Does not apply",
+    },
+    temporaryParcelDecision: {
+      MATCHES_EXISTING_PARCEL: "Matches a parcel that already exists",
+      AWAITS_NEW_CARTOGRAPHY: "Has to arrive in the next cartographic delivery",
+      DISMISSED: "Does not apply",
     },
     looseLinkKind: {
       ROAD: "Road",
       PARCEL: "Parcel",
+      TEMPORARY_PARCEL: "Temporary parcel",
     },
     /*
      * What a loose sheet says about itself, in one line. Three separate facts — whether the

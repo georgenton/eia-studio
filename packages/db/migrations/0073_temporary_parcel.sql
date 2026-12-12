@@ -95,6 +95,10 @@ ALTER TABLE "app"."field_temporary_parcel_decision" ADD CONSTRAINT "field_tempor
 CREATE INDEX "field_temporary_parcel_project_idx" ON "app"."field_temporary_parcel" USING btree ("tenant_id","project_id","created_at");--> statement-breakpoint
 CREATE INDEX "field_temporary_parcel_decision_parcel_idx" ON "app"."field_temporary_parcel_decision" USING btree ("tenant_id","temporary_parcel_id","decided_at");--> statement-breakpoint
 
+-- El recibo de sincronización distingue qué hizo el dispositivo, así que declarar un marcador tiene
+-- su propio literal y no reutiliza el de abrir una entrevista.
+ALTER TYPE "app"."field_sync_command_type" ADD VALUE IF NOT EXISTS 'temporary.declare';--> statement-breakpoint
+
 -- ---------------------------------------------------------------------------------------------
 -- Asociar una encuesta suelta a un temporal
 --

@@ -88,6 +88,13 @@ export const looseLinkKindLabel = (t: Translator, value: string) =>
   vocabulary(t, "looseLinkKind", value);
 export const looseLinkRefusalLabel = (t: Translator, value: string) =>
   t(`field.looseCaptures.refusal.${value}` as MessageKey);
+/* A parcel the cartography does not have, and what Cartography decided about it (ADR-051). */
+export const temporaryParcelStateLabel = (t: Translator, value: string) =>
+  vocabulary(t, "temporaryParcelState", value);
+export const temporaryParcelDecisionLabel = (t: Translator, value: string) =>
+  vocabulary(t, "temporaryParcelDecision", value);
+export const temporaryParcelRefusalLabel = (t: Translator, value: string) =>
+  t(`field.temporaryParcels.refusal.${value}` as MessageKey);
 export const documentKindLabel = (t: Translator, value: string) =>
   vocabulary(t, "documentKind", value);
 export const textSourceLabel = (t: Translator, value: string) => vocabulary(t, "textSource", value);

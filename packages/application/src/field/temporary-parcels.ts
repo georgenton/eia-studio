@@ -265,6 +265,31 @@ export async function listOwnTemporaryParcels(
   return withFieldContext(db, ctx, (tx) => readQueue(tx, ctx, projectId, ctx.userId));
 }
 
+/**
+ * The parcels a reviewer may name when settling a placeholder as a match.
+ *
+ * Its own read model rather than the loose-link one, which is behind a different permission: the
+ * cartographer settling this queue holds `field.temporary_parcels.review` and may hold nothing
+ * about responses at all. A project whose cartography has not arrived returns an empty list, and
+ * the surface says so rather than offering an invented code.
+ */
+export async function listTemporaryParcelChoices(
+  db: Database,
+  ctx: RequestContext,
+): Promise<ReadonlyArray<{ readonly parcelId: string; readonly parcelCode: string }>> {
+  requireCapability(ctx, "gis.parcels");
+  requirePermission(ctx, "field.temporary_parcels.review");
+  const projectId = requireProject(ctx);
+  return withFieldContext(db, ctx, async (tx) => {
+    const rows = await tx.execute<{ id: string; parcel_code: string }>(sql`
+      select p.id, p.parcel_code from app.parcel p
+       where p.tenant_id = ${ctx.tenantId} and p.project_id = ${projectId}
+       order by p.chainage_m nulls last, p.parcel_code
+    `);
+    return rows.rows.map((row) => ({ parcelId: row.id, parcelCode: row.parcel_code }));
+  });
+}
+
 /* ---------------------------------------------------------------------------------------------
  * deciding
  * ------------------------------------------------------------------------------------------ */
