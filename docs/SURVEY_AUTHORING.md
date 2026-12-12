@@ -338,3 +338,47 @@ recoge firmas (son evidencia gráfica, no respuestas — §11), y los campos per
 `sensitivity`. Nada de esto es obligatorio y nada de esto cambió. Un técnico puede dejar información
 pendiente y guardar el borrador: la revisión del borrador informa sólo de lo que está mal con lo
 escrito, nunca de lo que falta.
+
+## 14. La entrega se carga desde el producto (12 de diciembre de 2026)
+
+§11 describe el comando de operador que lee la especificación de las fichas entregadas. Ese comando
+**rechaza producción**, lo que dejaba un proyecto de producción a un paso de ser operable: con
+cartografía cargada desde el producto (ADR-045) y sin cuestionario publicado, no hay campaña
+asignable.
+
+*Preparar proyecto › Formularios* carga ahora esa entrega (**ADR-048**). La decisión vive una sola
+vez, en `packages/application/src/field/official-survey-import.ts`, y la llaman tanto la pantalla
+como el comando: el comando pasó de 546 a 368 líneas, y lo borrado era la misma decisión escrita dos
+veces.
+
+| Paso | Qué hace | Permiso |
+|---|---|---|
+| *Previsualizar* | `planOfficialSurveyImport`: dice, por instrumento, qué ocurriría, con **una huella sobre la corrida completa**. No escribe nada | `field.instruments.author` |
+| *Publicar las fichas* | `applyOfficialSurveyImport`: exige esa huella; un archivo cambiado entre los dos clics no publica nada | además `field.instruments.publish` |
+| *Publicar como versión siguiente* | sólo aparece si algún instrumento ya tiene una publicada **distinta** | además `field.instruments.publish` |
+
+Cuatro cosas que la pantalla hace y conviene no perder de vista:
+
+- **El archivo no se guarda.** Llega como texto, se interpreta, se usa y se descarta. La
+  especificación es un archivo del cliente y no se versiona (§11).
+- **Se lee el selector después**, y se nombra cualquier cosa que una campaña pudiera elegir mal: una
+  ficha que no es de las tres, una de las tres que falta, dos versiones publicadas, un borrador
+  abierto.
+- **La discrepancia con la tabla declarada se rechaza en el planificador**, no en el comando, así
+  que la pantalla no puede escribir en silencio un cuestionario que el comando habría rechazado.
+- **Las preguntas con datos personales** siguen sujetas a los controles pendientes antes de recoger
+  información identificable de población real (SECURITY.md §10a, TD-137); la pantalla lo dice y no
+  lo decide.
+
+### 14.1 El defecto que esto descubrió
+
+La comparación «¿es ésta la ficha que ya está publicada aquí?» era campo por campo y **no podía
+responder que sí** para una pregunta con cualquier control: la base devuelve `constraints` con todas
+sus claves ausentes rellenadas con `null`, y el constructor produce sólo las que fijó. Releer la
+misma entrega informaba *necesita versión nueva* en los tres instrumentos, y lo único que separaba a
+un operador de una segunda versión publicada de cada ficha era el rechazo que pide `newVersion`.
+«Una reimportación idéntica no duplica nada» era cierto sólo porque rechazaba todo.
+
+Ahora se interpretan los dos lados con el mismo esquema que aplica la base y se comparan como JSON
+canónico. Comprobado contra staging, donde las tres estaban ya publicadas desde esta misma
+especificación: `needs_new_version` antes, `already_published as v1` después.
