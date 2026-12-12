@@ -8,7 +8,6 @@ import {
 import { can } from "@eia/domain";
 import { notFound, redirect } from "next/navigation";
 
-import { AssignmentBoardSurface } from "@/components/field/assignment-board";
 import { CampaignOpener } from "@/components/field/campaign-opener";
 import { ParcelWorkBoardSurface } from "@/components/field/parcel-work-board";
 import { projectBreadcrumb, projectLabel, WorkspaceShell } from "@/components/workspace-shell";
@@ -91,10 +90,19 @@ export default async function AssignmentsPage({
   }
 
   /*
-   * Parcel first. `parcelWork` is the board somebody actually works from — one card per predio,
-   * every sheet the project asks underneath it, assigned in one act. The per-campaign board below
-   * it is unchanged and stays: moving one sheet's assignment without touching the other two is a
-   * real thing to want, and it is the only surface that offers it.
+   * **One board.** `parcelWork` is one card per predio with every sheet the project asks
+   * underneath it, assigned in one act, and the per-campaign board that used to sit below it is
+   * gone (ADR-046).
+   *
+   * Two boards offering the same decision in two units was not a convenience: a coordinator who
+   * assigned from the lower one handed over *one* sheet of three and nothing on the page said so,
+   * and if they then changed one row's technician migration 0068 refused the commit as a
+   * `unique_violation`. Moving a predio to somebody else — the legitimate want the per-campaign
+   * board was kept for — is now *Cambiar de responsable* on the card, which moves every live
+   * sheet in one transaction.
+   *
+   * `loadCurrentAssignmentBoard` is still read, for the campaign the *Abrir campaña* control
+   * needs and for the count of what is already assigned in it.
    */
   const parcelWork = await loadParcelWorkBoard(getDb(), ctx);
   const board = await loadCurrentAssignmentBoard(getDb(), ctx, requestedCampaign ?? null);
@@ -121,7 +129,6 @@ export default async function AssignmentsPage({
     );
   }
 
-  const technicians = crew;
   const assigned = board.rows.filter((row) => row.assigneeMembershipId !== null).length;
   const versions = await listPublishableSurveyVersions(getDb(), ctx);
 
@@ -140,12 +147,6 @@ export default async function AssignmentsPage({
         board={parcelWork}
         project={project}
         technicians={crew}
-        tenant={tenant}
-      />
-      <AssignmentBoardSurface
-        board={board}
-        project={project}
-        technicians={technicians}
         tenant={tenant}
       />
       {/*

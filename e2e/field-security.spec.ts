@@ -22,12 +22,15 @@ const FOREIGN_ASSIGNMENT = "00000000-0000-4000-8000-0000000000ff";
 test.describe("FieldFlow · technician isolation", () => {
   test("My Work lists only this technician's own assignments", async ({ page }) => {
     await page.goto(FIELD);
+    // One card per parcel, titled by its code (ADR-046). Counting the sheet links instead would
+    // count each parcel once per form and say nothing about which parcels this person holds.
     const codes = await page
-      .getByRole("link")
-      .filter({ hasText: PARCEL_CODE_PATTERN })
+      .getByTestId("my-work-parcel")
+      .getByRole("heading", { level: 2 })
       .allInnerTexts();
 
     expect(codes.length).toBeGreaterThan(0);
+    for (const code of codes) expect(code.trim()).toMatch(PARCEL_CODE_PATTERN);
     // The fixture assigns every third parcel to the other technician, so a complete list would be
     // 12. Seeing fewer is the isolation working, not an empty page hiding a failure.
     expect(codes.length).toBeLessThan(12);

@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
-import { PARCEL_CODE_PATTERN, expect, PROJECT, TENANT, test } from "./fixtures";
+import { expect, PROJECT, TENANT, test } from "./fixtures";
 
 /**
  * The technician surface on the device it was designed for: accessibility, the refused-location
@@ -33,7 +33,7 @@ async function scan(page: Page) {
 async function openPendingAssignment(page: Page): Promise<boolean> {
   await page.goto(FIELD);
   const card = page
-    .getByRole("link")
+    .getByTestId("my-work-ficha")
     .filter({ hasText: /Iniciar visita/ })
     .first();
   if ((await card.count()) === 0) return false;
@@ -51,7 +51,8 @@ test.describe("FieldFlow · the technician's device", () => {
 
   test("an assignment with its questionnaire passes the accessibility scan", async ({ page }) => {
     await page.goto(FIELD);
-    await page.getByRole("link").filter({ hasText: PARCEL_CODE_PATTERN }).first().click();
+    // The sheet row is the target now: the card is the predio and holds its three forms.
+    await page.getByTestId("my-work-ficha").first().click();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await scan(page);
   });
@@ -97,7 +98,8 @@ test.describe("FieldFlow · the technician's device", () => {
     await expect(page.getByRole("heading", { name: "Mi trabajo", level: 1 })).toBeVisible();
     await page.screenshot({ path: `${OUT}/01-my-work-mobile.png`, fullPage: true });
 
-    await page.getByRole("link").filter({ hasText: PARCEL_CODE_PATTERN }).first().click();
+    // The sheet row is the target now: the card is the predio and holds its three forms.
+    await page.getByTestId("my-work-ficha").first().click();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await page.screenshot({ path: `${OUT}/02-assignment-mobile.png`, fullPage: true });
 

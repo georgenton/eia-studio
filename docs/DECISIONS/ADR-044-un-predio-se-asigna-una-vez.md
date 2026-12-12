@@ -151,13 +151,22 @@ ficha del predio, ese mapa ya está en la pantalla.
 
 ## Consecuencias
 
-- El tablero por campaña (`AssignmentBoardSurface`, `assignParcel`, `reassignAssignment`) **se
+- ~~El tablero por campaña (`AssignmentBoardSurface`, `assignParcel`, `reassignAssignment`) **se
   conserva**: mover la asignación de una sola ficha sin tocar las otras dos es algo real que querer,
-  y es la única superficie que lo ofrece.
+  y es la única superficie que lo ofrece.~~ **Enmendado por ADR-046 (11 dic 2026).** Conservarlo
+  dejaba dos superficies ofreciendo la misma decisión en dos unidades: asignar desde la de abajo
+  entregaba una ficha de tres sin decirlo, y cambiar el técnico de una fila devolvía el
+  `unique_violation` del disparador de §5 (TD-157). El tablero desaparece; el querer legítimo —
+  mover el predio a otra persona — es *Cambiar de responsable* en la tarjeta, que mueve todas sus
+  fichas vivas en una sola sentencia. `assignParcel` y `reassignAssignment` siguen existiendo y
+  **se niegan** a dejar un predio a medio asignar, porque quitar una superficie no es
+  autorización.
 - Un proyecto cuyas fichas tengan más de una versión publicada necesita que alguien abra la campaña
   nombrando la versión, antes de la asignación combinada. Es una negativa con nombre, no un fallo.
 - El disparador 0068 puede rechazar una reasignación por campaña que antes pasaba, si dejaría al
   predio con dos responsables. Es exactamente la regla; `reassignAssignment` sobre un predio con
   tres fichas tendrá que mover las tres, y eso queda anotado en `docs/TECH_DEBT.md`.
+  **ADR-046 lo cerró**: ahora `reassignAssignment` nombra el acto que mueve el predio entero en vez
+  de llegar al disparador, y ese acto existe.
 - `FIELD_SYNC_PROTOCOL_VERSION` **no cambia**: el dispositivo ya lee `surveyWorks` —todas las fichas
   vigentes— desde la migración 0065, y aquí no se añade ni se quita nada del paquete.

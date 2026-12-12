@@ -22,11 +22,14 @@ import {
   publishSurveyVersion,
   saveSurveyDefinition,
 } from "../src/field/authoring";
+import { assignParcel, reassignAssignment } from "../src/field/assignments";
 import {
   assignParcelToTechnician,
   loadParcelAssignmentPlan,
   loadParcelWorkBoard,
+  reassignParcelResponsible,
 } from "../src/field/parcel-work";
+import { saveSurveyDraft, startVisit } from "../src/field/use-cases";
 import { buildWorkPack } from "../src/field/work-v4";
 
 /**
@@ -204,6 +207,7 @@ describe("one parcel, one person, three sheets", () => {
       parcelIds: [parcelId!],
       assigneeMembershipId: tech.membershipId,
       note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
     });
 
     expect(outcome.kind).toBe("assigned");
@@ -242,6 +246,7 @@ describe("one parcel, one person, three sheets", () => {
       parcelIds: [parcelId!],
       assigneeMembershipId: tech.membershipId,
       note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
     });
     expect(outcome.kind).toBe("assigned");
     if (outcome.kind !== "assigned") return;
@@ -273,11 +278,13 @@ describe("one parcel, one person, three sheets", () => {
       parcelIds: [parcels[0]!, parcels[1]!],
       assigneeMembershipId: a.membershipId,
       note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
     });
     const second = await assignParcelToTechnician(db.runtime, coordinator(), {
       parcelIds: [parcels[2]!],
       assigneeMembershipId: b.membershipId,
       note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
     });
     expect(second.kind).toBe("assigned");
 
@@ -332,6 +339,7 @@ describe("one parcel, one person, three sheets", () => {
           parcelIds: [parcelId!],
           assigneeMembershipId: tech.membershipId,
           note: null,
+          declaredRegime: "DEMO_SIMULATION" as const,
         }),
       ).rejects.toThrow();
       // Not two. One transaction, so the campaigns it opened are gone as well.
@@ -353,6 +361,7 @@ describe("one parcel, one person, three sheets", () => {
       parcelIds: [parcelId!],
       assigneeMembershipId: tech.membershipId,
       note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
     };
 
     const first = await assignParcelToTechnician(db.runtime, coordinator(), input);
@@ -385,11 +394,13 @@ describe("one parcel, one person, three sheets", () => {
       parcelIds: [parcelId!],
       assigneeMembershipId: a.membershipId,
       note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
     });
     const outcome = await assignParcelToTechnician(db.runtime, coordinator(), {
       parcelIds: [parcelId!],
       assigneeMembershipId: b.membershipId,
       note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
     });
 
     expect(outcome.kind).toBe("parcels-held");
@@ -417,6 +428,7 @@ describe("one parcel, one person, three sheets", () => {
       parcelIds: [parcelId!],
       assigneeMembershipId: a.membershipId,
       note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
     });
     expect(first.kind).toBe("assigned");
     if (first.kind !== "assigned") return;
@@ -439,6 +451,7 @@ describe("one parcel, one person, three sheets", () => {
       parcelIds: [parcelId!],
       assigneeMembershipId: b.membershipId,
       note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
     });
     expect(outcome.kind).toBe("parcels-held");
     if (outcome.kind !== "parcels-held") return;
@@ -457,6 +470,7 @@ describe("one parcel, one person, three sheets", () => {
       parcelIds: [parcelId!],
       assigneeMembershipId: tech.membershipId,
       note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
     });
 
     expect(outcome.kind).toBe("instruments-not-ready");
@@ -500,6 +514,7 @@ describe("one parcel, one person, three sheets", () => {
       parcelIds: [parcelId!],
       assigneeMembershipId: tech.membershipId,
       note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
     });
 
     expect(outcome.kind).toBe("instruments-not-ready");
@@ -518,6 +533,7 @@ describe("one parcel, one person, three sheets", () => {
       parcelIds: parcels,
       assigneeMembershipId: tech.membershipId,
       note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
     });
 
     expect(outcome.kind).toBe("assigned");
@@ -542,6 +558,7 @@ describe("the board reads parcel first", () => {
       parcelIds: [parcels[0]!],
       assigneeMembershipId: tech.membershipId,
       note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
     });
 
     const board = await loadParcelWorkBoard(db.runtime, coordinator());
@@ -587,6 +604,7 @@ describe("one responsible person per parcel, in the database", () => {
       parcelIds: [parcelId!],
       assigneeMembershipId: a.membershipId,
       note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
     });
     expect(assigned.kind).toBe("assigned");
     if (assigned.kind !== "assigned") return;
@@ -607,5 +625,393 @@ describe("one responsible person per parcel, in the database", () => {
     expect(refusal).not.toBeNull();
     // The PostgreSQL message is the `cause`; Drizzle's own wrapper only repeats the statement.
     expect(errorText(refusal)).toMatch(/field_assignment_two_responsibles/);
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * What the first click on an empty base creates
+ * ------------------------------------------------------------------------------------------ */
+
+/** The regime of every provenance record one table points at, as stored. */
+async function regimesOf(table: string): Promise<string[]> {
+  const rows = await db.migrator.execute<{ regime: string }>(sql`
+    select distinct pr.regime::text as regime
+      from ${sql.raw(table)} x
+      join app.provenance_record pr on pr.tenant_id = x.tenant_id and pr.id = x.provenance_id
+     where x.tenant_id = ${w.tenantA.id}`);
+  return (rows.rows ?? []).map((row) => row.regime).sort();
+}
+
+describe("what this operation is, declared rather than guessed", () => {
+  it("writes nothing at all when a campaign must be opened and nobody has said what it is", async () => {
+    await threeSheets();
+    const [parcelId] = await synthParcels(1);
+    const tech = await technician();
+
+    const outcome = await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [parcelId!],
+      assigneeMembershipId: tech.membershipId,
+      note: null,
+      declaredRegime: null,
+    });
+
+    expect(outcome.kind).toBe("regime-not-declared");
+    if (outcome.kind !== "regime-not-declared") return;
+    // It names the sheets whose campaigns it would have had to open.
+    expect(outcome.sheets).toHaveLength(3);
+    expect(outcome.projectRegime).toBeNull();
+    // The old behaviour wrote three `LIVE_OPERATIONAL` campaigns here.
+    expect(await count("app.survey_campaign")).toBe(0);
+    expect(await count("app.field_assignment")).toBe(0);
+    // And no campaign provenance was minted either: the refusal is before the first write.
+    expect(await regimesOf("app.survey_campaign")).toEqual([]);
+  });
+
+  it("keeps a declared rehearsal coherent through campaign, assignment, visit and response", async () => {
+    await threeSheets();
+    const [parcelId] = await synthParcels(1);
+    const tech = await technician();
+
+    const assigned = await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [parcelId!],
+      assigneeMembershipId: tech.membershipId,
+      note: null,
+      declaredRegime: "DEMO_SIMULATION",
+    });
+    expect(assigned.kind).toBe("assigned");
+    if (assigned.kind !== "assigned") return;
+
+    expect(await regimesOf("app.survey_campaign")).toEqual(["DEMO_SIMULATION"]);
+    expect(await regimesOf("app.field_assignment")).toEqual(["DEMO_SIMULATION"]);
+
+    /*
+     * And the rest of the chain, through the use-cases a phone calls. Each reads the regime from
+     * the campaign rather than from a parameter, so a demo campaign is what makes a visit, a
+     * response and a photograph demo — and `assertAiProcessingAllowed` is the thing that reads
+     * this at the far end (SECURITY.md §10c). The photograph needs real object storage and is
+     * asserted in `field-media.integration.test.ts`.
+     */
+    const techCtx = ctxFor("FIELD_TECHNICIAN", tech.userId);
+    const first = assigned.accesses[0]!;
+    const visit = await startVisit(
+      db.runtime,
+      techCtx,
+      { assignmentId: first.assignmentId, location: null, locationOutcome: "not_attempted" },
+      "EIA_FIELD_MOBILE",
+    );
+    const draft = await saveSurveyDraft(
+      db.runtime,
+      techCtx,
+      {
+        assignmentId: first.assignmentId,
+        visitId: visit.visitId,
+        answers: { fence_present: { kind: "boolean" as const, value: true } },
+      },
+      "EIA_FIELD_MOBILE",
+    );
+    expect(draft.instanceId).not.toBe("");
+
+    expect(await regimesOf("app.field_visit")).toEqual(["DEMO_SIMULATION"]);
+    expect(await regimesOf("app.survey_instance")).toEqual(["DEMO_SIMULATION"]);
+  });
+
+  it("reads the declaration this project's campaigns already carry, and never mixes two", async () => {
+    await threeSheets();
+    const parcels = await synthParcels(2);
+    const a = await technician();
+    const b = await technician();
+
+    await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [parcels[0]!],
+      assigneeMembershipId: a.membershipId,
+      note: null,
+      declaredRegime: "DEMO_SIMULATION",
+    });
+    // The second parcel declares nothing, and the project's own campaigns answer for it.
+    const second = await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [parcels[1]!],
+      assigneeMembershipId: b.membershipId,
+      note: null,
+      declaredRegime: null,
+    });
+    expect(second.kind).toBe("assigned");
+
+    expect(await regimesOf("app.survey_campaign")).toEqual(["DEMO_SIMULATION"]);
+    expect(await regimesOf("app.field_assignment")).toEqual(["DEMO_SIMULATION"]);
+  });
+
+  it("refuses a declaration that contradicts the project rather than overriding it", async () => {
+    await threeSheets();
+    const parcels = await synthParcels(2);
+    const a = await technician();
+
+    await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [parcels[0]!],
+      assigneeMembershipId: a.membershipId,
+      note: null,
+      declaredRegime: "DEMO_SIMULATION",
+    });
+    const before = await count("app.field_assignment");
+
+    const outcome = await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [parcels[1]!],
+      assigneeMembershipId: a.membershipId,
+      note: null,
+      declaredRegime: "LIVE_OPERATIONAL",
+    });
+    expect(outcome.kind).toBe("regime-not-declared");
+    if (outcome.kind !== "regime-not-declared") return;
+    expect(outcome.projectRegime).toBe("DEMO_SIMULATION");
+    expect(await count("app.field_assignment")).toBe(before);
+  });
+
+  it("says on the plan whether anybody still has to decide", async () => {
+    await threeSheets();
+    const [parcelId] = await synthParcels(1);
+    const tech = await technician();
+
+    const before = await loadParcelAssignmentPlan(db.runtime, coordinator(), [parcelId!]);
+    expect(before.regimeDeclarationRequired).toBe(true);
+    expect(before.projectRegime).toBeNull();
+
+    await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [parcelId!],
+      assigneeMembershipId: tech.membershipId,
+      note: null,
+      declaredRegime: "DEMO_SIMULATION",
+    });
+
+    const after = await loadParcelAssignmentPlan(db.runtime, coordinator(), [parcelId!]);
+    // Every sheet has a campaign now, so there is nothing left to open and nothing to ask.
+    expect(after.regimeDeclarationRequired).toBe(false);
+    expect(after.projectRegime).toBe("DEMO_SIMULATION");
+  });
+
+  it("does not reclassify what already exists when the next campaign is a different regime", async () => {
+    await publishedSheet("afectaciones");
+    const parcels = await synthParcels(2);
+    const a = await technician();
+
+    await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [parcels[0]!],
+      assigneeMembershipId: a.membershipId,
+      note: null,
+      declaredRegime: "DEMO_SIMULATION",
+    });
+    const demoRows = await count(
+      "app.field_assignment fa join app.provenance_record pr on pr.tenant_id = fa.tenant_id and pr.id = fa.provenance_id",
+      sql`pr.regime = 'DEMO_SIMULATION'`,
+    );
+    expect(demoRows).toBe(1);
+
+    // A refused second declaration leaves the first alone: nothing is rewritten, ever (rule 7).
+    await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [parcels[1]!],
+      assigneeMembershipId: a.membershipId,
+      note: null,
+      declaredRegime: "LIVE_OPERATIONAL",
+    });
+    expect(await regimesOf("app.field_assignment")).toEqual(["DEMO_SIMULATION"]);
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * Changing who a parcel belongs to (TD-157)
+ * ------------------------------------------------------------------------------------------ */
+
+async function assignedParcel(): Promise<{
+  parcelId: string;
+  a: { membershipId: string; userId: string };
+  b: { membershipId: string; userId: string };
+  assignmentIds: string[];
+}> {
+  await threeSheets();
+  const [parcelId] = await synthParcels(1);
+  const a = await technician();
+  const b = await technician();
+  const assigned = await assignParcelToTechnician(db.runtime, coordinator(), {
+    parcelIds: [parcelId!],
+    assigneeMembershipId: a.membershipId,
+    note: null,
+    declaredRegime: "DEMO_SIMULATION",
+  });
+  if (assigned.kind !== "assigned") throw new Error(`expected assigned, got ${assigned.kind}`);
+  return {
+    parcelId: parcelId!,
+    a,
+    b,
+    assignmentIds: assigned.accesses.map((access) => access.assignmentId),
+  };
+}
+
+describe("a parcel changes hands as a parcel", () => {
+  it("moves every live sheet in one act", async () => {
+    const { parcelId, a, b } = await assignedParcel();
+
+    const outcome = await reassignParcelResponsible(db.runtime, coordinator(), {
+      parcelId,
+      assigneeMembershipId: b.membershipId,
+    });
+    expect(outcome.kind).toBe("moved");
+    if (outcome.kind !== "moved") return;
+    expect(outcome.moved).toBe(3);
+
+    // One person responsible, and the same three rows: nothing was created or cancelled.
+    expect(await count("app.field_assignment")).toBe(3);
+    expect(
+      await count("app.field_assignment", sql`assignee_membership_id = ${b.membershipId}`),
+    ).toBe(3);
+    const pack = await packedParcels(b.userId);
+    expect(pack.works).toBe(3);
+    expect(pack.parcelIds).toEqual([parcelId, parcelId, parcelId]);
+    /*
+     * And it is off the previous technician's phone, which is the other half of «one person, one
+     * predio»: their pack is `no_work` rather than a pack with an empty list.
+     */
+    const former = await buildWorkPack(
+      db.runtime,
+      ctxFor("FIELD_TECHNICIAN", a.userId),
+      PACK_OPTIONS,
+    );
+    expect(former.kind).toBe("no_work");
+  });
+
+  it("refuses to move a parcel where work has been captured, and names the revisit instead", async () => {
+    const { parcelId, a, b, assignmentIds } = await assignedParcel();
+    const techCtx = ctxFor("FIELD_TECHNICIAN", a.userId);
+    await startVisit(
+      db.runtime,
+      techCtx,
+      { assignmentId: assignmentIds[0]!, location: null, locationOutcome: "not_attempted" },
+      "EIA_FIELD_MOBILE",
+    );
+
+    const outcome = await reassignParcelResponsible(db.runtime, coordinator(), {
+      parcelId,
+      assigneeMembershipId: b.membershipId,
+    });
+    expect(outcome.kind).toBe("work-captured");
+    // Not one sheet moved: all of it or none, so a parcel is never half somebody else's.
+    expect(
+      await count("app.field_assignment", sql`assignee_membership_id = ${a.membershipId}`),
+    ).toBe(3);
+  });
+
+  it("answers rather than writing when the parcel is already this person's", async () => {
+    const { parcelId, a } = await assignedParcel();
+    const outcome = await reassignParcelResponsible(db.runtime, coordinator(), {
+      parcelId,
+      assigneeMembershipId: a.membershipId,
+    });
+    expect(outcome.kind).toBe("unchanged");
+  });
+
+  it("says there is nothing to move rather than inventing an assignment", async () => {
+    await threeSheets();
+    const [parcelId] = await synthParcels(1);
+    const tech = await technician();
+    const outcome = await reassignParcelResponsible(db.runtime, coordinator(), {
+      parcelId: parcelId!,
+      assigneeMembershipId: tech.membershipId,
+    });
+    expect(outcome.kind).toBe("nothing-assigned");
+    expect(await count("app.field_assignment")).toBe(0);
+  });
+
+  it("serialises two coordinators moving the same parcel at the same moment", async () => {
+    const { parcelId, b } = await assignedParcel();
+    const c = await technician();
+
+    const [x, y] = await Promise.all([
+      reassignParcelResponsible(db.runtime, coordinator(), {
+        parcelId,
+        assigneeMembershipId: b.membershipId,
+      }),
+      reassignParcelResponsible(db.runtime, coordinator(), {
+        parcelId,
+        assigneeMembershipId: c.membershipId,
+      }),
+    ]);
+
+    // Whoever won, the parcel has **one** responsible person across its three sheets, which is
+    // the rule migration 0068 enforces at commit.
+    expect([x.kind, y.kind].filter((kind) => kind === "moved").length).toBeGreaterThan(0);
+    const holders = await db.migrator.execute<{ n: number }>(sql`
+      select count(distinct assignee_membership_id)::int as n
+        from app.field_assignment
+       where tenant_id = ${w.tenantA.id} and parcel_id = ${parcelId}
+         and corrects_assignment_id is null and status <> 'CANCELLED'`);
+    expect(holders.rows[0]?.n).toBe(1);
+    expect(await count("app.field_assignment")).toBe(3);
+  });
+
+  it("is the same permission that assigns, and a technician holds neither", async () => {
+    const { parcelId, b } = await assignedParcel();
+    const refusal = await reassignParcelResponsible(db.runtime, ctxFor("FIELD_TECHNICIAN"), {
+      parcelId,
+      assigneeMembershipId: b.membershipId,
+    }).catch((error: unknown) => error);
+    expect(errorText(refusal)).toMatch(/field\.assignments\.manage|permission/i);
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * The narrow per-campaign acts, which are still reachable and now refuse
+ * ------------------------------------------------------------------------------------------ */
+
+describe("the narrow per-campaign acts cannot leave a parcel half assigned", () => {
+  it("refuses one sheet of an unheld parcel on a project that asks three", async () => {
+    const { parcelId } = await assignedParcel();
+    // A second parcel, nobody's, and the campaigns already exist from the first assignment.
+    const [other] = await synthParcels(1);
+    const tech = await technician();
+    const campaign = await db.migrator.execute<{ id: string }>(sql`
+      select id from app.survey_campaign
+       where tenant_id = ${w.tenantA.id} and project_id = ${w.projectX.id} limit 1`);
+
+    const refusal = await assignParcel(db.runtime, coordinator(), {
+      campaignId: campaign.rows[0]!.id,
+      parcelId: other!,
+      assigneeMembershipId: tech.membershipId,
+      note: null,
+    }).catch((error: unknown) => error);
+    expect(errorText(refusal)).toMatch(/partially assigned/);
+    expect(await count("app.field_assignment", sql`parcel_id = ${other!}`)).toBe(0);
+    // And the parcel that *is* assigned is untouched.
+    expect(await count("app.field_assignment", sql`parcel_id = ${parcelId}`)).toBe(3);
+  });
+
+  it("refuses moving one sheet of a parcel that has three, and names the parcel-wide act", async () => {
+    const { b, assignmentIds } = await assignedParcel();
+    const refusal = await reassignAssignment(db.runtime, coordinator(), {
+      assignmentId: assignmentIds[0]!,
+      assigneeMembershipId: b.membershipId,
+    }).catch((error: unknown) => error);
+    expect(errorText(refusal)).toMatch(/responsible person/);
+    // Before this refusal existed, the same call reached migration 0068's trigger and came back
+    // as a `unique_violation` — a database error where a sentence belonged (TD-157).
+    expect(errorText(refusal)).not.toMatch(/field_assignment_two_responsibles/);
+  });
+
+  it("still moves a parcel whose project asks a single sheet", async () => {
+    await publishedSheet("afectaciones");
+    const [parcelId] = await synthParcels(1);
+    const a = await technician();
+    const b = await technician();
+    const assigned = await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [parcelId!],
+      assigneeMembershipId: a.membershipId,
+      note: null,
+      declaredRegime: "DEMO_SIMULATION",
+    });
+    if (assigned.kind !== "assigned") throw new Error(assigned.kind);
+
+    await reassignAssignment(db.runtime, coordinator(), {
+      assignmentId: assigned.accesses[0]!.assignmentId,
+      assigneeMembershipId: b.membershipId,
+    });
+    expect(
+      await count("app.field_assignment", sql`assignee_membership_id = ${b.membershipId}`),
+    ).toBe(1);
   });
 });
