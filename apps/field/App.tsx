@@ -10,6 +10,8 @@ import { AssignmentScreen } from "./src/screens/assignment";
 import { InvitationDeliveryScreen } from "./src/screens/invitation-delivery";
 import { LooseCaptureScreen } from "./src/screens/loose-capture";
 import { LooseNewScreen } from "./src/screens/loose-new";
+import { TemporaryLinkScreen } from "./src/screens/temporary-link";
+import { TemporaryNewScreen } from "./src/screens/temporary-new";
 import { MyWorkScreen } from "./src/screens/my-work";
 import { OtherTechnicianScreen } from "./src/screens/other-technician";
 import { ParcelMapScreen } from "./src/screens/parcel-map";
@@ -42,6 +44,11 @@ type Route =
   // An interview that has no predio (migración 0066): choose the sheet, then capture it.
   | { readonly name: "loose-new" }
   | { readonly name: "loose-capture"; readonly captureId: string }
+  // A parcel the delivered cartography does not have (ADR-051): declare it, and place an
+  // interview on it. `temporary-link` carries the capture because the placement is a statement
+  // about that interview and about nothing else.
+  | { readonly name: "temporary-new" }
+  | { readonly name: "temporary-link"; readonly captureId: string }
   | { readonly name: "settings" };
 
 export default function App() {
@@ -203,6 +210,7 @@ function Routed({ session, sessionPending }: { session: unknown; sessionPending:
           onNewLooseCapture={() => setRoute({ name: "loose-new" })}
           onOpen={(assignmentId) => setRoute({ name: "assignment", assignmentId })}
           onOpenInvitation={(invitationId) => setRoute({ name: "delivery", invitationId })}
+          onDeclareTemporary={() => setRoute({ name: "temporary-new" })}
           onOpenLooseCapture={(captureId) => setRoute({ name: "loose-capture", captureId })}
         />
       ) : route.name === "projects" ? (
@@ -241,7 +249,20 @@ function Routed({ session, sessionPending }: { session: unknown; sessionPending:
       ) : route.name === "loose-capture" ? (
         <LooseCaptureScreen
           captureId={route.captureId}
+          onAttachToTemporary={(captureId) => setRoute({ name: "temporary-link", captureId })}
           onBack={() => setRoute({ name: "my-work" })}
+        />
+      ) : route.name === "temporary-new" ? (
+        <TemporaryNewScreen
+          // Back to the list, where the folio now appears: the technician needs to read it, and
+          // often to write it on a paper sheet, before they interview anybody.
+          onBack={() => setRoute({ name: "my-work" })}
+          onDeclared={() => setRoute({ name: "my-work" })}
+        />
+      ) : route.name === "temporary-link" ? (
+        <TemporaryLinkScreen
+          captureId={route.captureId}
+          onBack={() => setRoute({ name: "loose-capture", captureId: route.captureId })}
         />
       ) : (
         <SettingsScreen

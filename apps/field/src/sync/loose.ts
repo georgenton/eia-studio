@@ -255,6 +255,16 @@ export async function settleLooseCommand(
   },
 ): Promise<void> {
   const message = input.message === null ? null : input.message.slice(0, 300);
+  /*
+   * A placement settles **the placement**, never the interview.
+   *
+   * `temporary.link` is a statement about where a folio belongs; the answers it was attached to are
+   * unaffected by the server accepting or refusing it. Marking the capture `SYNC_ERROR` because a
+   * destination was refused would tell a technician their interview failed to arrive — a different
+   * and much worse sentence than *the placement was refused*, and the one the screens read to
+   * decide whether the work is owed. The placement's own answer is settled by `settleLooseLink`.
+   */
+  if (input.commandType === "temporary.link") return;
   if (input.outcome === "conflict") {
     // Kept, every answer and every photograph, and marked for a person. Nothing here deletes.
     await setLooseState(db, input.captureId, "CONFLICT", {

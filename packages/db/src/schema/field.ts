@@ -1038,6 +1038,12 @@ export const syncCommandType = app.enum("field_sync_command_type", [
    * Its own literal for the same reason: declaring a placeholder is not opening an interview.
    */
   "temporary.declare",
+  /*
+   * Migration 0075. The interview belongs to a placeholder somebody declared. Its own literal
+   * rather than a third destination inside `loose.link`, which is also why it is its own command
+   * on the wire: an installed build parses that payload strictly.
+   */
+  "temporary.link",
 ]);
 
 export const syncCommandOutcome = app.enum("field_sync_outcome", [

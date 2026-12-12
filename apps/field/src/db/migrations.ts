@@ -826,6 +826,95 @@ export const LOCAL_MIGRATIONS: ReadonlyArray<LocalMigration> = [
          on local_quarantined_work (scope_token)`,
     ],
   },
+  {
+    /*
+     * **A parcel the delivered cartography does not have**, declared from the roadside (ADR-051).
+     *
+     * ## Why it is a local table and not a reading of the pack
+     *
+     * The placeholder is *declared on the device*, with no connectivity, and it has to be readable
+     * — folio, place, state — before any server has seen it. A row that existed only in the outbox
+     * would be a command nobody can look at: the technician who wrote `TMP-7K4M` on a paper sheet
+     * has to be able to find it again on the card, hours before there is signal.
+     *
+     * ## What it does not hold
+     *
+     * No `parcel_code` and no column that could become one. No polygon. No name, no identity
+     * document, no telephone and no household point: the same closed vocabulary as a loose capture
+     * (`place_reference`, `community_label`, `suggested_road_label`, `neighbour_reference`), plus a
+     * free note bounded to 500 characters on the wire. The position is the technician's own, kept
+     * beside its outcome and its mocked flag, and it suggests where this is — it never decides it.
+     *
+     * ## The state here is the *device's*, not Cartography's
+     *
+     * `PENDING_PUSH` → `DECLARED` is what this phone knows: whether the server has answered. What
+     * Cartography later decides is derived on the server from append-only decisions and is not
+     * mirrored here, because a phone that has been offline for a day would otherwise show a
+     * decision that was reversed. A device says what it declared; the workspace says what was
+     * decided.
+     */
+    version: 14,
+    name: "temporary_parcels_on_the_device",
+    statements: [
+      `create table if not exists local_temporary_parcel (
+         /* Minted once by this device at the moment of intent, never regenerated. */
+         id text primary key,
+         /* Derived from that identifier by deriveTemporaryFolio: the same folio the server holds. */
+         folio text not null,
+         tenant_slug text not null,
+         project_slug text not null,
+         technician_user_id text not null,
+         declared_regime text not null,
+         /* The closed context vocabulary. Nothing here can name a person. */
+         place_reference text,
+         community_label text,
+         suggested_road_label text,
+         neighbour_reference text,
+         declared_on text not null,
+         notes text,
+         latitude real,
+         longitude real,
+         accuracy_m real,
+         location_outcome text not null default 'not_attempted',
+         location_mocked integer,
+         state text not null default 'PENDING_PUSH',
+         declared_command_id text,
+         last_message text,
+         synced_at text,
+         created_at text not null
+       )`,
+      `create index if not exists local_temporary_parcel_scope_idx
+         on local_temporary_parcel (tenant_slug, project_slug, technician_user_id)`,
+      /*
+       * Where a loose interview was said to belong, as **this device** said it.
+       *
+       * One row per placement the phone made, so the card can say *pendiente de envío* against the
+       * destination the technician chose rather than against nothing. `server_link_id` arrives in
+       * the command's result and is what a later withdrawal names; until it does, the placement is
+       * ours and unacknowledged, and the card says exactly that.
+       *
+       * `withdrawn_at` rather than a delete: the order of events — attach, notice, detach — is the
+       * record on the server, and a device that erased its own half would disagree with it.
+       */
+      `create table if not exists local_loose_link (
+         id text primary key,
+         capture_id text not null,
+         link_kind text not null,
+         temporary_parcel_id text,
+         parcel_id text,
+         road_label text,
+         reason text not null,
+         state text not null default 'PENDING_PUSH',
+         command_id text,
+         server_link_id text,
+         last_message text,
+         withdrawn_at text,
+         created_at text not null
+       )`,
+      `create index if not exists local_loose_link_capture_idx
+         on local_loose_link (capture_id, created_at)`,
+    ],
+  },
 ];
 
 export const LOCAL_SCHEMA_VERSION = LOCAL_MIGRATIONS[LOCAL_MIGRATIONS.length - 1]!.version;

@@ -82,6 +82,7 @@ import {
   uploadPendingLooseMedia,
 } from "./loose";
 import { acknowledgeMedia, appVersion, sweepUploadedMedia, uploadPendingMedia } from "./media";
+import { settleLooseLink, settleTemporaryParcel } from "../db/temporary-repo";
 
 /** Loose photographs the server has not acknowledged a row for; the honest half of a count. */
 async function countPendingLooseMedia(db: SQLite.SQLiteDatabase): Promise<number> {
@@ -488,6 +489,29 @@ export async function synchronise(
             captureId: entry.row.entityLocalId,
             outcome: result.outcome,
             conflictReason: result.conflictReason,
+            message: result.message,
+          });
+        } else if (entry.row.entityKind === "temporary") {
+          /*
+           * A placeholder a technician declared (ADR-051). `duplicate` is the server replaying its
+           * own receipt for the same intent, which is the retry working exactly as designed: the
+           * placeholder is declared either way, and the folio in `message` is the one it holds.
+           */
+          await settleTemporaryParcel(db, entry.row.entityLocalId, {
+            state:
+              result.outcome === "applied" || result.outcome === "duplicate"
+                ? "DECLARED"
+                : "SYNC_ERROR",
+            message: result.message,
+          });
+        } else if (entry.row.entityKind === "temporary-link") {
+          await settleLooseLink(db, entry.command.commandId, {
+            state:
+              result.outcome === "applied" || result.outcome === "duplicate"
+                ? "RECORDED"
+                : "SYNC_ERROR",
+            // The server's link identifier, which is what a withdrawal later names.
+            serverLinkId: result.outcome === "applied" ? result.message : null,
             message: result.message,
           });
         } else if (entry.row.entityKind !== "loose-media") {

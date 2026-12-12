@@ -6,10 +6,12 @@ import {
   assertLooseLinkWithdrawalAllowed,
   can,
   looseCaptureLinkRequestSchema,
+  mayReceiveLooseCapture,
   NotFound,
   PayloadRejected,
   PermissionDenied,
   readLinkState,
+  readTemporaryParcelState,
   requireCapability,
   requirePermission,
   type FieldMediaKind,
@@ -19,6 +21,7 @@ import {
   type LooseLinkRefusal,
   type LooseLinkWithdrawalRefusal,
   type RequestContext,
+  type TemporaryParcelDecision,
 } from "@eia/domain";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -529,6 +532,35 @@ export async function linkLooseCapture(
       parcel = { projectId: found.project_id };
     }
 
+    /*
+     * The placeholder, read the same way the parcel above is: under the caller's own context, so
+     * another organisation's is simply absent, and with its **state** rather than only its
+     * existence — a folio Cartography has already settled is not a destination (ADR-051 §5).
+     *
+     * The state is derived from the decision rows, never stored, which is why this reads them in
+     * order instead of a column.
+     */
+    let temporaryParcel: { readonly projectId: string; readonly open: boolean } | undefined;
+    if (link.linkKind === "TEMPORARY_PARCEL") {
+      const rows = await tx.execute<{ project_id: string; decision: string | null }>(sql`
+        select t.project_id, d.decision::text as decision
+          from app.field_temporary_parcel t
+          left join app.field_temporary_parcel_decision d
+            on d.tenant_id = t.tenant_id and d.temporary_parcel_id = t.id
+         where t.tenant_id = ${ctx.tenantId} and t.id = ${link.temporaryParcelId}
+         order by d.decided_at
+      `);
+      const first = rows.rows[0];
+      if (!first) return { ok: false as const, refusal: "parcel_of_another_project" as const };
+      const decisions = rows.rows
+        .filter((row) => row.decision !== null)
+        .map((row) => ({ decision: row.decision as TemporaryParcelDecision }));
+      temporaryParcel = {
+        projectId: first.project_id,
+        open: mayReceiveLooseCapture(readTemporaryParcelState(decisions)),
+      };
+    }
+
     let supersedes: { readonly exists: boolean; readonly alreadySuperseded: boolean } | undefined;
     if (link.supersedesLinkId) {
       const previous = await tx.execute<{ id: string; superseded: boolean }>(sql`
@@ -551,6 +583,7 @@ export async function linkLooseCapture(
       // Spread rather than passed as `undefined`: the domain's input declares both as optional
       // properties, and an explicit `undefined` is a different thing from an absent one.
       ...(parcel ? { parcel } : {}),
+      ...(temporaryParcel ? { temporaryParcel } : {}),
       ...(supersedes ? { supersedes } : {}),
     });
     if (!allowed.ok) return { ok: false as const, refusal: allowed.refusal };
@@ -628,6 +661,10 @@ export async function linkLooseCapture(
           linkKind: link.linkKind,
           parcelId: link.linkKind === "PARCEL" ? link.parcelId : null,
           roadLabel: link.linkKind === "ROAD" ? link.roadLabel : null,
+          // Without this a `TEMPORARY_PARCEL` link reached the database with a null placeholder
+          // and the kind CHECK of migration 0073 refused it as a constraint error rather than as
+          // a refusal anybody could read. The domain accepted the destination; nothing wrote it.
+          temporaryParcelId: link.linkKind === "TEMPORARY_PARCEL" ? link.temporaryParcelId : null,
           isPrimary: link.isPrimary,
           supersedesLinkId: supersedesForWrite,
           linkedByUserId: ctx.userId,

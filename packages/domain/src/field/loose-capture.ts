@@ -314,6 +314,7 @@ export function readLooseCaptureStanding(input: {
 export type LooseLinkRefusal =
   | "another_technicians_capture"
   | "parcel_of_another_project"
+  | "temporary_parcel_not_open"
   | "superseded_link_not_found"
   | "superseded_link_already_superseded";
 
@@ -393,6 +394,15 @@ export function assertLooseLinkAllowed(input: {
   readonly capture: { readonly capturedByUserId: string };
   readonly actor: { readonly userId: string; readonly mayDecideForOthers: boolean };
   readonly parcel?: { readonly projectId: string };
+  /**
+   * The placeholder this capture would hang from, when the destination is one.
+   *
+   * `state` is read rather than assumed: a folio Cartography has already settled — matched to a
+   * parcel, dismissed as a duplicate — is not a destination a technician may still attach an
+   * interview to, because the decision that settled it was taken over a different set of captures.
+   * The project check is the same one a parcel gets, and for the same reason.
+   */
+  readonly temporaryParcel?: { readonly projectId: string; readonly open: boolean };
   readonly captureProjectId: string;
   readonly supersedes?: { readonly exists: boolean; readonly alreadySuperseded: boolean };
 }): { readonly ok: true } | { readonly ok: false; readonly refusal: LooseLinkRefusal } {
@@ -401,6 +411,14 @@ export function assertLooseLinkAllowed(input: {
   }
   if (input.parcel && input.parcel.projectId !== input.captureProjectId) {
     return { ok: false, refusal: "parcel_of_another_project" };
+  }
+  if (input.temporaryParcel) {
+    if (input.temporaryParcel.projectId !== input.captureProjectId) {
+      return { ok: false, refusal: "parcel_of_another_project" };
+    }
+    if (!input.temporaryParcel.open) {
+      return { ok: false, refusal: "temporary_parcel_not_open" };
+    }
   }
   if (input.supersedes) {
     if (!input.supersedes.exists) {

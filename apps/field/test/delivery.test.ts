@@ -239,10 +239,10 @@ describe("a device that was in the field when the application was updated", () =
 });
 
 describe("the local database upgrades forward", () => {
-  it("adds migrations 4 to 13, and drops nothing a handset is holding", () => {
-    expect(LOCAL_SCHEMA_VERSION).toBe(13);
+  it("adds migrations 4 to 14, and drops nothing a handset is holding", () => {
+    expect(LOCAL_SCHEMA_VERSION).toBe(14);
     const upgrade = pendingMigrations(3);
-    expect(upgrade.map((m) => m.version)).toEqual([4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    expect(upgrade.map((m) => m.version)).toEqual([4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
     const sql = upgrade
       .flatMap((m) => m.statements)
       .join("\n")

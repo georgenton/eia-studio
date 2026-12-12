@@ -176,6 +176,19 @@ export function readTemporaryParcelState(
   }
 }
 
+/**
+ * Whether a placeholder in this state may still receive an interview.
+ *
+ * *Awaiting the next delivery* is open: the parcel is not on a map yet and the folio is exactly
+ * where an interview captured today belongs. *Matched* and *dismissed* are settled — somebody in
+ * Cartography decided over the captures that existed when they decided, and attaching a new one
+ * afterwards would silently widen a decision nobody revisited. The honest answer there is to say
+ * so and let them place it on the parcel the match named.
+ */
+export function mayReceiveLooseCapture(state: TemporaryParcelState): boolean {
+  return state === "PENDING_CARTOGRAPHY" || state === "AWAITING_DELIVERY";
+}
+
 export type TemporaryParcelDecisionRefusal =
   | "parcel_required_for_match"
   | "parcel_not_in_this_project"

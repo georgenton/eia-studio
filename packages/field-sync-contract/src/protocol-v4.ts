@@ -747,6 +747,36 @@ const temporaryDeclarePayload = z
   })
   .strict();
 
+/**
+ * Attaching a loose interview to a placeholder the technician declared (ADR-051).
+ *
+ * Its **own command** rather than a third `linkKind` inside `loose.link`: widening that payload
+ * would add a value to a `.strict()` schema the installed builds already parse, and the rule at
+ * `COMMAND_TYPES` says that is what forces a protocol bump. A new discriminant does not — an older
+ * device never sends it and an older server answers `rejected` for a type it does not know, which
+ * is a sentence a technician can read rather than a parse failure.
+ *
+ * `isPrimary` is not on the wire, for the same reason `loose.link` leaves it out: a technician
+ * saying where their own interview belongs is stating the destination. The link identifier comes
+ * back in the result's `message`, so the placement can be withdrawn with `loose.link.withdraw`,
+ * which needs no change at all — a withdrawal names a link, not a kind of destination.
+ */
+const temporaryLinkPayload = z
+  .object({
+    captureId: uuid,
+    temporaryParcelId: uuid,
+    reason: z.string().min(4).max(500),
+  })
+  .strict();
+
+export const temporaryLinkCommandSchema = z
+  .object({
+    ...v4Envelope,
+    type: z.literal("temporary.link"),
+    payload: temporaryLinkPayload,
+  })
+  .strict();
+
 export const temporaryDeclareCommandSchema = z
   .object({
     ...v4Envelope,
@@ -785,7 +815,7 @@ export const looseLinkWithdrawCommandSchema = z
 /**
  * The seven together, for a route that accepts any of them.
  *
- * The last three were added **without** bumping `FIELD_SYNC_PROTOCOL_VERSION`, for the reason
+ * The last four were added **without** bumping `FIELD_SYNC_PROTOCOL_VERSION`, for the reason
  * stated at `COMMAND_TYPES` in `protocol.ts`: a new discriminant changes no existing command's
  * meaning, an older device never sends it, and `commandResultSchema` gained no field — which is the
  * thing that would actually break an older device's `.strict()` parse.
@@ -798,5 +828,6 @@ export const looseCaptureCommandSchema = z.discriminatedUnion("type", [
   looseLinkCommandSchema,
   looseLinkWithdrawCommandSchema,
   temporaryDeclareCommandSchema,
+  temporaryLinkCommandSchema,
 ]);
 export type LooseCaptureCommand = z.infer<typeof looseCaptureCommandSchema>;

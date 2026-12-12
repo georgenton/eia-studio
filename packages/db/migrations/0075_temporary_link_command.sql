@@ -1,0 +1,15 @@
+-- Un recibo de sincronización puede decir «la entrevista pertenece a este marcador».
+--
+-- `temporary.link` es una orden propia en el protocolo v4 —no un tercer destino dentro de
+-- `loose.link`— porque ampliar aquella carga añadiría un valor a un esquema `.strict()` que las
+-- compilaciones ya instaladas analizan, y eso sí obliga a subir la versión del protocolo. Un
+-- discriminante nuevo no: un teléfono antiguo nunca lo envía y un servidor antiguo responde
+-- `rejected` por un tipo que no conoce, que es una frase legible y no un fallo de análisis.
+--
+-- El literal es propio por la misma razón que los seis anteriores: un recibo se lee después para
+-- responder *qué hizo este dispositivo*, y «declaró un marcador» y «dijo a qué marcador pertenece
+-- la entrevista» son dos respuestas distintas.
+--
+-- Revertir: no se puede quitar un valor de un enum de PostgreSQL sin recrear el tipo. Un valor sin
+-- usar no hace daño; la migración hacia atrás sería recrear `app.field_sync_command_type` sin él.
+ALTER TYPE "app"."field_sync_command_type" ADD VALUE 'temporary.link';

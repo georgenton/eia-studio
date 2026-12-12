@@ -5,8 +5,11 @@ import {
   looseMediaCommandSchema,
   looseOpenCommandSchema,
   looseSubmitCommandSchema,
+  temporaryDeclareCommandSchema,
+  temporaryLinkCommandSchema,
   type LooseCaptureContextWire,
   type LooseCaptureCommand,
+  type TemporaryParcelContextWire,
   type WireAnswer,
   type WireLocation,
 } from "@eia/field-sync-contract";
@@ -188,12 +191,87 @@ export function looseMediaDeclareCommand(
   });
 }
 
-/** The four types, so the outbox and the settlement cannot disagree about what is a loose command. */
+/**
+ * Declare a parcel the delivered cartography does not have, from where it is (ADR-051).
+ *
+ * The identifier is minted once, here, and the folio is **derived** from it — `deriveTemporaryFolio`
+ * is the same function the server runs — so the folio a technician writes on a sheet in a plaza
+ * with no signal is the folio the server will hold. No round trip, no renumbering, the same folio
+ * on a retry.
+ *
+ * The position is the technician's own and optional: it suggests where this is and never decides
+ * it. `locationOutcome` says why there is none when there is none, because *the platform refused*
+ * and *there was no fix* are different facts and neither of them is a coordinate.
+ */
+export function temporaryDeclareCommand(
+  ctx: LooseCommandContext,
+  input: {
+    readonly temporaryParcelId: string;
+    readonly context: TemporaryParcelContextWire;
+    readonly declaredOn: string;
+    readonly notes: string | null;
+    readonly location: WireLocation | null;
+    readonly locationOutcome: "not_attempted" | "captured" | "denied" | "unavailable";
+  },
+): LooseCaptureCommand {
+  return temporaryDeclareCommandSchema.parse({
+    ...envelope(ctx),
+    type: "temporary.declare",
+    payload: {
+      temporaryParcelId: input.temporaryParcelId,
+      declaredRegime: LOOSE_DECLARED_REGIME,
+      context: input.context,
+      declaredOn: input.declaredOn,
+      ...(input.notes === null ? {} : { notes: input.notes }),
+      location: input.location,
+      locationOutcome: input.locationOutcome,
+    },
+  });
+}
+
+/**
+ * Say that a loose interview belongs to a placeholder.
+ *
+ * Its own command rather than a third destination inside `loose.link`, for the reason the contract
+ * states: widening that strict payload would break the parse of a build already in somebody's
+ * pocket. The link identifier comes back in the result, and withdrawing it is the unchanged
+ * `loose.link.withdraw` — a withdrawal names a link, not a kind of destination.
+ */
+export function temporaryLinkCommand(
+  ctx: LooseCommandContext,
+  input: {
+    readonly captureId: string;
+    readonly temporaryParcelId: string;
+    readonly reason: string;
+  },
+): LooseCaptureCommand {
+  return temporaryLinkCommandSchema.parse({
+    ...envelope(ctx),
+    type: "temporary.link",
+    payload: {
+      captureId: input.captureId,
+      temporaryParcelId: input.temporaryParcelId,
+      reason: input.reason,
+    },
+  });
+}
+
+/**
+ * Every type the outbox and the settlement must agree is a loose command.
+ *
+ * `temporary.declare` and `temporary.link` are here even though a placeholder is not a capture:
+ * they travel on the same queue, through the same endpoint, and a type missing from this list is
+ * a command the settlement would not recognise as its own.
+ */
 export const LOOSE_COMMAND_TYPES = [
   "loose.open",
   "loose.upsert_draft",
   "loose.submit",
   "loose.media.declare",
+  "loose.link",
+  "loose.link.withdraw",
+  "temporary.declare",
+  "temporary.link",
 ] as const;
 
 export function isLooseCommandType(type: string): boolean {

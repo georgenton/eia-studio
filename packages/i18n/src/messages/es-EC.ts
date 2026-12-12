@@ -2810,6 +2810,51 @@ export const messages = {
     continueSurvey: "Continuar ficha",
     saveDraft: "Guardar borrador",
     draftSaved: "Borrador guardado en el dispositivo.",
+    /*
+     * Predios temporales (ADR-051). Un folio no es un código catastral y la pantalla lo dice:
+     * «referencia provisional» en todas partes, nunca «predio N.º».
+     */
+    temporarySection: "Predios temporales",
+    temporaryEmpty: "Ningún predio temporal declarado",
+    temporaryEmptyBody:
+      "Si encuentras un predio que no está en la cartografía entregada, decláralo aquí: recibe una referencia provisional y puedes levantar la encuesta hoy mismo.",
+    temporaryDeclare: "Declarar predio temporal",
+    temporaryTitle: "Predio no cartografiado",
+    temporaryIntro:
+      "Esto no crea un predio ni le asigna número. Queda como una referencia provisional que Cartografía revisa con la próxima entrega.",
+    temporaryFolio: "Referencia provisional {folio}",
+    temporaryContextHeading: "Dónde está",
+    temporaryContextBody:
+      "Todos los campos son opcionales. Escribe lo que permita volver a encontrarlo: un punto de referencia, la comunidad, la vía que te nombraron o de quién es vecino.",
+    temporaryNeighbourReference: "Vecino o colindante",
+    temporaryNeighbourHelp:
+      "Una referencia del terreno, no de la persona: «junto al predio 41», «al frente de la escuela».",
+    temporaryNotes: "Observación",
+    temporaryUseLocation: "Tomar mi posición",
+    temporaryLocationHelp:
+      "Tu posición solo sugiere dónde estás: no decide dónde está el predio ni lo ubica en el mapa.",
+    temporaryLocationCaptured: "Posición tomada",
+    temporaryLocationDenied: "El teléfono no dio permiso de ubicación. Se declara igual.",
+    temporaryLocationUnavailable: "No se obtuvo posición. Se declara igual.",
+    temporaryDeclared: "Declarado en este teléfono con la referencia {folio}.",
+    temporaryStatePENDING_PUSH: "Guardado en este teléfono",
+    temporaryStateDECLARED: "Respaldado en servidor",
+    temporaryStateSYNC_ERROR: "El servidor no lo aceptó",
+    temporaryPendingCartography: "Pendiente de Cartografía",
+    temporaryLinkedCaptures: "{count} encuesta(s) asociada(s)",
+    temporaryLink: "Asociar a temporal",
+    temporaryLinkTitle: "Asociar la encuesta a un predio temporal",
+    temporaryLinkBody:
+      "Asociar no envía la encuesta ni consume una asignación: solo dice a qué predio pertenece. Puedes seguir editando el borrador.",
+    temporaryLinkReason: "Por qué pertenece aquí",
+    temporaryLinkReasonHelp: "Mínimo cuatro caracteres. Lo lee Cartografía junto con la encuesta.",
+    temporaryLinkNone:
+      "Todavía no has declarado ningún predio temporal en este teléfono. Decláralo primero en Mi trabajo.",
+    temporaryLinkSaved:
+      "Asociación guardada en este teléfono. Se envía en la próxima sincronización.",
+    temporaryLinkStatePENDING_PUSH: "Asociación pendiente de envío",
+    temporaryLinkStateRECORDED: "Asociación respaldada en servidor",
+    temporaryLinkStateSYNC_ERROR: "El servidor no aceptó la asociación",
     draftSaveFailed:
       "No se pudo guardar el borrador en este teléfono. Lo tecleado sigue en pantalla: no cierres la ficha y vuelve a intentarlo.",
     submitOnDevice: "Enviar en el dispositivo",
