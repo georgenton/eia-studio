@@ -1,10 +1,5 @@
 import type { PackQuestion, WireAnswer } from "@eia/field-sync-contract";
-import {
-  buildTerritoryIndex,
-  isApplicable,
-  type ReviewableQuestion,
-  type TerritoryIndex,
-} from "@eia/domain/mobile";
+import { isApplicable, type ReviewableQuestion, type TerritoryIndex } from "@eia/domain/mobile";
 import * as Crypto from "expo-crypto";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
@@ -13,8 +8,10 @@ import { CatalogField } from "../components/catalog-field";
 import { DateField } from "../components/date-field";
 import { reviewAnswers, toReviewableQuestion, type ReviewedIssue } from "../core/answers";
 import { looseCopy } from "../core/loose-copy";
+import { fieldToday } from "../core/field-day";
 import { parseWrittenNumber } from "../core/numbers";
 import { localizedSections, type LocalizedQuestion } from "../core/localized-question";
+import { parentCodeOf, territoryIndexOf } from "../core/territory";
 import { surveyDraftCommand, surveySubmitCommand } from "../core/commands";
 import { fieldConfig } from "../config";
 import { useLocaleState, useT } from "../i18n";
@@ -53,18 +50,6 @@ import { Body, Button, Card, Chip, Heading, Label, Notice, Screen, Title } from 
  * review — the same rules the server runs — freezes the answers and queues the submit. It does
  * *not* mean the server has it, and the screen never says it does.
  */
-/**
- * The packed rows counted by territorial type.
- *
- * The catalogue's own artefact carries this breakdown; a pack carries the rows, so the phone
- * recounts them rather than being told a total it cannot check.
- */
-function tally(rows: ReadonlyArray<{ readonly kind: string }>): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const row of rows) out[row.kind] = (out[row.kind] ?? 0) + 1;
-  return out;
-}
-
 export function SurveyScreen({
   assignmentId,
   onBack,
@@ -106,37 +91,7 @@ export function SurveyScreen({
   const questions = useMemo(() => pack?.campaign.surveyVersion.questions ?? [], [pack]);
   const editable = assignment ? isLocallyEditable(assignment.surveyState) : false;
 
-  const territory = useMemo<TerritoryIndex | null>(() => {
-    const catalogue = workPack?.catalogues?.territory ?? null;
-    if (!catalogue) return null;
-    // The pack carries the lists; the index is the domain's own reader of them.
-    return buildTerritoryIndex({
-      catalogue: "ec-dpa",
-      edition: catalogue.edition,
-      source: {
-        publisher: catalogue.sourceLabel,
-        dataset: catalogue.sourceLabel,
-        portal: "https://www.datosabiertos.gob.ec",
-        resourceUrl: "",
-        retrievedOn: "1970-01-01",
-        fileSha256: "0".repeat(64),
-        fileName: "pack",
-      },
-      counts: {
-        provinces: catalogue.provinces.length,
-        cantons: catalogue.cantons.length,
-        parishes: catalogue.parishes.length,
-      },
-      breakdown: {
-        provinces: tally(catalogue.provinces),
-        cantons: tally(catalogue.cantons),
-        parishes: tally(catalogue.parishes),
-      },
-      provinces: [...catalogue.provinces],
-      cantons: [...catalogue.cantons],
-      parishes: [...catalogue.parishes],
-    });
-  }, [workPack]);
+  const territory = useMemo(() => territoryIndexOf(workPack), [workPack]);
 
   const reviewable = useMemo<ReadonlyArray<ReviewableQuestion>>(
     () => questions.map(toReviewableQuestion),
@@ -461,15 +416,6 @@ function toMap(answers: Record<string, WireAnswer>) {
   return new Map(Object.entries(answers));
 }
 
-/** The code the level above this one holds, so a cascade can narrow its list. */
-function parentCodeOf(question: PackQuestion, answers: Record<string, WireAnswer>): string | null {
-  const parent = question.catalog?.parentQuestionCode ?? null;
-  if (parent === null) return null;
-  const answer = answers[parent];
-  if (answer === undefined || answer.kind !== "text") return null;
-  return answer.value.trim() === "" ? null : answer.value.trim();
-}
-
 /**
  * One question, exported so the loose-capture screen renders the **same** control.
  *
@@ -671,7 +617,10 @@ function renderControl({
           locale={locale}
           maxDate={
             question.constraints?.maxDateIsToday
-              ? new Date().toISOString().slice(0, 10)
+              ? // The day **in the field**, not in UTC: after 19:00 in Ecuador the UTC calendar has
+                // already turned over, and this bound would have offered tomorrow
+                // (`core/field-day.ts`).
+                fieldToday()
               : (question.constraints?.maxDate ?? null)
           }
           minDate={question.constraints?.minDate ?? null}

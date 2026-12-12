@@ -19,6 +19,19 @@ import { stateForOutcome } from "../core/survey-state";
  */
 export interface LocalAssignmentRow {
   readonly id: string;
+  /**
+   * The predio this assignment is for, by the server's own identifier (local migration 12).
+   *
+   * The one thing *Mi trabajo* may group by. `parcelCode` is unique **per project** and is a
+   * business identifier people retype; a sector label is prose; a position in a list is not an
+   * identity. Grouping by any of them merges two predios the day two of them are called *021*,
+   * and a merged card is a technician filling one predio's sheet believing it is another's.
+   *
+   * `null` only on a row written before the device learned to store it. Such a row keeps every
+   * draft, answer, command and photograph, stands as a card of its own, and says so
+   * (`core/parcel-cards.ts`); one refresh with signal fills it.
+   */
+  readonly parcelId: string | null;
   readonly parcelCode: string;
   readonly sectorLabel: string | null;
   readonly chainageLabel: string | null;
@@ -180,15 +193,20 @@ export async function applyAssignments(
      */
     await db.runAsync(
       `insert into local_assignment
-         (id, parcel_code, sector_label, chainage_label, side, server_status, open_visit_id,
-          instance_id, instance_status, revision, revoked_at, conflict_reason, updated_at,
-          corrects_assignment_id, correction_reason, correction_requested_at,
+         (id, parcel_id, parcel_code, sector_label, chainage_label, side, server_status,
+          open_visit_id, instance_id, instance_status, revision, revoked_at, conflict_reason,
+          updated_at, corrects_assignment_id, correction_reason, correction_requested_at,
           campaign_id, survey_version_id, instrument_name)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, ?, ?, ?, ?,
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, ?, ?, ?, ?,
                coalesce(?, (select campaign_id from field_pack where id = 1)),
                coalesce(?, (select survey_version_id from field_pack where id = 1)),
                ?)
        on conflict(id) do update set
+         -- coalesce(excluded, local) and not excluded alone: a predio's identifier is stable for
+         -- the life of the row, so a payload carrying none -- an older server, or a caller this
+         -- file has not met yet -- leaves the one the device already knows rather than blanking it
+         -- and sending the card back to "sin identificador".
+         parcel_id = coalesce(excluded.parcel_id, local_assignment.parcel_id),
          campaign_id = coalesce(?, local_assignment.campaign_id, excluded.campaign_id),
          survey_version_id =
            coalesce(?, local_assignment.survey_version_id, excluded.survey_version_id),
@@ -203,6 +221,9 @@ export async function applyAssignments(
          correction_reason = excluded.correction_reason,
          correction_requested_at = excluded.correction_requested_at`,
       assignment.id,
+      // The server has always sent it (`packParcelContextSchema.parcelId`); until migration 12
+      // the device dropped it on the floor here.
+      assignment.parcel.parcelId ?? null,
       assignment.parcel.parcelCode,
       assignment.parcel.sectorLabel,
       assignment.parcel.chainageLabel,
@@ -245,6 +266,7 @@ export async function listAssignments(
 ): Promise<ReadonlyArray<LocalAssignmentRow>> {
   const rows = await db.getAllAsync<{
     id: string;
+    parcel_id: string | null;
     parcel_code: string;
     sector_label: string | null;
     chainage_label: string | null;
@@ -266,7 +288,8 @@ export async function listAssignments(
     instrument_name: string | null;
     last_message: string | null;
   }>(
-    `select a.id, a.parcel_code, a.sector_label, a.chainage_label, a.side, a.server_status,
+    `select a.id, a.parcel_id, a.parcel_code, a.sector_label, a.chainage_label, a.side,
+            a.server_status,
             a.open_visit_id, a.instance_id, a.instance_status, a.revoked_at, a.conflict_reason,
             a.corrects_assignment_id, a.correction_reason, a.correction_requested_at,
             a.campaign_id, a.survey_version_id, a.instrument_name,
@@ -278,6 +301,7 @@ export async function listAssignments(
   );
   return rows.map((row) => ({
     id: row.id,
+    parcelId: row.parcel_id,
     parcelCode: row.parcel_code,
     sectorLabel: row.sector_label,
     chainageLabel: row.chainage_label,
@@ -339,6 +363,87 @@ export async function writeMeta(
 
 /* ------------------------------------------------------------------ visits and surveys */
 
+/**
+ * Settle a visit's position **once**, after the platform has answered.
+ *
+ * `where location_outcome = 'pending'` is the whole guarantee, and it is the same shape as
+ * `attachMediaLocation`: a late answer, a second attempt, or the repair pass cannot overwrite a
+ * position that has already been recorded — including one already sent to the server. A row that
+ * has settled is a fact about a moment that has passed.
+ *
+ * Nothing stands in for a position that was not obtained. The outcome says `denied` or
+ * `unavailable` and the three coordinate columns stay null (ADR-032).
+ */
+export async function settleVisitLocation(
+  db: SQLite.SQLiteDatabase,
+  visitId: string,
+  where: {
+    readonly outcome: "captured" | "denied" | "unavailable" | "not_attempted";
+    readonly latitude: number | null;
+    readonly longitude: number | null;
+    readonly accuracyM: number | null;
+    readonly locatedAt: string | null;
+    readonly mocked: boolean | null;
+  },
+): Promise<void> {
+  await db.runAsync(
+    `update local_visit
+        set latitude = ?, longitude = ?, accuracy_m = ?, location_captured_at = ?,
+            location_mocked = ?, location_outcome = ?
+      where id = ? and location_outcome = 'pending'`,
+    where.latitude,
+    where.longitude,
+    where.accuracyM,
+    where.locatedAt,
+    // The platform's own flag, never a conclusion of ours: an emulator reports every position as
+    // mocked, and a simulated point presented as a measurement is what this column prevents.
+    where.mocked === null ? null : where.mocked ? 1 : 0,
+    where.outcome,
+    visitId,
+  );
+}
+
+/**
+ * Visits the server has **not** been told about, with whatever is known about their position.
+ *
+ * A visit is written before the platform is asked where the device is, so an application killed
+ * during that wait — or during Android's own permission dialog, which is unbounded — can leave a
+ * row with no `visit.start` in the outbox. Those answers would then be captured against a visit
+ * the server has never issued, and the submit would be refused with no explanation a technician
+ * could act on.
+ *
+ * Any outbox row for the visit counts, whatever its status: a `FAILED` command is a command the
+ * server has heard about and will hear about again, and queueing a second one would be a second
+ * `commandId` for one intent.
+ */
+export async function visitsWithoutStartCommand(db: SQLite.SQLiteDatabase): Promise<
+  ReadonlyArray<{
+    readonly id: string;
+    readonly assignmentId: string;
+    readonly locationOutcome: string;
+  }>
+> {
+  const rows = await db.getAllAsync<{
+    id: string;
+    assignment_id: string;
+    location_outcome: string;
+  }>(
+    `select v.id, v.assignment_id, v.location_outcome
+       from local_visit v
+      where v.server_id is null
+        and not exists (
+          select 1 from sync_outbox o
+           where o.entity_kind = 'visit' and o.entity_local_id = v.id
+        )
+      order by v.started_at`,
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    assignmentId: row.assignment_id,
+    locationOutcome: row.location_outcome,
+  }));
+}
+
 export async function insertVisit(
   db: SQLite.SQLiteDatabase,
   input: {
@@ -348,14 +453,20 @@ export async function insertVisit(
     longitude: number | null;
     accuracyM: number | null;
     locationCapturedAt: string | null;
+    /**
+     * `pending` while the platform is still being asked — a **local** state that never reaches
+     * the wire (`core/visit-location.ts`). Writing the row first is what lets a technician open
+     * the ficha without waiting for a satellite.
+     */
     locationOutcome: string;
+    locationMocked?: boolean | null;
   },
 ): Promise<void> {
   await db.runAsync(
     `insert into local_visit
        (id, assignment_id, server_id, status, started_at, latitude, longitude, accuracy_m,
-        location_captured_at, location_outcome)
-     values (?, ?, null, 'IN_PROGRESS', ?, ?, ?, ?, ?, ?)`,
+        location_captured_at, location_mocked, location_outcome)
+     values (?, ?, null, 'IN_PROGRESS', ?, ?, ?, ?, ?, ?, ?)`,
     input.id,
     input.assignmentId,
     nowIso(),
@@ -363,6 +474,11 @@ export async function insertVisit(
     input.longitude,
     input.accuracyM,
     input.locationCapturedAt,
+    input.locationMocked === null || input.locationMocked === undefined
+      ? null
+      : input.locationMocked
+        ? 1
+        : 0,
     input.locationOutcome,
   );
 }
@@ -807,6 +923,7 @@ interface MediaRow {
   file_uri: string;
   mime_type: string;
   size_bytes: number;
+  sha256: string | null;
   kind: string;
   note: string | null;
   captured_at: string;
@@ -844,6 +961,13 @@ export async function insertLocalMedia(
     kind: string;
     note: string | null;
     /**
+     * The digest of the bytes on disk, from the same single read as the size and the format
+     * (`core/captured-image.ts`). Recorded since local migration 12 so an acknowledgement can be
+     * checked against the file it claims to be about (`core/media-ack.ts`); `null` only for a
+     * caller that genuinely has not read the bytes, which this application does not do.
+     */
+    sha256: string | null;
+    /**
      * `pending` when the caller is about to ask the platform where the device is, so the row can
      * be written first; `not_attempted` when it will not ask at all.
      */
@@ -859,15 +983,16 @@ export async function insertLocalMedia(
 ): Promise<void> {
   await db.runAsync(
     `insert into local_media
-       (local_id, assignment_local_id, visit_server_id, file_uri, mime_type, size_bytes, kind,
-        note, captured_at, location_outcome, location_session, state)
-     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_UPLOAD')`,
+       (local_id, assignment_local_id, visit_server_id, file_uri, mime_type, size_bytes, sha256,
+        kind, note, captured_at, location_outcome, location_session, state)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_UPLOAD')`,
     input.localId,
     input.assignmentLocalId,
     input.visitServerId,
     input.fileUri,
     input.mimeType,
     input.sizeBytes,
+    input.sha256,
     input.kind,
     input.note,
     nowIso(),
@@ -983,6 +1108,8 @@ export interface LocalMediaRecord {
   readonly fileUri: string;
   readonly mimeType: string;
   readonly sizeBytes: number;
+  /** The digest of the bytes, recorded at capture since local migration 12. */
+  readonly sha256: string | null;
   readonly kind: string;
   readonly note: string | null;
   readonly capturedAt: string;
@@ -1012,6 +1139,7 @@ function toMediaRecord(row: MediaRow): LocalMediaRecord {
     fileUri: row.file_uri,
     mimeType: row.mime_type,
     sizeBytes: row.size_bytes,
+    sha256: row.sha256 ?? null,
     kind: row.kind,
     note: row.note,
     capturedAt: row.captured_at,
@@ -1194,6 +1322,34 @@ export async function setMediaState(
     patch.serverMediaId ?? null,
     patch.lastError ?? null,
     patch.bumpAttempt ? 1 : 0,
+    localId,
+  );
+}
+
+/**
+ * Record a **verified** acknowledgement of a photograph (local migration 12).
+ *
+ * Separate from `setMediaState` on purpose: that function patches whatever it is handed, and this
+ * is the one write that makes a file deletable. The value stored is the **stored object's**
+ * server-minted id — the identifier of the bytes the provider verified at finalize, which the
+ * declaration named — and never the device's `localId`, which is the conflation `core/media-ack.ts`
+ * exists to prevent. `ack_command_id` says which receipt did it, so afterwards the row can answer
+ * *why was this file released?* rather than leaving somebody to guess.
+ */
+export async function acknowledgeLocalMedia(
+  db: SQLite.SQLiteDatabase,
+  localId: string,
+  ack: { readonly objectId: string; readonly commandId: string },
+): Promise<void> {
+  await db.runAsync(
+    `update local_media
+        set state = 'UPLOADED', server_media_id = ?, ack_object_id = ?, ack_command_id = ?,
+            ack_at = ?, last_error = null
+      where local_id = ?`,
+    ack.objectId,
+    ack.objectId,
+    ack.commandId,
+    nowIso(),
     localId,
   );
 }

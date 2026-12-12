@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 
+import { fieldToday } from "../core/field-day";
 import { looseCopy } from "../core/loose-copy";
 import { openLooseCapture } from "../core/loose-session";
 import type { LooseContextWire } from "../core/loose-commands";
@@ -84,7 +85,10 @@ export function LooseNewScreen({
         ...(road === undefined ? {} : { suggestedRoadLabel: road }),
         ...(observation === undefined ? {} : { notes: observation }),
         // The device's own day, in the device's own calendar. Not a workflow timestamp.
-        occurredOn: new Date().toISOString().slice(0, 10),
+        // The day of the interview as it is **in the field** (`core/field-day.ts`): an assembly
+        // held on a Tuesday evening in Ecuador was being recorded as a Wednesday, because UTC had
+        // already turned over.
+        occurredOn: fieldToday(),
       };
       const opened = await openLooseCapture(db, {
         tenantSlug: workPack.project.tenantSlug,

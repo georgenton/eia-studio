@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
+import { fieldToday } from "../core/field-day";
 import { useT } from "../i18n";
 import { theme } from "../theme";
 import { Body, Button, Heading, Label } from "../ui";
@@ -74,21 +75,29 @@ export function DateField({
   const [open, setOpen] = useState(false);
   const [pickingYear, setPickingYear] = useState(false);
 
-  // Built once: a fresh Date on every render changes the identity of everything below it.
-  const today = useMemo(() => new Date(), []);
+  /*
+   * Built once: a fresh Date on every render changes the identity of everything below it.
+   *
+   * And read in the **field's** calendar rather than the device's or UTC's (`core/field-day.ts`):
+   * the grid that opens on «hoy» has to open on the day the technician is having.
+   */
+  const today = useMemo(() => {
+    const day = fieldToday();
+    return { year: Number(day.slice(0, 4)), month: Number(day.slice(5, 7)) - 1 };
+  }, []);
   const initial = /^\d{4}-\d{2}-\d{2}$/.test(value)
     ? {
         year: Number(value.slice(0, 4)),
         month: Number(value.slice(5, 7)) - 1,
       }
-    : { year: today.getFullYear(), month: today.getMonth() };
+    : { year: today.year, month: today.month };
   const [cursor, setCursor] = useState(initial);
 
   const years = useMemo(() => {
     // A birth date is the reason this list is long and starts far back: reaching 1940 by tapping
     // «mes anterior» nine hundred times is not a control, it is an obstacle.
-    const latest = maxDate ? Number(maxDate.slice(0, 4)) : today.getFullYear() + 5;
-    const earliest = minDate ? Number(minDate.slice(0, 4)) : today.getFullYear() - 110;
+    const latest = maxDate ? Number(maxDate.slice(0, 4)) : today.year + 5;
+    const earliest = minDate ? Number(minDate.slice(0, 4)) : today.year - 110;
     const out: number[] = [];
     for (let year = latest; year >= earliest; year -= 1) out.push(year);
     return out;

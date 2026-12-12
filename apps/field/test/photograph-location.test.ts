@@ -57,6 +57,7 @@ describe("a photograph is kept before its position is sought", () => {
       fileUri: `file:///data/eia-field/media/${localId}.jpg`,
       mimeType: "image/jpeg",
       sizeBytes: 1_800_000,
+      sha256: null,
       kind: "parcel",
       note: null,
       locationOutcome,

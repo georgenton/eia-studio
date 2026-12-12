@@ -14,7 +14,9 @@ import {
 import * as Crypto from "expo-crypto";
 import type * as SQLite from "expo-sqlite";
 
-import { withResolvedVisitId } from "../core/commands";
+import { visitStartCommand, withResolvedVisitId } from "../core/commands";
+import { declarationOf } from "../core/media-ack";
+import { needsVisitStartRepair, repairVisitOutcome } from "../core/visit-location";
 import {
   dispositionFor,
   dispositionForTransportFailure,
@@ -23,11 +25,18 @@ import {
   type PushFailure,
   type SyncPauseReason,
 } from "../core/outbox-policy";
-import { looseScopesAwaitingSync, summariseLoosePending } from "../db/loose-repo";
+import {
+  looseEntityScopes,
+  looseScopesAwaitingSync,
+  summariseLoosePending,
+} from "../db/loose-repo";
 import {
   applyResult,
   assignmentsHoldingMedia,
   countPending,
+  enqueue,
+  settleVisitLocation,
+  visitsWithoutStartCommand,
   countPendingMedia,
   pendingCommands,
   readMeta,
@@ -308,6 +317,53 @@ export async function synchronise(
      * window left a delivery with an id and no command — stuck, with no way out through the
      * product. `repaired` counts rows found in that state and put right with their own id.
      */
+    /*
+     * A visit whose `visit.start` was never queued.
+     *
+     * The ficha now opens before the platform has answered where the device is
+     * (`core/visit-location.ts`), so there is a window — Android's permission dialog is unbounded
+     * — in which the visit and its draft exist and the command does not. An application killed
+     * there would leave a day of answers against a visit the server has never issued, and the
+     * submit would be refused with nothing a technician could act on.
+     *
+     * The repair settles the position as **unavailable**, because nobody knows where the device
+     * was and `0,0` is not an answer, and queues the command with its own fresh `commandId`. A
+     * visit that already has any outbox row — even a failed one — is left alone: that is one
+     * intent, and a second id for it would be a second visit.
+     */
+    const stranded = await visitsWithoutStartCommand(db);
+    for (const visit of stranded) {
+      if (
+        !needsVisitStartRepair({ locationOutcome: visit.locationOutcome, hasStartCommand: false })
+      )
+        continue;
+      const outcome = repairVisitOutcome();
+      await settleVisitLocation(db, visit.id, {
+        outcome,
+        latitude: null,
+        longitude: null,
+        accuracyM: null,
+        locatedAt: null,
+        mocked: null,
+      });
+      await enqueue(db, {
+        entityKind: "visit",
+        entityLocalId: visit.id,
+        command: visitStartCommand(
+          {
+            appVersion: appVersion(),
+            deviceRevision: 0,
+            occurredAt: new Date(),
+            newId: () => Crypto.randomUUID(),
+          },
+          { assignmentId: visit.assignmentId, location: null, locationOutcome: outcome },
+        ),
+      });
+    }
+    if (stranded.length > 0) {
+      await recordSyncError(db, "push", `${stranded.length} visita(s) reencoladas`);
+    }
+
     const deliveries = await queueReadyDeliveries(db, Crypto.randomUUID, appVersion());
     if (deliveries.repaired > 0) {
       await recordSyncError(db, "evidence", `${deliveries.repaired} entrega(s) reencoladas`);
@@ -338,8 +394,24 @@ export async function synchronise(
      * open. Other parcels are unaffected.
      */
     const everything = await pendingCommands(db, SYNC_PUSH_LIMIT);
+    /*
+     * A loose command belongs to the project **its capture recorded**, which is not necessarily
+     * the pack's. The device holds interviews from whichever projects the technician has worked
+     * in, and this request goes to one endpoint, so another project's folio is removed from this
+     * push and advanced by its own scope below — not dropped.
+     */
+    const looseOwner = await looseEntityScopes(db);
+    const mine = everything.filter((row) => {
+      if (row.entityKind !== "loose" && row.entityKind !== "loose-media") return true;
+      const owner = looseOwner.get(row.entityLocalId);
+      return (
+        owner !== undefined &&
+        owner.tenantSlug === scope.tenantSlug &&
+        owner.projectSlug === scope.projectSlug
+      );
+    });
     const holding = await assignmentsHoldingMedia(db);
-    const { send: queue, withheld } = withholdClosuresForUndeliveredMedia(everything, holding);
+    const { send: queue, withheld } = withholdClosuresForUndeliveredMedia(mine, holding);
     withheldForMedia = withheld.length;
     if (queue.length === 0) break;
 
@@ -400,35 +472,53 @@ export async function synchronise(
         if (disposition.kind === "done") {
           await settleCommand(db, entry.row.seq, "DONE", null);
           settled += 1;
-          // The only thing that releases a local file. Not the PUT, not the finalize: the server
-          // saying the row exists (ADR-032).
           /*
-           * The only thing that releases a loose photograph's file, and it is the acknowledgement
-           * of the **row** rather than the PUT or the finalize — `mayDeleteLocalFile`'s rule, the
-           * same predicate the parcel sweep asks (ADR-032).
+           * The only thing that may release a local file — and only when the acknowledgement
+           * **matches this photograph**.
+           *
+           * `dispositionFor` answers `done` for `applied`, `duplicate` and `superseded`, and the
+           * acknowledgement used to be called on all three while writing the device's own
+           * `localId` into `server_media_id`. A `superseded` receipt means *this intent is
+           * obsolete* and says nothing about what the server holds; on that answer the only copy
+           * of a photograph was being deleted.
+           *
+           * So the comparison is handed what was actually **sent** — the declaration read off
+           * `entry.command` — and `core/media-ack.ts` compares the stored object first, then the
+           * photograph, the visit or folio, the digest and only then the outcome. A refusal keeps
+           * the file, keeps the cause, and leaves the photograph counted as undelivered, so the
+           * next pass declares it again.
            */
-          if (entry.row.entityKind === "loose-media") {
-            await acknowledgeLooseMedia(db, entry.row.entityLocalId);
-            await supersedeResolvedCommands(db, {
-              entityKind: "loose-media",
-              entityLocalId: entry.row.entityLocalId,
-              byCommandId: entry.command.commandId,
-            });
-          }
-          if (entry.row.entityKind === "media") {
-            await acknowledgeMedia(db, entry.row.entityLocalId);
-            /*
-             * An earlier order for this same photograph may be sitting at `FAILED` — predio 102's
-             * is. It is not retried, correctly, but `summarisePendingWork` counts it, so the
-             * sign-out guard and the project switch would block for ever on a photograph that has
-             * since arrived. It is marked resolved, by this command, with the server's own
-             * rejection text kept. Nothing else stops counting.
-             */
-            await supersedeResolvedCommands(db, {
-              entityKind: "media",
-              entityLocalId: entry.row.entityLocalId,
-              byCommandId: entry.command.commandId,
-            });
+          if (entry.row.entityKind === "loose-media" || entry.row.entityKind === "media") {
+            const declaration = declarationOf(entry.command, result.outcome);
+            const decision =
+              declaration === null
+                ? ({ kind: "kept", reason: "local_id_mismatch" } as const)
+                : entry.row.entityKind === "loose-media"
+                  ? await acknowledgeLooseMedia(db, declaration)
+                  : await acknowledgeMedia(db, declaration);
+            if (decision.kind === "kept") {
+              // Not silent: «la fotografía sigue en el teléfono» with no reason is how predio
+              // 102's sat through three synchronisations with nothing on screen saying why.
+              await recordSyncError(
+                db,
+                "rejected",
+                `no se liberó el archivo de la fotografía: ${decision.reason}`,
+              );
+            } else {
+              /*
+               * An earlier order for this same photograph may be sitting at `FAILED` — predio
+               * 102's is. It is not retried, correctly, but `summarisePendingWork` counts it, so
+               * the sign-out guard and the project switch would block for ever on a photograph
+               * that has since arrived. It is marked resolved, by this command, with the server's
+               * own rejection text kept. Nothing else stops counting — and nothing is superseded
+               * on a refusal, because the photograph has **not** arrived.
+               */
+              await supersedeResolvedCommands(db, {
+                entityKind: entry.row.entityKind,
+                entityLocalId: entry.row.entityLocalId,
+                byCommandId: entry.command.commandId,
+              });
+            }
           }
         } else if (disposition.kind === "conflict") {
           await settleCommand(db, entry.row.seq, "CONFLICT", disposition.message);
@@ -490,6 +580,27 @@ export async function synchronise(
     }
   }
   if (withheldForMedia > 0) await noteWithheld(db, withheldForMedia);
+
+  /*
+   * The loose work of **other** projects, now that this pack's queue has run.
+   *
+   * Without this, a folio captured in another project on the same phone was only deliverable by
+   * signing out of this pack — the device would report *Todo sincronizado* while holding it. Each
+   * one is its own owner check, its own media pass and its own push, so one scope's failure does
+   * not touch another's (`pushLooseScope`).
+   */
+  for (const other of await looseScopesAwaitingSync(db)) {
+    if (other.tenantSlug === scope.tenantSlug && other.projectSlug === scope.projectSlug) continue;
+    if (ownerRefusal(other.technicianUserId, sessionUserId) !== null) continue;
+    const result = await pushLooseScope(db, other, pausedReason !== null);
+    pushed += result.pushed;
+    settled += result.settled;
+    conflicts += result.conflicts;
+    looseMediaUploaded += result.looseMediaUploaded;
+    pausedReason ??= result.pausedReason;
+    error ??= result.error;
+  }
+  looseMediaPendingAfter = await countPendingLooseMedia(db);
 
   let pulled = false;
   try {
@@ -645,26 +756,125 @@ async function synchroniseLooseOnly(
     mediaPending: await countPendingMedia(db),
     looseMediaPending: await countPendingLooseMedia(db),
   };
-  const scope = scopes[0];
-  if (scope === undefined) return held;
+  if (scopes.length === 0) return held;
 
-  const refusal = ownerRefusal(scope.technicianUserId, sessionUserId);
-  if (refusal !== null) return { ...held, error: refusal };
+  /*
+   * **Every** scope, each on its own, and the audited defect was that this read `scopes[0]`.
+   *
+   * A technician's phone holds interviews from whichever projects they have worked in — that is
+   * the whole point of an interview that needs no assignment — and `looseScopesAwaitingSync`
+   * returns one row per tenant, project and technician precisely because there can be several.
+   * Taking the first one meant the second project's interviews were never pushed at all: not
+   * refused, not reported, just never attempted, while the screen said the queue had run. Worse,
+   * the push below filtered the outbox by **kind** and not by scope, so the other project's
+   * commands were sent to the first project's endpoint, where they can only be rejected.
+   *
+   * So the loop is per scope: its own owner check, its own media pass, its own push, its own
+   * failure. A photograph that cannot be uploaded in one project does not stop another folio, and
+   * a transport failure in one scope does not abandon the rest — the first one's reason is
+   * reported, because one sentence is what the screen has room for, and the others are recorded.
+   */
+  const outcome = {
+    pushed: 0,
+    settled: 0,
+    conflicts: 0,
+    looseMediaUploaded: 0,
+    pausedReason: null as SyncPauseReason | null,
+    error: null as string | null,
+  };
+
+  for (const scope of scopes) {
+    const refusal = ownerRefusal(scope.technicianUserId, sessionUserId);
+    if (refusal !== null) {
+      // Another technician's interviews on this phone. Theirs stay, this one's continue.
+      outcome.error ??= refusal;
+      continue;
+    }
+    const result = await pushLooseScope(db, scope, outcome.pausedReason !== null);
+    outcome.pushed += result.pushed;
+    outcome.settled += result.settled;
+    outcome.conflicts += result.conflicts;
+    outcome.looseMediaUploaded += result.looseMediaUploaded;
+    outcome.pausedReason ??= result.pausedReason;
+    outcome.error ??= result.error;
+  }
+
+  await sweepUploadedLooseMedia(db);
+  if (outcome.pausedReason === null && (outcome.pushed > 0 || outcome.looseMediaUploaded > 0)) {
+    await resumeAutomaticSync(db);
+  }
+
+  return {
+    ...NOTHING_HAPPENED,
+    pushed: outcome.pushed,
+    settled: outcome.settled,
+    conflicts: outcome.conflicts,
+    pendingAfter: await countPending(db),
+    error: outcome.error,
+    mediaPending: await countPendingMedia(db),
+    looseMediaUploaded: outcome.looseMediaUploaded,
+    looseMediaPending: await countPendingLooseMedia(db),
+    pausedReason: outcome.pausedReason,
+  };
+}
+
+interface LooseScopeOutcome {
+  readonly pushed: number;
+  readonly settled: number;
+  readonly conflicts: number;
+  readonly looseMediaUploaded: number;
+  readonly pausedReason: SyncPauseReason | null;
+  readonly error: string | null;
+}
+
+/**
+ * One scope's loose work: its photographs, then its commands. Used for every scope, with a pack
+ * or without one, so there is a single description of what «synchronise a folio» means.
+ *
+ * `alreadyPaused` stops a second scope from being attempted after the session was found invalid:
+ * a 401 is about the device's credential and not about one project, so retrying it per scope would
+ * turn one pause into one failed request per project.
+ */
+async function pushLooseScope(
+  db: SQLite.SQLiteDatabase,
+  scope: { readonly tenantSlug: string; readonly projectSlug: string },
+  alreadyPaused: boolean,
+): Promise<LooseScopeOutcome> {
+  const nothing: LooseScopeOutcome = {
+    pushed: 0,
+    settled: 0,
+    conflicts: 0,
+    looseMediaUploaded: 0,
+    pausedReason: null,
+    error: null,
+  };
+  if (alreadyPaused) return nothing;
 
   let pushed = 0;
   let settled = 0;
   let conflicts = 0;
-  let looseMediaUploaded = 0;
   let pausedReason: SyncPauseReason | null = null;
   let error: string | null = null;
 
   const media = await uploadPendingLooseMedia(db, scope, appVersion());
   if (media.error) await recordSyncError(db, "loose-media", media.error);
-  looseMediaUploaded = media.uploaded;
 
-  const queue = (await pendingCommands(db, SYNC_PUSH_LIMIT)).filter(
-    (row) => row.entityKind === "loose" || row.entityKind === "loose-media",
-  );
+  /*
+   * This scope's loose commands, by **holder**: the outbox carries one queue for every kind, and
+   * a loose command's project is the one its capture recorded. Filtering by kind alone — what
+   * this used to do — put one project's commands in another project's request.
+   */
+  const scopeOf = await looseEntityScopes(db);
+  const queue = (await pendingCommands(db, SYNC_PUSH_LIMIT)).filter((row) => {
+    if (row.entityKind !== "loose" && row.entityKind !== "loose-media") return false;
+    const owner = scopeOf.get(row.entityLocalId);
+    return (
+      owner !== undefined &&
+      owner.tenantSlug === scope.tenantSlug &&
+      owner.projectSlug === scope.projectSlug
+    );
+  });
+
   if (queue.length > 0) {
     try {
       const response = await pushWorkCommands({
@@ -690,7 +900,28 @@ async function synchroniseLooseOnly(
         if (disposition.kind === "done") {
           await settleCommand(db, row.seq, "DONE", null);
           settled += 1;
-          if (row.entityKind === "loose-media") await acknowledgeLooseMedia(db, row.entityLocalId);
+          if (row.entityKind === "loose-media") {
+            // The verified acknowledgement, as in the main path: the object first, and a refusal
+            // keeps the photograph (`core/media-ack.ts`).
+            const declaration = declarationOf(row.command, result.outcome);
+            const decision =
+              declaration === null
+                ? ({ kind: "kept", reason: "local_id_mismatch" } as const)
+                : await acknowledgeLooseMedia(db, declaration);
+            if (decision.kind === "kept") {
+              await recordSyncError(
+                db,
+                "rejected",
+                `no se liberó el archivo de la fotografía: ${decision.reason}`,
+              );
+            } else {
+              await supersedeResolvedCommands(db, {
+                entityKind: "loose-media",
+                entityLocalId: row.entityLocalId,
+                byCommandId: row.commandId,
+              });
+            }
+          }
         } else if (disposition.kind === "conflict") {
           await settleCommand(db, row.seq, "CONFLICT", disposition.message);
           await recordSyncError(db, "conflict", disposition.message);
@@ -714,22 +945,13 @@ async function synchroniseLooseOnly(
     }
   }
 
-  await sweepUploadedLooseMedia(db);
-  if (pausedReason === null && (pushed > 0 || looseMediaUploaded > 0)) {
-    await resumeAutomaticSync(db);
-  }
-
   return {
-    ...NOTHING_HAPPENED,
     pushed,
     settled,
     conflicts,
-    pendingAfter: await countPending(db),
-    error,
-    mediaPending: await countPendingMedia(db),
-    looseMediaUploaded,
-    looseMediaPending: await countPendingLooseMedia(db),
+    looseMediaUploaded: media.uploaded,
     pausedReason,
+    error,
   };
 }
 

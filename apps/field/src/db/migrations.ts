@@ -640,6 +640,86 @@ export const LOCAL_MIGRATIONS: ReadonlyArray<LocalMigration> = [
       `alter table local_survey add column draft_queued_seq integer not null default -1`,
     ],
   },
+  {
+    /*
+     * Which **predio** an assignment is for, by the identifier the server already sends.
+     *
+     * ## The defect this closes
+     *
+     * `packAssignmentSchema.parcel` has carried `parcelId` since protocol v3, and
+     * `packages/application/src/field/field-pack.ts` fills it from `p.id`. The device threw it
+     * away: `applyAssignments` wrote `parcel_code`, `sector_label`, `chainage_label` and `side`
+     * and nothing else, so `local_assignment` held no stable reference to the thing a technician
+     * actually stands in front of. *Mi trabajo* then grouped by the **sheet** — one row per
+     * assignment under a heading per instrument — and three sheets for one predio read as three
+     * unrelated lines saying *021*.
+     *
+     * Grouping by anything the device did have would have been worse than not grouping. A
+     * `parcel_code` is unique **per project** by design (`docs/ARCHITECTURE.md` §5) and is a
+     * business identifier people retype; a label is prose; a list position is not an identity at
+     * all. Any of the three merges two predios the day two of them are called *021*, and merging
+     * two predios means a technician filling one sheet believing it belongs to the other.
+     *
+     * ## Nullable, and deliberately not backfilled
+     *
+     * There is nothing to backfill **from**. A handset that has not synchronised since the upgrade
+     * holds rows written by a build that never stored the id, and the id is not derivable from the
+     * code, the sector or the abscissa — it is a uuid the server minted. Inventing one, or keying
+     * the group off the code "just for those rows", is exactly the merge the paragraph above
+     * refuses.
+     *
+     * So such a row keeps **everything** — its drafts, its answers, its outbox commands, its
+     * photographs — appears as a card of its own, and says on screen that this device cannot yet
+     * tell which predio it belongs to, with the one action that fixes it: *Actualizar trabajo*.
+     * One refresh with signal fills `parcel_id` for every row the server still assigns, because
+     * `applyAssignments` upserts by assignment id and never deletes.
+     */
+    version: 12,
+    name: "assignment_parcel_identity",
+    statements: [
+      `alter table local_assignment add column parcel_id text`,
+      `create index if not exists local_assignment_parcel_idx on local_assignment (parcel_id)`,
+      /*
+       * The digest of the bytes a parcel photograph uploaded, beside the format and the size.
+       *
+       * `local_loose_media` has had one since migration 11; `local_media` did not, and that
+       * asymmetry is what made the acknowledgement rule unenforceable on the parcel side: a
+       * release has to be able to say *the object the server acknowledged is the object whose
+       * bytes this file is*, and with no digest recorded there was nothing to compare
+       * (`core/media-ack.ts`). Null on a row written before this migration — unknown, which is
+       * not the same as mismatched, and the other four checks still apply to it.
+       */
+      `alter table local_media add column sha256 text`,
+      /*
+       * What a photograph's acknowledgement actually was, on both tables.
+       *
+       * `server_media_id` was being written with the **local id** on both paths — the audited
+       * defect: two different identifiers in one column, so "the server said yes" and "the device
+       * minted an id" became indistinguishable, and a bare `superseded` released the only copy of
+       * a photograph. These three say which receipt released a file and which stored object it
+       * named, so the question is answerable from the row afterwards rather than from a guess.
+       */
+      `alter table local_media add column ack_command_id text`,
+      `alter table local_media add column ack_object_id text`,
+      `alter table local_media add column ack_at text`,
+      /*
+       * Whether the visit's position was reported by a **mock provider**, beside the position.
+       *
+       * `local_media` has had this since migration 5 and `local_loose_media` since 11; the visit
+       * did not, and it is the row that says where the technician was when the ficha was opened.
+       * Android marks a position from a mock provider, which is every position an emulator
+       * reports, and a simulated point presented as a measurement is the thing this metadata
+       * exists to prevent (ADR-032). It is read from the platform and never inferred.
+       *
+       * It stays local: `wireLocationSchema` has no such field, and adding one would be a parse
+       * error on every installed build.
+       */
+      `alter table local_visit add column location_mocked integer`,
+      `alter table local_loose_media add column ack_command_id text`,
+      `alter table local_loose_media add column ack_object_id text`,
+      `alter table local_loose_media add column ack_at text`,
+    ],
+  },
 ];
 
 export const LOCAL_SCHEMA_VERSION = LOCAL_MIGRATIONS[LOCAL_MIGRATIONS.length - 1]!.version;

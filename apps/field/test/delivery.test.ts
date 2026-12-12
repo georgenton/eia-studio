@@ -239,10 +239,10 @@ describe("a device that was in the field when the application was updated", () =
 });
 
 describe("the local database upgrades forward", () => {
-  it("adds migrations 4 to 11, and drops nothing a handset is holding", () => {
-    expect(LOCAL_SCHEMA_VERSION).toBe(11);
+  it("adds migrations 4 to 12, and drops nothing a handset is holding", () => {
+    expect(LOCAL_SCHEMA_VERSION).toBe(12);
     const upgrade = pendingMigrations(3);
-    expect(upgrade.map((m) => m.version)).toEqual([4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(upgrade.map((m) => m.version)).toEqual([4, 5, 6, 7, 8, 9, 10, 11, 12]);
     const sql = upgrade
       .flatMap((m) => m.statements)
       .join("\n")
@@ -290,6 +290,27 @@ describe("the local database upgrades forward", () => {
     expect(sql).toContain("alter table local_answer add column edit_text");
     expect(sql).toContain("alter table local_survey add column edit_seq");
     expect(sql).toContain("alter table local_survey add column draft_queued_seq");
+    /*
+     * 12 adds which **predio** an assignment is for, by the identifier the server has always
+     * sent, and the three columns that say how a photograph's acknowledgement was established.
+     *
+     * Additive, and deliberately **not** backfilled: the id is a uuid the server minted and is
+     * not derivable from the code, the sector or the abscissa, so a row written by an earlier
+     * build keeps its drafts, its answers, its outbox and its photographs and says on screen
+     * that this device cannot yet name its predio. Inventing one, or grouping those rows by
+     * their code, would merge two predios the day two of them are called *021*.
+     */
+    expect(sql).toContain("alter table local_assignment add column parcel_id");
+    expect(sql).toContain("alter table local_media add column sha256");
+    expect(sql).toContain("alter table local_media add column ack_object_id");
+    expect(sql).toContain("alter table local_loose_media add column ack_object_id");
+    // No update at all in 12: there is nothing to backfill from.
+    expect(
+      LOCAL_MIGRATIONS.filter((m) => m.version === 12)
+        .flatMap((m) => m.statements)
+        .join("\n")
+        .toLowerCase(),
+    ).not.toContain("update ");
   });
 
   it("and every migration is still forward-only, from 1", () => {

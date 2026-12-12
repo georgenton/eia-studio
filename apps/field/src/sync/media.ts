@@ -4,8 +4,10 @@ import { randomUUID } from "expo-crypto";
 import { mediaHoldReason } from "@eia/domain/mobile";
 
 import { mediaDeclareCommand } from "../core/commands";
+import { decideMediaAck, type MediaAckDecision, type MediaDeclaration } from "../core/media-ack";
 import { deletableFiles, uploadOneMedia, type LocalMediaRow } from "../core/media-upload";
 import {
+  acknowledgeLocalMedia,
   attachVisitToMedia,
   enqueue,
   forgetLocalMedia,
@@ -48,6 +50,12 @@ export interface CaptureInput {
   readonly sourceUri: string;
   readonly mimeType: string;
   readonly sizeBytes: number;
+  /**
+   * The digest of the bytes, from the same read as the size and the format
+   * (`core/captured-image.ts`). Stored on the row since local migration 12, so an
+   * acknowledgement can be checked against the file it claims to be about.
+   */
+  readonly sha256: string;
   readonly kind: "parcel" | "affectation" | "access" | "other";
   readonly note: string | null;
   /**
@@ -89,6 +97,7 @@ export async function captureMedia(
     fileUri,
     mimeType: input.mimeType,
     sizeBytes: input.sizeBytes,
+    sha256: input.sha256,
     kind: input.kind,
     note: input.note,
     locationOutcome: input.locationIntent === "will_ask" ? "pending" : "not_attempted",
@@ -297,20 +306,58 @@ export async function uploadPendingMedia(
 }
 
 /**
- * The server acknowledged a declaration: the photograph is kept, and the local file is not needed.
+ * A declaration came back settled — and only then, and only if it matches, is the file releasable.
  *
- * Called from the outbox's settlement path, which is the only place that knows a `media.declare`
- * came back settled.
+ * ## What this used to do, and why it was the wrong answer
+ *
+ * ```ts
+ * await setMediaState(db, localId, { state: "UPLOADED", serverMediaId: localId, … });
+ * ```
+ *
+ * It answered *«already done»* **before comparing the object**: nothing about the stored object,
+ * the visit or the bytes was looked at, and the value written into `server_media_id` was the
+ * device's own `localId`. Since `dispositionFor` settles `superseded` as `done`, a receipt that
+ * means *your intent is obsolete* released the only copy of a photograph. The old comment
+ * defended it on the grounds that the wire carries no media id — which is true, and is an argument
+ * for comparing what **was sent** against what the row holds, not for taking the device's word.
+ *
+ * The comparison is `core/media-ack.ts`: the object first, then the photograph, the visit, the
+ * digest, and only then the outcome. A refusal keeps the file, records the cause on the row, and
+ * leaves the photograph counted as undelivered — so the next synchronisation declares it again
+ * rather than the device quietly forgetting it.
  */
-export async function acknowledgeMedia(db: SQLite.SQLiteDatabase, localId: string): Promise<void> {
-  // `server_media_id` is not on the wire (adding a field to a strict response would break an older
-  // device), so the local id stands for it: what it records is *the server said yes*, which is the
-  // fact `mayDeleteLocalFile` asks about.
-  await setMediaState(db, localId, {
-    state: "UPLOADED",
-    serverMediaId: localId,
-    lastError: null,
+export async function acknowledgeMedia(
+  db: SQLite.SQLiteDatabase,
+  declaration: MediaDeclaration,
+): Promise<MediaAckDecision> {
+  const row = (await listAllMedia(db)).find((item) => item.localId === declaration.localId);
+  if (row === undefined) return { kind: "kept", reason: "local_id_mismatch" };
+
+  const decision = decideMediaAck(
+    {
+      localId: row.localId,
+      // The **visit** is the holder on this path. A photograph acknowledged against another
+      // visit is not this visit's evidence, however plausible the receipt looks.
+      holderId: row.visitId,
+      storedObjectId: row.storedObjectId,
+      sha256: row.sha256,
+    },
+    declaration,
+    // Not required here: `sha256` arrives with local migration 12, so a photograph taken before
+    // the upgrade has none and must still be able to finish (see `MediaAckOptions`).
+  );
+  if (decision.kind === "kept") {
+    await setMediaState(db, row.localId, {
+      lastError: `no se liberó el archivo: ${decision.reason}`,
+    });
+    return decision;
+  }
+  await acknowledgeLocalMedia(db, row.localId, {
+    // The stored object's server-minted id, never the device's local id.
+    objectId: decision.objectId,
+    commandId: decision.commandId,
   });
+  return decision;
 }
 
 /** A visit id arrived: photographs taken before it can now be declared. */
