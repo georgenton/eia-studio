@@ -565,8 +565,19 @@ export const messages: Messages = {
       unknownPerson: "No name recorded",
       open: "Open",
       back: "Back to the interviews awaiting a destination",
-      notSubmittedNotice:
-        "This interview has not been submitted yet, so no destination can be recorded for it: deciding one over answers nobody has finished giving would be deciding for the technician.",
+      draftChip: "Draft",
+      openNoAnswersChip: "No answers",
+      draftPlaceableNotice:
+        "This interview is still a draft. Recording its destination does not submit it, closes no visit and changes no answer: it only states which road or parcel it belongs to, so nobody has to capture it again when the cartography arrives.",
+      withdraw: "Undo this destination",
+      withdrawHint:
+        "The link stays in the history with its author and its reason; the interview appears as awaiting Cartography again.",
+      withdrawReason: "Why it is being undone",
+      withdrawConfirm: "Confirm undoing it",
+      withdrawing: "Undoing…",
+      withdrawn: "Destination undone. The interview is unlinked again.",
+      photosPendingNote:
+        "{count} photograph(s) of this interview are not on the server yet. The answers are.",
       communityOnlyNotice:
         "This interview is linked to its community and its road. That is a complete destination: the sheet asks about a community, not about a parcel.",
       photographs: "Photographs of the interview",
@@ -637,8 +648,11 @@ export const messages: Messages = {
       readOnlyNote:
         "Your role may read these interviews; recording their destination is for the project coordination.",
       refusal: {
-        capture_not_submitted:
-          "This interview has not been submitted yet, so no destination can be recorded for it.",
+        another_technicians_capture:
+          "Another person captured this interview. Its destination is recorded by whoever captured it or by the project coordination.",
+        no_live_link_to_withdraw: "This interview has no current destination to undo.",
+        not_the_live_link:
+          "The current destination changed while you were reading. Open the history and try again on the link that is current now.",
         parcel_of_another_project: "That parcel does not belong to this project.",
         superseded_link_not_found:
           "The link that was going to be corrected is no longer in this interview's history.",
@@ -2478,6 +2492,25 @@ export const messages: Messages = {
     looseLinkKind: {
       ROAD: "Road",
       PARCEL: "Parcel",
+    },
+    /*
+     * What a loose sheet says about itself, in one line. Three separate facts — whether the
+     * interview is finished, whether the server has it, whether anybody knows where it belongs —
+     * summarised without being mixed: "backed up" is claimed only on the server's own confirmation,
+     * never because the phone believes it sent something.
+     */
+    looseCaptureStanding: {
+      HELD_ON_DEVICE: "Saved on this phone",
+      BACKED_UP: "Backed up on the server",
+      AWAITING_CARTOGRAPHY: "Awaiting Cartography",
+      SUBMITTED: "Sent",
+    },
+    looseCaptureStandingNote: {
+      HELD_ON_DEVICE: "Still only on the phone. Nothing is lost: it uploads when there is signal.",
+      BACKED_UP: "The server confirmed this sheet's answers.",
+      AWAITING_CARTOGRAPHY:
+        "On the server, waiting for somebody in Cartography to say which parcel or road it belongs to.",
+      SUBMITTED: "Interview finished and received by the server.",
     },
   },
   mobile: {

@@ -136,6 +136,16 @@
   align-items: center;
   flex-wrap: wrap;
 }
+/*
+ * Undoing a destination. Separated by a rule rather than coloured as a danger: nothing is deleted
+ * — the withdrawal is another row in the history — so treating it as destructive would misdescribe
+ * what it does.
+ */
+.withdrawal {
+  margin-top: var(--eia-space-3);
+  padding-top: var(--eia-space-3);
+  border-top: 1px solid var(--eia-border);
+}
 .primary,
 .secondary {
   font: inherit;

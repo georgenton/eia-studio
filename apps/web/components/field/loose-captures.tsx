@@ -92,6 +92,20 @@ export function LooseCapturesSurface({
                     label={looseLinkStateLabel(t, capture.linkState)}
                     tone={capture.linkState === "UNLINKED" ? "warn" : "ok"}
                   />
+                  {/*
+                    Whether the interview is finished is a **different fact** from where it belongs,
+                    and since a draft may now be placed (so that a parcel reaches the cartography
+                    without anybody re-interviewing a household), a reader of this queue has to be
+                    able to tell the two apart. A submitted interview carries no chip: the absence
+                    is the ordinary case, and a chip on every line would mark nothing.
+                   */}
+                  {capture.responseStatus === "SUBMITTED" ? null : (
+                    <Chip tone="neutral">
+                      {capture.responseStatus === null
+                        ? t("field.looseCaptures.openNoAnswersChip")
+                        : t("field.looseCaptures.draftChip")}
+                    </Chip>
+                  )}
                   {capture.destination ? (
                     <span className={styles.muted}>
                       {looseLinkKindLabel(t, capture.destination.kind)} ·{" "}

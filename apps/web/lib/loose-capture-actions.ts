@@ -1,6 +1,6 @@
 "use server";
 
-import { linkLooseCapture } from "@eia/application";
+import { linkLooseCapture, withdrawLooseCaptureLink } from "@eia/application";
 import { DomainError, NotFound, PayloadRejected, PermissionDenied } from "@eia/domain";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -75,6 +75,54 @@ export async function linkLooseCaptureAction(raw: unknown): Promise<LooseLinkAct
     if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     // A capture this caller cannot see is indistinguishable from one that does not exist, and the
     // message says the same for both (ADR-016).
+    if (error instanceof NotFound) {
+      return { ok: false, error: t("field.looseCaptures.notFound") };
+    }
+    if (error instanceof PermissionDenied) {
+      return { ok: false, error: t("field.looseCaptures.readOnlyNote") };
+    }
+    if (error instanceof DomainError) return { ok: false, error: t("actions.noSurfaceAccess") };
+    if (error instanceof z.ZodError) return { ok: false, error: t("actions.checkPayload") };
+    throw error;
+  }
+}
+
+/**
+ * Undoing a destination somebody recorded by mistake.
+ *
+ * Same shape as the action above and the same thin layer: the permission, who may undo whose work
+ * and whether the named link is still the live one are the use-case's decisions. Nothing is
+ * deleted — the withdrawal is another row — so this action has no destructive path to guard.
+ */
+const withdrawalPayload = z
+  .object({
+    tenant: z.string(),
+    project: z.string(),
+    captureId: z.string(),
+    linkId: z.string(),
+    reason: z.string(),
+  })
+  .strict();
+
+export async function withdrawLooseCaptureLinkAction(raw: unknown): Promise<LooseLinkActionResult> {
+  const input = withdrawalPayload.parse(raw);
+
+  const t = await getTranslator();
+  const access = await resolveSurfaceAccess(input.tenant, input.project, "field");
+  if (access.kind !== "ok") return { ok: false, error: t("actions.noSurfaceAccess") };
+
+  try {
+    const outcome = await withdrawLooseCaptureLink(getDb(), access.ctx, {
+      captureId: input.captureId,
+      linkId: input.linkId,
+      reason: input.reason,
+    });
+    if (!outcome.ok) return { ok: false, error: looseLinkRefusalLabel(t, outcome.refusal) };
+
+    revalidatePath(`/t/${input.tenant}/p/${input.project}`, "layout");
+    return { ok: true, message: t("field.looseCaptures.withdrawn") };
+  } catch (error) {
+    if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     if (error instanceof NotFound) {
       return { ok: false, error: t("field.looseCaptures.notFound") };
     }

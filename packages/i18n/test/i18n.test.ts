@@ -22,6 +22,7 @@ import {
   LOCAL_MEDIA_STATES,
   LOCATION_OUTCOMES,
   looseCaptureLinkKinds,
+  looseCaptureHeadlines,
   looseCaptureLinkStates,
   MEDIA_HOLD_REASONS,
   PARCEL_SIDES,
@@ -273,6 +274,11 @@ const RENDERED_VALUES: ReadonlyArray<[string, ReadonlyArray<string>]> = [
   // read as a failure rather than as the queue this product put there on purpose.
   ["looseLinkState", looseCaptureLinkStates],
   ["looseLinkKind", looseCaptureLinkKinds],
+  // The one line a loose sheet's card shows, derived from three axes (block 4 of the December
+  // order). `HELD_ON_DEVICE` without a word would read as a failure rather than as *your work is
+  // safe and will upload*, which is the sentence a technician with no signal needs.
+  ["looseCaptureStanding", looseCaptureHeadlines],
+  ["looseCaptureStandingNote", looseCaptureHeadlines],
 ];
 
 describe("the words for stored values", () => {

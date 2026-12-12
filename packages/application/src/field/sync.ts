@@ -35,6 +35,7 @@ import {
 import { and, desc, eq, sql } from "drizzle-orm";
 
 import { withFieldContext } from "./context";
+import { linkLooseCapture, withdrawLooseCaptureLink } from "./loose-capture-links";
 import { declareLooseMedia } from "./media";
 import { createLooseCapture, saveLooseSurveyDraft, submitLooseSurvey } from "./use-cases";
 import { declareFieldMedia } from "./media";
@@ -1040,6 +1041,67 @@ async function applyLoose(
           instanceId: submitted.instanceId,
           instanceStatus: submitted.status,
         };
+      }
+      /*
+       * The technician places their own interview. The use-case decides whether they may — their
+       * own capture, or coordination — and the row-level policies decide whether they can even see
+       * it; this layer only translates one command into one call.
+       *
+       * `isPrimary: true` because a technician saying where their interview belongs is stating the
+       * destination, not adding a reference. The link identifier goes back in `message` so the
+       * device can withdraw the placement it made.
+       */
+      case "loose.link": {
+        const placed = await linkLooseCapture(db, ctx, {
+          captureId: command.payload.captureId,
+          link:
+            command.payload.linkKind === "PARCEL"
+              ? {
+                  linkKind: "PARCEL" as const,
+                  parcelId: command.payload.parcelId ?? "",
+                  isPrimary: true,
+                  reason: command.payload.reason,
+                }
+              : {
+                  linkKind: "ROAD" as const,
+                  roadLabel: command.payload.roadLabel ?? "",
+                  isPrimary: true,
+                  reason: command.payload.reason,
+                },
+        });
+        return placed.ok
+          ? {
+              ...EMPTY_V4,
+              commandId: command.commandId,
+              outcome: "applied",
+              message: placed.linkId,
+            }
+          : {
+              ...EMPTY_V4,
+              commandId: command.commandId,
+              outcome: "rejected",
+              message: placed.refusal,
+            };
+      }
+      case "loose.link.withdraw": {
+        const withdrawn = await withdrawLooseCaptureLink(db, ctx, {
+          captureId: command.payload.captureId,
+          linkId: command.payload.linkId,
+          reason: command.payload.reason,
+        });
+        return withdrawn.ok
+          ? {
+              ...EMPTY_V4,
+              commandId: command.commandId,
+              outcome: "applied",
+              message: withdrawn.withdrawalLinkId,
+            }
+          : {
+              ...EMPTY_V4,
+              commandId: command.commandId,
+              outcome: "rejected",
+              message: withdrawn.refusal,
+            };
       }
       case "loose.media.declare": {
         const declared = await declareLooseMedia(db, ctx, {

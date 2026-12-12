@@ -6,7 +6,10 @@ import { useId, useState, useTransition } from "react";
 
 import { useI18n } from "@/components/i18n/locale-provider";
 import { looseLinkKindLabel } from "@/lib/labels";
-import { linkLooseCaptureAction } from "@/lib/loose-capture-actions";
+import {
+  linkLooseCaptureAction,
+  withdrawLooseCaptureLinkAction,
+} from "@/lib/loose-capture-actions";
 
 import styles from "./loose-captures.module.css";
 
@@ -39,7 +42,11 @@ export function LooseCaptureLinkFlow({
   project: string;
   captureId: string;
   choices: LooseLinkChoices;
-  /** A draft cannot be placed; the control is absent rather than present and failing. */
+  /**
+   * Whether the interview is finished. It no longer decides whether the control exists — a draft
+   * may be placed, which is how a parcel reaches the cartography without re-interviewing a
+   * household — and is used to say so on screen.
+   */
   submitted: boolean;
   suggestedRoadLabel: string | null;
   liveLink: { linkId: string; kind: "ROAD" | "PARCEL"; label: string } | null;
@@ -58,6 +65,9 @@ export function LooseCaptureLinkFlow({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  /* Undoing a destination is its own little form, with its own reason. */
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawReason, setWithdrawReason] = useState("");
 
   const roadLabel = usesTypedRoad ? typedRoad.trim() : road;
   const parcel = choices.parcels.find((candidate) => candidate.parcelId === parcelId) ?? null;
@@ -67,8 +77,6 @@ export function LooseCaptureLinkFlow({
     t("field.looseCaptures.stepReview"),
     t("field.looseCaptures.stepConfirm"),
   ];
-
-  if (!submitted) return null;
 
   const confirm = () => {
     setMessage(null);
@@ -93,6 +101,28 @@ export function LooseCaptureLinkFlow({
       setMessage(result.message);
       setStep(0);
       setReason("");
+    });
+  };
+
+  const withdraw = () => {
+    if (!liveLink) return;
+    setMessage(null);
+    setError(null);
+    startTransition(async () => {
+      const result = await withdrawLooseCaptureLinkAction({
+        tenant,
+        project,
+        captureId,
+        linkId: liveLink.linkId,
+        reason: withdrawReason.trim(),
+      });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setMessage(result.message);
+      setWithdrawing(false);
+      setWithdrawReason("");
     });
   };
 
@@ -289,6 +319,16 @@ export function LooseCaptureLinkFlow({
             {t("field.looseCaptures.reasonGiven", { reason: reason.trim() })}
           </p>
         ) : null}
+        {/*
+          The review step is where what is about to happen is stated, so the one thing a reader
+          might fear about placing an unfinished interview — that it sends it — is denied here,
+          beside the button, rather than only in the header above.
+         */}
+        {step === 3 && !submitted ? (
+          <p className={styles.note} data-testid="loose-link-draft-note">
+            {t("field.looseCaptures.draftPlaceableNotice")}
+          </p>
+        ) : null}
 
         <div className={styles.controls}>
           {step > 0 ? (
@@ -323,6 +363,63 @@ export function LooseCaptureLinkFlow({
             </button>
           )}
         </div>
+
+        {/*
+          Undoing a destination, which exists because a folio attached to the wrong road in the
+          middle of an assembly has to be detachable. It is offered only while there *is* a live
+          destination, and it writes another row: the first decision keeps its author and its
+          reason, and the interview reads as awaiting Cartography again.
+         */}
+        {liveLink ? (
+          <div className={styles.withdrawal}>
+            {withdrawing ? (
+              <>
+                <label className={styles.field} htmlFor={`${formId}-withdraw-reason`}>
+                  {t("field.looseCaptures.withdrawReason")}
+                  <input
+                    className={styles.input}
+                    data-testid="loose-link-withdraw-reason"
+                    id={`${formId}-withdraw-reason`}
+                    onChange={(event) => setWithdrawReason(event.target.value)}
+                    type="text"
+                    value={withdrawReason}
+                  />
+                </label>
+                <p className={styles.note}>{t("field.looseCaptures.withdrawHint")}</p>
+                <div className={styles.controls}>
+                  <button
+                    className={styles.secondary}
+                    disabled={pending}
+                    onClick={() => setWithdrawing(false)}
+                    type="button"
+                  >
+                    {t("field.looseCaptures.cancel")}
+                  </button>
+                  <button
+                    className={styles.primary}
+                    data-testid="loose-link-withdraw-confirm"
+                    disabled={pending || withdrawReason.trim().length < 4}
+                    onClick={withdraw}
+                    type="button"
+                  >
+                    {pending
+                      ? t("field.looseCaptures.withdrawing")
+                      : t("field.looseCaptures.withdrawConfirm")}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <button
+                className={styles.secondary}
+                data-testid="loose-link-withdraw"
+                onClick={() => setWithdrawing(true)}
+                type="button"
+              >
+                {t("field.looseCaptures.withdraw")}
+              </button>
+            )}
+          </div>
+        ) : null}
 
         {message ? <p className={styles.ok}>{message}</p> : null}
         {error ? (

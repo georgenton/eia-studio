@@ -3,9 +3,12 @@ import { randomUUID } from "node:crypto";
 import { fieldSchema, type Database, type DbTx } from "@eia/db";
 import {
   assertLooseLinkAllowed,
+  assertLooseLinkWithdrawalAllowed,
+  can,
   looseCaptureLinkRequestSchema,
   NotFound,
   PayloadRejected,
+  PermissionDenied,
   readLinkState,
   requireCapability,
   requirePermission,
@@ -14,6 +17,7 @@ import {
   type LooseCaptureLinkKind,
   type LooseCaptureLinkState,
   type LooseLinkRefusal,
+  type LooseLinkWithdrawalRefusal,
   type RequestContext,
 } from "@eia/domain";
 import { sql } from "drizzle-orm";
@@ -339,8 +343,11 @@ export interface LooseLinkChoices {
  * coordinate: the suggestion a map could make is a suggestion about where a technician *stood*, and
  * an assembly is not held inside the parcel it discusses.
  *
- * Behind the linking permission rather than `parcels.read`, because the list exists to serve the
- * one decision this module makes and nothing else reads it.
+ * Behind the same two grants as the placement itself rather than `parcels.read`, because the list
+ * exists to serve the one decision this module makes and nothing else reads it — and because a
+ * technician who may place their own interview has to be able to see what they are choosing
+ * between. What it returns is project reference data: road labels and parcel codes, no answer, no
+ * respondent and no coordinate.
  */
 export async function listLooseLinkChoices(
   db: Database,
@@ -348,7 +355,7 @@ export async function listLooseLinkChoices(
   captureId: string,
 ): Promise<LooseLinkChoices> {
   requireCapability(ctx, "field.surveys");
-  requirePermission(ctx, "field.corrections.request");
+  assertMayPlaceSomeCapture(ctx);
   const projectId = requireProject(ctx);
   if (!UUID_SHAPE.test(captureId)) throw new NotFound("loose capture");
 
@@ -453,7 +460,7 @@ export async function linkLooseCapture(
   raw: unknown,
 ): Promise<LooseLinkOutcome> {
   requireCapability(ctx, "field.surveys");
-  requirePermission(ctx, "field.corrections.request");
+  assertMayPlaceSomeCapture(ctx);
   const projectId = requireProject(ctx);
 
   const parsed = linkLooseCaptureInputSchema.safeParse(raw);
@@ -483,9 +490,10 @@ export async function linkLooseCapture(
     const captureRows = await tx.execute<{
       id: string;
       folio: string;
+      captured_by_user_id: string;
       response_status: string | null;
     }>(sql`
-      select c.id, c.folio, i.status::text as response_status
+      select c.id, c.folio, c.captured_by_user_id, i.status::text as response_status
         from app.field_loose_capture c
         left join app.survey_instance i
           on i.tenant_id = c.tenant_id and i.loose_capture_id = c.id
@@ -531,7 +539,8 @@ export async function linkLooseCapture(
     }
 
     const allowed = assertLooseLinkAllowed({
-      capture: { submitted: capture.response_status === "SUBMITTED" },
+      capture: { capturedByUserId: capture.captured_by_user_id },
+      actor: { userId: ctx.userId, mayDecideForOthers: can(ctx, "field.corrections.request") },
       captureProjectId: projectId,
       // Spread rather than passed as `undefined`: the domain's input declares both as optional
       // properties, and an explicit `undefined` is a different thing from an absent one.
@@ -544,8 +553,16 @@ export async function linkLooseCapture(
      * Somebody already decided, and this caller is not saying they are correcting that decision.
      * Read rather than caught: a refusal that arrives as an answer leaves the transaction intact,
      * and the index below stays as the backstop rather than as the mechanism.
+     *
+     * **Unless the earlier decision was withdrawn.** Migration 0066's partial unique index is on
+     * `is_primary AND supersedes_link_id IS NULL`, so the first placement occupies that slot for
+     * ever and every later one has to hang off the chain. After a withdrawal the folio has *no*
+     * destination, so placing one again is a fresh decision and not a correction of anything —
+     * there is nothing for a person to name, and asking them to name a row they cannot see would
+     * be asking them to do the table's bookkeeping. The server chains it onto the withdrawal.
      */
-    if (link.isPrimary && !link.supersedesLinkId) {
+    let supersedesForWrite: string | null = link.supersedesLinkId ?? null;
+    if (link.isPrimary && !supersedesForWrite) {
       const standing = await tx.execute<{ id: string }>(sql`
         select l.id from app.field_loose_capture_link l
          where l.tenant_id = ${ctx.tenantId} and l.project_id = ${projectId}
@@ -554,7 +571,26 @@ export async function linkLooseCapture(
          limit 1
       `);
       if (standing.rows[0]) {
-        return { ok: false as const, refusal: "another_primary_link_exists" as const };
+        /*
+         * A withdrawal is the one row that is **not** primary and **does** supersede something; an
+         * additional reference is not primary and supersedes nothing. So an unsuperseded
+         * withdrawal is the head of the chain, and its presence is what tells these two apart:
+         * the destination was undone, rather than being held by somebody else right now.
+         */
+        const withdrawal = await tx.execute<{ id: string }>(sql`
+          select l.id from app.field_loose_capture_link l
+           where l.tenant_id = ${ctx.tenantId} and l.project_id = ${projectId}
+             and l.loose_capture_id = ${captureId}
+             and not l.is_primary and l.supersedes_link_id is not null
+             and not exists (select 1 from app.field_loose_capture_link s
+                              where s.tenant_id = l.tenant_id and s.supersedes_link_id = l.id)
+           limit 1
+        `);
+        const head = withdrawal.rows[0];
+        if (!head) {
+          return { ok: false as const, refusal: "another_primary_link_exists" as const };
+        }
+        supersedesForWrite = head.id;
       }
     }
     // And the live link may be a *correction* of that first one, which the index does not cover.
@@ -587,7 +623,7 @@ export async function linkLooseCapture(
           parcelId: link.linkKind === "PARCEL" ? link.parcelId : null,
           roadLabel: link.linkKind === "ROAD" ? link.roadLabel : null,
           isPrimary: link.isPrimary,
-          supersedesLinkId: link.supersedesLinkId ?? null,
+          supersedesLinkId: supersedesForWrite,
           linkedByUserId: ctx.userId,
           reason: link.reason,
         });
@@ -617,7 +653,7 @@ export async function linkLooseCapture(
           captureId,
           linkKind: link.linkKind,
           isPrimary: link.isPrimary,
-          corrects: link.supersedesLinkId ?? null,
+          corrects: supersedesForWrite,
         },
       },
     );
@@ -627,7 +663,159 @@ export async function linkLooseCapture(
       ok: true as const,
       linkId,
       linkState: stateOf(links),
-      supersededLinkId: link.supersedesLinkId ?? null,
+      supersededLinkId: supersedesForWrite,
+    };
+  });
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Withdrawing a placement
+ * ------------------------------------------------------------------------------------------ */
+
+export const withdrawLooseCaptureLinkInputSchema = z
+  .object({
+    captureId: z.string().uuid(),
+    /** Which placement is being withdrawn. Named, so two coordinations cannot withdraw blind. */
+    linkId: z.string().uuid(),
+    /** Why. Four characters by database CHECK, for the reason the link's own reason exists. */
+    reason: z.string().trim().min(4).max(500),
+  })
+  .strict();
+export type WithdrawLooseCaptureLinkInput = z.infer<typeof withdrawLooseCaptureLinkInputSchema>;
+
+export type LooseLinkWithdrawalCode = LooseLinkWithdrawalRefusal | "not_the_live_link";
+
+export type LooseLinkWithdrawalOutcome =
+  | {
+      readonly ok: true;
+      readonly withdrawalLinkId: string;
+      readonly withdrawnLinkId: string;
+      readonly linkState: LooseCaptureLinkState;
+    }
+  | { readonly ok: false; readonly refusal: LooseLinkWithdrawalCode };
+
+/**
+ * Undo a placement without erasing that it happened.
+ *
+ * A folio attached to the wrong destination in the middle of an assembly has to be detachable, and
+ * the sequence — attached, noticed, detached — **is** the record. So this writes another row that
+ * supersedes the live link and is deliberately **not primary**: the previous row stops being live,
+ * no destination replaces it, and the capture reads `UNLINKED` again with both reasons and both
+ * authors intact. Nothing is updated and nothing is deleted, which the table enforces by grant and
+ * by trigger either way.
+ *
+ * The withdrawal repeats the destination it withdraws — the same kind, the same parcel or the same
+ * road label — because the kind CHECK requires it and because a row that said nothing about what
+ * it undid would be unreadable in the history.
+ */
+export async function withdrawLooseCaptureLink(
+  db: Database,
+  ctx: RequestContext,
+  raw: unknown,
+): Promise<LooseLinkWithdrawalOutcome> {
+  requireCapability(ctx, "field.surveys");
+  assertMayPlaceSomeCapture(ctx);
+  const projectId = requireProject(ctx);
+
+  const parsed = withdrawLooseCaptureLinkInputSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new PayloadRejected(parsed.error.issues.map((issue) => issue.path.join(".")));
+  }
+  const { captureId, linkId, reason } = parsed.data;
+
+  return withFieldContext(db, ctx, async (tx) => {
+    // The same serialisation the placement takes, and for the same reason: withdraw-then-place from
+    // two screens must not end with two live destinations and nothing on screen saying so.
+    await lockProjectForOperationChange(tx, ctx.tenantId, projectId);
+
+    const captureRows = await tx.execute<{
+      id: string;
+      folio: string;
+      captured_by_user_id: string;
+    }>(sql`
+      select c.id, c.folio, c.captured_by_user_id
+        from app.field_loose_capture c
+       where c.tenant_id = ${ctx.tenantId} and c.project_id = ${projectId}
+         and c.id = ${captureId}
+       limit 1
+    `);
+    const capture = captureRows.rows[0];
+    if (!capture) throw new NotFound("loose capture");
+
+    const liveRows = await tx.execute<{
+      id: string;
+      link_kind: LooseCaptureLinkKind;
+      parcel_id: string | null;
+      road_label: string | null;
+    }>(sql`
+      select l.id, l.link_kind, l.parcel_id, l.road_label
+        from app.field_loose_capture_link l
+       where l.tenant_id = ${ctx.tenantId} and l.project_id = ${projectId}
+         and l.loose_capture_id = ${captureId} and l.is_primary
+         and not exists (select 1 from app.field_loose_capture_link s
+                          where s.tenant_id = l.tenant_id and s.supersedes_link_id = l.id)
+       limit 1
+    `);
+    const live = liveRows.rows[0];
+
+    const allowed = assertLooseLinkWithdrawalAllowed({
+      capture: { capturedByUserId: capture.captured_by_user_id },
+      actor: { userId: ctx.userId, mayDecideForOthers: can(ctx, "field.corrections.request") },
+      liveLink: { exists: Boolean(live) },
+    });
+    if (!allowed.ok) return { ok: false as const, refusal: allowed.refusal };
+    // Narrowing for the compiler; `allowed.ok` already means there is one.
+    if (!live) return { ok: false as const, refusal: "no_live_link_to_withdraw" as const };
+
+    /*
+     * Withdrawing a placement that is no longer the live one is refused by name rather than
+     * applied to whatever is live now. Somebody read a screen that has since changed, and doing it
+     * anyway would undo a decision they never saw.
+     */
+    if (live.id !== linkId) {
+      return { ok: false as const, refusal: "not_the_live_link" as const };
+    }
+
+    const withdrawalId = randomUUID();
+    await tx.insert(fieldSchema.fieldLooseCaptureLink).values({
+      id: withdrawalId,
+      tenantId: ctx.tenantId,
+      projectId,
+      looseCaptureId: captureId,
+      linkKind: live.link_kind,
+      parcelId: live.parcel_id,
+      roadLabel: live.road_label,
+      isPrimary: false,
+      supersedesLinkId: live.id,
+      linkedByUserId: ctx.userId,
+      reason,
+    });
+
+    await recordAudit(
+      tx,
+      { tenantId: ctx.tenantId, projectId },
+      { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
+      {
+        action: "field.loose_capture.link_withdrawn",
+        objectKind: "field_loose_capture_link",
+        objectId: withdrawalId,
+        // The folio, the kind and which decision was undone. Never the reason, never the place,
+        // never the community and never the road label (the placement's audit says why).
+        details: {
+          folio: capture.folio,
+          captureId,
+          linkKind: live.link_kind,
+          withdrew: live.id,
+        },
+      },
+    );
+
+    const links = (await readLinks(tx, ctx, projectId, captureId)).get(captureId) ?? [];
+    return {
+      ok: true as const,
+      withdrawalLinkId: withdrawalId,
+      withdrawnLinkId: live.id,
+      linkState: stateOf(links),
     };
   });
 }
@@ -635,6 +823,26 @@ export async function linkLooseCapture(
 /* ---------------------------------------------------------------------------------------------
  * internals
  * ------------------------------------------------------------------------------------------ */
+
+/**
+ * Two grants open this door, and the domain decides which rows each one reaches.
+ *
+ * `field.corrections.request` is coordination: deciding about other people's field work, which is
+ * what that key already means (ADR-038). `field.capture` is a technician placing **their own**
+ * interview — the thing they are the only person able to know at an assembly — and the ownership
+ * half of that is `mayPlaceCapture` in the domain, re-checked against the row rather than inferred
+ * from the grant here.
+ *
+ * A caller with neither is denied before a row is read. The message names the coordination grant
+ * because a reader without either is, in practice, somebody whose role does no field work at all.
+ */
+function assertMayPlaceSomeCapture(ctx: RequestContext): void {
+  if (can(ctx, "field.corrections.request") || can(ctx, "field.capture")) return;
+  throw new PermissionDenied({
+    role: ctx.projectRole ?? ctx.tenantRole,
+    restrictedData: "field.corrections.request",
+  });
+}
 
 /**
  * A type alias rather than an interface, on purpose: only an alias of an object literal gets the

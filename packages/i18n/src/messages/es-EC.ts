@@ -583,8 +583,19 @@ export const messages = {
       unknownPerson: "Sin nombre registrado",
       open: "Abrir",
       back: "Volver a las encuestas por vincular",
-      notSubmittedNotice:
-        "Esta entrevista todavía no se ha enviado, así que no se le puede registrar un destino: decidirlo sobre respuestas que nadie ha terminado de dar sería decidir por el técnico.",
+      draftChip: "Borrador",
+      openNoAnswersChip: "Sin respuestas",
+      draftPlaceableNotice:
+        "Esta entrevista todavía es un borrador. Registrar su destino no la envía, no cierra ninguna visita y no modifica ninguna respuesta: solo deja dicho a qué vía o predio pertenece, para que no haya que volver a levantarla cuando llegue la cartografía.",
+      withdraw: "Deshacer este destino",
+      withdrawHint:
+        "El vínculo queda en el historial con su autor y su motivo; la entrevista vuelve a aparecer como pendiente de Cartografía.",
+      withdrawReason: "Por qué se deshace",
+      withdrawConfirm: "Confirmar que se deshace",
+      withdrawing: "Deshaciendo…",
+      withdrawn: "Destino deshecho. La entrevista vuelve a quedar sin vincular.",
+      photosPendingNote:
+        "{count} fotografía(s) de esta entrevista todavía no están en el servidor. Las respuestas sí.",
       communityOnlyNotice:
         "Esta entrevista está vinculada a su comunidad y a su vía. Es un destino completo: la ficha pregunta por una comunidad, no por un predio.",
       photographs: "Fotografías de la entrevista",
@@ -655,8 +666,12 @@ export const messages = {
       readOnlyNote:
         "Tu rol puede consultar estas entrevistas; registrar su destino corresponde a la coordinación del proyecto.",
       refusal: {
-        capture_not_submitted:
-          "Esta entrevista todavía no se ha enviado, así que no se le puede registrar un destino.",
+        another_technicians_capture:
+          "Esta entrevista la levantó otra persona. Su destino lo registra quien la levantó o la coordinación del proyecto.",
+        no_live_link_to_withdraw:
+          "Esta entrevista no tiene ningún destino vigente que se pueda deshacer.",
+        not_the_live_link:
+          "El destino vigente cambió mientras lo revisabas. Abre el historial y vuelve a intentarlo sobre el vínculo que está vigente ahora.",
         parcel_of_another_project: "Ese predio no pertenece a este proyecto.",
         superseded_link_not_found:
           "El vínculo que se iba a corregir ya no está en el historial de esta entrevista.",
@@ -2519,6 +2534,26 @@ export const messages = {
     looseLinkKind: {
       ROAD: "Vía",
       PARCEL: "Predio",
+    },
+    /*
+     * Lo que una ficha suelta dice de sí misma, en una línea. Son tres hechos distintos — si la
+     * entrevista está terminada, si el servidor la tiene y si alguien sabe a dónde pertenece — y
+     * aquí se resumen sin mezclarlos: «Respaldado en servidor» se afirma solo con confirmación del
+     * servidor, nunca porque el teléfono crea que envió algo.
+     */
+    looseCaptureStanding: {
+      HELD_ON_DEVICE: "Guardado en este teléfono",
+      BACKED_UP: "Respaldado en servidor",
+      AWAITING_CARTOGRAPHY: "Pendiente de Cartografía",
+      SUBMITTED: "Enviada",
+    },
+    looseCaptureStandingNote: {
+      HELD_ON_DEVICE:
+        "Todavía solo en el teléfono. No se ha perdido nada: se sube cuando haya conexión.",
+      BACKED_UP: "El servidor confirmó las respuestas de esta ficha.",
+      AWAITING_CARTOGRAPHY:
+        "Está en el servidor y espera que alguien de Cartografía diga a qué predio o vía pertenece.",
+      SUBMITTED: "Entrevista terminada y recibida por el servidor.",
     },
   },
   mobile: {
