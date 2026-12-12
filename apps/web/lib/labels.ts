@@ -162,3 +162,37 @@ export function dayCount(t: Translator, count: number, formatted: string): strin
     ? t("common.dayOne", { count: formatted })
     : t("common.dayOther", { count: formatted });
 }
+
+/**
+ * The counted phrases of *Mi trabajo*: `1 predio`, `4 predios`, `1 ficha`, `1 por enviar`.
+ *
+ * Same two-keys-and-a-choice as `dayCount`, and composed with « · » at the call site rather than
+ * written out as a whole sentence per case: the day's header states three counts, and a sentence
+ * per combination is eight sentences in two catalogues to say one thing.
+ *
+ * Zero takes the plural in both languages — *0 predios*, *0 parcels* — so the choice is `=== 1`
+ * and not `> 1`, which would read *0 predio*.
+ */
+export function parcelCount(t: Translator, count: number, formatted: string): string {
+  return count === 1
+    ? t("field.myWorkParcelsOne", { count: formatted })
+    : t("field.myWorkParcelsOther", { count: formatted });
+}
+
+export function fichaCount(t: Translator, count: number, formatted: string): string {
+  return count === 1
+    ? t("field.myWorkFichasOne", { count: formatted })
+    : t("field.myWorkFichasOther", { count: formatted });
+}
+
+export function pendingParcelCount(t: Translator, count: number, formatted: string): string {
+  return count === 1
+    ? t("field.myWorkPendingParcelsOne", { count: formatted })
+    : t("field.myWorkPendingParcelsOther", { count: formatted });
+}
+
+export function toSendCount(t: Translator, count: number, formatted: string): string {
+  return count === 1
+    ? t("field.myWorkToSendOne", { count: formatted })
+    : t("field.myWorkToSendOther", { count: formatted });
+}
