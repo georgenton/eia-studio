@@ -338,11 +338,20 @@ export {
   PROVISIONAL_SOURCE_CODE,
 } from "./gis/corridor-intake";
 export type {
+  AlignmentFacts,
   CorridorIntakeInput,
   CorridorIntakePlan,
   CorridorIntakeProblem,
   CorridorIntakeResult,
+  DeliveryExtentFacts,
 } from "./gis/corridor-intake";
+export { CORRIDOR_STAGE_STATES, loadCorridorStage } from "./gis/corridor-stage";
+export type {
+  ActiveAlignmentView,
+  CorridorDeliveryVersion,
+  CorridorStageState,
+  CorridorStageView,
+} from "./gis/corridor-stage";
 export {
   loadParcelExplorer,
   loadParcelWorkspace,

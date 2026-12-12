@@ -8,6 +8,8 @@ import {
   CAMPAIGN_STATUSES,
   CAPTURE_CHANNELS,
   CHAINAGE_METHODS,
+  CORRIDOR_INTAKE_STAGES,
+  SPATIAL_DELIVERY_CONDITIONS,
   DOCUMENT_KINDS,
   DOCUMENT_PRIVACY_CLASSIFICATIONS,
   DOCUMENT_PROCESSING_STATES,
@@ -233,6 +235,10 @@ const RENDERED_VALUES: ReadonlyArray<[string, ReadonlyArray<string>]> = [
   ["layerLegendNote", LAYER_PROVENANCE_LEGENDS],
   ["affectationCategory", AFFECTATION_CATEGORIES],
   ["chainageMethod", CHAINAGE_METHODS],
+  // What a cartographic delivery says about itself (ADR-045): both are stored columns, so both
+  // need a word in each language or a version panel would read `PRELIMINARY_DRAFT`.
+  ["corridorIntakeStage", CORRIDOR_INTAKE_STAGES],
+  ["deliveryCondition", SPATIAL_DELIVERY_CONDITIONS],
   ["basemapMode", BASEMAP_MODES],
   ["attentionSeverity", ATTENTION_SEVERITIES],
   ["capability", CAPABILITY_KEYS.map((key) => key.replace(".", "_"))],

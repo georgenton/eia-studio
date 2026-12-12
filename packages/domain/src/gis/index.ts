@@ -7,3 +7,5 @@ export * from "./chainage-frame";
 export * from "./linear-reference";
 export * from "./affectation";
 export * from "./corridor-generator";
+export * from "./delivery-preview";
+export * from "./boundary-overlaps";
