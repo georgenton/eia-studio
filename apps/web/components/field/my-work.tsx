@@ -123,9 +123,11 @@ function ParcelCard({
   return (
     <article className={styles.card} data-testid="my-work-parcel">
       <div className={styles.cardHead}>
-        <span className={styles.code}>
+        {/* The card's title. A heading rather than a span, so the list of the day's parcels is
+        navigable by heading on a screen reader instead of being one undifferentiated run of text. */}
+        <h2 className={styles.code}>
           {card.hasCode ? card.parcelCode : t("field.myWorkParcelWithoutCode")}
-        </span>
+        </h2>
         <span className={`${styles.state} ${styles[card.state]}`}>
           <span aria-hidden="true">{FICHA_STATE_PRESENTATION[card.state].glyph}</span>{" "}
           {fichaStateLabel(t, card.state)}
@@ -161,6 +163,13 @@ function ParcelCard({
                 href={assignmentPath(sheet.assignmentId)}
                 data-testid="my-work-ficha"
               >
+                {/* Which predio this sheet belongs to, for whoever cannot see the heading
+                above it: a link whose name is «Iniciar» does not say which household. */}
+                <span className={styles.srOnly}>
+                  {card.hasCode
+                    ? t("field.myWorkFichaOfParcel", { code: card.parcelCode })
+                    : t("field.myWorkParcelWithoutCode")}
+                </span>
                 <span className={styles.sheetName}>{sheet.instrumentName}</span>
                 <span className={styles.sheetState}>
                   <span aria-hidden="true">{FICHA_STATE_PRESENTATION[sheet.state].glyph}</span>{" "}

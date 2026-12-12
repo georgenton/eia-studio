@@ -196,6 +196,7 @@ export const messages: Messages = {
     myWorkParcelSummary: "{parcels} parcels · {fichas} sheets · {pending} parcels to complete",
     myWorkCardFichas: "{total} sheets · {pending} still to send",
     myWorkParcelWithoutCode: "Parcel without a code",
+    myWorkFichaOfParcel: "Parcel {code}",
     viewSubmittedForm: "View the submitted form",
     continueForm: "Continue the form",
     continueVisit: "Continue the visit",

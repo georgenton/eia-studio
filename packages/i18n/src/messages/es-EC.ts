@@ -200,6 +200,14 @@ export const messages = {
     myWorkParcelSummary: "{parcels} predios · {fichas} fichas · {pending} predios por completar",
     myWorkCardFichas: "{total} fichas · {pending} por enviar",
     myWorkParcelWithoutCode: "Predio sin código",
+    /*
+     * El nombre accesible de cada ficha. En la pantalla la fila dice el instrumento y su
+     * estado, y el código está una vez arriba de la tarjeta; pero un enlace cuyo nombre es
+     * «Iniciar» no dice de qué predio es, y en una lista de cuatro tarjetas eso es una
+     * entrevista en la casa equivocada. Va oculto a la vista y presente para el lector de
+     * pantalla y para quien navega por enlaces.
+     */
+    myWorkFichaOfParcel: "Predio {code}",
     viewSubmittedForm: "Ver ficha enviada",
     continueForm: "Continuar ficha",
     continueVisit: "Continuar visita",

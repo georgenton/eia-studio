@@ -47,6 +47,8 @@
   gap: 10px;
 }
 .code {
+  /* It became an `h2`; the browser's own heading margins would push the card open. */
+  margin: 0;
   font-family: var(--eia-font-mono);
   font-size: 17px;
   font-weight: 500;
@@ -170,5 +172,20 @@
 .sheetState {
   font-size: 11px;
   color: var(--eia-text-secondary);
+  white-space: nowrap;
+}
+
+/*
+ * Present to a screen reader and to a link-by-link reader, absent from the layout. The parcel's
+ * code is already on the card's heading; repeating it inside every sheet row would be noise on a
+ * small screen and is exactly what a blind technician needs when the link itself says «Iniciar».
+ */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
   white-space: nowrap;
 }

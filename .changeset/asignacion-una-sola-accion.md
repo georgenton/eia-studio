@@ -37,4 +37,9 @@ teléfono; ahora es un `conflict`, que la conserva y la marca para revisión. Lo
 `submitLooseSurvey`: una segunda entrevista con otras respuestas se rechaza en vez de contestarse
 «ya enviada», y se conserva en el aparato.
 
+**Cada ficha nombra su predio.** Agrupar por predio dejó la fila de la ficha diciendo sólo el
+instrumento, su estado y *Iniciar*: un enlace que no dice de qué hogar es, en una lista de varias
+tarjetas. El código del predio pasa a ser el encabezado de la tarjeta y viaja además dentro de cada
+fila, visible para un lector de pantalla y ausente de la maquetación.
+
 Sin migración. La decisión está en `docs/DECISIONS/ADR-046-una-sola-superficie-y-un-regimen-declarado.md`.
