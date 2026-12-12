@@ -46,6 +46,13 @@ export const AUDIT_ACTIONS = [
   "field.assignment.created",
   "field.assignment.reassigned",
   /*
+   * One parcel handed to one person for every sheet the project asks — the decision an operator
+   * actually takes, recorded once rather than as three unrelated `created` lines. The counts are
+   * the point of the line: how many parcels, how many sheets, how many rows it produced and how
+   * many it found already there. No parcel code, no technician's name, and never the note.
+   */
+  "field.parcel.work_assigned",
+  /*
    * Writing a questionnaire inside the product (ADR-037). Two lines, for the two moments that
    * matter: a new definition was opened for editing, and somebody decided households may be asked
    * it. Saving a draft is not audited — a draft is a document being written, and a row per

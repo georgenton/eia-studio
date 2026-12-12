@@ -328,6 +328,47 @@ export const messages: Messages = {
       openCount: "{count} open",
       saved: "Assignment saved.",
       noCampaign: "This campaign does not exist or takes no new work.",
+      /* ---- «Assign technician»: one parcel, one person, every sheet ---- */
+      boardTitle: "Parcels and sheets",
+      boardLead:
+        "One card per parcel. Each parcel has one responsible person and the sheets the project surveys; they are assigned in one act.",
+      assignTechnician: "Assign technician",
+      road: "Road",
+      abscissa: "Chainage",
+      sector: "Sector",
+      currentResponsible: "Current responsible person",
+      noResponsible: "No responsible person yet",
+      fichasToEnable: "Sheets that will become available",
+      willEnable: "{parcel} · {count} surveys will become available to the chosen person",
+      willEnableMany:
+        "{parcels} parcels · {count} surveys will become available to the chosen person",
+      confirmAssignment: "Assign the surveys",
+      openMap: "See the parcel on the map",
+      openFichas: "See the sheets",
+      assignedOk: "{parcels} parcels · {accesses} surveys made available to {person}.",
+      assignedReused: "{reused} were already available and were left untouched.",
+      activatedCampaigns: "{count} campaigns are now in the field.",
+      awaitingActivation:
+        "{count} campaigns remain drafts: until a coordinator activates them, no phone downloads anything.",
+      heldTitle: "This parcel already has a responsible person",
+      heldOtherResponsible:
+        "{parcel} is {person}'s. Changing who is responsible is a separate decision; nothing was modified.",
+      heldWorkCaptured:
+        "{parcel} already carries work captured by {person}. It is not reassigned: captured work is corrected by a revisit.",
+      heldUnknownPerson: "another member of the team",
+      notReadyTitle: "A sheet still has to be prepared",
+      notReadyNoPublishedVersion:
+        "«{instrument}» has no published version. It is written and published in Prepare project › Forms.",
+      notReadyAmbiguousVersion:
+        "«{instrument}» has more than one published version and no current campaign. Open the campaign naming the version to survey with.",
+      notReadyNoCampaign:
+        "«{instrument}» has no current campaign, and opening one is a coordinator's decision.",
+      notReadyCampaignVersionNotPublished:
+        "The current campaign of «{instrument}» names a version that is not published.",
+      notReadyAmbiguousCampaign:
+        "«{instrument}» has two draft campaigns: which one is the operation is undecided.",
+      noInstruments:
+        "This project has no sheets yet. They are written and published in Prepare project › Forms.",
     },
     /* ---- Own-capture authorization (ADR-043) ---- */
     captureAuthorization: {
@@ -2106,6 +2147,14 @@ export const messages: Messages = {
     visitStatus: {
       IN_PROGRESS: "In progress",
       COMPLETED: "Completed",
+    },
+    fichaState: {
+      UNASSIGNED: "Unassigned",
+      NOT_STARTED: "Not started",
+      DRAFT: "Draft",
+      PENDING_SYNC: "Awaiting sync",
+      SUBMITTED: "Submitted",
+      NEEDS_ATTENTION: "Needs attention",
     },
     instanceStatus: {
       IN_PROGRESS: "Draft",

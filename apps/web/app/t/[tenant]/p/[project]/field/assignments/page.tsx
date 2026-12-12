@@ -2,6 +2,7 @@ import {
   listEligibleTechnicians,
   listPublishableSurveyVersions,
   loadCurrentAssignmentBoard,
+  loadParcelWorkBoard,
   loadWorkspaceHeader,
 } from "@eia/application";
 import { can } from "@eia/domain";
@@ -9,6 +10,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { AssignmentBoardSurface } from "@/components/field/assignment-board";
 import { CampaignOpener } from "@/components/field/campaign-opener";
+import { ParcelWorkBoardSurface } from "@/components/field/parcel-work-board";
 import { projectBreadcrumb, projectLabel, WorkspaceShell } from "@/components/workspace-shell";
 import { getSessionUser } from "@/lib/context";
 import { getDb } from "@/lib/db";
@@ -88,23 +90,38 @@ export default async function AssignmentsPage({
     );
   }
 
+  /*
+   * Parcel first. `parcelWork` is the board somebody actually works from — one card per predio,
+   * every sheet the project asks underneath it, assigned in one act. The per-campaign board below
+   * it is unchanged and stays: moving one sheet's assignment without touching the other two is a
+   * real thing to want, and it is the only surface that offers it.
+   */
+  const parcelWork = await loadParcelWorkBoard(getDb(), ctx);
   const board = await loadCurrentAssignmentBoard(getDb(), ctx, requestedCampaign ?? null);
+  const crew = await listEligibleTechnicians(getDb(), ctx, board?.campaignId ?? null);
 
   /*
    * No campaign was the dead end this surface used to reach: an empty state, and nothing on any
    * screen that could open one. A project with cartography and a published questionnaire now has
-   * the one control it was missing.
+   * the one control it was missing — and, when its sheets each have exactly one published version,
+   * the combined assignment opens and activates them itself (ADR-044).
    */
   if (board === null) {
     const versions = await listPublishableSurveyVersions(getDb(), ctx);
     return (
       <WorkspaceShell {...shell}>
+        <ParcelWorkBoardSurface
+          board={parcelWork}
+          project={project}
+          technicians={crew}
+          tenant={tenant}
+        />
         <CampaignOpener draft={null} project={project} tenant={tenant} versions={versions} />
       </WorkspaceShell>
     );
   }
 
-  const technicians = await listEligibleTechnicians(getDb(), ctx, board.campaignId);
+  const technicians = crew;
   const assigned = board.rows.filter((row) => row.assigneeMembershipId !== null).length;
   const versions = await listPublishableSurveyVersions(getDb(), ctx);
 
@@ -119,6 +136,12 @@ export default async function AssignmentsPage({
           versions={[]}
         />
       )}
+      <ParcelWorkBoardSurface
+        board={parcelWork}
+        project={project}
+        technicians={crew}
+        tenant={tenant}
+      />
       <AssignmentBoardSurface
         board={board}
         project={project}

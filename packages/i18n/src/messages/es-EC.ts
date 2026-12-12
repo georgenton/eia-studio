@@ -334,6 +334,47 @@ export const messages = {
       openCount: "{count} pendientes",
       saved: "Asignación guardada.",
       noCampaign: "Esta campaña no existe o ya no recibe trabajo.",
+      /* ---- «Asignar técnico»: un predio, una persona, todas las fichas ---- */
+      boardTitle: "Predios y fichas",
+      boardLead:
+        "Un predio por tarjeta. Cada predio tiene un responsable y las fichas que el proyecto levanta; se asignan de una vez.",
+      assignTechnician: "Asignar técnico",
+      road: "Vía",
+      abscissa: "Abscisa",
+      sector: "Sector",
+      currentResponsible: "Responsable actual",
+      noResponsible: "Sin responsable asignado",
+      fichasToEnable: "Fichas que se habilitarán",
+      willEnable: "{parcel} · Se habilitarán {count} encuestas para la persona seleccionada",
+      willEnableMany:
+        "{parcels} predios · Se habilitarán {count} encuestas para la persona seleccionada",
+      confirmAssignment: "Asignar las encuestas",
+      openMap: "Ver el predio en el mapa",
+      openFichas: "Ver las fichas",
+      assignedOk: "{parcels} predios · {accesses} encuestas habilitadas para {person}.",
+      assignedReused: "{reused} ya estaban habilitadas y no se tocaron.",
+      activatedCampaigns: "{count} campañas quedaron en campo.",
+      awaitingActivation:
+        "{count} campañas quedaron en borrador: hasta que una coordinadora las active, ningún teléfono las descarga.",
+      heldTitle: "Este predio ya tiene responsable",
+      heldOtherResponsible:
+        "{parcel} está a cargo de {person}. Cambiar de responsable es una decisión aparte; nada se modificó.",
+      heldWorkCaptured:
+        "{parcel} ya tiene trabajo levantado por {person}. No se reasigna: lo levantado se corrige con una revisita.",
+      heldUnknownPerson: "otra persona del equipo",
+      notReadyTitle: "Falta preparar una ficha",
+      notReadyNoPublishedVersion:
+        "«{instrument}» no tiene ninguna versión publicada. Se escribe y se publica en Preparar proyecto › Formularios.",
+      notReadyAmbiguousVersion:
+        "«{instrument}» tiene más de una versión publicada y ninguna campaña vigente. Abre la campaña indicando con qué versión se levanta.",
+      notReadyNoCampaign:
+        "«{instrument}» no tiene campaña vigente, y abrir una es cosa de una coordinadora.",
+      notReadyCampaignVersionNotPublished:
+        "La campaña vigente de «{instrument}» apunta a una versión que no está publicada.",
+      notReadyAmbiguousCampaign:
+        "«{instrument}» tiene dos campañas en borrador: no está decidido cuál es la operación.",
+      noInstruments:
+        "Este proyecto todavía no tiene fichas. Se escriben y se publican en Preparar proyecto › Formularios.",
     },
     /* ---- Autorización de captura propia (ADR-043) ---- */
     captureAuthorization: {
@@ -2122,6 +2163,14 @@ export const messages = {
     visitStatus: {
       IN_PROGRESS: "En curso",
       COMPLETED: "Completada",
+    },
+    fichaState: {
+      UNASSIGNED: "Sin asignar",
+      NOT_STARTED: "Sin iniciar",
+      DRAFT: "Borrador",
+      PENDING_SYNC: "Por sincronizar",
+      SUBMITTED: "Enviada",
+      NEEDS_ATTENTION: "Requiere atención",
     },
     instanceStatus: {
       IN_PROGRESS: "Borrador",
