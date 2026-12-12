@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { appSchema, fieldSchema, type DbTx, type Database } from "@eia/db";
 import {
   assertAssignmentReassignable,
+  assertAssignmentReleasable,
   assertCampaignActivatable,
   can,
   CAPTURE_REGIMES,
@@ -1413,6 +1414,184 @@ export async function reassignParcelResponsible(
       assigneeName: assignee.name,
       previousAssigneeName: previousName,
       moved,
+    };
+  });
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Giving a parcel back to the pool — all of its sheets, or none
+ * ------------------------------------------------------------------------------------------ */
+
+export const releaseParcelResponsibleInputSchema = z.object({ parcelId: z.uuid() }).strict();
+export type ReleaseParcelResponsibleInput = z.input<typeof releaseParcelResponsibleInputSchema>;
+
+export type ReleaseParcelResponsibleOutcome =
+  | {
+      readonly kind: "released";
+      readonly parcelCode: string;
+      readonly previousAssigneeName: string | null;
+      /** How many live sheets went back to the pool. Zero is impossible: see `nothing-assigned`. */
+      readonly released: number;
+    }
+  /** Nothing is assigned here, so there is nothing to give back. */
+  | { readonly kind: "nothing-assigned"; readonly parcelCode: string }
+  /** A sheet already carries a visit, a response or a photograph. Nothing was written. */
+  | {
+      readonly kind: "work-captured";
+      readonly parcelCode: string;
+      readonly assigneeName: string | null;
+    };
+
+/**
+ * *Dejar el predio sin responsable*: every live sheet of one parcel stops being anybody's.
+ *
+ * ## The hole this closes (TD-169)
+ *
+ * The parcel card offered *Asignar las encuestas* and *Cambiar de responsable* and nothing else, so
+ * a coordinator who assigned the wrong parcel could correct **who** goes there and never undo
+ * **that it goes to anybody**. The board kept counting the parcel as taken, and the only remedies
+ * on offer were a database statement and leaving it wrong. It showed up the moment the rehearsal
+ * had to be withdrawn: three parcels had been assigned to prove assigning worked, and proving the
+ * opposite was impossible from the product.
+ *
+ * It matters beyond tidiness. Handing a prepared project to the person who is to make the first
+ * assignment themselves requires the parcels to be free, and «free» was not a state the product
+ * could return to.
+ *
+ * ## Why a separate use-case
+ *
+ * Same reason `reassignParcelResponsible` is separate from `assignParcelToTechnician`: a different
+ * decision with a different unit. This one names no technician at all — there is nothing to choose
+ * — and a surface that asked *to whom?* in order to release would be asking the wrong question.
+ *
+ * ## What it refuses
+ *
+ * Everything `assertAssignmentReleasable` refuses, **per row and before anything is written**, so a
+ * parcel whose second sheet cannot be released is not left half released. A correction revisit is
+ * excluded from the set entirely, exactly as reassignment excludes it: it is withdrawn by
+ * cancelling its request (ADR-038).
+ *
+ * ## What it does to a technician's device
+ *
+ * `CANCELLED` is a conflict the field application already understands (ADR-028): the row is marked
+ * *requiere revisión* and **every answer already captured is kept**. That is also why a sheet with
+ * a capture is refused here rather than released and reconciled later — the conflict path exists to
+ * preserve work, not to make losing it survivable.
+ */
+export async function releaseParcelResponsible(
+  db: Database,
+  ctx: RequestContext,
+  raw: ReleaseParcelResponsibleInput,
+): Promise<ReleaseParcelResponsibleOutcome> {
+  requireCapability(ctx, "field.surveys");
+  requirePermission(ctx, "field.assignments.manage");
+  const projectId = requireProject(ctx);
+  const input = releaseParcelResponsibleInputSchema.parse(raw);
+
+  return withFieldContext(db, ctx, async (tx) => {
+    // The same lock reassignment takes: two coordinators acting on one parcel at once would
+    // otherwise both read it as held and disagree about what happened to it.
+    await lockProjectForOperationChange(tx, ctx.tenantId, projectId);
+
+    const [parcel] = await readCandidates(tx, ctx.tenantId, projectId, [input.parcelId]);
+    if (!parcel) throw new NotFound("parcel");
+
+    const rows = await tx.execute<{
+      id: string;
+      status: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+      assignee_membership_id: string;
+      assignee_name: string | null;
+      has_visit: boolean;
+      has_instance: boolean;
+      has_media: boolean;
+    }>(sql`
+      select fa.id,
+             fa.status::text            as status,
+             fa.assignee_membership_id  as assignee_membership_id,
+             coalesce(u.name, u.email)  as assignee_name,
+             exists (select 1 from app.field_visit v
+                      where v.tenant_id = fa.tenant_id and v.assignment_id = fa.id) as has_visit,
+             exists (select 1 from app.survey_instance si
+                      where si.tenant_id = fa.tenant_id and si.assignment_id = fa.id)
+                                        as has_instance,
+             exists (select 1 from app.field_media m
+                       join app.field_visit v2
+                         on v2.tenant_id = m.tenant_id and v2.id = m.visit_id
+                      where m.tenant_id = fa.tenant_id and v2.assignment_id = fa.id)
+                                        as has_media
+        from app.field_assignment fa
+        left join app.project_membership pm
+          on pm.tenant_id = fa.tenant_id and pm.id = fa.assignee_membership_id
+        left join app.tenant_membership tm
+          on tm.tenant_id = pm.tenant_id and tm.id = pm.tenant_membership_id
+        left join app."user" u on u.id = tm.user_id
+       where fa.tenant_id = ${ctx.tenantId} and fa.project_id = ${projectId}
+         and fa.parcel_id = ${input.parcelId}
+         and fa.corrects_assignment_id is null and fa.status <> 'CANCELLED'
+    `);
+    const live = rows.rows ?? [];
+    if (live.length === 0) {
+      return { kind: "nothing-assigned" as const, parcelCode: parcel.parcelCode };
+    }
+
+    const previousName = live[0]?.assignee_name ?? null;
+
+    /*
+     * Every row is checked before any row is written, so a parcel whose second sheet carries a
+     * response is reported as captured rather than left with one sheet free and two taken — the
+     * «all of it or none» the rest of this file applies to assigning and to moving.
+     */
+    for (const row of live) {
+      try {
+        assertAssignmentReleasable({
+          status: row.status,
+          hasVisit: row.has_visit === true,
+          hasInstance: row.has_instance === true,
+          hasMedia: row.has_media === true,
+          isCorrection: false,
+        });
+      } catch {
+        return {
+          kind: "work-captured" as const,
+          parcelCode: parcel.parcelCode,
+          assigneeName: previousName,
+        };
+      }
+    }
+
+    /*
+     * One statement, for the reason reassignment gives: migration 0068's trigger runs at the end of
+     * each statement, and a row-at-a-time loop walks through states in which the parcel is
+     * partially held. Cancelling them together ends the statement with the parcel held by nobody.
+     */
+    await tx.execute(sql`
+      update app.field_assignment
+         set status = 'CANCELLED'
+       where tenant_id = ${ctx.tenantId} and project_id = ${projectId}
+         and id in (${uuidList(live.map((row) => row.id))})
+    `);
+
+    let released = 0;
+    for (const row of live) {
+      released += 1;
+      await recordAudit(
+        tx,
+        { tenantId: ctx.tenantId, projectId },
+        { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
+        {
+          action: "field.assignment.released",
+          objectKind: "field_assignment",
+          objectId: row.id,
+          details: { parcelId: input.parcelId, fromMembershipId: row.assignee_membership_id },
+        },
+      );
+    }
+
+    return {
+      kind: "released" as const,
+      parcelCode: parcel.parcelCode,
+      previousAssigneeName: previousName,
+      released,
     };
   });
 }

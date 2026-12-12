@@ -395,6 +395,17 @@ export const messages: Messages = {
         "{parcel} has nothing assigned yet. Assign the parcel rather than changing who is responsible.",
       responsibleWorkCaptured:
         "{parcel} already carries work captured by {person}. It does not move: captured work is corrected by a revisit.",
+      /* ---- Dejar el predio sin responsable (TD-169) ---- */
+      releaseResponsible: "Release the parcel",
+      releaseResponsibleHelp:
+        "Gives this parcel back to the available ones: its live sheets stop being anybody's and it can be assigned again from scratch. What has already been captured is not given back.",
+      releaseConfirm: "Release {parcel}? It will count as available again.",
+      responsibleReleased:
+        "{parcel} is available again: {fichas} sheets held by {person} went back to the pool.",
+      responsibleReleaseNothingAssigned:
+        "{parcel} has nothing assigned, so there is nothing to give back.",
+      responsibleReleaseWorkCaptured:
+        "{parcel} already carries work captured by {person}. It is not given back: a response that is wrong is corrected by a revisit, not by withdrawing the assignment that holds it.",
     },
     /* ---- Own-capture authorization (ADR-043) ---- */
     captureAuthorization: {

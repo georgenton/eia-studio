@@ -15,6 +15,7 @@ import { fichaStateLabel } from "@/lib/labels";
 import {
   assignTechnicianAction,
   changeParcelResponsibleAction,
+  releaseParcelResponsibleAction,
   type AssignTechnicianResult,
   type FieldWorkResult,
 } from "@/lib/field-work-actions";
@@ -60,6 +61,9 @@ export function ParcelWorkBoardSurface({
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const [result, setResult] = useState<Record<string, AssignTechnicianResult>>({});
   const [moved, setMoved] = useState<Record<string, FieldWorkResult>>({});
+  /* Its own slot: «se devolvieron 3 fichas» and «queda a cargo de X» are different sentences and
+     showing one where the other happened would misreport what the operator just did. */
+  const [released, setReleased] = useState<Record<string, FieldWorkResult>>({});
   /* Empty, never preselected: see `assign-technician.tsx` on why there is no default regime. */
   const [regime, setRegime] = useState<CaptureRegime | "">("");
   const [pending, startTransition] = useTransition();
@@ -98,6 +102,24 @@ export function ParcelWorkBoardSurface({
         assigneeMembershipId: membershipId,
       });
       setMoved((current) => ({ ...current, [card.parcelId]: outcome }));
+    });
+  };
+
+  /**
+   * *Dejar sin responsable* — TD-169. It asks first, because it is the one control on this card
+   * that takes work **off** somebody, and a mis-click on a board of 170 rows is cheap to make.
+   */
+  const release = (card: ParcelWorkCard) => {
+    if (!window.confirm(t("field.assignments.releaseConfirm", { parcel: card.parcelCode }))) {
+      return;
+    }
+    startTransition(async () => {
+      const outcome = await releaseParcelResponsibleAction({
+        tenant,
+        project,
+        parcelId: card.parcelId,
+      });
+      setReleased((current) => ({ ...current, [card.parcelId]: outcome }));
     });
   };
 
@@ -259,9 +281,24 @@ export function ParcelWorkBoardSurface({
                           {t("field.assignments.changeResponsible")}
                         </button>
                       ) : null}
+                      {/* Offered on the same condition: a parcel nobody holds has nothing to release. */}
+                      {card.assigneeMembershipId !== null ? (
+                        <button
+                          className={styles.secondary}
+                          data-testid="parcel-card-release-responsible"
+                          disabled={pending}
+                          onClick={() => release(card)}
+                          type="button"
+                        >
+                          {t("field.assignments.releaseResponsible")}
+                        </button>
+                      ) : null}
                     </div>
                     {card.assigneeMembershipId !== null ? (
                       <p className={styles.help}>{t("field.assignments.changeResponsibleHelp")}</p>
+                    ) : null}
+                    {card.assigneeMembershipId !== null ? (
+                      <p className={styles.help}>{t("field.assignments.releaseResponsibleHelp")}</p>
                     ) : null}
                     <p className={styles.help}>
                       {t("field.assignments.willEnable", {
@@ -278,6 +315,16 @@ export function ParcelWorkBoardSurface({
                     {moved[card.parcelId]?.ok === false ? (
                       <p className={styles.error} role="alert">
                         {(moved[card.parcelId] as { ok: false; error: string }).error}
+                      </p>
+                    ) : null}
+                    {released[card.parcelId]?.ok === true ? (
+                      <p className={styles.ok} role="status">
+                        {(released[card.parcelId] as { ok: true; message: string }).message}
+                      </p>
+                    ) : null}
+                    {released[card.parcelId]?.ok === false ? (
+                      <p className={styles.error} role="alert">
+                        {(released[card.parcelId] as { ok: false; error: string }).error}
                       </p>
                     ) : null}
                     {outcome !== undefined && outcome.ok ? (

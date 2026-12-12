@@ -28,6 +28,7 @@ import {
   loadParcelAssignmentPlan,
   loadParcelWorkBoard,
   reassignParcelResponsible,
+  releaseParcelResponsible,
 } from "../src/field/parcel-work";
 import { saveSurveyDraft, startVisit } from "../src/field/use-cases";
 import { buildWorkPack } from "../src/field/work-v4";
@@ -952,6 +953,176 @@ describe("a parcel changes hands as a parcel", () => {
       assigneeMembershipId: b.membershipId,
     }).catch((error: unknown) => error);
     expect(errorText(refusal)).toMatch(/field\.assignments\.manage|permission/i);
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * A parcel goes back to the pool (TD-169)
+ * ------------------------------------------------------------------------------------------ */
+
+describe("a parcel can be given back to the available ones", () => {
+  it("releases every live sheet in one act and leaves the parcel assignable again", async () => {
+    const { parcelId, a } = await assignedParcel();
+
+    const outcome = await releaseParcelResponsible(db.runtime, coordinator(), { parcelId });
+    expect(outcome.kind).toBe("released");
+    if (outcome.kind !== "released") return;
+    expect(outcome.released).toBe(3);
+
+    /*
+     * The rows are kept and cancelled, not deleted: what was planned, and that it was withdrawn,
+     * is part of a parcel's history.
+     */
+    expect(await count("app.field_assignment")).toBe(3);
+    expect(await count("app.field_assignment", sql`status = 'CANCELLED'`)).toBe(3);
+    expect(await count("app.field_assignment", sql`status <> 'CANCELLED'`)).toBe(0);
+
+    // The board counts it as nobody's, which is the claim the owner's delivery is measured on.
+    const board = await loadParcelWorkBoard(db.runtime, coordinator());
+    const card = board.cards.find((c) => c.parcelId === parcelId);
+    expect(card?.assigneeMembershipId).toBeNull();
+
+    // And it is off the technician's phone.
+    const pack = await buildWorkPack(
+      db.runtime,
+      ctxFor("FIELD_TECHNICIAN", a.userId),
+      PACK_OPTIONS,
+    );
+    expect(pack.kind).toBe("no_work");
+  });
+
+  it("can be assigned again from scratch afterwards, which is the point of it", async () => {
+    const { parcelId, b } = await assignedParcel();
+    await releaseParcelResponsible(db.runtime, coordinator(), { parcelId });
+
+    const again = await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [parcelId],
+      assigneeMembershipId: b.membershipId,
+      note: null,
+      declaredRegime: "DEMO_SIMULATION",
+    });
+    expect(again.kind).toBe("assigned");
+    if (again.kind !== "assigned") return;
+    expect(again.accesses).toHaveLength(3);
+    expect(
+      await count(
+        "app.field_assignment",
+        sql`assignee_membership_id = ${b.membershipId} and status <> 'CANCELLED'`,
+      ),
+    ).toBe(3);
+  });
+
+  it("refuses a parcel where work has been captured, and names the revisit instead", async () => {
+    const { parcelId, a, assignmentIds } = await assignedParcel();
+    await startVisit(
+      db.runtime,
+      ctxFor("FIELD_TECHNICIAN", a.userId),
+      { assignmentId: assignmentIds[0]!, location: null, locationOutcome: "not_attempted" },
+      "EIA_FIELD_MOBILE",
+    );
+
+    const outcome = await releaseParcelResponsible(db.runtime, coordinator(), { parcelId });
+    expect(outcome.kind).toBe("work-captured");
+    // Not one sheet released: all of it or none, so a visit never loses the row that holds it.
+    expect(
+      await count(
+        "app.field_assignment",
+        sql`assignee_membership_id = ${a.membershipId} and status <> 'CANCELLED'`,
+      ),
+    ).toBe(3);
+  });
+
+  it("says there is nothing to give back rather than reporting a success", async () => {
+    await threeSheets();
+    const [parcelId] = await synthParcels(1);
+    const outcome = await releaseParcelResponsible(db.runtime, coordinator(), {
+      parcelId: parcelId!,
+    });
+    expect(outcome.kind).toBe("nothing-assigned");
+    expect(await count("app.field_assignment")).toBe(0);
+  });
+
+  it("is the permission that assigns, and a technician cannot free their own parcel", async () => {
+    const { parcelId, a } = await assignedParcel();
+    const refusal = await releaseParcelResponsible(
+      db.runtime,
+      ctxFor("FIELD_TECHNICIAN", a.userId),
+      { parcelId },
+    ).catch((error: unknown) => error);
+    expect(errorText(refusal)).toMatch(/field\.assignments\.manage|permission/i);
+    expect(await count("app.field_assignment", sql`status <> 'CANCELLED'`)).toBe(3);
+  });
+
+  /*
+   * The negative control for migration 0070. It widened a unique index's predicate, so the thing
+   * to prove is not only that releasing works but that the rule the index exists for still holds:
+   * a parcel cannot carry **two live** ordinary assignments in one campaign. Asserted at the
+   * database, past the use-cases, because that is the layer the migration changed.
+   */
+  it("still refuses two live assignments of one parcel in one campaign", async () => {
+    const { parcelId } = await assignedParcel();
+    const row = await db.migrator.execute<{ id: string; campaign_id: string }>(sql`
+      select id, campaign_id from app.field_assignment
+       where tenant_id = ${w.tenantA.id} and parcel_id = ${parcelId}
+         and corrects_assignment_id is null and status <> 'CANCELLED' limit 1`);
+    const live = row.rows[0]!;
+
+    /*
+     * The duplicate is a **copy of the live row** with a new id, rather than a hand-written insert:
+     * the table's NOT NULL columns would otherwise decide the outcome before the index was reached
+     * — which is exactly what the first attempt at this test proved (23502, not 23505).
+     */
+    const duplicate = await db.migrator
+      .execute(
+        sql`
+        insert into app.field_assignment
+        select (f).* from (
+          select jsonb_populate_record(
+                   null::app.field_assignment,
+                   to_jsonb(fa) || jsonb_build_object('id', gen_random_uuid())
+                 ) as f
+            from app.field_assignment fa
+           where fa.tenant_id = ${w.tenantA.id} and fa.id = ${live.id}
+        ) s`,
+      )
+      .catch((error: unknown) => error);
+    const pg = duplicate as { cause?: { code?: string; constraint?: string } };
+    expect(pg.cause?.code).toBe("23505");
+    expect(pg.cause?.constraint).toBe("field_assignment_campaign_parcel_key");
+
+    // And once the parcel is released, the same copy is allowed: that is the whole change.
+    await releaseParcelResponsible(db.runtime, coordinator(), { parcelId });
+    await db.migrator.execute(sql`
+      insert into app.field_assignment
+      select (f).* from (
+        select jsonb_populate_record(
+                 null::app.field_assignment,
+                 to_jsonb(fa) || jsonb_build_object('id', gen_random_uuid(), 'status', 'PENDING')
+               ) as f
+          from app.field_assignment fa
+         where fa.tenant_id = ${w.tenantA.id} and fa.id = ${live.id}
+      ) s`);
+    expect(
+      await count(
+        "app.field_assignment",
+        sql`parcel_id = ${parcelId} and campaign_id = ${live.campaign_id} and status <> 'CANCELLED'`,
+      ),
+    ).toBe(1);
+  });
+
+  it("writes one audit line per sheet, with no parcel code and no technician's name", async () => {
+    const { parcelId } = await assignedParcel();
+    await releaseParcelResponsible(db.runtime, coordinator(), { parcelId });
+
+    const lines = await db.migrator.execute<{ n: number; detail: string }>(sql`
+      select count(*)::int as n, min(details::text) as detail
+        from audit.log
+       where tenant_id = ${w.tenantA.id} and action = 'field.assignment.released'`);
+    expect(lines.rows[0]?.n).toBe(3);
+    const detail = lines.rows[0]?.detail ?? "";
+    expect(detail).toContain(parcelId);
+    expect(detail).not.toMatch(/P-\d+/);
+    expect(detail).not.toContain("Técnico sintético");
   });
 });
 

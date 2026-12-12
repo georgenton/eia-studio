@@ -284,6 +284,8 @@ export {
   loadParcelWorkBoard,
   reassignParcelResponsible,
   reassignParcelResponsibleInputSchema,
+  releaseParcelResponsible,
+  releaseParcelResponsibleInputSchema,
 } from "./field/parcel-work";
 export type {
   AssignParcelToTechnicianInput,
@@ -297,6 +299,8 @@ export type {
   ParcelWorkFicha,
   ReassignParcelResponsibleInput,
   ReassignParcelResponsibleOutcome,
+  ReleaseParcelResponsibleInput,
+  ReleaseParcelResponsibleOutcome,
 } from "./field/parcel-work";
 export {
   createSocializationEvent,
