@@ -193,12 +193,20 @@ export const messages = {
     myWorkEmpty: "No tienes predios asignados en este proyecto.",
     myWorkEmptyNote:
       "No tienes asignaciones en campañas activas. Cuando el coordinador te asigne predios, aparecerán aquí.",
-    myWorkSummary: "{total} asignaciones · {pending} por completar",
-    myWorkInstrumentCount: "{count} fichas distintas",
-    myWorkGroupSummary: "{total} predios · {pending} por completar",
     /* ---- Un predio, una tarjeta, sus fichas dentro (ADR-046) ---- */
-    myWorkParcelSummary: "{parcels} predios · {fichas} fichas · {pending} predios por completar",
-    myWorkCardFichas: "{total} fichas · {pending} por enviar",
+    /*
+     * Frases contadas: una clave para uno y otra para el resto, que es como se escriben en este
+     * catálogo (`common.dayOne`). Se componen con « · » en la pantalla en lugar de existir como
+     * una frase entera por combinación: tres cuentas en una línea serían ocho frases.
+     */
+    myWorkParcelsOne: "{count} predio",
+    myWorkParcelsOther: "{count} predios",
+    myWorkFichasOne: "{count} ficha",
+    myWorkFichasOther: "{count} fichas",
+    myWorkPendingParcelsOne: "{count} predio por completar",
+    myWorkPendingParcelsOther: "{count} predios por completar",
+    myWorkToSendOne: "{count} por enviar",
+    myWorkToSendOther: "{count} por enviar",
     myWorkParcelWithoutCode: "Predio sin código",
     /*
      * El nombre accesible de cada ficha. En la pantalla la fila dice el instrumento y su

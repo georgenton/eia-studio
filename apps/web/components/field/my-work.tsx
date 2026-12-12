@@ -6,7 +6,13 @@ import {
   type MyWorkParcelCard,
 } from "@eia/domain";
 
-import { fichaStateLabel } from "@/lib/labels";
+import {
+  fichaCount,
+  fichaStateLabel,
+  parcelCount,
+  pendingParcelCount,
+  toSendCount,
+} from "@/lib/labels";
 import type { I18n } from "@/lib/locale";
 
 import styles from "./my-work.module.css";
@@ -74,11 +80,11 @@ export function MyWork({
       <header className={styles.header}>
         <h1 className={styles.title}>{t("field.myWorkTitle")}</h1>
         <p className={styles.summary}>
-          {t("field.myWorkParcelSummary", {
-            parcels: fmt.count(cards.length),
-            fichas: fmt.count(assignments.length),
-            pending: fmt.count(pending),
-          })}
+          {[
+            parcelCount(t, cards.length, fmt.count(cards.length)),
+            fichaCount(t, assignments.length, fmt.count(assignments.length)),
+            pendingParcelCount(t, pending, fmt.count(pending)),
+          ].join(" · ")}
         </p>
       </header>
 
@@ -135,10 +141,10 @@ function ParcelCard({
       </div>
       <p className={styles.context}>{context}</p>
       <p className={styles.cardCount}>
-        {t("field.myWorkCardFichas", {
-          total: fmt.count(card.sheets.length),
-          pending: fmt.count(card.pending),
-        })}
+        {[
+          fichaCount(t, card.sheets.length, fmt.count(card.sheets.length)),
+          toSendCount(t, card.pending, fmt.count(card.pending)),
+        ].join(" · ")}
       </p>
 
       <ul className={styles.sheets}>
