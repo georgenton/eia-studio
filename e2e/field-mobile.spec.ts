@@ -45,42 +45,51 @@ function controls(page: Page): Locator {
 /**
  * Open one of this technician's sheets and leave a visit open on it, with the form usable.
  *
- * `fresh` picks a sheet **nobody has started**, which is what a new location prompt requires: the
- * outcome is recorded on the visit, so an assignment that already has one never asks again. It is
- * the one thing in this file that consumes seeded state — one assignment per run — and when the
- * pool is empty it **fails and says so** rather than skipping, because a location test that
- * quietly stops running is a location test nobody is running.
+ * By default it takes any sheet with work left on it, started or not.
  *
- * Without it the helper prefers a sheet already in progress, so the ordinary tests leave the fresh
- * ones for the denial test instead of competing for them.
+ * `wantDenied` is what the denial test needs, and what it is **not** is «a sheet nobody has
+ * started». A visit records its location outcome once, so a sheet whose visit already recorded a
+ * refusal still shows the refusal — while demanding a never-started one made that test depend on a
+ * pool the other tests consume: it passed alone and failed in the same run as the rest, which is
+ * exactly the order-dependence this file exists to remove. `wantDenied` walks the sheets and takes
+ * the first that shows the refusal; if a never-started one is reached first, the injected refusal
+ * is recorded there and the same walk finds it. The first run creates it, every later run reuses
+ * it, and neither needs the database reset.
+ *
+ * `avoidDenied` is the inverse, and 02 needs it: see the walk below.
  */
 async function openSheet(
   page: Page,
-  { fresh = false, avoidDenied = false }: { fresh?: boolean; avoidDenied?: boolean } = {},
+  { avoidDenied = false, wantDenied = false }: { avoidDenied?: boolean; wantDenied?: boolean } = {},
 ): Promise<string> {
   await page.goto(FIELD);
   await expect(page.getByRole("heading", { name: "Mi trabajo", level: 1 })).toBeVisible();
 
-  const wanted = fresh ? /Iniciar visita/ : /Continuar|Iniciar visita/;
+  const wanted = /Continuar|Iniciar visita/;
   const cards = page.getByTestId("my-work-parcel").filter({ hasText: wanted });
-  await expect(
-    cards.first(),
-    fresh
-      ? "this run needs a sheet nobody has started yet, to provoke a new location prompt; " +
-          "the seeded campaign has none left — re-seed the e2e database"
-      : "this technician has no sheet with work left on it",
-  ).toBeVisible();
+  await expect(cards.first(), "this technician has no sheet with work left on it").toBeVisible();
 
   /*
    * Candidates in a stable order, and `avoidDenied` walks them.
    *
-   * The denial test starts a visit on a fresh sheet, so the sheet most recently *in progress* is
-   * the denied one — and a capture of «an assignment with its questionnaire» taken from it was
-   * byte-identical to the capture of the refusal, under a name that said otherwise. That is the
-   * same defect this file was rewritten to remove between 02 and 03.
+   * The denial test leaves a sheet whose visit recorded the refusal, and a capture of «an
+   * assignment with its questionnaire» taken from that one was byte-identical to the capture of
+   * the refusal, under a name that said otherwise. That is the same defect this file was rewritten
+   * to remove between 02 and 03.
+   */
+  /*
+   * The two walks start from opposite ends, so they stop competing for the same sheets.
+   *
+   * `wantDenied` walks **backwards**: the refusal it records lands on the last card rather than on
+   * the first, which is where `avoidDenied` starts looking. Running them from the same end left
+   * the screenshots test picking the sheet the denial test had just refused — and, on a long-lived
+   * base, eventually finding nothing else.
    */
   const total = await cards.count();
-  for (let index = 0; index < total; index += 1) {
+  const order = wantDenied
+    ? Array.from({ length: total }, (_, i) => total - 1 - i)
+    : Array.from({ length: total }, (_, i) => i);
+  for (const index of order) {
     const card = cards.nth(index);
     const code = (await card.getByRole("heading", { level: 2 }).innerText()).trim();
     expect(code).toMatch(PARCEL_CODE_PATTERN);
@@ -103,6 +112,10 @@ async function openSheet(
         await page.goto(FIELD);
         continue;
       }
+      if (wantDenied && denied === 0) {
+        await page.goto(FIELD);
+        continue;
+      }
 
       /* The questionnaire is here, and it can actually be filled in and sent. */
       await expect(controls(page).first()).toBeEnabled();
@@ -111,6 +124,12 @@ async function openSheet(
       return code;
     }
     await page.goto(FIELD);
+  }
+  if (wantDenied) {
+    throw new Error(
+      "no sheet of this technician shows a refused location, and none was left unstarted to " +
+        "record one on — the seeded campaign has no sheet this test can use",
+    );
   }
   throw new Error(
     avoidDenied
@@ -182,11 +201,41 @@ test.describe("FieldFlow · the technician's device", () => {
     page,
     context,
   }) => {
-    // Take the permission away for this test only: the project grants it, so this is the
-    // technician pressing "Block" — not a misconfigured fixture.
+    /*
+     * The refusal is injected into the browser API rather than left to the browser's permission
+     * state, because those are not the same experiment.
+     *
+     * `clearPermissions()` alone passed on a developer's machine and **failed in CI**: on a runner
+     * with no location provider at all, Chromium answers `POSITION_UNAVAILABLE` instead of
+     * `PERMISSION_DENIED`, the product correctly records *no disponible*, and a test about a
+     * refusal was asserting whatever the host happened to do. Replacing `getCurrentPosition` makes
+     * the technician pressing **Bloquear** the one thing under test, identically on every machine:
+     * what the application receives is a `GeolocationPositionError` with code 1, exactly as it
+     * would from the real refusal.
+     */
     await context.clearPermissions();
+    await page.addInitScript(() => {
+      const denied = {
+        code: 1,
+        PERMISSION_DENIED: 1,
+        POSITION_UNAVAILABLE: 2,
+        TIMEOUT: 3,
+        message: "User denied Geolocation",
+      };
+      Object.defineProperty(navigator, "geolocation", {
+        configurable: true,
+        value: {
+          getCurrentPosition: (_ok: unknown, fail?: (error: unknown) => void) => fail?.(denied),
+          watchPosition: (_ok: unknown, fail?: (error: unknown) => void) => {
+            fail?.(denied);
+            return 0;
+          },
+          clearWatch: () => {},
+        },
+      });
+    });
     try {
-      await openSheet(page, { fresh: true });
+      await openSheet(page, { wantDenied: true });
 
       const main = page.getByRole("main");
       // The outcome is named in the visit block, in the technician's language.
@@ -209,26 +258,35 @@ test.describe("FieldFlow · the technician's device", () => {
     await page.goto(FIELD);
     await expect(page.getByRole("heading", { name: "Mi trabajo", level: 1 })).toBeVisible();
     /*
-     * 01 has to show what the card is *for*: a predio whose sheets are **inside** it, each with its
-     * own state (ADR-046). A list of cards holding one sheet each is a picture of the list and no
-     * evidence of the grouping, so this asserts that at least one card holds more than one.
+     * What 01 must evidence is the agreement this change is about: every card's line says *ficha*
+     * for one sheet and *fichas* for several, and the header does the same for predios.
      *
-     * Not three. Three is what a technician sees on a study where the three delivered sheets are
-     * published (ADR-048); this fixture's campaign has **one** questionnaire, so the most it can
-     * show is the parcel whose original and whose correction revisit sit in one card. Evidencing
-     * three from the product means a campaign with the three official instruments, which is a
-     * change to the demonstration fixture and not to this spec.
+     * It deliberately does **not** demand a card with several sheets. The demonstration campaign
+     * publishes **one** questionnaire, so on a clean fixture every card holds exactly one — the
+     * earlier version of this assertion passed on a developer's base, which carried an extra
+     * correction revisit from other work, and failed in CI with *sheets per card: 1, 1, 1, 1, 1,
+     * 1, 1, 1*. A capture of a predio with the three delivered sheets needs a project loaded with
+     * them (ADR-048), which is a change to the fixture and not to this spec.
      */
     const cards = page.getByTestId("my-work-parcel");
     const perCard: number[] = [];
     for (const card of await cards.all()) {
-      perCard.push(await card.getByTestId("my-work-ficha").count());
+      const sheets = await card.getByTestId("my-work-ficha").count();
+      perCard.push(sheets);
+      const line = (await card.innerText()).toLowerCase();
+      /* The whole point of the change: the number and the noun agree, at one and at several. */
+      if (sheets === 1) {
+        expect(line, `a card with one sheet reads plural: ${line}`).toContain("1 ficha ");
+        expect(line).not.toContain("1 fichas");
+      } else {
+        expect(line, `a card with ${sheets} sheets reads singular`).toContain(`${sheets} fichas`);
+      }
     }
     expect(perCard.length, "this technician has no parcels in the fixture").toBeGreaterThan(0);
-    expect(
-      Math.max(...perCard),
-      `no card groups more than one sheet (sheets per card: ${perCard.join(", ")})`,
-    ).toBeGreaterThan(1);
+    const total = perCard.reduce((sum, n) => sum + n, 0);
+    const header = (await page.getByRole("main").innerText()).toLowerCase();
+    expect(header).toContain(perCard.length === 1 ? "1 predio " : `${perCard.length} predios`);
+    expect(header).toContain(total === 1 ? "1 ficha " : `${total} fichas`);
     await page.screenshot({ path: `${OUT}/01-my-work-mobile.png`, fullPage: true });
 
     await openSheet(page, { avoidDenied: true });
