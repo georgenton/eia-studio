@@ -157,12 +157,96 @@ describe("layer provenance legend", () => {
     }
   });
 
+  it("a delivery that calls itself a draft is never captioned as official", () => {
+    // The defect this fixes, seen on a real environment: 170 provisional polygons delivered as
+    // PRELIMINARY_DRAFT were captioned «Catastro oficial · capa catastral oficial importada» on
+    // the map of every parcel, while the delivery panel two clicks away said *preliminary draft*.
+    const imported = facets({ regime: "HISTORICAL_OBSERVED", origin: "IMPORTED_DATASET" });
+    expect(deriveLayerLegend("parcels", imported, "PRELIMINARY_DRAFT")).toBe(
+      "PROVISIONAL_STUDY_PARCELS",
+    );
+    expect(deriveLayerLegend("alignment", imported, "PRELIMINARY_DRAFT")).toBe(
+      "PROVISIONAL_ALIGNMENT",
+    );
+  });
+
+  it("leaves a definitive delivery, and one that declared nothing, exactly as they were", () => {
+    // No existing row changes meaning: `null` is an import that stated no condition, and nothing
+    // is inferred for it.
+    const imported = facets({ regime: "HISTORICAL_OBSERVED", origin: "IMPORTED_DATASET" });
+    for (const condition of ["FINAL", null] as const) {
+      expect(deriveLayerLegend("parcels", imported, condition)).toBe("OFFICIAL_CADASTRE");
+      expect(deriveLayerLegend("alignment", imported, condition)).toBe(
+        "OFFICIAL_IMPORTED_ALIGNMENT",
+      );
+    }
+    expect(deriveLayerLegend("parcels", imported)).toBe("OFFICIAL_CADASTRE");
+  });
+
+  it("keeps the claims that are about us rather than about the package", () => {
+    // Simulated is simulated first: a demonstration layer delivered as a draft is still synthetic,
+    // and «provisional» would read as though somebody had surveyed it.
+    expect(
+      deriveLayerLegend("parcels", facets({ regime: "DEMO_SIMULATION" }), "PRELIMINARY_DRAFT"),
+    ).toBe("SYNTHETIC_PARCELS");
+    expect(
+      deriveLayerLegend(
+        "parcels",
+        facets({ regime: "LIVE_OPERATIONAL", origin: "FIELD_CAPTURE" }),
+        "PRELIMINARY_DRAFT",
+      ),
+    ).toBe("FIELD_CAPTURED");
+    // *We drew it* is a different and already honest claim.
+    expect(
+      deriveLayerLegend(
+        "alignment",
+        facets({
+          regime: "HISTORICAL_OBSERVED",
+          origin: "IMPORTED_DATASET",
+          transformations: ["RECONSTRUCTED"],
+        }),
+        "PRELIMINARY_DRAFT",
+      ),
+    ).toBe("RECONSTRUCTED_ALIGNMENT");
+  });
+
+  it("warns about provisionality before anonymisation, because that warning carries both", () => {
+    expect(
+      deriveLayerLegend(
+        "parcels",
+        facets({
+          regime: "HISTORICAL_OBSERVED",
+          origin: "IMPORTED_DATASET",
+          transformations: ["ANONYMIZED"],
+        }),
+        "PRELIMINARY_DRAFT",
+      ),
+    ).toBe("PROVISIONAL_STUDY_PARCELS");
+    expect(
+      deriveLayerLegend(
+        "parcels",
+        facets({
+          regime: "HISTORICAL_OBSERVED",
+          origin: "IMPORTED_DATASET",
+          transformations: ["ANONYMIZED"],
+        }),
+        "FINAL",
+      ),
+    ).toBe("IMPORTED_STUDY_LAYER");
+  });
+
+  it("an influence area is what the study drew whatever the package called itself", () => {
+    expect(deriveLayerLegend("influence_areas", facets(), "PRELIMINARY_DRAFT")).toBe(
+      "STUDY_DELIMITED_AREA",
+    );
+  });
+
   it("declares every legend the derivation can return", () => {
     // The words live in the message catalogue since Wave 2, and `i18n.test.ts` asserts that every
     // one of these keys has them in both languages. What stays here is the set itself: a legend the
     // derivation can return but nobody declared renders as an empty badge on a map that is required
     // to carry one (invariant 13).
-    expect(LAYER_PROVENANCE_LEGENDS).toHaveLength(8);
+    expect(LAYER_PROVENANCE_LEGENDS).toHaveLength(10);
   });
 });
 

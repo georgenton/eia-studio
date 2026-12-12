@@ -2284,6 +2284,8 @@ export const messages = {
       FIELD_CAPTURED: "Levantado en campo",
       IMPORTED_STUDY_LAYER: "Capa del estudio",
       STUDY_DELIMITED_AREA: "Área delimitada por el estudio",
+      PROVISIONAL_ALIGNMENT: "Eje provisional entregado",
+      PROVISIONAL_STUDY_PARCELS: "Predios provisionales del estudio",
     },
     layerLegendNote: {
       REAL_BASE_MAP: "hidrografía, poblados y localización general",
@@ -2294,6 +2296,8 @@ export const messages = {
       FIELD_CAPTURED: "geometría levantada en campo",
       IMPORTED_STUDY_LAYER: "levantamiento predial del estudio · no es catastro oficial",
       STUDY_DELIMITED_AREA: "área de influencia delimitada por el estudio",
+      PROVISIONAL_ALIGNMENT: "eje de una entrega preliminar · no es el eje oficial",
+      PROVISIONAL_STUDY_PARCELS: "entrega preliminar · no es catastro oficial",
     },
     sourceTypeNote: {
       REAL_AGGREGATE: "Cifra verificable del expediente, sin datos identificables.",

@@ -2247,6 +2247,8 @@ export const messages: Messages = {
       FIELD_CAPTURED: "Captured in the field",
       IMPORTED_STUDY_LAYER: "Study layer",
       STUDY_DELIMITED_AREA: "Area delimited by the study",
+      PROVISIONAL_ALIGNMENT: "Provisional delivered alignment",
+      PROVISIONAL_STUDY_PARCELS: "Provisional study parcels",
     },
     layerLegendNote: {
       REAL_BASE_MAP: "hydrography, settlements and general location",
@@ -2257,6 +2259,8 @@ export const messages: Messages = {
       FIELD_CAPTURED: "geometry surveyed in the field",
       IMPORTED_STUDY_LAYER: "the study's own parcel survey · not the official cadastre",
       STUDY_DELIMITED_AREA: "area of influence delimited by the study",
+      PROVISIONAL_ALIGNMENT: "alignment from a preliminary delivery · not the official alignment",
+      PROVISIONAL_STUDY_PARCELS: "preliminary delivery · not an official cadastre",
     },
     sourceTypeNote: {
       REAL_AGGREGATE: "A verifiable figure from the corpus, with no identifiable data.",

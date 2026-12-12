@@ -62,23 +62,48 @@ export const LAYER_PROVENANCE_LEGENDS = [
   "FIELD_CAPTURED",
   "IMPORTED_STUDY_LAYER",
   "STUDY_DELIMITED_AREA",
+  "PROVISIONAL_ALIGNMENT",
+  "PROVISIONAL_STUDY_PARCELS",
 ] as const;
 export type LayerProvenanceLegend = (typeof LAYER_PROVENANCE_LEGENDS)[number];
 
 export function deriveLayerLegend(
   kind: SpatialDatasetKind,
   facets: ProvenanceFacets,
+  /**
+   * What the delivery said about itself (ADR-045), when it said anything.
+   *
+   * It belongs here because the legend is the one place a reader meets the layer, and a delivery
+   * that calls itself a preliminary draft must not be captioned as a registry's cadastre or as the
+   * official axis. The delivery panel already states the condition; a map that contradicted it
+   * would be the more believed of the two, because it is where the polygons are. `null` is an
+   * import that declared nothing — older rows and the generator — and nothing is inferred for it.
+   */
+  deliveryCondition: "PRELIMINARY_DRAFT" | "FINAL" | null = null,
 ): LayerProvenanceLegend {
   const reconstructed = facets.transformations.includes("RECONSTRUCTED");
+  const provisional = deliveryCondition === "PRELIMINARY_DRAFT";
   // An influence area is a boundary the study drew, not a cadastral fact and not a field capture.
   // Labelling it `OFFICIAL_CADASTRE` because it was imported would claim a registry said so.
   if (kind === "influence_areas") return "STUDY_DELIMITED_AREA";
   if (kind === "alignment") {
+    // Reconstructed first: *we drew it* is a different and already honest claim, and it stays what
+    // it is whether or not the package it travelled in called itself a draft.
     if (reconstructed) return "RECONSTRUCTED_ALIGNMENT";
+    if (provisional) return "PROVISIONAL_ALIGNMENT";
     return facets.origin === "IMPORTED_DATASET" ? "OFFICIAL_IMPORTED_ALIGNMENT" : "REAL_BASE_MAP";
   }
   if (facets.regime === "DEMO_SIMULATION") return "SYNTHETIC_PARCELS";
   if (facets.origin === "FIELD_CAPTURE") return "FIELD_CAPTURED";
+  /*
+   * Provisional before anonymised, when a layer is both.
+   *
+   * Both statements are true of a consultancy's own stripped working survey delivered as a draft,
+   * and each legend carries one warning. *Provisional* carries both — it says the polygons are a
+   * preliminary delivery **and** that they are not an official cadastre — so it is the one that
+   * loses nothing by winning.
+   */
+  if (provisional) return "PROVISIONAL_STUDY_PARCELS";
   /*
    * Imported, but by whom and from what?
    *
