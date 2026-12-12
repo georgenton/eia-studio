@@ -195,10 +195,16 @@ describe("the native build identity", () => {
      * 10 December 2026: staging moves to **13** for the three sheets in one project (ADR-026 as
      * amended). The floor follows the committed number, and the artefact published that day is
      * read back with `tooling/scripts/verify-field-apk.mjs --expect-version-code 13`.
+     *
+     * 12 December 2026: staging moves to **17** and production to **5**. Staging's floor is 17
+     * rather than 16 because the 16 *was built* on EAS and never distributed — a floor that let it
+     * through again would let a second, different artefact carry a code EAS has already seen,
+     * which is the one thing this assertion exists to stop. Production's floor follows its
+     * committed number for the same reason. Demo does not move: it is not part of this delivery.
      */
-    expect(staging.android?.versionCode).toBeGreaterThanOrEqual(13);
+    expect(staging.android?.versionCode).toBeGreaterThanOrEqual(17);
     expect(demo.android?.versionCode).toBeGreaterThanOrEqual(4);
-    expect(production.android?.versionCode).toBeGreaterThanOrEqual(4);
+    expect(production.android?.versionCode).toBeGreaterThanOrEqual(5);
   });
 
   /* Three builds of one application, not three applications. Everything below is identical. */
