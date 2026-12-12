@@ -194,14 +194,156 @@ export function readLinkState(
 }
 
 /* ------------------------------------------------------------------------------------------------
+ * Where a capture stands, on three axes that must not be collapsed into one
+ * --------------------------------------------------------------------------------------------- */
+
+/**
+ * **Three questions, three answers.** Whether the interview is finished, whether the server has it,
+ * and whether anybody knows where it belongs are independent facts, and a single status field would
+ * have to answer all three with one word — which is how *«Enviada»* comes to mean "the phone wrote
+ * it down".
+ *
+ * - `interview`: has the technician finished asking? (`DRAFT` | `SUBMITTED`)
+ * - `sync`: does the server have it? (`HELD_ON_DEVICE` | `BACKED_UP`)
+ * - `territorial`: does anybody know where it belongs? (`readLinkState`)
+ *
+ * The photographs are counted separately and never folded into any of the three, because a capture
+ * whose answers arrived and whose three photographs did not is **not** backed up in the sense a
+ * technician means when they ask whether they can go home.
+ */
+export const looseCaptureSyncStates = ["HELD_ON_DEVICE", "BACKED_UP"] as const;
+export type LooseCaptureSyncState = (typeof looseCaptureSyncStates)[number];
+
+export const looseCaptureInterviewStates = ["DRAFT", "SUBMITTED"] as const;
+export type LooseCaptureInterviewState = (typeof looseCaptureInterviewStates)[number];
+
+/**
+ * The one line a card shows, derived from the three axes and never stored.
+ *
+ * `AWAITING_CARTOGRAPHY` is the state this whole feature exists for: the interview is safe on the
+ * server, nobody has had to retype it, and what is missing is a territorial decision somebody else
+ * takes. It is not an error and not a failure to sync.
+ */
+export const looseCaptureHeadlines = [
+  "HELD_ON_DEVICE",
+  "BACKED_UP",
+  "AWAITING_CARTOGRAPHY",
+  "SUBMITTED",
+] as const;
+export type LooseCaptureHeadline = (typeof looseCaptureHeadlines)[number];
+
+export interface LooseCaptureStanding {
+  readonly interview: LooseCaptureInterviewState;
+  readonly sync: LooseCaptureSyncState;
+  readonly territorial: LooseCaptureLinkState;
+  /** Photographs this capture holds that the server has not acknowledged. Never inferred. */
+  readonly photosPending: number;
+  readonly headline: LooseCaptureHeadline;
+}
+
+/**
+ * Read all three, and the headline, from facts somebody can point at.
+ *
+ * `serverAcknowledged` is **the server's own answer about this capture** — a receipt, or the row
+ * coming back in a pack — never the device's belief that it sent something and never a transport's
+ * 200. ADR-032 made the same distinction for a photograph, and for the same reason: *«Respaldado en
+ * servidor»* is the sentence a technician trusts when they decide it is safe to stop worrying, so
+ * it is the one sentence this product must never say on a guess.
+ */
+export function readLooseCaptureStanding(input: {
+  readonly serverAcknowledged: boolean;
+  readonly submitted: boolean;
+  readonly linkState: LooseCaptureLinkState;
+  readonly photosPending: number;
+}): LooseCaptureStanding {
+  const interview: LooseCaptureInterviewState = input.submitted ? "SUBMITTED" : "DRAFT";
+  const sync: LooseCaptureSyncState = input.serverAcknowledged ? "BACKED_UP" : "HELD_ON_DEVICE";
+  const headline: LooseCaptureHeadline = !input.serverAcknowledged
+    ? // Submitted on the device and not yet acknowledged is *still* only on the phone. Saying
+      // «Enviada» here is the claim that loses a day of field work when it turns out to be false.
+      "HELD_ON_DEVICE"
+    : input.submitted
+      ? "SUBMITTED"
+      : input.linkState === "UNLINKED"
+        ? "AWAITING_CARTOGRAPHY"
+        : "BACKED_UP";
+  return {
+    interview,
+    sync,
+    territorial: input.linkState,
+    photosPending: Math.max(0, Math.trunc(input.photosPending)),
+    headline,
+  };
+}
+
+/* ------------------------------------------------------------------------------------------------
  * The rules
  * --------------------------------------------------------------------------------------------- */
 
 export type LooseLinkRefusal =
-  | "capture_not_submitted"
+  | "another_technicians_capture"
   | "parcel_of_another_project"
   | "superseded_link_not_found"
   | "superseded_link_already_superseded";
+
+/**
+ * Whose capture this is, which is the only thing that decides who may place it.
+ *
+ * ## The refusal this replaces
+ *
+ * Until now a capture could be placed only once it had been **submitted**, on the reasoning that
+ * deciding where an unfinished interview belongs would settle a destination for answers nobody had
+ * finished giving. That protected the wrong thing and created a circle nobody could leave:
+ *
+ * > the technician interviews a household whose parcel is not in the cartography → the sheet cannot
+ * > be submitted, because the number it asks for does not exist yet → so it cannot be placed → so
+ * > cartography never sees it → so the number never arrives.
+ *
+ * The premise was also false. **Placing is not delivering** — a link creates no visit, sends no
+ * answer, consumes no assignment and evidences no coverage — so a destination recorded while the
+ * interview is still open settles nothing about the answers. What a placement must not be is a
+ * decision somebody takes about *another person's* unfinished work, and that is what this function
+ * guards: it is yours, or you hold the grant that lets you decide about other people's field work.
+ *
+ * Nothing here lets anybody **edit** somebody else's draft: the answers stay the author's, by the
+ * row-level policy on the capture itself (migration 0066) and by the use-cases.
+ */
+function mayPlaceCapture(input: {
+  readonly capture: { readonly capturedByUserId: string };
+  readonly actor: { readonly userId: string; readonly mayDecideForOthers: boolean };
+}): boolean {
+  return input.actor.mayDecideForOthers || input.actor.userId === input.capture.capturedByUserId;
+}
+
+export type LooseLinkWithdrawalRefusal = "another_technicians_capture" | "no_live_link_to_withdraw";
+
+/**
+ * Whether a placement may be **withdrawn**, leaving the capture where it started: unplaced.
+ *
+ * A technician who attaches a folio to the wrong destination at an assembly needs to be able to
+ * say so, and the order of events — attach, notice, detach — is the record, not an embarrassment to
+ * be erased. So a withdrawal is another row that supersedes the live link and is **not itself
+ * primary**: the link it corrects stops being live, no new destination takes its place, and the
+ * capture reads `UNLINKED` again with both rows, both reasons and both authors intact.
+ *
+ * It needs no schema change, which is worth stating because it was checked rather than assumed:
+ * `field_loose_capture_one_primary_idx` only constrains primary rows that supersede nothing, the
+ * kind CHECK is satisfied by repeating the destination being withdrawn, and `live` is already
+ * computed as *primary and not superseded*.
+ */
+export function assertLooseLinkWithdrawalAllowed(input: {
+  readonly capture: { readonly capturedByUserId: string };
+  readonly actor: { readonly userId: string; readonly mayDecideForOthers: boolean };
+  readonly liveLink: { readonly exists: boolean };
+}): { readonly ok: true } | { readonly ok: false; readonly refusal: LooseLinkWithdrawalRefusal } {
+  if (!mayPlaceCapture(input)) {
+    return { ok: false, refusal: "another_technicians_capture" };
+  }
+  if (!input.liveLink.exists) {
+    return { ok: false, refusal: "no_live_link_to_withdraw" };
+  }
+  return { ok: true };
+}
 
 /**
  * Whether a destination may be recorded, and the refusal if not.
@@ -217,15 +359,14 @@ export type LooseLinkRefusal =
  * would otherwise slip past.
  */
 export function assertLooseLinkAllowed(input: {
-  readonly capture: { readonly submitted: boolean };
+  readonly capture: { readonly capturedByUserId: string };
+  readonly actor: { readonly userId: string; readonly mayDecideForOthers: boolean };
   readonly parcel?: { readonly projectId: string };
   readonly captureProjectId: string;
   readonly supersedes?: { readonly exists: boolean; readonly alreadySuperseded: boolean };
 }): { readonly ok: true } | { readonly ok: false; readonly refusal: LooseLinkRefusal } {
-  // Deciding where an unfinished interview belongs would settle a destination for answers nobody
-  // has finished giving. The draft stays the technician's until they submit it.
-  if (!input.capture.submitted) {
-    return { ok: false, refusal: "capture_not_submitted" };
+  if (!mayPlaceCapture(input)) {
+    return { ok: false, refusal: "another_technicians_capture" };
   }
   if (input.parcel && input.parcel.projectId !== input.captureProjectId) {
     return { ok: false, refusal: "parcel_of_another_project" };

@@ -112,7 +112,7 @@ export function LooseCaptureDetailSurface({
             <p className={styles.note}>{t("field.looseCaptures.communityOnlyNotice")}</p>
           ) : null}
           {submitted ? null : (
-            <p className={styles.note}>{t("field.looseCaptures.notSubmittedNotice")}</p>
+            <p className={styles.note}>{t("field.looseCaptures.draftPlaceableNotice")}</p>
           )}
         </PanelBody>
       </Panel>

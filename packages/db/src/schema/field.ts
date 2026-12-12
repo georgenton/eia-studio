@@ -1008,6 +1008,13 @@ export const syncCommandType = app.enum("field_sync_command_type", [
   "loose.upsert_draft",
   "loose.submit",
   "loose.media.declare",
+  /*
+   * Migration 0072. The technician places their own interview, and undoes a placement they got
+   * wrong. Two values for the same reason as the four above: a receipt answers *what did this
+   * device do?*, and «dijo a dónde pertenece» and «deshizo lo que dijo» are different answers.
+   */
+  "loose.link",
+  "loose.link.withdraw",
 ]);
 
 export const syncCommandOutcome = app.enum("field_sync_outcome", [

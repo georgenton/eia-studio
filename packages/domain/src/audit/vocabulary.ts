@@ -116,6 +116,9 @@ export const AUDIT_ACTIONS = [
   "field.loose_capture.opened",
   "field.loose_capture.submitted",
   "field.loose_capture.linked",
+  // And undone: a placement withdrawn, which leaves the folio unplaced again with both decisions
+  // and both authors in the history. The row names which link it undid and nothing about why.
+  "field.loose_capture.link_withdrawn",
   /*
    * Somebody was handed one photograph of a visit (ADR-034). A presigned GET over an object
    * that may show a house, a vehicle or a face is exactly the issuance SECURITY.md §9 requires

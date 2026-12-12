@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   assertLooseLinkAllowed,
+  assertLooseLinkWithdrawalAllowed,
   deriveFolio,
   FOLIO_PREFIX,
   isFolio,
@@ -9,6 +10,7 @@ import {
   looseCaptureLinkRequestSchema,
   mayCaptureLoosely,
   readLinkState,
+  readLooseCaptureStanding,
 } from "../src/field/loose-capture";
 
 describe("the folio", () => {
@@ -150,16 +152,65 @@ describe("where it turned out to belong", () => {
 });
 
 describe("the rules", () => {
-  const submitted = { capture: { submitted: true }, captureProjectId: "p1" };
+  const author = "11111111-1111-7111-8111-111111111111";
+  const otherTechnician = "22222222-2222-7222-8222-222222222222";
+  const coordination = "33333333-3333-7333-8333-333333333333";
+  const submitted = {
+    capture: { capturedByUserId: author },
+    actor: { userId: coordination, mayDecideForOthers: true },
+    captureProjectId: "p1",
+  };
 
-  it("allows a destination once the interview is finished", () => {
+  it("allows coordination to place an interview that arrived", () => {
     expect(assertLooseLinkAllowed(submitted)).toEqual({ ok: true });
   });
 
-  it("refuses to settle a destination for answers nobody has finished giving", () => {
+  /**
+   * The circle this closes: an interview whose parcel is not in the cartography cannot be
+   * submitted, so under the old rule it could never be placed, so cartography never saw it, so the
+   * number never arrived. Placing is not delivering — no visit, no answer sent, no assignment
+   * consumed, no coverage — so a destination recorded while the interview is open settles nothing
+   * about the answers.
+   */
+  it("lets the author place their own unfinished interview", () => {
     expect(
-      assertLooseLinkAllowed({ capture: { submitted: false }, captureProjectId: "p1" }),
-    ).toEqual({ ok: false, refusal: "capture_not_submitted" });
+      assertLooseLinkAllowed({
+        capture: { capturedByUserId: author },
+        actor: { userId: author, mayDecideForOthers: false },
+        captureProjectId: "p1",
+      }),
+    ).toEqual({ ok: true });
+  });
+
+  it("refuses another technician, who may decide nothing about this work", () => {
+    expect(
+      assertLooseLinkAllowed({
+        capture: { capturedByUserId: author },
+        actor: { userId: otherTechnician, mayDecideForOthers: false },
+        captureProjectId: "p1",
+      }),
+    ).toEqual({ ok: false, refusal: "another_technicians_capture" });
+  });
+
+  it("withdraws a placement, and refuses to withdraw what was never placed", () => {
+    const mine = {
+      capture: { capturedByUserId: author },
+      actor: { userId: author, mayDecideForOthers: false },
+    };
+    expect(assertLooseLinkWithdrawalAllowed({ ...mine, liveLink: { exists: true } })).toEqual({
+      ok: true,
+    });
+    expect(assertLooseLinkWithdrawalAllowed({ ...mine, liveLink: { exists: false } })).toEqual({
+      ok: false,
+      refusal: "no_live_link_to_withdraw",
+    });
+    expect(
+      assertLooseLinkWithdrawalAllowed({
+        capture: { capturedByUserId: author },
+        actor: { userId: otherTechnician, mayDecideForOthers: false },
+        liveLink: { exists: true },
+      }),
+    ).toEqual({ ok: false, refusal: "another_technicians_capture" });
   });
 
   it("refuses a parcel of another project", () => {
@@ -211,5 +262,54 @@ describe("the rules", () => {
   it("requires neither campaign, assignment, parcel, visit nor geometry", () => {
     expect(Object.keys({ surveyVersion: { status: "PUBLISHED" } })).toEqual(["surveyVersion"]);
     expect(mayCaptureLoosely({ surveyVersion: { status: "PUBLISHED" } })).toBe(true);
+  });
+});
+
+describe("three axes, and the line a card shows", () => {
+  const standing = (
+    over: Partial<Parameters<typeof readLooseCaptureStanding>[0]> = {},
+  ): ReturnType<typeof readLooseCaptureStanding> =>
+    readLooseCaptureStanding({
+      serverAcknowledged: true,
+      submitted: false,
+      linkState: "UNLINKED",
+      photosPending: 0,
+      ...over,
+    });
+
+  it("never says «backed up» on the device's own belief", () => {
+    // The sentence a technician trusts when they decide it is safe to stop worrying.
+    const held = standing({
+      serverAcknowledged: false,
+      submitted: true,
+      linkState: "LINKED_TO_PARCEL",
+    });
+    expect(held.sync).toBe("HELD_ON_DEVICE");
+    expect(held.headline).toBe("HELD_ON_DEVICE");
+    // And the interview axis still says what the technician did, which is a separate fact.
+    expect(held.interview).toBe("SUBMITTED");
+  });
+
+  it("distinguishes waiting for cartography from being unfinished", () => {
+    const waiting = standing();
+    expect(waiting.headline).toBe("AWAITING_CARTOGRAPHY");
+    expect(waiting.interview).toBe("DRAFT");
+    expect(waiting.territorial).toBe("UNLINKED");
+    const placed = standing({ linkState: "LINKED_TO_PARCEL" });
+    expect(placed.headline).toBe("BACKED_UP");
+    const road = standing({ linkState: "LINKED_TO_ROAD" });
+    expect(road.headline).toBe("BACKED_UP");
+  });
+
+  it("says «sent» only for an interview the server has and the technician finished", () => {
+    expect(standing({ submitted: true, linkState: "LINKED_TO_PARCEL" }).headline).toBe("SUBMITTED");
+    expect(standing({ submitted: true }).headline).toBe("SUBMITTED");
+  });
+
+  it("counts the photographs apart, because answers arriving is not photographs arriving", () => {
+    const withPhotos = standing({ linkState: "LINKED_TO_PARCEL", photosPending: 3 });
+    expect(withPhotos.headline).toBe("BACKED_UP");
+    expect(withPhotos.photosPending).toBe(3);
+    expect(standing({ photosPending: -2 }).photosPending).toBe(0);
   });
 });

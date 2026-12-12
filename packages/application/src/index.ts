@@ -243,6 +243,8 @@ export {
   listLooseCaptures,
   listLooseLinkChoices,
   loadLooseCaptureDetail,
+  withdrawLooseCaptureLink,
+  withdrawLooseCaptureLinkInputSchema,
 } from "./field/loose-capture-links";
 export type {
   LinkLooseCaptureInput,
@@ -254,6 +256,9 @@ export type {
   LooseLinkEntry,
   LooseLinkOutcome,
   LooseLinkRefusalCode,
+  LooseLinkWithdrawalCode,
+  LooseLinkWithdrawalOutcome,
+  WithdrawLooseCaptureLinkInput,
 } from "./field/loose-capture-links";
 export { readsAllFieldResponses, withFieldContext } from "./field/context";
 /* Own-capture authorization: granting, revoking, reading and resolving one (ADR-043). */

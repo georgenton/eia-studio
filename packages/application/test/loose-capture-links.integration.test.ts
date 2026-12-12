@@ -19,16 +19,23 @@ import { beforeAll, describe, expect, inject, it } from "vitest";
 import type { ProjectRole, SessionUser } from "@eia/domain";
 
 import {
+  FIELD_PACK_SCHEMA_VERSION,
+  FIELD_SYNC_PROTOCOL_VERSION_V4,
+} from "@eia/field-sync-contract";
+
+import {
   buildRequestContext,
   createLooseCapture,
   createS3Storage,
   createUploadIntent,
   finalizeUpload,
   linkLooseCapture,
+  withdrawLooseCaptureLink,
   listLooseCaptures,
   listLooseLinkChoices,
   loadLooseCaptureDetail,
   loadParcelMedia,
+  processWorkSyncCommands,
   submitLooseSurvey,
 } from "../src/index";
 /*
@@ -64,6 +71,8 @@ const db = getTestDatabase();
 let w: TwoTenantWorld;
 let surveyVersionId: string;
 let technician: Person;
+/** A second technician, to assert that one's own capture is the whole of one's reach. */
+let secondTechnician: Person;
 let coordinator: Person;
 let reviewer: Person;
 let parcelX: string;
@@ -259,6 +268,7 @@ beforeAll(async () => {
   });
 
   technician = await member("tecnico-vinculos", "FIELD_TECHNICIAN");
+  secondTechnician = await member("tecnico-ajeno-vinculos", "FIELD_TECHNICIAN");
   coordinator = await member("coordinacion-vinculos", "COORDINATOR");
   reviewer = await member("revision-vinculos", "REVIEWER");
 
@@ -618,26 +628,140 @@ describe("the photographs of an interview", () => {
   });
 });
 
-describe("the controls", () => {
-  it("refuses to place an interview nobody has submitted", async () => {
-    const ctx = await contextFor(coordinator);
+/**
+ * The circle this closes, and why the draft refusal had to go.
+ *
+ * An interview whose parcel is not in the cartography cannot be submitted — the sheet asks for a
+ * number that does not exist yet — so under the old rule it could never be placed, so cartography
+ * never saw it, so the number never arrived. Placing is not delivering: no visit, no answer sent,
+ * no assignment consumed, no coverage. What stays protected is **whose work it is**.
+ */
+describe("a draft can be placed, and by whom", () => {
+  it("lets the technician place their own unfinished interview, without submitting it", async () => {
+    const ctx = await contextFor(technician);
     const outcome = await linkLooseCapture(db.runtime, ctx, {
       captureId: DRAFT_CAPTURE,
       link: {
         linkKind: "ROAD",
         roadLabel,
         isPrimary: true,
-        reason: "Todavía es un borrador del técnico.",
+        reason: "La asamblea fue sobre esta vía; el predio todavía no está en la cartografía.",
       },
     });
-    expect(outcome).toEqual({ ok: false, refusal: "capture_not_submitted" });
-    const written = await count(
-      "app.field_loose_capture_link",
-      sql`loose_capture_id = ${DRAFT_CAPTURE}`,
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    expect(outcome.linkState).toBe("LINKED_TO_ROAD");
+
+    /*
+     * And nothing was delivered by placing it. This folio was opened and never answered, so it has
+     * no `survey_instance` row at all; what matters is that there is no **submitted** one, and that
+     * no visit came into existence.
+     */
+    const status = await db.migrator.execute<{ status: string }>(
+      sql`select status::text as status from app.survey_instance
+           where tenant_id = ${w.tenantA.id} and loose_capture_id = ${DRAFT_CAPTURE}`,
     );
-    expect(written).toBe(0);
+    expect(status.rows[0]?.status ?? "(sin entrevista)").not.toBe("SUBMITTED");
+    const visits = await count("app.field_visit", sql`true`);
+    expect(visits).toBe(0);
   });
 
+  it("withdraws that placement and leaves the folio unplaced, with both decisions kept", async () => {
+    const ctx = await contextFor(technician);
+    const live = await db.migrator.execute<{ id: string }>(
+      sql`select l.id from app.field_loose_capture_link l
+           where l.tenant_id = ${w.tenantA.id} and l.loose_capture_id = ${DRAFT_CAPTURE}
+             and l.is_primary
+             and not exists (select 1 from app.field_loose_capture_link s
+                              where s.tenant_id = l.tenant_id and s.supersedes_link_id = l.id)`,
+    );
+    const liveId = live.rows[0]?.id ?? "";
+    expect(liveId).not.toBe("");
+
+    const outcome = await withdrawLooseCaptureLink(db.runtime, ctx, {
+      captureId: DRAFT_CAPTURE,
+      linkId: liveId,
+      reason: "Me equivoqué de vía al vincularlo en la asamblea.",
+    });
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    expect(outcome.linkState).toBe("UNLINKED");
+    expect(outcome.withdrawnLinkId).toBe(liveId);
+
+    // Two rows, nothing rewritten, and the withdrawal says which decision it undid.
+    const rows = await db.migrator.execute<{
+      id: string;
+      is_primary: boolean;
+      supersedes_link_id: string | null;
+      reason: string;
+    }>(
+      sql`select id, is_primary, supersedes_link_id, reason
+            from app.field_loose_capture_link
+           where tenant_id = ${w.tenantA.id} and loose_capture_id = ${DRAFT_CAPTURE}
+           order by linked_at`,
+    );
+    expect(rows.rows.length).toBe(2);
+    expect(rows.rows[0]?.reason).toMatch(/La asamblea fue sobre esta vía/);
+    expect(rows.rows[1]?.is_primary).toBe(false);
+    expect(rows.rows[1]?.supersedes_link_id).toBe(liveId);
+
+    // Audited as its own act, with the folio and the link it undid, and no reason.
+    const audited = await db.migrator.execute<{ details: Record<string, unknown> }>(
+      sql`select details from audit.log
+           where tenant_id = ${w.tenantA.id}
+             and action = 'field.loose_capture.link_withdrawn'
+           order by occurred_at desc limit 1`,
+    );
+    const details = audited.rows[0]?.details ?? {};
+    expect(details["withdrew"]).toBe(liveId);
+    expect(JSON.stringify(details)).not.toMatch(/equivoqué/);
+  });
+
+  it("refuses to withdraw a placement that is no longer the live one", async () => {
+    const ctx = await contextFor(coordinator);
+    const outcome = await withdrawLooseCaptureLink(db.runtime, ctx, {
+      captureId: DRAFT_CAPTURE,
+      linkId: "018f5d3b-7c2e-7f44-9d15-6b7c8d9e0fff",
+      reason: "Una pantalla que ya cambió.",
+    });
+    expect(outcome).toEqual({ ok: false, refusal: "no_live_link_to_withdraw" });
+  });
+
+  /**
+   * A second technician holds `field.capture` and no coordination grant, so the folio is not theirs
+   * to place. **Two layers refuse it, and the outer one is the row-level policy**: the capture is
+   * simply not visible to them (`captured_by_user_id = current_user_id() OR
+   * can_read_field_responses()`), so the use-case cannot find it and answers *not found* rather
+   * than confirming that a folio with that identifier exists — the same non-enumeration rule the
+   * workspace routes follow (ADR-016).
+   *
+   * The domain's `another_technicians_capture` sits behind that, for a read model written one day
+   * without the predicate; it is asserted directly in `packages/domain/test/loose-capture.test.ts`.
+   */
+  it("hides another technician's folio rather than discussing it", async () => {
+    const ctx = await contextFor(secondTechnician);
+    await expect(
+      linkLooseCapture(db.runtime, ctx, {
+        captureId: DRAFT_CAPTURE,
+        link: {
+          linkKind: "ROAD",
+          roadLabel,
+          isPrimary: true,
+          reason: "Un folio que no es mío.",
+        },
+      }),
+    ).rejects.toThrow(/not found/i);
+    await expect(
+      withdrawLooseCaptureLink(db.runtime, ctx, {
+        captureId: DRAFT_CAPTURE,
+        linkId: "018f5d3b-7c2e-7f44-9d15-6b7c8d9e0fff",
+        reason: "Tampoco puedo deshacer lo que no veo.",
+      }),
+    ).rejects.toThrow(/not found/i);
+  });
+});
+
+describe("the controls", () => {
   it("refuses a parcel of another project of the same organisation", async () => {
     const ctx = await contextFor(coordinator);
     const outcome = await linkLooseCapture(db.runtime, ctx, {
@@ -657,13 +781,26 @@ describe("the controls", () => {
    * inbox is not a filtered view for them — it is closed. Including for the interview they
    * themselves captured: *how many of the project's interviews are unplaced* is a coordination
    * question, and answering it from their own row would answer it partially and misleadingly.
+   *
+   * What **is** theirs is placing their own folio, which is the separate `field.capture` door and
+   * is covered above. Reading the project's queue and saying where one's own interview belongs are
+   * two different acts, and this test is the first one staying shut.
    */
-  it("shows a technician nothing, not even their own capture's inbox", async () => {
+  it("keeps the project's inbox closed to a technician, including their own capture", async () => {
     const ctx = await contextFor(technician);
     await expect(listLooseCaptures(db.runtime, ctx)).rejects.toThrow(/permission denied/i);
     await expect(loadLooseCaptureDetail(db.runtime, ctx, ROAD_CAPTURE)).rejects.toThrow(
       /permission denied/i,
     );
+  });
+
+  /**
+   * And a role that does no field work at all reaches neither act. A REVIEWER holds
+   * `field.responses.read` — they may read an interview — and neither `field.corrections.request`
+   * nor `field.capture`, so placing one is denied before a row is read.
+   */
+  it("denies placing to somebody who neither coordinates nor captures", async () => {
+    const ctx = await contextFor(reviewer);
     await expect(
       linkLooseCapture(db.runtime, ctx, {
         captureId: ROAD_CAPTURE,
@@ -671,7 +808,7 @@ describe("the controls", () => {
           linkKind: "ROAD",
           roadLabel,
           isPrimary: true,
-          reason: "Un técnico no decide el destino de su propia entrevista.",
+          reason: "Revisar no es decidir dónde se levantó una entrevista.",
         },
       }),
     ).rejects.toThrow(/permission denied/i);
@@ -745,5 +882,92 @@ describe("the controls", () => {
         },
       }),
     ).rejects.toThrow(/payload rejected/i);
+  });
+});
+
+/**
+ * The same two acts, arriving from a phone (migration 0072).
+ *
+ * Two literals on an existing protocol rather than a new version: a v3 device never sends them,
+ * `commandResultSchema` gained no field, and the installed APK keeps parsing every answer it gets
+ * (`protocol.ts`, `COMMAND_TYPES`). What the device needs back is the **link identifier**, because
+ * the server mints it and a phone cannot withdraw a placement it cannot name.
+ */
+describe("the same placement, arriving from a device", () => {
+  const envelope = (type: string, payload: Record<string, unknown>) => ({
+    commandId: randomUUID(),
+    protocolVersion: FIELD_SYNC_PROTOCOL_VERSION_V4,
+    deviceRevision: 1,
+    occurredAt: new Date().toISOString(),
+    appVersion: "0.1.0",
+    packSchemaVersion: FIELD_PACK_SCHEMA_VERSION,
+    type,
+    payload,
+  });
+
+  it("places and withdraws over the sync route, and hands the link id back", async () => {
+    const ctx = await contextFor(technician);
+    const placed = await processWorkSyncCommands(db.runtime, ctx, [
+      envelope("loose.link", {
+        captureId: DRAFT_CAPTURE,
+        linkKind: "ROAD",
+        parcelId: null,
+        roadLabel,
+        reason: "Vinculada desde el teléfono en la asamblea.",
+      }) as never,
+    ]);
+    expect(placed.results[0]?.outcome).toBe("applied");
+    const linkId = placed.results[0]?.message ?? "";
+    expect(linkId).toMatch(/^[0-9a-f-]{36}$/);
+
+    const withdrawn = await processWorkSyncCommands(db.runtime, ctx, [
+      envelope("loose.link.withdraw", {
+        captureId: DRAFT_CAPTURE,
+        linkId,
+        reason: "Era la vía de al lado.",
+      }) as never,
+    ]);
+    expect(withdrawn.results[0]?.outcome).toBe("applied");
+
+    const detail = await loadLooseCaptureDetail(
+      db.runtime,
+      await contextFor(coordinator),
+      DRAFT_CAPTURE,
+    );
+    expect(detail.capture.linkState).toBe("UNLINKED");
+
+    // Both acts left a receipt, told apart by their own command type.
+    const receipts = await db.migrator.execute<{ command_type: string }>(
+      sql`select command_type::text as command_type from app.field_sync_receipt
+           where tenant_id = ${w.tenantA.id} and entity_id = ${DRAFT_CAPTURE}
+             and command_type::text like 'loose.link%'
+           order by command_type`,
+    );
+    expect(receipts.rows.map((row) => row.command_type)).toEqual([
+      "loose.link",
+      "loose.link.withdraw",
+    ]);
+  });
+
+  it("answers a refusal as a rejection the device can read, without writing a row", async () => {
+    const ctx = await contextFor(technician);
+    const before = await count(
+      "app.field_loose_capture_link",
+      sql`loose_capture_id = ${DRAFT_CAPTURE}`,
+    );
+    const response = await processWorkSyncCommands(db.runtime, ctx, [
+      envelope("loose.link.withdraw", {
+        captureId: DRAFT_CAPTURE,
+        linkId: "018f5d3b-7c2e-7f44-9d15-6b7c8d9e0fff",
+        reason: "Ya no hay nada vigente que deshacer.",
+      }) as never,
+    ]);
+    expect(response.results[0]).toMatchObject({
+      outcome: "rejected",
+      message: "no_live_link_to_withdraw",
+    });
+    expect(
+      await count("app.field_loose_capture_link", sql`loose_capture_id = ${DRAFT_CAPTURE}`),
+    ).toBe(before);
   });
 });

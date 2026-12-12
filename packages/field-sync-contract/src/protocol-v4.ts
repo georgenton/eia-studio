@@ -660,6 +660,43 @@ const looseMediaDeclarePayload = z
   })
   .strict();
 
+/**
+ * Where a loose capture belongs, placed by the technician who held it.
+ *
+ * This is the command that closes the circle: an interview whose parcel is not in the cartography
+ * cannot be submitted, so if only coordination could place it, cartography would never learn the
+ * parcel existed and somebody would have to go back and ask the household again. Placing is not
+ * delivering — no visit, no answer sent, no assignment consumed, no coverage — so it is safe to do
+ * from a draft, and the server says so rather than this schema.
+ *
+ * **No coordinate.** There is nowhere here for a position, which is how *GPS may suggest, never
+ * decide* is enforced on the wire as well as in the use-case. The road is a label and the parcel is
+ * an identifier the technician chose from their own Field Pack.
+ *
+ * `isPrimary` is **not** on the wire: a technician placing their own interview is stating where it
+ * belongs, not adding a secondary reference, and the server records it as the destination. The link
+ * identifier comes back in the result's `message`, so a device can later withdraw the placement it
+ * made without having to guess an identifier the server minted.
+ */
+const looseLinkPayload = z
+  .object({
+    captureId: uuid,
+    linkKind: z.enum(["ROAD", "PARCEL"]),
+    parcelId: uuid.nullable(),
+    roadLabel: z.string().min(1).max(160).nullable(),
+    reason: z.string().min(4).max(500),
+  })
+  .strict();
+
+/** Undoing a placement the device made. Names the link, so an obsolete screen cannot undo a newer decision. */
+const looseLinkWithdrawPayload = z
+  .object({
+    captureId: uuid,
+    linkId: uuid,
+    reason: z.string().min(4).max(500),
+  })
+  .strict();
+
 export const looseOpenCommandSchema = z
   .object({ ...v4Envelope, type: z.literal("loose.open"), payload: looseOpenPayload })
   .strict();
@@ -676,12 +713,31 @@ export const looseMediaCommandSchema = z
     payload: looseMediaDeclarePayload,
   })
   .strict();
+export const looseLinkCommandSchema = z
+  .object({ ...v4Envelope, type: z.literal("loose.link"), payload: looseLinkPayload })
+  .strict();
+export const looseLinkWithdrawCommandSchema = z
+  .object({
+    ...v4Envelope,
+    type: z.literal("loose.link.withdraw"),
+    payload: looseLinkWithdrawPayload,
+  })
+  .strict();
 
-/** The four together, for a route that accepts any of them. */
+/**
+ * The six together, for a route that accepts any of them.
+ *
+ * The last two were added **without** bumping `FIELD_SYNC_PROTOCOL_VERSION`, for the reason stated
+ * at `COMMAND_TYPES` in `protocol.ts`: a new discriminant changes no existing command's meaning, an
+ * older device never sends it, and `commandResultSchema` gained no field — which is the thing that
+ * would actually break an older device's `.strict()` parse.
+ */
 export const looseCaptureCommandSchema = z.discriminatedUnion("type", [
   looseOpenCommandSchema,
   looseDraftCommandSchema,
   looseSubmitCommandSchema,
   looseMediaCommandSchema,
+  looseLinkCommandSchema,
+  looseLinkWithdrawCommandSchema,
 ]);
 export type LooseCaptureCommand = z.infer<typeof looseCaptureCommandSchema>;

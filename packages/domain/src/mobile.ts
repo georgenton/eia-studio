@@ -143,8 +143,22 @@ export {
   FOLIO_PREFIX,
   isFolio,
   looseCaptureContextSchema,
+  looseCaptureHeadlines,
+  looseCaptureInterviewStates,
+  looseCaptureLinkStates,
   looseCaptureRegimes,
+  looseCaptureSyncStates,
+  readLinkState,
+  readLooseCaptureStanding,
 } from "./field/loose-capture";
-export type { LooseCaptureContext, LooseCaptureRegime } from "./field/loose-capture";
+export type {
+  LooseCaptureContext,
+  LooseCaptureHeadline,
+  LooseCaptureInterviewState,
+  LooseCaptureLinkState,
+  LooseCaptureRegime,
+  LooseCaptureStanding,
+  LooseCaptureSyncState,
+} from "./field/loose-capture";
 
 export { InvalidInput } from "./core/errors";

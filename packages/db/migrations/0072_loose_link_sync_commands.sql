@@ -1,0 +1,22 @@
+-- Two sync commands: the technician places their own interview, and undoes a placement.
+--
+-- Block 4 of the December order asks for a draft that can be saved, backed up, synchronised,
+-- associated and sent for review **without a definitive submission and without an official
+-- number**. The association is the half that had no door: `assertLooseLinkAllowed` refused any
+-- capture that was not submitted, and an interview whose parcel is missing from the cartography
+-- cannot be submitted — so cartography never learned the parcel existed and somebody would have
+-- had to interview the household again. Placing is not delivering: no visit, no answer sent, no
+-- assignment consumed, no coverage.
+--
+-- **No table, no column, no policy.** The destination is still `app.field_loose_capture_link` from
+-- migration 0066, append-only by grant and by trigger, and a withdrawal is one more row there: it
+-- supersedes the live link and is deliberately **not** primary, so the folio reads `UNLINKED`
+-- again while both decisions keep their author and their reason. Nothing is updated and nothing is
+-- deleted, which is why this migration adds only the two literals the receipt table needs in order
+-- to say which act a device performed.
+--
+-- `ALTER TYPE ... ADD VALUE` is the same mechanism migrations 0040, 0058 and 0066 used, and the
+-- values are not read in this transaction.
+-- ---------------------------------------------------------------------------------------------
+ALTER TYPE "app"."field_sync_command_type" ADD VALUE 'loose.link';--> statement-breakpoint
+ALTER TYPE "app"."field_sync_command_type" ADD VALUE 'loose.link.withdraw';
