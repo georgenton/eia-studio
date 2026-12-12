@@ -16,10 +16,17 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { SessionUser } from "@eia/domain";
 
 import {
+  FIELD_PACK_SCHEMA_VERSION,
+  FIELD_SYNC_PROTOCOL_VERSION_V4,
+} from "@eia/field-sync-contract";
+import { randomUUID } from "node:crypto";
+
+import {
   buildRequestContext,
   buildWorkPack,
   resolveFieldWorkScope,
   createLooseCapture,
+  processWorkSyncCommands,
   saveLooseSurveyDraft,
   submitLooseSurvey,
 } from "../src/index";
@@ -222,7 +229,16 @@ describe("an interview captured before its destination exists", () => {
     expect(submitted.alreadySubmitted).toBe(false);
   });
 
-  it("answers a repeated submit rather than opening a second interview", async () => {
+  /*
+   * A retry is the *same* interview arriving twice, and the honest answer is «ya la tengo».
+   *
+   * What this previously accepted was anything at all: the branch read `status === 'SUBMITTED'`
+   * and returned `alreadySubmitted` without looking at what had arrived, so a **second interview
+   * with different answers** was answered as a success. The device marked it delivered and the
+   * answers on the technician's screen were the ones the server discarded. The assigned path had
+   * already been corrected for exactly this; the loose path had not.
+   */
+  it("answers an identical repeated submit rather than opening a second interview", async () => {
     const ctx = await contextFor(technician);
     const again = await submitLooseSurvey(
       db.runtime,
@@ -230,14 +246,77 @@ describe("an interview captured before its destination exists", () => {
       {
         captureId: captureA,
         answers: {
-          [BOOLEAN_CODE]: { kind: "boolean", value: false },
-          [TEXT_CODE]: { kind: "text", value: "Otra cosa" },
+          [BOOLEAN_CODE]: { kind: "boolean", value: true },
+          [TEXT_CODE]: { kind: "text", value: "Lo dicho en la asamblea de ensayo." },
         },
       },
       "EIA_FIELD_MOBILE",
     );
     expect(again.alreadySubmitted).toBe(true);
     expect(await count("app.survey_instance", sql`loose_capture_id = ${captureA}`)).toBe(1);
+  });
+
+  /**
+   * And what the device is told, which decides whether a day's work survives.
+   *
+   * `rejected` would be honest about the refusal and wrong about what to do with the capture: the
+   * technician did nothing wrong and the interview on their phone is real. `conflict` is the one
+   * outcome that marks the row *requiere revisión* and keeps every answer (ADR-028).
+   */
+  it("tells the device it is a conflict, so the capture stays on the phone", async () => {
+    const ctx = await contextFor(technician);
+    const response = await processWorkSyncCommands(db.runtime, ctx, [
+      {
+        commandId: randomUUID(),
+        protocolVersion: FIELD_SYNC_PROTOCOL_VERSION_V4,
+        deviceRevision: 1,
+        occurredAt: new Date().toISOString(),
+        appVersion: "0.1.0",
+        packSchemaVersion: FIELD_PACK_SCHEMA_VERSION,
+        type: "loose.submit" as const,
+        payload: {
+          captureId: captureA,
+          answers: {
+            [BOOLEAN_CODE]: { kind: "boolean", value: false },
+            [TEXT_CODE]: { kind: "text", value: "Una segunda entrevista" },
+          },
+        },
+      },
+    ]);
+    expect(response.results[0]).toMatchObject({
+      outcome: "conflict",
+      conflictReason: "submitted_server_side",
+    });
+    // In Spanish, because this reaches a technician's screen (ADR-025, TD-151).
+    expect(response.results[0]?.message).toMatch(/otras respuestas/);
+  });
+
+  it("refuses a second submission that says something different, and keeps the first", async () => {
+    const ctx = await contextFor(technician);
+    await expect(
+      submitLooseSurvey(
+        db.runtime,
+        ctx,
+        {
+          captureId: captureA,
+          answers: {
+            [BOOLEAN_CODE]: { kind: "boolean", value: false },
+            [TEXT_CODE]: { kind: "text", value: "Otra cosa" },
+          },
+        },
+        "EIA_FIELD_MOBILE",
+      ),
+    ).rejects.toThrow(/already submitted/i);
+
+    // One interview, and the words that were accepted are untouched (invariant 9).
+    expect(await count("app.survey_instance", sql`loose_capture_id = ${captureA}`)).toBe(1);
+    const stored = await db.migrator.execute<{ text_value: string | null }>(sql`
+      select a.text_value
+        from app.survey_answer a
+        join app.survey_instance i on i.tenant_id = a.tenant_id and i.id = a.instance_id
+        join app.survey_question q on q.tenant_id = a.tenant_id and q.id = a.question_id
+       where i.loose_capture_id = ${captureA} and q.code = ${TEXT_CODE}`);
+    expect(stored.rows[0]?.text_value).toContain("asamblea de ensayo");
   });
 
   /**

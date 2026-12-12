@@ -1,13 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  assertNarrowAssignmentAllowed,
+  assertNarrowReassignmentAllowed,
+  CAPTURE_REGIMES,
   FICHA_STATES,
   FICHA_STATE_PRESENTATION,
+  groupMyWorkByParcel,
   PROJECT_ROLE_PERMISSIONS,
+  resolveCaptureRegime,
   resolveFichaState,
   resolveInstrument,
   resolveParcelHold,
   type InstrumentFacts,
+  type MyWorkSheetFacts,
 } from "../src";
 
 /**
@@ -258,5 +264,199 @@ describe("who may assign a parcel", () => {
     expect(PROJECT_ROLE_PERMISSIONS.COORDINATOR.has("field.campaigns.manage")).toBe(true);
     expect(PROJECT_ROLE_PERMISSIONS.SOCIAL_SPECIALIST.has("field.campaigns.manage")).toBe(false);
     expect(PROJECT_ROLE_PERMISSIONS.PROJECT_DATA_MANAGER.has("field.campaigns.manage")).toBe(false);
+  });
+});
+
+/* ------------------------------------------------------------------------------------------- */
+
+describe("what a campaign opened by the first assignment is", () => {
+  it("takes what the person deciding declared", () => {
+    expect(resolveCaptureRegime({ declared: "DEMO_SIMULATION", projectRegimes: [] })).toEqual({
+      kind: "regime",
+      regime: "DEMO_SIMULATION",
+      source: "declared",
+    });
+  });
+
+  it("reads the declaration this project's campaigns already carry", () => {
+    expect(
+      resolveCaptureRegime({
+        declared: null,
+        projectRegimes: ["DEMO_SIMULATION", "DEMO_SIMULATION"],
+      }),
+    ).toEqual({ kind: "regime", regime: "DEMO_SIMULATION", source: "project" });
+  });
+
+  it("refuses when nothing declares it, rather than reading the absence of rows as a rehearsal", () => {
+    // The defect this closes went the other way — it wrote `LIVE_OPERATIONAL` on an empty base,
+    // so the first click of a rehearsal produced live operational rows. «No rows yet, therefore a
+    // demo» is the same mistake mirrored, and would be false for every real study's first day.
+    expect(resolveCaptureRegime({ declared: null, projectRegimes: [] })).toEqual({
+      kind: "undeclared",
+    });
+  });
+
+  it("refuses a project whose campaigns already disagree with each other", () => {
+    expect(
+      resolveCaptureRegime({
+        declared: null,
+        projectRegimes: ["DEMO_SIMULATION", "LIVE_OPERATIONAL"],
+      }),
+    ).toEqual({ kind: "undeclared" });
+  });
+
+  it("refuses a declaration that contradicts the project, instead of overriding it", () => {
+    expect(
+      resolveCaptureRegime({
+        declared: "LIVE_OPERATIONAL",
+        projectRegimes: ["DEMO_SIMULATION"],
+      }),
+    ).toEqual({ kind: "disagrees", projectRegime: "DEMO_SIMULATION" });
+  });
+
+  it("ignores a regime a campaign cannot be run under", () => {
+    // `HISTORICAL_OBSERVED` is a figure read from a finished study, not an operation somebody is
+    // running. An unreadable value must not become a readable guess.
+    expect(
+      resolveCaptureRegime({ declared: null, projectRegimes: ["HISTORICAL_OBSERVED"] }),
+    ).toEqual({ kind: "undeclared" });
+  });
+
+  it("offers exactly the two regimes an operation can be", () => {
+    expect([...CAPTURE_REGIMES]).toEqual(["DEMO_SIMULATION", "LIVE_OPERATIONAL"]);
+  });
+});
+
+describe("what the narrow per-campaign acts may no longer leave behind", () => {
+  const nobody = { sheetCount: 3, liveAssignments: [], assigneeMembershipId: "a" };
+
+  it("refuses one sheet of a parcel nobody holds on a project that asks three", () => {
+    expect(() => assertNarrowAssignmentAllowed(nobody)).toThrow(/partially assigned/);
+  });
+
+  it("allows it on a project that asks exactly one", () => {
+    expect(() => assertNarrowAssignmentAllowed({ ...nobody, sheetCount: 1 })).not.toThrow();
+  });
+
+  it("allows it when it completes a set the same person already holds", () => {
+    // The legitimate «move one sheet»: a campaign opened after the parcel was handed over.
+    expect(() =>
+      assertNarrowAssignmentAllowed({
+        ...nobody,
+        liveAssignments: [{ assigneeMembershipId: "a" }, { assigneeMembershipId: "a" }],
+      }),
+    ).not.toThrow();
+  });
+
+  it("refuses when a live sheet of the parcel is somebody else's", () => {
+    expect(() =>
+      assertNarrowAssignmentAllowed({
+        ...nobody,
+        liveAssignments: [{ assigneeMembershipId: "b" }],
+      }),
+    ).toThrow(/somebody else/);
+  });
+
+  it("refuses moving one sheet of a parcel that has siblings, and names the parcel-wide act", () => {
+    expect(() => assertNarrowReassignmentAllowed({ siblingCount: 2 })).toThrow(
+      /responsible person/,
+    );
+  });
+
+  it("still moves a parcel whose only live sheet is the one being moved", () => {
+    expect(() => assertNarrowReassignmentAllowed({ siblingCount: 0 })).not.toThrow();
+  });
+});
+
+describe("the technician's own list, grouped by predio", () => {
+  const sheet = (over: Partial<MyWorkSheetFacts> = {}): MyWorkSheetFacts => ({
+    assignmentId: "a1",
+    parcelId: "p1",
+    parcelCode: "P-003",
+    sectorLabel: "La Alegría",
+    chainageM: 2840,
+    instrumentName: "Ficha socioeconómica",
+    instanceStatus: null,
+    correctsAssignmentId: null,
+    correctionReason: null,
+    ...over,
+  });
+
+  it("draws one card for three sheets of one predio", () => {
+    const cards = groupMyWorkByParcel([
+      sheet({ assignmentId: "a1", instrumentName: "Socioeconómica" }),
+      sheet({ assignmentId: "a2", instrumentName: "Afectaciones" }),
+      sheet({ assignmentId: "a3", instrumentName: "Precio comercial" }),
+    ]);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.sheets).toHaveLength(3);
+    // Alphabetical by the sheet's own name, so the order is the same on every reload — and the
+    // same decision `apps/field/src/core/parcel-cards.ts` takes.
+    expect(cards[0]!.sheets.map((s) => s.instrumentName)).toEqual([
+      "Afectaciones",
+      "Precio comercial",
+      "Socioeconómica",
+    ]);
+  });
+
+  it("keeps two predios apart even when they print the same code", () => {
+    const cards = groupMyWorkByParcel([
+      sheet({ assignmentId: "a1", parcelId: "p1", parcelCode: "1" }),
+      sheet({ assignmentId: "a2", parcelId: "p2", parcelCode: "1" }),
+    ]);
+    // Grouping by the code would merge them, and a merged card is a technician filling one
+    // predio's sheet believing it is another's.
+    expect(cards).toHaveLength(2);
+  });
+
+  it("reads *enviada* only when every sheet of the predio is", () => {
+    const partly = groupMyWorkByParcel([
+      sheet({ assignmentId: "a1", instanceStatus: "SUBMITTED" }),
+      sheet({ assignmentId: "a2", instrumentName: "Otra", instanceStatus: null }),
+    ]);
+    expect(partly[0]!.state).toBe("NOT_STARTED");
+    expect(partly[0]!.pending).toBe(1);
+
+    const all = groupMyWorkByParcel([
+      sheet({ assignmentId: "a1", instanceStatus: "SUBMITTED" }),
+      sheet({ assignmentId: "a2", instrumentName: "Otra", instanceStatus: "SUBMITTED" }),
+    ]);
+    expect(all[0]!.state).toBe("SUBMITTED");
+    expect(all[0]!.pending).toBe(0);
+  });
+
+  it("puts the sheet that needs a person first in the card's own state", () => {
+    const cards = groupMyWorkByParcel([
+      sheet({ assignmentId: "a1", instanceStatus: "SUBMITTED" }),
+      // An instance half filled in is `IN_PROGRESS`; the *ficha* state for it is `DRAFT`.
+      sheet({ assignmentId: "a2", instrumentName: "B", instanceStatus: "IN_PROGRESS" }),
+    ]);
+    expect(cards[0]!.state).toBe("DRAFT");
+  });
+
+  it("never invents a code for a predio that has none", () => {
+    const cards = groupMyWorkByParcel([sheet({ parcelCode: "  " })]);
+    expect(cards[0]!.hasCode).toBe(false);
+    expect(cards[0]!.parcelCode).toBe("");
+  });
+
+  it("marks a revisit as what it is without turning the card into an alarm", () => {
+    const cards = groupMyWorkByParcel([
+      sheet({ correctsAssignmentId: "a0", correctionReason: "La abscisa no coincide" }),
+    ]);
+    expect(cards[0]!.sheets[0]!.isCorrection).toBe(true);
+    expect(cards[0]!.sheets[0]!.correctionReason).toBe("La abscisa no coincide");
+    // The technician holding the revisit has work to do, not an inconsistency to resolve: the
+    // desk's `NEEDS_ATTENTION` means somebody has asked for a correction of a filed response.
+    expect(cards[0]!.state).toBe("NOT_STARTED");
+  });
+
+  it("never derives the device's own state, which the server cannot know", () => {
+    const states = groupMyWorkByParcel([
+      sheet({ assignmentId: "a1" }),
+      sheet({ assignmentId: "a2", instrumentName: "B", instanceStatus: "IN_PROGRESS" }),
+      sheet({ assignmentId: "a3", instrumentName: "C", instanceStatus: "SUBMITTED" }),
+    ]).flatMap((card) => [card.state, ...card.sheets.map((s) => s.state)]);
+    expect(states).not.toContain("PENDING_SYNC");
   });
 });

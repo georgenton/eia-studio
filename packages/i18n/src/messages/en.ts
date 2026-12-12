@@ -192,6 +192,10 @@ export const messages: Messages = {
     myWorkSummary: "{total} assignments · {pending} to complete",
     myWorkInstrumentCount: "{count} different sheets",
     myWorkGroupSummary: "{total} parcels · {pending} to complete",
+    /* ---- One parcel, one card, its sheets inside it (ADR-046) ---- */
+    myWorkParcelSummary: "{parcels} parcels · {fichas} sheets · {pending} parcels to complete",
+    myWorkCardFichas: "{total} sheets · {pending} still to send",
+    myWorkParcelWithoutCode: "Parcel without a code",
     viewSubmittedForm: "View the submitted form",
     continueForm: "Continue the form",
     continueVisit: "Continue the visit",
@@ -369,6 +373,27 @@ export const messages: Messages = {
         "«{instrument}» has two draft campaigns: which one is the operation is undecided.",
       noInstruments:
         "This project has no sheets yet. They are written and published in Prepare project › Forms.",
+      /* ---- What this operation is: a rehearsal or real work (ADR-046) ---- */
+      regimeTitle: "What this operation is has not been said",
+      regimeUndeclared:
+        "Enabling {sheets} means opening their campaign, and nobody has yet said whether this project is a rehearsal or the real survey. Choose and assign again: nothing was written.",
+      regimeDisagrees:
+        "This project's campaigns are already declared «{regime}». What is opened here has to be the same; nothing was written.",
+      regimeQuestion: "What is this operation?",
+      regimeHelp:
+        "Asked once, because this assignment opens the project's first campaign. What you choose stays in the provenance of every visit, every response and every photograph that follows, and cannot be relabelled.",
+      regimeChoose: "Choose",
+      regimeOfProject: "This project is declared «{regime}».",
+      /* ---- Changing who a parcel belongs to: all of it (ADR-046, TD-157) ---- */
+      changeResponsible: "Change responsible person",
+      changeResponsibleHelp:
+        "Moves this parcel's live sheets to somebody else, all in one step. Work already captured does not move: that is corrected by a revisit.",
+      responsibleMoved: "{parcel} is now {person}'s: {fichas} sheets moved.",
+      responsibleUnchanged: "{parcel} was already {person}'s. Nothing was modified.",
+      responsibleNothingAssigned:
+        "{parcel} has nothing assigned yet. Assign the parcel rather than changing who is responsible.",
+      responsibleWorkCaptured:
+        "{parcel} already carries work captured by {person}. It does not move: captured work is corrected by a revisit.",
     },
     /* ---- Own-capture authorization (ADR-043) ---- */
     captureAuthorization: {

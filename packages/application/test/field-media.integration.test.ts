@@ -18,7 +18,7 @@ import {
   type TwoTenantWorld,
 } from "@eia/testing";
 import { eq, sql } from "drizzle-orm";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { FIELD_PACK_SCHEMA_VERSION, FIELD_SYNC_PROTOCOL_VERSION } from "@eia/field-sync-contract";
@@ -377,6 +377,89 @@ describe("declaring a photograph a device already uploaded", () => {
     // The route's idempotency is a *different question*, and it answers.
     const resolved = await resolveFinalizedUpload(db.runtime, ctx, intent.intentId);
     expect(resolved?.storedObjectId).toBe(stored.storedObjectId);
+  });
+
+  /*
+   * The other half of that guarantee, and the one that was missing.
+   *
+   * The retry above is the same photograph arriving twice. This is the **same shutter press
+   * arriving with different bytes**: the PUT failed or timed out, the device uploaded again — a
+   * fresh intent and therefore a fresh `stored_object` by design (ADR-031) — and sent the
+   * declaration with the `localId` it has held since the shutter closed.
+   *
+   * Before this, the lookup compared `(visit, localId)` and nothing else, so the second
+   * declaration was answered `already_declared`. On the wire that is `applied`, and `applied` is
+   * what releases the only copy of the photograph on the phone.
+   */
+  it("refuses the same localId carrying a different stored object, and keeps both files", async () => {
+    const first = await storePhotograph(technician);
+    const second = await storePhotograph(technician);
+    const localId = randomUUID();
+
+    const stored = await declareFieldMedia(
+      db.runtime,
+      first.ctx,
+      declaration({ localId, storedObjectId: first.stored.storedObjectId }),
+    );
+    expect(stored.outcome).toBe("stored");
+
+    const error = await attempt(
+      declareFieldMedia(
+        db.runtime,
+        second.ctx,
+        declaration({ localId, storedObjectId: second.stored.storedObjectId }),
+      ),
+    );
+    expect(error).toMatch(/already declared against a different stored file/i);
+
+    // One row, still naming the first file: what was recorded is never replaced.
+    const rows = await db.migrator
+      .select({
+        id: fieldSchema.fieldMedia.id,
+        storedObjectId: fieldSchema.fieldMedia.storedObjectId,
+      })
+      .from(fieldSchema.fieldMedia)
+      .where(eq(fieldSchema.fieldMedia.localId, localId));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.storedObjectId).toBe(first.stored.storedObjectId);
+  });
+
+  /** And on the wire: a conflict, which is the one outcome that leaves the file on the phone. */
+  it("answers the sync protocol with a conflict rather than with a success", async () => {
+    await db.migrator.execute(sql`
+      update app.field_visit set status = 'IN_PROGRESS', completed_at = null where id = ${visitId}
+    `);
+    const first = await storePhotograph(technician);
+    const second = await storePhotograph(technician);
+    const localId = randomUUID();
+    await declareFieldMedia(
+      db.runtime,
+      first.ctx,
+      declaration({ localId, storedObjectId: first.stored.storedObjectId }),
+    );
+
+    const response = await processSyncCommands(db.runtime, await contextFor(technician), [
+      {
+        ...envelope(),
+        type: "media.declare" as const,
+        payload: {
+          assignmentId,
+          visitId,
+          localId,
+          storedObjectId: second.stored.storedObjectId,
+          kind: "parcel" as const,
+          capturedAt: new Date().toISOString(),
+          note: null,
+          location: null,
+        },
+      },
+    ]);
+
+    const result = response.results[0]!;
+    expect(result.outcome).toBe("conflict");
+    // Never `applied` and never `duplicate`: those are the two the device acknowledges, and an
+    // acknowledgement is what deletes the local file (`mayDeleteLocalFile`).
+    expect(["applied", "duplicate"]).not.toContain(result.outcome);
   });
 
   it("refuses a second declaration over the same bytes under a new localId", async () => {
@@ -760,6 +843,34 @@ describe("handing somebody a photograph", () => {
     // Never the filename, the key, the link or the note.
     const written = JSON.stringify(row.details);
     expect(written).not.toMatch(/predio\.png|t\/|field-media\/|http/);
+  });
+
+  /*
+   * What comes back through the link is the photograph that was stored — asserted by digest
+   * rather than by a 200. A download path that answers with the wrong object would be invisible
+   * on every screen: a coordinator would look at a different parcel's frontage and have no way
+   * of telling.
+   */
+  it("hands back the exact bytes that were stored", async () => {
+    const link = await issueFieldMediaDownload(
+      db.runtime,
+      await contextFor(coordinator),
+      storage,
+      mediaId,
+    );
+    const response = await fetch(link.url);
+    expect(response.ok).toBe(true);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const digest = createHash("sha256").update(bytes).digest("hex");
+
+    const stored = await db.migrator.execute<{ sha256: string; size_bytes: number }>(sql`
+      select so.sha256, so.size_bytes
+        from app.field_media m
+        join app.stored_object so on so.tenant_id = m.tenant_id and so.id = m.stored_object_id
+       where m.id = ${mediaId}`);
+    expect(digest).toBe(stored.rows[0]?.sha256);
+    expect(bytes.byteLength).toBe(Number(stored.rows[0]?.size_bytes));
+    expect(link.sizeBytes).toBe(bytes.byteLength);
   });
 
   it("gives the technician who took it one too, through the row's own policy", async () => {

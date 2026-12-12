@@ -4,6 +4,7 @@ import { fieldSchema, type Database, type DbTx } from "@eia/db";
 import {
   deriveOfflineWindow,
   DomainError,
+  FieldMediaDeclaredWithOtherBytes,
   invitationStatusAfter,
   NotFound,
   PermissionDenied,
@@ -203,6 +204,27 @@ function answerForError(command: SyncCommand, error: unknown): CommandResult | n
       "submitted_server_side",
       "Esta ficha ya fue enviada con otras respuestas desde otro dispositivo. " +
         "Tu captura se conservó en el teléfono para que coordinación la revise.",
+    );
+  }
+  /*
+   * The same photograph, declared again with different bytes. A conflict rather than a rejection,
+   * and above all not a success: `conflict` is the only outcome that leaves the file on the device
+   * rather than settling the command, and settling it is what releases the photograph's only copy
+   * (ADR-032, `mayDeleteLocalFile`).
+   *
+   * The reason travels as `submitted_server_side`, which is the vocabulary's word for *the server
+   * already holds something else for this, filed elsewhere*. It is the nearest true member of a
+   * closed enum that installed builds parse with `.strict()`; a sixth member would fail to parse
+   * on every phone in the field. The sentence the technician reads is this message, and it names
+   * the photograph. Recorded in `docs/TECH_DEBT.md` with TD-159, which is the entry about the
+   * receipt not naming the photograph.
+   */
+  if (error instanceof FieldMediaDeclaredWithOtherBytes) {
+    return conflict(
+      command.commandId,
+      "submitted_server_side",
+      "Esta fotografía ya está registrada con otro archivo. La copia del teléfono se conservó " +
+        "para que coordinación la revise.",
     );
   }
   if (error instanceof DomainError) return rejected(command.commandId, error.message);
@@ -927,13 +949,30 @@ async function processLoose(
      * server will never accept — an unpublished questionnaire, a regime that is not authorised, a
      * capture belonging to somebody else — and keep the technician's answers and photographs
      * either way. A **previous rejection never becomes a success**: the receipt below records it.
+     *
+     * Two refusals are a **conflict** rather than a rejection, and the difference is what the
+     * device does next: a conflict marks the row *requiere revisión* and keeps it for a person,
+     * which is the right answer when the technician did nothing wrong and the server simply holds
+     * something else — a folio somebody filed with different answers, or a photograph already
+     * registered against different bytes. Neither is an acknowledgement, so neither releases a
+     * local file.
      */
-    result = {
-      ...EMPTY_V4,
-      commandId: command.commandId,
-      outcome: "rejected",
-      message: refusalMessage(error),
-    };
+    const held = looseConflictMessage(error);
+    result =
+      held !== null
+        ? {
+            ...EMPTY_V4,
+            commandId: command.commandId,
+            outcome: "conflict",
+            conflictReason: "submitted_server_side",
+            message: held,
+          }
+        : {
+            ...EMPTY_V4,
+            commandId: command.commandId,
+            outcome: "rejected",
+            message: refusalMessage(error),
+          };
   }
 
   await recordLooseReceipt(db, ctx, projectId, command, result);
@@ -1021,6 +1060,29 @@ async function applyLoose(
       }
     }
   }
+}
+
+/**
+ * The two refusals a technician reads as «coordinación lo revisa», in their own language.
+ *
+ * Spanish here rather than the domain error's message, which is developer-facing English and
+ * would be rendered verbatim on the phone (ADR-025, TD-151). `null` means this is not one of the
+ * two, and the caller answers `rejected`.
+ */
+function looseConflictMessage(error: unknown): string | null {
+  if (error instanceof SurveyAlreadySubmittedElsewhere) {
+    return (
+      "Esta encuesta ya fue enviada con otras respuestas. Tu captura se conservó en el teléfono " +
+      "para que coordinación la revise."
+    );
+  }
+  if (error instanceof FieldMediaDeclaredWithOtherBytes) {
+    return (
+      "Esta fotografía ya está registrada con otro archivo. La copia del teléfono se conservó " +
+      "para que coordinación la revise."
+    );
+  }
+  return null;
 }
 
 /** Bounded operational text. Never a stack trace, never an answer, never a person's words. */

@@ -196,6 +196,10 @@ export const messages = {
     myWorkSummary: "{total} asignaciones · {pending} por completar",
     myWorkInstrumentCount: "{count} fichas distintas",
     myWorkGroupSummary: "{total} predios · {pending} por completar",
+    /* ---- Un predio, una tarjeta, sus fichas dentro (ADR-046) ---- */
+    myWorkParcelSummary: "{parcels} predios · {fichas} fichas · {pending} predios por completar",
+    myWorkCardFichas: "{total} fichas · {pending} por enviar",
+    myWorkParcelWithoutCode: "Predio sin código",
     viewSubmittedForm: "Ver ficha enviada",
     continueForm: "Continuar ficha",
     continueVisit: "Continuar visita",
@@ -375,6 +379,27 @@ export const messages = {
         "«{instrument}» tiene dos campañas en borrador: no está decidido cuál es la operación.",
       noInstruments:
         "Este proyecto todavía no tiene fichas. Se escriben y se publican en Preparar proyecto › Formularios.",
+      /* ---- Qué es este operativo: ensayo o trabajo real (ADR-046) ---- */
+      regimeTitle: "Falta decir qué es este operativo",
+      regimeUndeclared:
+        "Para habilitar {sheets} hay que abrir su campaña, y nadie ha dicho todavía si este proyecto es un ensayo o el levantamiento real. Elígelo y vuelve a asignar: no se escribió nada.",
+      regimeDisagrees:
+        "Las campañas de este proyecto ya están declaradas como «{regime}». Lo que se abra aquí tiene que ser lo mismo; no se escribió nada.",
+      regimeQuestion: "¿Qué es este operativo?",
+      regimeHelp:
+        "Se pregunta una sola vez, porque esta asignación abre la primera campaña del proyecto. Lo que elijas queda en el origen de cada visita, cada respuesta y cada fotografía que venga después, y no se puede reetiquetar.",
+      regimeChoose: "Elegir",
+      regimeOfProject: "Este proyecto está declarado como «{regime}».",
+      /* ---- Cambiar de responsable: el predio completo (ADR-046, TD-157) ---- */
+      changeResponsible: "Cambiar de responsable",
+      changeResponsibleHelp:
+        "Mueve las fichas vivas de este predio a otra persona, todas en un solo paso. Lo ya levantado no se mueve: eso se corrige con una revisita.",
+      responsibleMoved: "{parcel} queda a cargo de {person}: se movieron {fichas} fichas.",
+      responsibleUnchanged: "{parcel} ya estaba a cargo de {person}. No se modificó nada.",
+      responsibleNothingAssigned:
+        "{parcel} no tiene nada asignado todavía. Asigna el predio en lugar de cambiar de responsable.",
+      responsibleWorkCaptured:
+        "{parcel} ya tiene trabajo levantado por {person}. No se mueve: lo levantado se corrige con una revisita.",
     },
     /* ---- Autorización de captura propia (ADR-043) ---- */
     captureAuthorization: {
