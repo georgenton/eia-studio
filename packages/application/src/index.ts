@@ -198,17 +198,24 @@ export type {
 export {
   applyOfficialSurveyImport,
   officialSelectorFindings,
+  OfficialSurveyApprovalStale,
+  OfficialSurveyRunBlocked,
   planOfficialSurveyDefinitions,
   planOfficialSurveyImport,
   sameOfficialDefinition,
 } from "./field/official-survey-import";
 export type {
   ApplyOfficialSurveyImportRequest,
+  OfficialSelectorFinding,
+  OfficialSurveyApproval,
+  OfficialSurveyApprovedAction,
   OfficialSurveyImportInstrument,
   OfficialSurveyImportOutcome,
   OfficialSurveyImportRequest,
   OfficialSurveyImportResult,
   OfficialSurveySelectorView,
+  VerifiedPublications,
+  VerifiedTemplate,
 } from "./field/official-survey-import";
 export {
   buildOfficialSurveyDefinition,

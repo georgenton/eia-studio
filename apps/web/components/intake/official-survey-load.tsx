@@ -1,6 +1,6 @@
 "use client";
 
-import type { OfficialSurveyImportResult } from "@eia/application";
+import type { OfficialSelectorFinding, OfficialSurveyImportResult } from "@eia/application";
 import { Chip, Panel, PanelBody, PanelHeader } from "@eia/ui";
 import { useRef, useState, useTransition } from "react";
 
@@ -23,12 +23,16 @@ import styles from "./intake.module.css";
  * could be created and its cartography loaded in the product and then stop, one step short of a
  * campaign being assignable.
  *
- * ## Preview, then publish, and the fingerprint between them
+ * ## Preview, then one action
  *
- * *Previsualizar* writes nothing and shows what each instrument would do, with a fingerprint over
- * the whole run. *Publicar* sends that fingerprint back, and the server refuses if the run it
- * computes is not the one that was approved: a file changed between the two clicks publishes
- * nothing rather than publishing something nobody read.
+ * *Previsualizar* writes nothing and shows what each instrument would do. What comes back with it
+ * is **one** offered action and the approval that binds it — this project, this delivery, this
+ * action and what is already published here. The screen renders that one button; the server
+ * re-derives the same approval inside its transaction and refuses anything else.
+ *
+ * Both buttons used to be on screen at once, so «Publicar las fichas» was offered for a run the
+ * preview had described as needing the next version, and a project that already held a different
+ * version of one sheet could be left with two new questionnaires and one from before.
  *
  * The file never leaves the browser as a file. Its text is posted, parsed, used, and not stored —
  * what ends up in the project is the questionnaire.
@@ -81,16 +85,17 @@ export function OfficialSurveyLoad({
     });
   };
 
-  const publish = (newVersion: boolean) => {
-    if (specification === null || result === null) return;
+  const publish = () => {
+    const approval = result?.approval ?? null;
+    if (specification === null || approval === null) return;
     startTransition(async () => {
       const outcome = await applyOfficialSurveysAction({
         tenant,
         project,
         specification,
         documents: null,
-        approvedFingerprint: result.runFingerprint,
-        newVersion,
+        approvedFingerprint: approval.fingerprint,
+        newVersion: approval.action === "publish_next_version",
       });
       if (outcome.ok) {
         setResult(outcome.result);
@@ -119,16 +124,60 @@ export function OfficialSurveyLoad({
         });
       case "needs_new_version":
         return t("officialSurveys.outcomeNeedsNewVersion");
+      case "blocked_by_draft":
+        return t("officialSurveys.outcomeBlockedByDraft", {
+          label: instrument.inProject.openDraftLabel ?? "?",
+        });
     }
   };
 
-  /* Offered only when the run actually needs it, so «next version» is never the ordinary path. */
-  const anyNeedsNewVersion =
-    result !== null && result.instruments.some((i) => i.outcome === "needs_new_version");
-  const anythingToWrite =
+  /*
+   * A finding is a code, not a sentence (ADR-025): the application layer names what it found and
+   * this is where it is said in the reader's language. The identifiers inside one — a
+   * questionnaire key, a version label — are the product's own names and are printed as they are.
+   */
+  const findingText = (finding: OfficialSelectorFinding): string => {
+    switch (finding.code) {
+      case "not_delivered":
+        return t("officialSurveys.findingNotDelivered", { key: finding.templateKey });
+      case "missing":
+        return t("officialSurveys.findingMissing", { key: finding.templateKey });
+      case "no_published":
+        return t("officialSurveys.findingNoPublished", { key: finding.templateKey });
+      case "several_published":
+        return t("officialSurveys.findingSeveralPublished", {
+          key: finding.templateKey,
+          labels: finding.labels.join(", "),
+        });
+      case "draft_open":
+        return t("officialSurveys.findingDraftOpen", {
+          key: finding.templateKey,
+          label: finding.label,
+        });
+      case "content_differs":
+        return t("officialSurveys.findingContentDiffers", {
+          key: finding.templateKey,
+          label: finding.label,
+        });
+      case "content_unchecked":
+        return t("officialSurveys.findingContentUnchecked", { key: finding.templateKey });
+    }
+  };
+
+  /*
+   * One offer, decided by the server from what it read. The screen never has to work out whether
+   * «publish» or «publish as the next version» is the honest button, because offering both was
+   * the defect: a run the preview described as a correction could be sent as an ordinary one.
+   */
+  const approval = result !== null && result.mode === "plan" ? result.approval : null;
+  const blockedByDraft =
+    result !== null && result.instruments.some((i) => i.outcome === "blocked_by_draft");
+  const nothingToWrite =
     result !== null &&
     result.mode === "plan" &&
-    result.instruments.some((i) => i.outcome !== "already_published");
+    result.approval === null &&
+    !blockedByDraft &&
+    result.instruments.every((i) => i.outcome === "already_published");
   const personal = result?.instruments.reduce((sum, i) => sum + i.personalQuestions, 0) ?? 0;
 
   return (
@@ -167,26 +216,21 @@ export function OfficialSurveyLoad({
           >
             {t("officialSurveys.preview")}
           </button>
-          {canPublish && anythingToWrite ? (
+          {canPublish && approval !== null ? (
             <button
               className={styles.primary}
-              data-testid="official-survey-apply"
+              data-testid={
+                approval.action === "publish_next_version"
+                  ? "official-survey-apply-new-version"
+                  : "official-survey-apply"
+              }
               disabled={pending}
-              onClick={() => publish(false)}
+              onClick={publish}
               type="button"
             >
-              {t("officialSurveys.apply")}
-            </button>
-          ) : null}
-          {canPublish && anyNeedsNewVersion ? (
-            <button
-              className={styles.primary}
-              data-testid="official-survey-apply-new-version"
-              disabled={pending}
-              onClick={() => publish(true)}
-              type="button"
-            >
-              {t("officialSurveys.applyWithNewVersion")}
+              {approval.action === "publish_next_version"
+                ? t("officialSurveys.applyWithNewVersion")
+                : t("officialSurveys.apply")}
             </button>
           ) : null}
         </div>
@@ -206,6 +250,27 @@ export function OfficialSurveyLoad({
               </code>
             </p>
             <p className={styles.subtle}>{t("officialSurveys.runFingerprintHelp")}</p>
+            {approval !== null ? (
+              <>
+                <p className={styles.counts}>
+                  <span className={styles.label}>{t("officialSurveys.approvalFingerprint")}</span>{" "}
+                  <code className={styles.code} data-testid="official-survey-approval">
+                    {approval.fingerprint}
+                  </code>
+                </p>
+                <p className={styles.subtle}>{t("officialSurveys.approvalFingerprintHelp")}</p>
+              </>
+            ) : null}
+            {blockedByDraft ? (
+              <p className={styles.bad} data-testid="official-survey-blocked">
+                {t("officialSurveys.blockedByDraft")}
+              </p>
+            ) : null}
+            {nothingToWrite ? (
+              <p className={styles.ok} data-testid="official-survey-nothing">
+                {t("officialSurveys.nothingToWrite")}
+              </p>
+            ) : null}
 
             <table className={styles.table}>
               <tbody>
@@ -246,8 +311,8 @@ export function OfficialSurveyLoad({
               <>
                 <p className={styles.bad}>{t("officialSurveys.selectorFindings")}</p>
                 {result.selector.findings.map((finding) => (
-                  <p className={styles.subtle} key={finding}>
-                    {finding}
+                  <p className={styles.subtle} key={`${finding.code}:${finding.templateKey}`}>
+                    {findingText(finding)}
                   </p>
                 ))}
               </>

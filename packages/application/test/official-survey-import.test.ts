@@ -664,6 +664,7 @@ describe("the same questionnaire, read a second time", () => {
  */
 describe("the selector, read back", () => {
   type View = Parameters<typeof officialSelectorFindings>[0];
+  type Verified = Map<string, { checked: boolean; matching: Set<string> }>;
 
   function view(
     templates: Array<{
@@ -691,58 +692,96 @@ describe("the selector, read back", () => {
     versions: [{ versionLabel: "v1", status: "PUBLISHED" }],
   }));
 
-  it("says nothing when the three are there with one published version each", () => {
-    expect(officialSelectorFindings(view(three))).toEqual([]);
+  /** Every published version of every named template was read and is this delivery's. */
+  function allChecked(v: View, matching = true): Verified {
+    return new Map(
+      v.templates.map((template) => [
+        template.key,
+        {
+          checked: true,
+          matching: new Set(
+            matching
+              ? template.versions.filter((x) => x.status === "PUBLISHED").map((x) => x.id)
+              : [],
+          ),
+        },
+      ]),
+    );
+  }
+
+  it("says nothing when the three are there, one published version each, and each asks what was delivered", () => {
+    const v = view(three);
+    expect(officialSelectorFindings(v, allChecked(v))).toEqual([]);
+  });
+
+  /**
+   * The finding this file exists for.
+   *
+   * Counting versions said «one published version each», which is true and is not the question. A
+   * project holding a *different* v1 of one sheet read as a clean selector, and a campaign opened
+   * from it would have sent a technician out with the wrong form.
+   */
+  it("names a published version whose questions are not the delivered ones", () => {
+    const v = view(three);
+    const verified = allChecked(v);
+    verified.set(keys[0]!, { checked: true, matching: new Set() });
+    const findings = officialSelectorFindings(v, verified);
+    expect(findings).toEqual([{ code: "content_differs", templateKey: keys[0]!, label: "v1" }]);
+  });
+
+  /** A run that read one instrument has compared one instrument. Silence would read as approval. */
+  it("says it has not checked the content of an instrument this run did not read", () => {
+    const v = view(three);
+    const verified = allChecked(v);
+    verified.set(keys[2]!, { checked: false, matching: new Set() });
+    expect(officialSelectorFindings(v, verified)).toEqual([
+      { code: "content_unchecked", templateKey: keys[2]! },
+    ]);
   });
 
   it("names a questionnaire that is not one of the three", () => {
-    const findings = officialSelectorFindings(
-      view([...three, { key: "ficha_de_entrenamiento", versions: [] }]),
-    );
-    expect(findings).toHaveLength(1);
-    expect(findings[0]).toMatch(/ficha_de_entrenamiento/);
-    expect(findings[0]).toMatch(/not one of the three/);
+    const v = view([...three, { key: "ficha_de_entrenamiento", versions: [] }]);
+    const findings = officialSelectorFindings(v, allChecked(v));
+    expect(findings).toEqual([{ code: "not_delivered", templateKey: "ficha_de_entrenamiento" }]);
   });
 
   it("names one of the three that is missing", () => {
-    const findings = officialSelectorFindings(view(three.slice(1)));
-    expect(findings).toHaveLength(1);
-    expect(findings[0]).toMatch(/missing from the selector/);
+    const v = view(three.slice(1));
+    expect(officialSelectorFindings(v, allChecked(v))).toEqual([
+      { code: "missing", templateKey: keys[0]! },
+    ]);
   });
 
   it("names two published versions, because a campaign would have to choose", () => {
-    const findings = officialSelectorFindings(
-      view([
-        {
-          key: keys[0]!,
-          versions: [
-            { versionLabel: "v1", status: "PUBLISHED" },
-            { versionLabel: "v2", status: "PUBLISHED" },
-          ],
-        },
-        ...three.slice(1),
-      ]),
-    );
-    expect(findings).toHaveLength(1);
-    expect(findings[0]).toMatch(/2 published versions/);
-    expect(findings[0]).toMatch(/would have to choose/);
+    const v = view([
+      {
+        key: keys[0]!,
+        versions: [
+          { versionLabel: "v1", status: "PUBLISHED" },
+          { versionLabel: "v2", status: "PUBLISHED" },
+        ],
+      },
+      ...three.slice(1),
+    ]);
+    expect(officialSelectorFindings(v, allChecked(v))).toEqual([
+      { code: "several_published", templateKey: keys[0]!, labels: ["v1", "v2"] },
+    ]);
   });
 
   it("names a draft left open", () => {
-    const findings = officialSelectorFindings(
-      view([
-        {
-          key: keys[0]!,
-          versions: [
-            { versionLabel: "v1", status: "PUBLISHED" },
-            { versionLabel: "v2", status: "DRAFT" },
-          ],
-        },
-        ...three.slice(1),
-      ]),
-    );
-    expect(findings).toHaveLength(1);
-    expect(findings[0]).toMatch(/draft left open/);
+    const v = view([
+      {
+        key: keys[0]!,
+        versions: [
+          { versionLabel: "v1", status: "PUBLISHED" },
+          { versionLabel: "v2", status: "DRAFT" },
+        ],
+      },
+      ...three.slice(1),
+    ]);
+    expect(officialSelectorFindings(v, allChecked(v))).toEqual([
+      { code: "draft_open", templateKey: keys[0]!, label: "v2" },
+    ]);
   });
 });
 

@@ -58,10 +58,10 @@ que un desarrollador siembra.
    que una campaña pudiera elegir mal.
 
 7. **Una versión publicada no se edita, aquí tampoco.** Si ya hay una publicada **distinta**, el
-   instrumento se rechaza y hay que pedir explícitamente la versión siguiente; el botón para
-   hacerlo sólo aparece cuando la corrida lo necesita, para que «versión siguiente» no sea nunca el
-   camino ordinario. Las respuestas ya dadas conservan el cuestionario que se les preguntó
-   (ADR-006).
+   instrumento se rechaza y hay que pedir explícitamente la versión siguiente. Las respuestas ya
+   dadas conservan el cuestionario que se les preguntó (ADR-006). Desde la revisión de abajo, la
+   previsualización ofrece **una sola acción** y la aprobación la nombra: ya no hay dos botones en
+   pantalla de los que sólo uno corresponde a lo que se revisó.
 
 ## Lo que esto obligó a corregir
 
@@ -97,3 +97,82 @@ desde esta misma especificación: `needs_new_version` antes, `already_published 
 - **Lo que no cambia**: las preguntas con datos personales siguen sujetas a los controles pendientes
   antes de recoger información identificable de población real (SECURITY.md §10a, TD-137). La
   superficie lo dice en pantalla y no lo decide.
+
+## Revisión del 12 de diciembre de 2026 — cuatro correcciones antes de integrar
+
+Una auditoría de la rama encontró cuatro defectos en el camino de escritura. Los cuatro tenían la
+misma forma: el producto hacía lo correcto cuando el proyecto de destino estaba vacío, y algo
+distinto de lo prometido cuando ya tenía trabajo dentro. Se corrigen en esta misma rama, con las
+pruebas que fallaban antes.
+
+### 1 · Un borrador abierto no es del importador
+
+La carga reutilizaba un borrador abierto como su propia versión de trabajo: le reemplazaba las
+preguntas y lo publicaba. Lo que estuviera escrito en él se convertía en la entrega, bajo la
+procedencia y la autoría de ese borrador, y sin rastro de que algo se hubiera desplazado. Con
+`newVersion=false` bastaba con que el borrador existiera para saltarse el rechazo del punto 7.
+
+Ahora un borrador que esta corrida no abrió **bloquea ese instrumento**
+(`outcome: "blocked_by_draft"`), con cualquier acción: la previsualización no ofrece nada y pide
+resolverlo y volver a previsualizar. Resolverlo es una decisión de quien lo abrió, no del
+importador, y el contenido, la autoría y la procedencia se conservan intactos.
+
+### 2 · Cero escrituras de todo el lote ante un conflicto no autorizado
+
+Con una v1 distinta de *Precio comercial*, la corrida publicaba *Afectaciones* y *Servicios* y
+omitía *Precio*. El proyecto quedaba con dos cuestionarios nuevos y uno anterior — un estado peor
+que el de partida y más difícil de notar — y el selector no lo decía.
+
+Ahora cualquier conflicto no autorizado rechaza **la corrida completa antes de escribir nada**. Una
+ficha ya publicada idéntica sigue siendo un no-op y no es un conflicto.
+
+Y el selector dejó de contar versiones sin leerlas: **coteja el contenido** de cada versión
+publicada de las tres contra la entrega, y dice `content_differs` cuando no coincide y
+`content_unchecked` cuando esta corrida no leyó ese instrumento. Los hallazgos pasaron de frases en
+inglés a códigos que el catálogo traduce (ADR-025), porque quien los lee es un consultor y la
+pantalla es española.
+
+### 3 · El lote es una transacción
+
+`createSurveyTemplate`, `saveSurveyDefinition` y `publishSurveyVersion` abrían cada uno su propia
+transacción, de modo que tres fichas eran hasta nueve confirmaciones. Un fallo en la segunda dejaba
+la primera publicada y la segunda como borrador huérfano.
+
+Cada caso de uso de `authoring.ts` existe ahora dos veces: `xInTx(tx, …)` hace el trabajo dentro de
+una transacción ajena y `x(db, …)` abre una y lo llama. Los permisos, la validación y la fila de
+auditoría viven en la mitad `InTx`, así que un llamador que aporta la transacción no gana ningún
+permiso ni se salta ningún registro. La escritura de las tres fichas es **una transacción o
+ninguna**.
+
+### 4 · La aprobación nombra la operación, no sólo la entrega
+
+La huella aprobaba las definiciones y nada más. La descripción de una definición cita los **doce
+primeros** caracteres del SHA-256 de su hoja, así que sustituir los otros cincuenta y dos dejaba la
+huella igual; cambiar de proyecto también, porque la huella nunca había hablado de uno.
+
+Hay ahora dos huellas, y son distintas porque responden preguntas distintas:
+
+| | Qué nombra | Para qué sirve |
+|---|---|---|
+| `runFingerprint` | las tres definiciones que construye el archivo | la huella histórica de definición; es la misma en cualquier proyecto |
+| `approval.fingerprint` | el tenant, el proyecto, los documentos y su orden, **la acción**, la especificación entregada, el archivo y el SHA-256 **completo** de cada hoja, y el estado del proyecto leído | aprobar *esta* operación |
+
+`applyOfficialSurveyImport` toma `lockProjectForOperationChange` y **vuelve a resolver el plan
+dentro del candado**, recalculando allí la huella de aprobación. Dos operadores que publiquen a la
+vez no pueden leer los dos «aquí no hay nada publicado» y escribir los dos: el segundo espera, ve lo
+que confirmó el primero, su aprobación ya no describe el proyecto y se rechaza sin escribir nada.
+Reintentar después de una previsualización nueva es seguro.
+
+### Lo que se probó, y con qué
+
+`packages/application/test/official-survey-import.integration.test.ts` ejerce los cuatro casos
+contra PostgreSQL real, cada escenario en su propio proyecto. Quince de sus dieciséis pruebas fallan
+contra la revisión auditada.
+
+La entrega que usa es **sintética y lo dice**
+(`test/fixtures/synthetic-official-delivery.ts`): la especificación de las tres fichas entregadas no
+se versiona nunca (`docs/SURVEY_AUTHORING.md` §11), así que el camino positivo se prueba con tres
+hojas inventadas aquí, construidas a los tamaños declarados — 79, 38 y 57 preguntas, 5/8/5
+obligatorias y 8/4/1 personales — porque el planificador rechaza una definición que no coincida con
+la tabla declarada. Prueba el mecanismo; no prueba nada sobre el contenido de las fichas entregadas,
+que se lee en un entorno aislado.

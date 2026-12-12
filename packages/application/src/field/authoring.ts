@@ -42,6 +42,19 @@ import { recordAudit } from "../audit/record";
  *
  * Nothing here reads a survey answer, and nothing here can: this module touches the definition
  * tables only, and the person allowed to write one holds no `field.responses.read`.
+ *
+ * ## Why each use-case comes in two
+ *
+ * Every write here exists twice: `xInTx(tx, …)`, which does the work in **a transaction somebody
+ * else opened**, and `x(db, …)`, which opens one and calls it. The public pair is unchanged and is
+ * still what a server action calls.
+ *
+ * The reason is a caller that writes more than one questionnaire in one act. Loading the three
+ * delivered sheets is `createSurveyTemplate → saveSurveyDefinition → publishSurveyVersion`, three
+ * times; while each of those opened its own transaction, a failure on the second sheet left the
+ * first published and the second as a draft nobody asked for — three independent commits of what a
+ * person approved as one operation. The checks, the parse and the audit row stay inside the `InTx`
+ * half, so a caller that supplies a transaction gains no permission and skips no record.
  */
 
 /** A query string is not a uuid. Postgres would answer a syntax error; the surface answers null. */
@@ -102,8 +115,8 @@ export interface SurveyAuthoringView {
  * Read in one transaction for the reason the intake read model gives: a list of versions taken at
  * one instant and a definition taken at another would describe a project that never existed.
  */
-export async function loadSurveyAuthoring(
-  db: Database,
+export async function loadSurveyAuthoringInTx(
+  tx: DbTx,
   ctx: RequestContext,
   selectedVersionId?: string | null,
 ): Promise<SurveyAuthoringView> {
@@ -111,28 +124,27 @@ export async function loadSurveyAuthoring(
   requirePermission(ctx, "project.intake.read");
   const projectId = requireProject(ctx);
 
-  return withDbContext(db, ctx, async (tx) => {
-    const templates = await tx
-      .select({
-        id: fieldSchema.surveyTemplate.id,
-        key: fieldSchema.surveyTemplate.key,
-        name: fieldSchema.surveyTemplate.name,
-        description: fieldSchema.surveyTemplate.description,
-      })
-      .from(fieldSchema.surveyTemplate)
-      .where(eq(fieldSchema.surveyTemplate.projectId, projectId))
-      .orderBy(asc(fieldSchema.surveyTemplate.name));
+  const templates = await tx
+    .select({
+      id: fieldSchema.surveyTemplate.id,
+      key: fieldSchema.surveyTemplate.key,
+      name: fieldSchema.surveyTemplate.name,
+      description: fieldSchema.surveyTemplate.description,
+    })
+    .from(fieldSchema.surveyTemplate)
+    .where(eq(fieldSchema.surveyTemplate.projectId, projectId))
+    .orderBy(asc(fieldSchema.surveyTemplate.name));
 
-    const versions = await tx.execute<{
-      id: string;
-      template_id: string;
-      version_label: string;
-      status: string;
-      question_count: number;
-      locales: string[] | null;
-      published_at: Date | null;
-      used_by_campaign: boolean;
-    }>(sql`
+  const versions = await tx.execute<{
+    id: string;
+    template_id: string;
+    version_label: string;
+    status: string;
+    question_count: number;
+    locales: string[] | null;
+    published_at: Date | null;
+    used_by_campaign: boolean;
+  }>(sql`
       select v.id, v.template_id, v.version_label, v.status::text as status,
              (select count(*)::int from app.survey_question q where q.version_id = v.id)
                as question_count,
@@ -148,63 +160,70 @@ export async function loadSurveyAuthoring(
        order by v.template_id, v.version_label
     `);
 
-    const byTemplate = new Map<string, AuthoringVersionSummary[]>();
-    for (const row of versions.rows) {
-      const list = byTemplate.get(row.template_id) ?? [];
-      list.push({
-        id: row.id,
-        versionLabel: row.version_label,
-        status: row.status,
-        questionCount: row.question_count,
-        locales: [CANONICAL_SURVEY_LOCALE, ...(row.locales ?? [])],
-        publishedAt: row.published_at ? new Date(row.published_at).toISOString() : null,
-        usedByCampaign: row.used_by_campaign,
-      });
-      byTemplate.set(row.template_id, list);
-    }
+  const byTemplate = new Map<string, AuthoringVersionSummary[]>();
+  for (const row of versions.rows) {
+    const list = byTemplate.get(row.template_id) ?? [];
+    list.push({
+      id: row.id,
+      versionLabel: row.version_label,
+      status: row.status,
+      questionCount: row.question_count,
+      locales: [CANONICAL_SURVEY_LOCALE, ...(row.locales ?? [])],
+      publishedAt: row.published_at ? new Date(row.published_at).toISOString() : null,
+      usedByCampaign: row.used_by_campaign,
+    });
+    byTemplate.set(row.template_id, list);
+  }
 
-    let selected: AuthoringSelection | null = null;
-    if (selectedVersionId && UUID_SHAPE.test(selectedVersionId)) {
-      const [version] = await tx
-        .select({
-          id: fieldSchema.surveyVersion.id,
-          templateId: fieldSchema.surveyVersion.templateId,
-          versionLabel: fieldSchema.surveyVersion.versionLabel,
-          status: fieldSchema.surveyVersion.status,
-        })
-        .from(fieldSchema.surveyVersion)
-        .where(
-          and(
-            eq(fieldSchema.surveyVersion.id, selectedVersionId),
-            eq(fieldSchema.surveyVersion.projectId, projectId),
-          ),
-        );
-      if (version) {
-        const template = templates.find((entry) => entry.id === version.templateId);
-        selected = {
-          versionId: version.id,
-          templateId: version.templateId,
-          templateName: template?.name ?? "",
-          versionLabel: version.versionLabel,
-          status: version.status,
-          definition: await readDefinition(tx, ctx, version.id),
-        };
-      }
+  let selected: AuthoringSelection | null = null;
+  if (selectedVersionId && UUID_SHAPE.test(selectedVersionId)) {
+    const [version] = await tx
+      .select({
+        id: fieldSchema.surveyVersion.id,
+        templateId: fieldSchema.surveyVersion.templateId,
+        versionLabel: fieldSchema.surveyVersion.versionLabel,
+        status: fieldSchema.surveyVersion.status,
+      })
+      .from(fieldSchema.surveyVersion)
+      .where(
+        and(
+          eq(fieldSchema.surveyVersion.id, selectedVersionId),
+          eq(fieldSchema.surveyVersion.projectId, projectId),
+        ),
+      );
+    if (version) {
+      const template = templates.find((entry) => entry.id === version.templateId);
+      selected = {
+        versionId: version.id,
+        templateId: version.templateId,
+        templateName: template?.name ?? "",
+        versionLabel: version.versionLabel,
+        status: version.status,
+        definition: await readDefinition(tx, ctx, version.id),
+      };
     }
+  }
 
-    return {
-      templates: templates.map((template) => ({
-        id: template.id,
-        key: template.key,
-        name: template.name,
-        description: template.description,
-        versions: byTemplate.get(template.id) ?? [],
-      })),
-      selected,
-      canAuthor: ctx.permissions.has("field.instruments.author"),
-      canPublish: ctx.permissions.has("field.instruments.publish"),
-    };
-  });
+  return {
+    templates: templates.map((template) => ({
+      id: template.id,
+      key: template.key,
+      name: template.name,
+      description: template.description,
+      versions: byTemplate.get(template.id) ?? [],
+    })),
+    selected,
+    canAuthor: ctx.permissions.has("field.instruments.author"),
+    canPublish: ctx.permissions.has("field.instruments.publish"),
+  };
+}
+
+export async function loadSurveyAuthoring(
+  db: Database,
+  ctx: RequestContext,
+  selectedVersionId?: string | null,
+): Promise<SurveyAuthoringView> {
+  return withDbContext(db, ctx, (tx) => loadSurveyAuthoringInTx(tx, ctx, selectedVersionId));
 }
 
 /**
@@ -365,8 +384,8 @@ export type CreateSurveyTemplateInput = z.infer<typeof createSurveyTemplateInput
  * One act rather than two: a template with no version is a name with nothing behind it, and the
  * next thing anybody would do with it is the only thing they could do with it.
  */
-export async function createSurveyTemplate(
-  db: Database,
+export async function createSurveyTemplateInTx(
+  tx: DbTx,
   ctx: RequestContext,
   raw: CreateSurveyTemplateInput,
 ): Promise<{ templateId: string; versionId: string; versionLabel: string }> {
@@ -375,52 +394,58 @@ export async function createSurveyTemplate(
   const projectId = requireProject(ctx);
   const input = createSurveyTemplateInputSchema.parse(raw);
 
-  return withDbContext(db, ctx, async (tx) => {
-    const [existing] = await tx
-      .select({ id: fieldSchema.surveyTemplate.id })
-      .from(fieldSchema.surveyTemplate)
-      .where(
-        and(
-          eq(fieldSchema.surveyTemplate.projectId, projectId),
-          eq(fieldSchema.surveyTemplate.key, input.key),
-        ),
-      );
-    if (existing) {
-      throw new InvalidInput(
-        `this project already has a questionnaire "${input.key}". Add a version to it rather ` +
-          "than registering a second questionnaire under the same key.",
-      );
-    }
-
-    const templateId = randomUUID();
-    await tx.insert(fieldSchema.surveyTemplate).values({
-      id: templateId,
-      tenantId: ctx.tenantId,
-      projectId,
-      key: input.key,
-      name: input.name,
-      description: input.description,
-    });
-
-    const version = await openDraft(tx, ctx, {
-      projectId,
-      templateId,
-      existingLabels: [],
-      transcribedFrom: input.transcribedFrom ?? null,
-    });
-    await recordAudit(
-      tx,
-      { tenantId: ctx.tenantId, projectId },
-      { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
-      {
-        action: "field.survey.drafted",
-        objectKind: "survey_version",
-        objectId: version.versionId,
-        details: { templateKey: input.key, versionLabel: version.versionLabel, copied: false },
-      },
+  const [existing] = await tx
+    .select({ id: fieldSchema.surveyTemplate.id })
+    .from(fieldSchema.surveyTemplate)
+    .where(
+      and(
+        eq(fieldSchema.surveyTemplate.projectId, projectId),
+        eq(fieldSchema.surveyTemplate.key, input.key),
+      ),
     );
-    return { templateId, ...version };
+  if (existing) {
+    throw new InvalidInput(
+      `this project already has a questionnaire "${input.key}". Add a version to it rather ` +
+        "than registering a second questionnaire under the same key.",
+    );
+  }
+
+  const templateId = randomUUID();
+  await tx.insert(fieldSchema.surveyTemplate).values({
+    id: templateId,
+    tenantId: ctx.tenantId,
+    projectId,
+    key: input.key,
+    name: input.name,
+    description: input.description,
   });
+
+  const version = await openDraft(tx, ctx, {
+    projectId,
+    templateId,
+    existingLabels: [],
+    transcribedFrom: input.transcribedFrom ?? null,
+  });
+  await recordAudit(
+    tx,
+    { tenantId: ctx.tenantId, projectId },
+    { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
+    {
+      action: "field.survey.drafted",
+      objectKind: "survey_version",
+      objectId: version.versionId,
+      details: { templateKey: input.key, versionLabel: version.versionLabel, copied: false },
+    },
+  );
+  return { templateId, ...version };
+}
+
+export async function createSurveyTemplate(
+  db: Database,
+  ctx: RequestContext,
+  raw: CreateSurveyTemplateInput,
+): Promise<{ templateId: string; versionId: string; versionLabel: string }> {
+  return withDbContext(db, ctx, (tx) => createSurveyTemplateInTx(tx, ctx, raw));
 }
 
 export const createSurveyDraftInputSchema = z
@@ -433,8 +458,8 @@ export const createSurveyDraftInputSchema = z
   .strict();
 export type CreateSurveyDraftInput = z.infer<typeof createSurveyDraftInputSchema>;
 
-export async function createSurveyDraft(
-  db: Database,
+export async function createSurveyDraftInTx(
+  tx: DbTx,
   ctx: RequestContext,
   raw: CreateSurveyDraftInput,
 ): Promise<{ versionId: string; versionLabel: string }> {
@@ -443,82 +468,88 @@ export async function createSurveyDraft(
   const projectId = requireProject(ctx);
   const input = createSurveyDraftInputSchema.parse(raw);
 
-  return withDbContext(db, ctx, async (tx) => {
-    const [template] = await tx
-      .select({ id: fieldSchema.surveyTemplate.id, key: fieldSchema.surveyTemplate.key })
-      .from(fieldSchema.surveyTemplate)
+  const [template] = await tx
+    .select({ id: fieldSchema.surveyTemplate.id, key: fieldSchema.surveyTemplate.key })
+    .from(fieldSchema.surveyTemplate)
+    .where(
+      and(
+        eq(fieldSchema.surveyTemplate.id, input.templateId),
+        eq(fieldSchema.surveyTemplate.projectId, projectId),
+      ),
+    );
+  if (!template) throw new NotFound("survey template");
+
+  const existing = await tx
+    .select({
+      label: fieldSchema.surveyVersion.versionLabel,
+      status: fieldSchema.surveyVersion.status,
+    })
+    .from(fieldSchema.surveyVersion)
+    .where(eq(fieldSchema.surveyVersion.templateId, input.templateId));
+
+  if (existing.some((row) => row.status === "DRAFT")) {
+    throw new InvalidInput(
+      "this questionnaire already has a draft. Finish or publish it before opening another, " +
+        "so there is one answer to the question of what is being written.",
+    );
+  }
+
+  /*
+   * The source must be a version *of this questionnaire*. RLS already confines the read to this
+   * tenant and project, but copying questionnaire A's questions into questionnaire B's v3 would
+   * be a silently different act from the one the surface offers.
+   */
+  let source: AuthoredDefinition | null = null;
+  if (input.copyFromVersionId) {
+    const [origin] = await tx
+      .select({ id: fieldSchema.surveyVersion.id })
+      .from(fieldSchema.surveyVersion)
       .where(
         and(
-          eq(fieldSchema.surveyTemplate.id, input.templateId),
-          eq(fieldSchema.surveyTemplate.projectId, projectId),
+          eq(fieldSchema.surveyVersion.id, input.copyFromVersionId),
+          eq(fieldSchema.surveyVersion.templateId, input.templateId),
+          eq(fieldSchema.surveyVersion.projectId, projectId),
         ),
       );
-    if (!template) throw new NotFound("survey template");
+    if (!origin) throw new NotFound("survey version");
+    source = await readDefinition(tx, ctx, input.copyFromVersionId);
+  }
 
-    const existing = await tx
-      .select({
-        label: fieldSchema.surveyVersion.versionLabel,
-        status: fieldSchema.surveyVersion.status,
-      })
-      .from(fieldSchema.surveyVersion)
-      .where(eq(fieldSchema.surveyVersion.templateId, input.templateId));
-
-    if (existing.some((row) => row.status === "DRAFT")) {
-      throw new InvalidInput(
-        "this questionnaire already has a draft. Finish or publish it before opening another, " +
-          "so there is one answer to the question of what is being written.",
-      );
-    }
-
-    /*
-     * The source must be a version *of this questionnaire*. RLS already confines the read to this
-     * tenant and project, but copying questionnaire A's questions into questionnaire B's v3 would
-     * be a silently different act from the one the surface offers.
-     */
-    let source: AuthoredDefinition | null = null;
-    if (input.copyFromVersionId) {
-      const [origin] = await tx
-        .select({ id: fieldSchema.surveyVersion.id })
-        .from(fieldSchema.surveyVersion)
-        .where(
-          and(
-            eq(fieldSchema.surveyVersion.id, input.copyFromVersionId),
-            eq(fieldSchema.surveyVersion.templateId, input.templateId),
-            eq(fieldSchema.surveyVersion.projectId, projectId),
-          ),
-        );
-      if (!origin) throw new NotFound("survey version");
-      source = await readDefinition(tx, ctx, input.copyFromVersionId);
-    }
-
-    const version = await openDraft(tx, ctx, {
-      projectId,
-      templateId: input.templateId,
-      existingLabels: existing.map((row) => row.label),
-      transcribedFrom: input.transcribedFrom ?? null,
-    });
-    if (source) {
-      await writeDefinition(tx, ctx, { projectId, versionId: version.versionId }, source);
-    }
-
-    await recordAudit(
-      tx,
-      { tenantId: ctx.tenantId, projectId },
-      { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
-      {
-        action: "field.survey.drafted",
-        objectKind: "survey_version",
-        objectId: version.versionId,
-        details: {
-          templateKey: template.key,
-          versionLabel: version.versionLabel,
-          copied: source !== null,
-          questionCount: source?.questions.length ?? 0,
-        },
-      },
-    );
-    return version;
+  const version = await openDraft(tx, ctx, {
+    projectId,
+    templateId: input.templateId,
+    existingLabels: existing.map((row) => row.label),
+    transcribedFrom: input.transcribedFrom ?? null,
   });
+  if (source) {
+    await writeDefinition(tx, ctx, { projectId, versionId: version.versionId }, source);
+  }
+
+  await recordAudit(
+    tx,
+    { tenantId: ctx.tenantId, projectId },
+    { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
+    {
+      action: "field.survey.drafted",
+      objectKind: "survey_version",
+      objectId: version.versionId,
+      details: {
+        templateKey: template.key,
+        versionLabel: version.versionLabel,
+        copied: source !== null,
+        questionCount: source?.questions.length ?? 0,
+      },
+    },
+  );
+  return version;
+}
+
+export async function createSurveyDraft(
+  db: Database,
+  ctx: RequestContext,
+  raw: CreateSurveyDraftInput,
+): Promise<{ versionId: string; versionLabel: string }> {
+  return withDbContext(db, ctx, (tx) => createSurveyDraftInTx(tx, ctx, raw));
 }
 
 export const saveSurveyDefinitionInputSchema = z
@@ -537,8 +568,8 @@ export type SaveSurveyDefinitionInput = z.infer<typeof saveSurveyDefinitionInput
  * layers, one failure still safe — and the trigger is the one that matters, because it is also
  * what stops a repository call nobody has written yet.
  */
-export async function saveSurveyDefinition(
-  db: Database,
+export async function saveSurveyDefinitionInTx(
+  tx: DbTx,
   ctx: RequestContext,
   raw: SaveSurveyDefinitionInput,
 ): Promise<{ questionCount: number; locales: ReadonlyArray<SurveyLocale> }> {
@@ -548,20 +579,26 @@ export async function saveSurveyDefinition(
   const input = saveSurveyDefinitionInputSchema.parse(raw);
   assertAuthoredDraftSavable(input.definition);
 
-  return withDbContext(db, ctx, async (tx) => {
-    const version = await loadDraft(tx, projectId, input.versionId);
-    await writeDefinition(
-      tx,
-      ctx,
-      { projectId, versionId: version.id },
-      input.definition,
-      /* replacing */ true,
-    );
-    return {
-      questionCount: input.definition.questions.length,
-      locales: declaredLocales(input.definition),
-    };
-  });
+  const version = await loadDraft(tx, projectId, input.versionId);
+  await writeDefinition(
+    tx,
+    ctx,
+    { projectId, versionId: version.id },
+    input.definition,
+    /* replacing */ true,
+  );
+  return {
+    questionCount: input.definition.questions.length,
+    locales: declaredLocales(input.definition),
+  };
+}
+
+export async function saveSurveyDefinition(
+  db: Database,
+  ctx: RequestContext,
+  raw: SaveSurveyDefinitionInput,
+): Promise<{ questionCount: number; locales: ReadonlyArray<SurveyLocale> }> {
+  return withDbContext(db, ctx, (tx) => saveSurveyDefinitionInTx(tx, ctx, raw));
 }
 
 export const publishSurveyVersionInputSchema = z.object({ versionId: z.uuid() }).strict();
@@ -574,8 +611,8 @@ export type PublishSurveyVersionInput = z.infer<typeof publishSurveyVersionInput
  * trigger refuses every change, and a version published with two questions sharing a code would
  * have to be retired and rewritten rather than fixed.
  */
-export async function publishSurveyVersion(
-  db: Database,
+export async function publishSurveyVersionInTx(
+  tx: DbTx,
   ctx: RequestContext,
   raw: PublishSurveyVersionInput,
 ): Promise<{ versionId: string; versionLabel: string; definitionHash: string }> {
@@ -584,42 +621,48 @@ export async function publishSurveyVersion(
   const projectId = requireProject(ctx);
   const input = publishSurveyVersionInputSchema.parse(raw);
 
-  return withDbContext(db, ctx, async (tx) => {
-    const version = await loadDraft(tx, projectId, input.versionId);
-    const definition = await readDefinition(tx, ctx, version.id);
-    assertAuthoredVersionPublishable(definition);
+  const version = await loadDraft(tx, projectId, input.versionId);
+  const definition = await readDefinition(tx, ctx, version.id);
+  assertAuthoredVersionPublishable(definition);
 
-    const definitionHash = surveyVersionHash(toSurveyQuestionDefinitions(definition));
-    const publishedAt = new Date();
-    await tx
-      .update(fieldSchema.surveyVersion)
-      .set({
-        status: "PUBLISHED",
-        publishedAt,
-        publishedByUserId: ctx.userId,
+  const definitionHash = surveyVersionHash(toSurveyQuestionDefinitions(definition));
+  const publishedAt = new Date();
+  await tx
+    .update(fieldSchema.surveyVersion)
+    .set({
+      status: "PUBLISHED",
+      publishedAt,
+      publishedByUserId: ctx.userId,
+      definitionHash,
+    })
+    .where(eq(fieldSchema.surveyVersion.id, version.id));
+
+  await recordAudit(
+    tx,
+    { tenantId: ctx.tenantId, projectId },
+    { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
+    {
+      action: "field.survey.published",
+      objectKind: "survey_version",
+      objectId: version.id,
+      details: {
+        versionLabel: version.versionLabel,
+        questionCount: definition.questions.length,
         definitionHash,
-      })
-      .where(eq(fieldSchema.surveyVersion.id, version.id));
-
-    await recordAudit(
-      tx,
-      { tenantId: ctx.tenantId, projectId },
-      { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
-      {
-        action: "field.survey.published",
-        objectKind: "survey_version",
-        objectId: version.id,
-        details: {
-          versionLabel: version.versionLabel,
-          questionCount: definition.questions.length,
-          definitionHash,
-          locales: declaredLocales(definition).join(" "),
-        },
+        locales: declaredLocales(definition).join(" "),
       },
-    );
+    },
+  );
 
-    return { versionId: version.id, versionLabel: version.versionLabel, definitionHash };
-  });
+  return { versionId: version.id, versionLabel: version.versionLabel, definitionHash };
+}
+
+export async function publishSurveyVersion(
+  db: Database,
+  ctx: RequestContext,
+  raw: PublishSurveyVersionInput,
+): Promise<{ versionId: string; versionLabel: string; definitionHash: string }> {
+  return withDbContext(db, ctx, (tx) => publishSurveyVersionInTx(tx, ctx, raw));
 }
 
 /* ---------------------------------------------------------------------------------------------

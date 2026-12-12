@@ -96,13 +96,17 @@ if (mode !== "plan" && mode !== "apply") {
   console.error(
     "survey:import-official: usage\n" +
       "  plan  --spec <file> --document <id|all> --tenant <slug> --project <slug> --actor <email> --expect-database <name>\n" +
-      "  apply <same flags> --fingerprint <runFingerprint printed by the plan> [--new-version]",
+      "  apply <same flags> --fingerprint <approval.fingerprint printed by the plan> [--new-version]",
   );
   process.exit(2);
 }
 const approvedFingerprint = flag("fingerprint");
 if (mode === "apply" && (approvedFingerprint === undefined || approvedFingerprint.length !== 64)) {
-  console.error("survey:import-official: apply needs the fingerprint printed by an approved plan");
+  console.error(
+    "survey:import-official: apply needs the approval fingerprint printed by a plan read\n" +
+      "against this same project. The delivery fingerprint is not it: it names the three\n" +
+      "definitions and nothing about where they would be written.",
+  );
   process.exit(2);
 }
 
@@ -333,7 +337,14 @@ try {
     JSON.stringify(
       {
         mode,
+        /* The delivery's own fingerprint; it names the definitions and no project. */
         runFingerprint: result.runFingerprint,
+        /*
+         * The one action this plan offers and the approval that binds it — the project, the
+         * delivery, the action and the state it was read against. `null` means nothing is on
+         * offer: an open draft is in the way, or the delivery is already published here.
+         */
+        approval: result.approval,
         instruments: reports,
         selectorAfterwards: selector,
       },
@@ -354,7 +365,17 @@ try {
   }
   if (mode === "apply" && findings.length > 0) {
     throw new Error(
-      `the three instruments were written, but the selector is not yet exactly those three: ${findings.join(" · ")}`,
+      "the three instruments were written, but the selector is not yet exactly those three: " +
+        findings
+          .map((finding) =>
+            Object.entries(finding)
+              .map(
+                ([key, value]) =>
+                  `${key}=${Array.isArray(value) ? value.join(",") : String(value)}`,
+              )
+              .join(" "),
+          )
+          .join(" · "),
     );
   }
 } catch (error) {

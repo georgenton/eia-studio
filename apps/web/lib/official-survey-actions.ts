@@ -2,6 +2,8 @@
 
 import {
   applyOfficialSurveyImport,
+  OfficialSurveyApprovalStale,
+  OfficialSurveyRunBlocked,
   planOfficialSurveyImport,
   type OfficialSurveyImportResult,
 } from "@eia/application";
@@ -95,6 +97,16 @@ async function run(
     }
     return { ok: true, result };
   } catch (error) {
+    /*
+     * The two refusals a person can actually meet are said in their language. Everything else is a
+     * domain message in English, which is a leak this file cannot fix on its own (TD-170).
+     */
+    if (error instanceof OfficialSurveyApprovalStale) {
+      return { ok: false, error: t("officialSurveys.approvalStale") };
+    }
+    if (error instanceof OfficialSurveyRunBlocked) {
+      return { ok: false, error: t("officialSurveys.runBlocked") };
+    }
     if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     if (error instanceof DomainError) return { ok: false, error: error.message };
     if (error instanceof z.ZodError) return { ok: false, error: t("actions.checkPayload") };
