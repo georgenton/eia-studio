@@ -734,3 +734,161 @@ describe("E · who may import", () => {
     expect(view.canImport).toBe(false);
   });
 });
+
+describe("F · the three CHECKs migration 0069 writes by hand actually bite", () => {
+  /*
+   * Drizzle does not express a CHECK, so these three are hand-written SQL in the migration's tail
+   * — and a hand-written constraint nothing exercises is a constraint that can quietly stop
+   * existing. They are asserted here against the database rather than by reading the file, and
+   * with the **migrator** role: a CHECK binds the table's owner, which is exactly what makes it a
+   * different kind of control from a grant.
+   *
+   * Each case is a row the use-cases will not write today. That is the point: the constraint is
+   * what keeps it unwritable if a later caller gets it wrong.
+   */
+  async function dataset(): Promise<string> {
+    const id = randomUUID();
+    await db.migrator.execute(sql`
+      insert into app.spatial_dataset (id, tenant_id, project_id, kind, label)
+      values (${id}, ${w.tenantA.id}, ${w.projectX.id}, 'parcels', 'checks')`);
+    return id;
+  }
+
+  /** A version row with everything the table requires, plus whatever the case under test sets. */
+  async function insertVersion(
+    datasetId: string,
+    extra: {
+      id?: string;
+      intakeStage?: string | null;
+      deliveryCondition?: string | null;
+      measuredAgainst?: string | null;
+    },
+  ): Promise<string> {
+    const id = extra.id ?? randomUUID();
+    const provenance = await createProvenanceRecord(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+    });
+    await db.migrator.execute(sql`
+      insert into app.spatial_dataset_version
+        (id, tenant_id, project_id, dataset_id, version_label, origin, source_srid, analysis_srid,
+         feature_count, is_active, produced_at, intake_stage, delivery_condition,
+         measured_against_version_id, provenance_id)
+      values (${id}, ${w.tenantA.id}, ${w.projectX.id}, ${datasetId}, ${`v-${id.slice(0, 8)}`},
+              'imported', 4326, 32717, 1, false, now(),
+              ${extra.intakeStage ?? null}::app.corridor_intake_stage,
+              ${extra.deliveryCondition ?? null}::app.spatial_delivery_condition,
+              ${extra.measuredAgainst ?? null}, ${provenance.id})`);
+    return id;
+  }
+
+  /**
+   * The name of the constraint a write violated, or null if it succeeded.
+   *
+   * Drizzle's own `Error.message` is `Failed query: …` and the database's answer is on `cause`, so
+   * a regular expression over the message would match nothing and pass for the wrong reason. The
+   * `constraint` field is asserted by name, which is the thing under test.
+   */
+  async function refusedBy(write: Promise<unknown>): Promise<string | null> {
+    try {
+      await write;
+      return null;
+    } catch (error) {
+      let current: unknown = error;
+      for (let depth = 0; current instanceof Error && depth < 5; depth++) {
+        const named = (current as { constraint?: unknown }).constraint;
+        if (typeof named === "string") return named;
+        current = current.cause;
+      }
+      throw error;
+    }
+  }
+
+  it("admits the row every column is null on: an unstaged version declares nothing", async () => {
+    const d = await dataset();
+    await expect(insertVersion(d, {})).resolves.toBeTypeOf("string");
+  });
+
+  it("refuses a staged delivery that declares no condition", async () => {
+    const d = await dataset();
+    expect(await refusedBy(insertVersion(d, { intakeStage: "AXIS_ONLY" }))).toBe(
+      "spatial_dataset_version_stage_declares_condition",
+    );
+    // …and admits the same row once it says which it is.
+    await expect(
+      insertVersion(d, { intakeStage: "AXIS_ONLY", deliveryCondition: "PRELIMINARY_DRAFT" }),
+    ).resolves.toBeTypeOf("string");
+  });
+
+  it("refuses an axis-only stage that claims to have been measured against an axis", async () => {
+    const d = await dataset();
+    const axis = await insertVersion(d, {
+      intakeStage: "AXIS_ONLY",
+      deliveryCondition: "FINAL",
+    });
+    expect(
+      await refusedBy(
+        insertVersion(d, {
+          intakeStage: "AXIS_ONLY",
+          deliveryCondition: "FINAL",
+          measuredAgainst: axis,
+        }),
+      ),
+    ).toBe("spatial_dataset_version_measured_against_is_parcels");
+    // A polygons stage may name it, which is the whole reason the column exists.
+    await expect(
+      insertVersion(d, {
+        intakeStage: "PARCELS_INCORPORATION",
+        deliveryCondition: "FINAL",
+        measuredAgainst: axis,
+      }),
+    ).resolves.toBeTypeOf("string");
+  });
+
+  it("refuses a version that measures itself", async () => {
+    const d = await dataset();
+    const id = randomUUID();
+    expect(
+      await refusedBy(
+        insertVersion(d, {
+          id,
+          intakeStage: "PARCELS_INCORPORATION",
+          deliveryCondition: "FINAL",
+          measuredAgainst: id,
+        }),
+      ),
+    ).toBe("spatial_dataset_version_measured_against_not_self");
+  });
+
+  it("refuses an axis belonging to another tenant, by composite foreign key", async () => {
+    const mine = await dataset();
+    // A version in tenant B, reached by its own id alone — which is what the composite FK on
+    // `(tenant_id, id)` refuses to resolve from tenant A's row.
+    const theirDataset = randomUUID();
+    await db.migrator.execute(sql`
+      insert into app.spatial_dataset (id, tenant_id, project_id, kind, label)
+      values (${theirDataset}, ${w.tenantB.id}, ${w.projectZ.id}, 'alignment', 'theirs')`);
+    const theirProvenance = await createProvenanceRecord(db.migrator, {
+      tenantId: w.tenantB.id,
+      projectId: w.projectZ.id,
+    });
+    const theirAxis = randomUUID();
+    await db.migrator.execute(sql`
+      insert into app.spatial_dataset_version
+        (id, tenant_id, project_id, dataset_id, version_label, origin, source_srid, analysis_srid,
+         feature_count, is_active, produced_at, intake_stage, delivery_condition, provenance_id)
+      values (${theirAxis}, ${w.tenantB.id}, ${w.projectZ.id}, ${theirDataset}, 'theirs',
+              'imported', 4326, 32717, 1, false, now(), 'AXIS_ONLY', 'FINAL',
+              ${theirProvenance.id})`);
+
+    expect(
+      await refusedBy(
+        insertVersion(mine, {
+          intakeStage: "PARCELS_INCORPORATION",
+          deliveryCondition: "FINAL",
+          measuredAgainst: theirAxis,
+        }),
+      ),
+    ).toBe("spatial_dataset_version_measured_against_fk");
+  });
+});

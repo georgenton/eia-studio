@@ -226,6 +226,35 @@ The browser sends the delivery in the action's payload, which is bounded: a file
 refused *here*, naming the operator script, rather than failing inside a framework body limit
 (TD-160).
 
+### 9. The authorized route runs in production; the operator's script still refuses to
+
+The operator's console importer (`packages/application/scripts/gis-corridor-intake.ts`) refuses
+production in three independent ways: an `APP_ENV` of `production`, a database whose name is not
+the one the descriptor names or that matches `/prod/i`, and a runtime role with `rolbypassrls`.
+Those refusals are right and they stay. It reads a GeoJSON file off somebody's laptop, takes its
+destination from a descriptor rather than from a URL a membership was checked against, and is
+nobody's audited path; the last rehearsal it guarded reached the owner's own development database.
+
+It would be a mistake to copy them onto the product's path. Eight production studies have
+cartography to load, and an environment check on *Carga de cartografía* would leave the console
+script — the one we have just said is not for production — as the only way to load it. That is how
+a guard turns into the reason somebody works around a guard.
+
+So the authorized route carries **no environment check at all**: not in the page, not in the two
+server actions, not in `planCorridorIntake` or `applyCorridorIntake`, and not in the domain. What
+stands between a production delivery and the database is `gis.parcels`, `geometry.import`, a
+`RequestContext` built from a session and a URL-derived membership, row-level security underneath,
+and a plan fingerprint recomputed inside the writing transaction. Those controls answer *who* and
+*what*, which is what should decide this. *Which deployment* is not a security property of a
+delivery, and treating it as one would have been a guard in the wrong place.
+
+Both halves are asserted together, because each is only safe while the other holds
+(`packages/application/test/cartography-intake-authorized.integration.test.ts` §7): the authorized
+route previews, applies and reads back on the map with `APP_ENV=production`, a `FIELD_TECHNICIAN` is
+still refused there, an identical package still writes nothing the second time — and the console
+script, **run as a process rather than read**, exits 1 with *not in production*, while the same
+invocation at `staging` gets past that guard and stops on its descriptor.
+
 ## Consequences
 
 - A cartographer can hand over the axis the day it is finished, and the map shows a corridor rather
@@ -260,7 +289,8 @@ columns and its composite FK to `app.project` already. The new self-FK is compos
 No new capability, no new permission, no change to any role. The two new entry points — one route
 and two server actions — are listed in the slice report with their checks. The operator script's
 three refusals (an `APP_ENV` of `production`, a database whose name mismatches `expectedDatabase`
-or matches `/prod/i`, and a runtime role with `rolbypassrls`) are untouched.
+or matches `/prod/i`, and a runtime role with `rolbypassrls`) are untouched, and the authorized
+route deliberately has none of them (§9).
 
 All test cartography is synthetic: a three-vertex line and a handful of small squares, with
 coordinates invented in the zone the real delivery declares, and overlaps constructed in this

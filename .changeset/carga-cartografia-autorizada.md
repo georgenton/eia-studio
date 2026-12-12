@@ -42,3 +42,12 @@ que *comparten* una linde son colindantes y no aparecen.
 **La pantalla dice que la abscisa es calculada.** Mientras nadie confirme un origen oficial de
 abscisado, `0+000` es el primer vértice de la línea entregada, y `2+840` se lee igual venga de una
 estación levantada en campo o de un vértice.
+
+**La ruta del producto funciona en producción; la herramienta de consola sigue negándose.** Las tres
+negativas del importador de operador —`APP_ENV` de producción, una base cuyo nombre no es el que
+declara el descriptor o que contiene *prod*, y un rol de ejecución que puede saltarse la seguridad
+por filas— quedan intactas. *Carga de cartografía* no comprueba el ambiente en ninguna parte: lo que
+decide es `gis.parcels`, `geometry.import`, la pertenencia derivada de la URL y la seguridad por
+filas debajo, que responden *quién* y *qué*. Poner ahí una comprobación de ambiente dejaría la
+consola como única forma de cargar la cartografía de ocho estudios, que es justamente lo que esas
+negativas evitan.

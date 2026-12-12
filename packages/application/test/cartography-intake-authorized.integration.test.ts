@@ -689,16 +689,23 @@ describe("7 · where the delivery may be loaded, and where it may not", () => {
     expect(await countIn(contextFor("PROJECT_DATA_MANAGER"), "app.parcel")).toBe(0);
   });
 
-  it("refuses the identical package a second time in production too", async () => {
+  it("writes nothing the second time in production either", async () => {
     const ctx = contextFor("PROJECT_DATA_MANAGER");
     const input = delivery();
     await withAppEnv(PRODUCTION, async () => {
       const first = await applyCorridorIntake(db.runtime, ctx, input, await approved(ctx, input));
       expect(first.applied).toBe(true);
+      expect(first.parcelsCreated).toBe(6);
+
       const again = await applyCorridorIntake(db.runtime, ctx, input, await approved(ctx, input));
       expect(again.applied).toBe(false);
+      expect(again.noop).toBe(true);
+      expect(again.parcelsCreated).toBe(0);
     });
-    expect(await countIn(ctx, "app.spatial_dataset_version")).toBe(1);
+    // Two versions, because one package delivered an axis and a set of polygons — and still two.
+    expect(await countIn(ctx, "app.spatial_dataset_version")).toBe(2);
+    expect(await countIn(ctx, "app.parcel")).toBe(6);
+    expect(await countIn(ctx, "app.parcel_geometry")).toBe(6);
   });
 
   /**
