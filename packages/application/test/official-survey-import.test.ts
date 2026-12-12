@@ -7,7 +7,7 @@ import {
   OPERATIONAL_RULE_ORIGIN,
   REQUIRED_FOR_OPERATION,
   SPLIT_FIELDS,
-} from "../scripts/official-survey-controls";
+} from "../src/field/official-survey-controls";
 import {
   OFFICIAL_SURVEYS,
   TEMPLATE_KEYS,
@@ -16,7 +16,12 @@ import {
   expectationOf,
   fingerprintOfOfficialSurvey,
   type Json,
-} from "../scripts/official-survey-definition";
+} from "../src/field/official-survey-definition";
+import {
+  officialSelectorFindings,
+  planOfficialSurveyDefinitions,
+  sameOfficialDefinition,
+} from "../src/field/official-survey-import";
 
 /**
  * The three delivered instruments, and the arithmetic that turns printed sheets into them.
@@ -542,5 +547,282 @@ describe("nothing here carries the previous road", () => {
     expect(OPERATIONAL_RULE_ORIGIN).toMatch(/equipo de desarrollo/);
     expect(OPERATIONAL_RULE_ORIGIN).toMatch(/pendiente de confirmación/);
     expect(OPERATIONAL_RULE_ORIGIN).not.toMatch(/18 sep/);
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * reading the same delivery twice (ADR-048)
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * Is this questionnaire the one already published here?
+ *
+ * ## Why this describe exists at all
+ *
+ * The comparison used to be field by field, and it could never answer yes for a question carrying
+ * any control. `saveSurveyDefinition` parses a definition through `authoredDefinitionSchema`, which
+ * fills the absent keys of `constraints`, `appliesWhen` and `catalog` with `null`; so a date
+ * question comes back out of the database as `{"format":"plain","unit":null,"maxDate":null,…}` while
+ * the builder produces `{"format":"plain"}`. Two identical questionnaires, two different strings.
+ *
+ * The effect was that re-reading the same delivery reported *needs a new version* for all three
+ * instruments, and the only thing between an operator and a second published version of each was
+ * the refusal that asks for `newVersion` — which somebody re-importing the same sheets would
+ * reasonably pass. «An identical re-import duplicates nothing» was true only because it refused
+ * everything, including an identical one. Measured against staging, where the three were already
+ * published from this very specification: `needs_new_version` before, `already_published as v1`
+ * after.
+ */
+describe("the same questionnaire, read a second time", () => {
+  /** What the storage gives back: the same definition, with every absent key filled with null. */
+  function asStored(built: ReturnType<typeof buildOfficialSurveyDefinition>): Json {
+    return JSON.parse(
+      JSON.stringify({
+        questions: built.questions.map((question) => ({
+          ...question,
+          constraints:
+            question.constraints === undefined || question.constraints === null
+              ? null
+              : {
+                  format: null,
+                  unit: null,
+                  minNumber: null,
+                  maxNumber: null,
+                  maxLength: null,
+                  minDate: null,
+                  maxDate: null,
+                  ...question.constraints,
+                },
+        })),
+      }),
+    ) as Json;
+  }
+
+  it("is recognised even though the stored form carries every absent control as null", () => {
+    const built = buildOfficialSurveyDefinition(commercialSheet());
+    expect(sameOfficialDefinition(built, asStored(built))).toBe(true);
+  });
+
+  it("is recognised when the stored form writes the same keys in another order", () => {
+    const built = buildOfficialSurveyDefinition(ecosystemSheet());
+    const stored = JSON.parse(JSON.stringify(asStored(built))) as {
+      questions: Array<Record<string, unknown>>;
+    };
+    stored.questions = stored.questions.map((question) =>
+      Object.fromEntries(Object.entries(question).reverse()),
+    );
+    expect(sameOfficialDefinition(built, stored as unknown as Json)).toBe(true);
+  });
+
+  it("is not recognised when a question's prompt differs", () => {
+    const built = buildOfficialSurveyDefinition(commercialSheet());
+    const stored = JSON.parse(JSON.stringify(asStored(built))) as {
+      questions: Array<Record<string, unknown>>;
+    };
+    const first = stored.questions[0];
+    if (first !== undefined) first["prompt"] = "otra pregunta";
+    expect(sameOfficialDefinition(built, stored as unknown as Json)).toBe(false);
+  });
+
+  it("is not recognised when the stored form has one question fewer", () => {
+    const built = buildOfficialSurveyDefinition(commercialSheet());
+    const stored = JSON.parse(JSON.stringify(asStored(built))) as {
+      questions: Array<Record<string, unknown>>;
+    };
+    stored.questions = stored.questions.slice(1);
+    expect(sameOfficialDefinition(built, stored as unknown as Json)).toBe(false);
+  });
+
+  /**
+   * A stored definition this version cannot read is a different questionnaire, not an equal one.
+   *
+   * The schema is `.strict()`, so an unknown key fails the parse and the comparison answers no. The
+   * safe direction: a questionnaire nobody can parse is one nobody should silently treat as the one
+   * already published.
+   */
+  it("is not recognised when the stored form carries a key this version does not know", () => {
+    const built = buildOfficialSurveyDefinition(commercialSheet());
+    const stored = JSON.parse(JSON.stringify(asStored(built))) as {
+      questions: Array<Record<string, unknown>>;
+    };
+    const first = stored.questions[0];
+    if (first !== undefined) first["inventado"] = true;
+    expect(sameOfficialDefinition(built, stored as unknown as Json)).toBe(false);
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * what the campaign selector would offer
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * The requirement is not «the three were written» but «the three are what is there».
+ *
+ * A campaign is assigned by picking a questionnaire from a list. A training version, a leftover
+ * draft or a one-question sheet in that list is a wrong form a technician can be sent out with, so
+ * the selector is read back after the run and anything a campaign could wrongly pick is named.
+ */
+describe("the selector, read back", () => {
+  type View = Parameters<typeof officialSelectorFindings>[0];
+  type Verified = Map<string, { checked: boolean; matching: Set<string> }>;
+
+  function view(
+    templates: Array<{
+      key: string;
+      versions: Array<{ versionLabel: string; status: string }>;
+    }>,
+  ): View {
+    return {
+      templates: templates.map((template) => ({
+        id: template.key,
+        key: template.key,
+        name: template.key,
+        versions: template.versions.map((version) => ({
+          id: `${template.key}:${version.versionLabel}`,
+          versionLabel: version.versionLabel,
+          status: version.status,
+        })),
+      })),
+    } as unknown as View;
+  }
+
+  const keys = OFFICIAL_SURVEYS.map((survey) => survey.templateKey);
+  const three = keys.map((key) => ({
+    key,
+    versions: [{ versionLabel: "v1", status: "PUBLISHED" }],
+  }));
+
+  /** Every published version of every named template was read and is this delivery's. */
+  function allChecked(v: View, matching = true): Verified {
+    return new Map(
+      v.templates.map((template) => [
+        template.key,
+        {
+          checked: true,
+          matching: new Set(
+            matching
+              ? template.versions.filter((x) => x.status === "PUBLISHED").map((x) => x.id)
+              : [],
+          ),
+        },
+      ]),
+    );
+  }
+
+  it("says nothing when the three are there, one published version each, and each asks what was delivered", () => {
+    const v = view(three);
+    expect(officialSelectorFindings(v, allChecked(v))).toEqual([]);
+  });
+
+  /**
+   * The finding this file exists for.
+   *
+   * Counting versions said «one published version each», which is true and is not the question. A
+   * project holding a *different* v1 of one sheet read as a clean selector, and a campaign opened
+   * from it would have sent a technician out with the wrong form.
+   */
+  it("names a published version whose questions are not the delivered ones", () => {
+    const v = view(three);
+    const verified = allChecked(v);
+    verified.set(keys[0]!, { checked: true, matching: new Set() });
+    const findings = officialSelectorFindings(v, verified);
+    expect(findings).toEqual([{ code: "content_differs", templateKey: keys[0]!, label: "v1" }]);
+  });
+
+  /** A run that read one instrument has compared one instrument. Silence would read as approval. */
+  it("says it has not checked the content of an instrument this run did not read", () => {
+    const v = view(three);
+    const verified = allChecked(v);
+    verified.set(keys[2]!, { checked: false, matching: new Set() });
+    expect(officialSelectorFindings(v, verified)).toEqual([
+      { code: "content_unchecked", templateKey: keys[2]! },
+    ]);
+  });
+
+  it("names a questionnaire that is not one of the three", () => {
+    const v = view([...three, { key: "ficha_de_entrenamiento", versions: [] }]);
+    const findings = officialSelectorFindings(v, allChecked(v));
+    expect(findings).toEqual([{ code: "not_delivered", templateKey: "ficha_de_entrenamiento" }]);
+  });
+
+  it("names one of the three that is missing", () => {
+    const v = view(three.slice(1));
+    expect(officialSelectorFindings(v, allChecked(v))).toEqual([
+      { code: "missing", templateKey: keys[0]! },
+    ]);
+  });
+
+  it("names two published versions, because a campaign would have to choose", () => {
+    const v = view([
+      {
+        key: keys[0]!,
+        versions: [
+          { versionLabel: "v1", status: "PUBLISHED" },
+          { versionLabel: "v2", status: "PUBLISHED" },
+        ],
+      },
+      ...three.slice(1),
+    ]);
+    expect(officialSelectorFindings(v, allChecked(v))).toEqual([
+      { code: "several_published", templateKey: keys[0]!, labels: ["v1", "v2"] },
+    ]);
+  });
+
+  it("names a draft left open", () => {
+    const v = view([
+      {
+        key: keys[0]!,
+        versions: [
+          { versionLabel: "v1", status: "PUBLISHED" },
+          { versionLabel: "v2", status: "DRAFT" },
+        ],
+      },
+      ...three.slice(1),
+    ]);
+    expect(officialSelectorFindings(v, allChecked(v))).toEqual([
+      { code: "draft_open", templateKey: keys[0]!, label: "v2" },
+    ]);
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * planning a run over the delivery
+ * ------------------------------------------------------------------------------------------ */
+
+describe("planning the run", () => {
+  it("refuses a specification that does not carry the named instrument", () => {
+    expect(() =>
+      planOfficialSurveyDefinitions({
+        specification: { documents: [] } as unknown as Json,
+        documents: [OFFICIAL_SURVEYS[0]!.documentId],
+      }),
+    ).toThrow(/has no document/);
+  });
+
+  it("refuses when nothing was named", () => {
+    expect(() =>
+      planOfficialSurveyDefinitions({
+        specification: { documents: [] } as unknown as Json,
+        documents: [],
+      }),
+    ).toThrow(/nothing to read/);
+  });
+
+  /**
+   * A sheet the declared table says nothing about is refused here, in the planner.
+   *
+   * It used to be refused by the command, which meant a surface importing the same specification
+   * could have written a questionnaire the command would not have. The refusal belongs where the
+   * plan is made, so every caller gets it.
+   */
+  it("refuses a sheet the declared table says nothing about", () => {
+    expect(() =>
+      planOfficialSurveyDefinitions({
+        specification: {
+          documents: [{ id: "ficha_inventada", title: "Inventada", sections: [] }],
+        } as unknown as Json,
+        documents: ["ficha_inventada"],
+      }),
+    ).toThrow(/no questionnaire key declared|no expectation is declared/);
   });
 });

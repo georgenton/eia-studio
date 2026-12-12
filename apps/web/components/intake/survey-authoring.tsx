@@ -16,6 +16,7 @@ import { Chip, Panel, PanelBody, PanelHeader, StatusChip } from "@eia/ui";
 import { useState, useTransition } from "react";
 
 import { useI18n } from "@/components/i18n/locale-provider";
+import { OfficialSurveyLoad } from "@/components/intake/official-survey-load";
 import { questionSensitivityLabel, questionTypeLabel } from "@/lib/labels";
 import {
   createSurveyDraftAction,
@@ -61,6 +62,15 @@ export function SurveyAuthoring({
   const { t } = useI18n();
   return (
     <div className={styles.stack}>
+      {/*
+       * Loading the delivered sheets comes before writing one by hand, because that is the order
+       * the work happens in: a project is prepared from what was delivered, and the editor below
+       * is for the question somebody adds afterwards (ADR-048).
+       */}
+      {view.canAuthor ? (
+        <OfficialSurveyLoad canPublish={view.canPublish} project={project} tenant={tenant} />
+      ) : null}
+
       <Panel>
         <PanelHeader label={t("authoring.title")} />
         <PanelBody>

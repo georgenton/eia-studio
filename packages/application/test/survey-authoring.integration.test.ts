@@ -26,12 +26,14 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
+  applyOfficialSurveyImport,
   buildFieldPack,
   buildRequestContext,
   createSurveyDraft,
   createSurveyTemplate,
   loadSurveyAuthoring,
   loadTabulation,
+  planOfficialSurveyImport,
   processSyncCommands,
   publishSurveyVersion,
   pullWorkChanges,
@@ -856,5 +858,117 @@ describe("7 · written here, or transcribed out of a delivered sheet", () => {
         transcribedFrom: { label: "otra.pdf", sha256: "no es un sha256" },
       }),
     ).rejects.toThrow();
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * loading the delivered sheets from the product (ADR-048)
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * Who may read a delivery into a project, and who may publish what it describes.
+ *
+ * ## What this proves, and what it deliberately does not
+ *
+ * The specification of the three delivered sheets is the consultancy's own file and is **never
+ * committed** (`docs/SURVEY_AUTHORING.md` §11), so no test in this repository can hand the real one
+ * to the use-case. What can be proved here is the half that does not need it: **the two grants, in
+ * the order they are checked.**
+ *
+ * The distinction the assertions rest on is the error itself. A caller who lacks the grant is
+ * refused with `PermissionDenied` *before the specification is parsed*; a caller who holds it gets
+ * `InvalidInput` from the planner, because the specification handed over is not a delivery. So the
+ * second error is the proof the permission passed — and the first is the proof nothing was read.
+ *
+ * The write path is exercised against a real database by the operator command and, for the
+ * delivered sheets themselves, against staging, where re-reading the same specification reports
+ * *already published* for all three and writes nothing.
+ */
+describe("loading the delivered official sheets", () => {
+  /** Template keys with each version's label and status — the whole of what a campaign can pick. */
+  function describeSelector(view: Awaited<ReturnType<typeof loadSurveyAuthoring>>): string {
+    return view.templates
+      .map(
+        (template) =>
+          `${template.key}:${template.versions
+            .map((version) => `${version.versionLabel}/${version.status}`)
+            .sort()
+            .join(",")}`,
+      )
+      .sort()
+      .join(" | ");
+  }
+
+  let selectorBefore: string;
+
+  beforeAll(async () => {
+    selectorBefore = describeSelector(
+      await loadSurveyAuthoring(db.runtime, await contextFor(coordinator)),
+    );
+  });
+
+  /* Not a delivery: enough to reach the planner and no further. */
+  const notADelivery = { documents: [] } as never;
+  const anInstrument = ["levantamiento_areas_afectadas"];
+
+  it("refuses a technician outright, without reading the specification", async () => {
+    const ctx = await contextFor(technician);
+    await expect(
+      planOfficialSurveyImport(db.runtime, ctx, {
+        specification: notADelivery,
+        documents: anInstrument,
+      }),
+    ).rejects.toBeInstanceOf(PermissionDenied);
+  });
+
+  it("lets a data manager preview: the refusal is about the file, not the person", async () => {
+    const ctx = await contextFor(dataManager);
+    await expect(
+      planOfficialSurveyImport(db.runtime, ctx, {
+        specification: notADelivery,
+        documents: anInstrument,
+      }),
+    ).rejects.toThrow(/has no document/);
+  });
+
+  /**
+   * The split ADR-037 made, now reached from a second surface.
+   *
+   * A *Gestor de información* writes the project's forms and does not decide that households will
+   * be asked them. The refusal arrives before the specification is parsed, so a data manager
+   * cannot even open the draft this run would have published.
+   */
+  it("refuses a data manager the publication", async () => {
+    const ctx = await contextFor(dataManager);
+    await expect(
+      applyOfficialSurveyImport(db.runtime, ctx, {
+        specification: notADelivery,
+        documents: anInstrument,
+        approvedFingerprint: "0".repeat(64),
+      }),
+    ).rejects.toBeInstanceOf(PermissionDenied);
+  });
+
+  it("lets a coordinator publish: the refusal is about the file, not the person", async () => {
+    const ctx = await contextFor(coordinator);
+    await expect(
+      applyOfficialSurveyImport(db.runtime, ctx, {
+        specification: notADelivery,
+        documents: anInstrument,
+        approvedFingerprint: "0".repeat(64),
+      }),
+    ).rejects.toThrow(/has no document/);
+  });
+
+  /**
+   * Nothing is written by a preview, including by one that fails.
+   *
+   * The selector this project already has — the questionnaire this file authored above — is exactly
+   * what it had before the four calls, so none of them left a template or a draft behind.
+   */
+  it("leaves the project's selector exactly as it was", async () => {
+    const ctx = await contextFor(coordinator);
+    const after = await loadSurveyAuthoring(db.runtime, ctx);
+    expect(describeSelector(after)).toEqual(selectorBefore);
   });
 });

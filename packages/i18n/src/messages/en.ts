@@ -1275,6 +1275,63 @@ export const messages: Messages = {
    * *written* and a version is *published*, and publishing does not come undone — which is why the
    * screen says so beforehand rather than afterwards.
    */
+  /* ---- Loading the three delivered sheets (ADR-048) ---- */
+  officialSurveys: {
+    title: "Load the delivered official sheets",
+    lead: "Reads the specification file of the delivered sheets and publishes one version of each. The file is not stored: what stays in the project is the questionnaire.",
+    chooseFile: "Choose the specification file",
+    preview: "Preview",
+    apply: "Publish the sheets",
+    applyWithNewVersion: "Publish as the next version",
+    notJson: "That file is not the specification: it could not be read as JSON.",
+    noFile: "Choose the specification file first.",
+    cannotPublish:
+      "You can preview, not publish. Publishing decides that households will be asked, and coordination authorises that.",
+    runFingerprint: "Delivery fingerprint",
+    runFingerprintHelp:
+      "Names the three definitions this file builds. It is the same in any project: it says nothing about where they would be published or what is already published there.",
+    approvalFingerprint: "Approval fingerprint",
+    approvalFingerprintHelp:
+      "Names the whole operation: this project, this file, the action on offer and what is already published here. If the file, the project, the action or the state changes between the preview and the click, the fingerprint changes and nothing is written.",
+    questions: "{count} questions",
+    declaredInSpec: "The delivery declares {count}",
+    outcomeWouldCreate: "Would be created with its first published version",
+    outcomeWouldAddVersion: "Would be published as the next version",
+    outcomeAlreadyPublished:
+      "Already published here, identical ({label}). Nothing would be written.",
+    outcomeNeedsNewVersion:
+      "A **different** version is already published. A published version is never modified: a correction is the next version, and it has to be asked for explicitly.",
+    outcomeBlockedByDraft:
+      "There is an open draft ({label}) that this load did not write. It is left alone: its content, its author and its provenance stay as they are.",
+    blockedByDraft:
+      "Publishing is not on offer: there is an open draft this load did not write. Resolve it — publish or discard it from this project's questionnaires — and preview again.",
+    nothingToWrite:
+      "There is nothing to write: the delivered sheets are already published here, identical.",
+    applied: "Published as {label}",
+    notApplied: "Nothing was written: {reason}",
+    personalQuestions: "{count} questions carrying personal data",
+    personalNotice:
+      "Questions carrying personal data remain subject to the pending controls before any identifiable information about real people is collected.",
+    approvalStale:
+      "This operation is not the one that was approved: the project, the delivery, the action or what is already published here is not what the preview described. Nothing was written. Preview it again and approve what it shows.",
+    runBlocked:
+      "Nothing was written: this run cannot be completed as approved. Preview it again to see which instrument is in the way.",
+    selectorTitle: "What the campaign selector offers",
+    selectorFindings: "The selector needs looking at",
+    selectorClean:
+      "The selector offers exactly the delivered sheets, one published version each, and each asks what the delivery says.",
+    findingNotDelivered:
+      "The selector also offers \u201c{key}\u201d, which is not one of the three delivered sheets.",
+    findingMissing: "\u201c{key}\u201d is missing from the selector.",
+    findingNoPublished: "\u201c{key}\u201d has no published version.",
+    findingSeveralPublished:
+      "\u201c{key}\u201d has several published versions ({labels}): a campaign would have to choose.",
+    findingDraftOpen: "\u201c{key}\u201d has a draft left open ({label}).",
+    findingContentDiffers:
+      "The published version of \u201c{key}\u201d ({label}) does not ask what this delivery says.",
+    findingContentUnchecked:
+      "This run did not read \u201c{key}\u201d, so nothing has compared the content of what it offers.",
+  },
   authoring: {
     title: "This project's questionnaires",
     lead: "This is where the instrument people are sent to the field with is written. A published version never changes again: the answers already given keep the questionnaire they were asked, and correcting one means publishing a new version.",

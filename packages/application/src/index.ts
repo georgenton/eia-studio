@@ -194,6 +194,37 @@ export type {
   SaveSurveyDefinitionInput,
   SurveyAuthoringView,
 } from "./field/authoring";
+// Las tres fichas entregadas, cargadas desde el producto (ADR-048): el CLI es un caller más.
+export {
+  applyOfficialSurveyImport,
+  officialSelectorFindings,
+  OfficialSurveyApprovalStale,
+  OfficialSurveyRunBlocked,
+  planOfficialSurveyDefinitions,
+  planOfficialSurveyImport,
+  sameOfficialDefinition,
+} from "./field/official-survey-import";
+export type {
+  ApplyOfficialSurveyImportRequest,
+  OfficialSelectorFinding,
+  OfficialSurveyApproval,
+  OfficialSurveyApprovedAction,
+  OfficialSurveyImportInstrument,
+  OfficialSurveyImportOutcome,
+  OfficialSurveyImportRequest,
+  OfficialSurveyImportResult,
+  OfficialSurveySelectorView,
+  VerifiedPublications,
+  VerifiedTemplate,
+} from "./field/official-survey-import";
+export {
+  buildOfficialSurveyDefinition,
+  expectationMismatches,
+  expectationOf,
+  fingerprintOfOfficialSurvey,
+  OFFICIAL_SURVEYS,
+  TEMPLATE_KEYS,
+} from "./field/official-survey-definition";
 export {
   cancelSurveyCorrection,
   loadCorrectionLineage,

@@ -1306,6 +1306,62 @@ export const messages = {
    * se *escribe* un borrador y se *publica* una versión, y publicar es una decisión que no se
    * deshace — por eso la pantalla lo dice antes, no después.
    */
+  /* ---- Cargar las tres fichas entregadas (ADR-048) ---- */
+  officialSurveys: {
+    title: "Cargar las fichas oficiales entregadas",
+    lead: "Lee el archivo de especificación de las fichas entregadas y publica una versión de cada una. No se guarda el archivo: lo que queda en el proyecto es el cuestionario.",
+    chooseFile: "Elegir el archivo de especificación",
+    preview: "Previsualizar",
+    apply: "Publicar las fichas",
+    applyWithNewVersion: "Publicar como versión siguiente",
+    notJson: "Ese archivo no es la especificación: no se pudo leer como JSON.",
+    noFile: "Elige primero el archivo de especificación.",
+    cannotPublish:
+      "Puedes previsualizar, no publicar. Publicar decide que se pregunte a los hogares, y eso lo autoriza Coordinación.",
+    runFingerprint: "Huella de la entrega",
+    runFingerprintHelp:
+      "Nombra las tres definiciones que construye este archivo. Es la misma en cualquier proyecto: no dice dónde se publicarían ni qué hay ya publicado allí.",
+    approvalFingerprint: "Huella de la aprobación",
+    approvalFingerprintHelp:
+      "Nombra la operación completa: este proyecto, este archivo, la acción ofrecida y lo que ya está publicado aquí. Si cambia el archivo, el proyecto, la acción o el estado entre la previsualización y el clic, la huella cambia y no se escribe nada.",
+    questions: "{count} preguntas",
+    declaredInSpec: "La entrega declara {count}",
+    outcomeWouldCreate: "Se crearía con su primera versión publicada",
+    outcomeWouldAddVersion: "Se publicaría como versión siguiente",
+    outcomeAlreadyPublished: "Ya está publicada aquí, idéntica ({label}). No se escribiría nada.",
+    outcomeNeedsNewVersion:
+      "Ya hay una versión publicada **distinta**. Una versión publicada no se modifica: una corrección es la versión siguiente, y hay que pedirla explícitamente.",
+    outcomeBlockedByDraft:
+      "Hay un borrador abierto ({label}) que no escribió esta carga. No se toca: conserva su contenido, su autoría y su procedencia.",
+    blockedByDraft:
+      "No se ofrece publicar: hay un borrador abierto que esta carga no escribió. Resuélvelo — publícalo o descártalo desde Cuestionarios del proyecto — y vuelve a previsualizar.",
+    nothingToWrite:
+      "No hay nada que escribir: las fichas entregadas ya están publicadas aquí, idénticas.",
+    applied: "Publicada como {label}",
+    notApplied: "No se escribió: {reason}",
+    personalQuestions: "{count} preguntas con datos personales",
+    personalNotice:
+      "Las preguntas con datos personales siguen sujetas a los controles pendientes antes de recoger información identificable de población real.",
+    approvalStale:
+      "La operación no es la que se aprobó: el proyecto, la entrega, la acción o lo que ya está publicado aquí no es lo que describía la previsualización. No se escribió nada. Vuelve a previsualizar y aprueba lo que muestre.",
+    runBlocked:
+      "No se escribió nada: la corrida no se puede completar tal como se aprobó. Vuelve a previsualizar para ver qué instrumento lo impide.",
+    selectorTitle: "Lo que ofrece el selector de la campaña",
+    selectorFindings: "Hay que revisar el selector",
+    selectorClean:
+      "El selector ofrece exactamente las fichas entregadas, una versión publicada cada una, y cada una pregunta lo que dice la entrega.",
+    findingNotDelivered:
+      "El selector también ofrece «{key}», que no es ninguna de las tres fichas entregadas.",
+    findingMissing: "Falta «{key}» en el selector.",
+    findingNoPublished: "«{key}» no tiene ninguna versión publicada.",
+    findingSeveralPublished:
+      "«{key}» tiene varias versiones publicadas ({labels}): una campaña tendría que elegir.",
+    findingDraftOpen: "«{key}» tiene un borrador abierto ({label}).",
+    findingContentDiffers:
+      "La versión publicada de «{key}» ({label}) no pregunta lo que dice esta entrega.",
+    findingContentUnchecked:
+      "Esta corrida no leyó «{key}», así que nadie ha cotejado el contenido de lo que ofrece.",
+  },
   authoring: {
     title: "Cuestionarios del proyecto",
     lead: "Aquí se escribe el instrumento con el que se sale a campo. Una versión publicada no vuelve a cambiar: las respuestas ya dadas conservan el cuestionario que se les hizo, y corregir es publicar una versión nueva.",

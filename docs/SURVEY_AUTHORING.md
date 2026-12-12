@@ -338,3 +338,77 @@ recoge firmas (son evidencia gráfica, no respuestas — §11), y los campos per
 `sensitivity`. Nada de esto es obligatorio y nada de esto cambió. Un técnico puede dejar información
 pendiente y guardar el borrador: la revisión del borrador informa sólo de lo que está mal con lo
 escrito, nunca de lo que falta.
+
+## 14. La entrega se carga desde el producto (12 de diciembre de 2026)
+
+§11 describe el comando de operador que lee la especificación de las fichas entregadas. Ese comando
+**rechaza producción**, lo que dejaba un proyecto de producción a un paso de ser operable: con
+cartografía cargada desde el producto (ADR-045) y sin cuestionario publicado, no hay campaña
+asignable.
+
+*Preparar proyecto › Formularios* carga ahora esa entrega (**ADR-048**). La decisión vive una sola
+vez, en `packages/application/src/field/official-survey-import.ts`, y la llaman tanto la pantalla
+como el comando: el comando pasó de 546 a 368 líneas, y lo borrado era la misma decisión escrita dos
+veces.
+
+| Paso | Qué hace | Permiso |
+|---|---|---|
+| *Previsualizar* | `planOfficialSurveyImport`: dice, por instrumento, qué ocurriría, y devuelve **una sola acción ofrecida** con la aprobación que la ata. No escribe nada | `field.instruments.author` |
+| *Publicar las fichas* | `applyOfficialSurveyImport` con la aprobación de esa acción | además `field.instruments.publish` |
+| *Publicar como versión siguiente* | la **misma** llamada: es la acción que la previsualización ofreció cuando algún instrumento ya tiene una publicada **distinta** | además `field.instruments.publish` |
+
+La pantalla nunca muestra los dos botones a la vez. Cuál se ofrece lo decide el servidor a partir
+de lo que leyó, y la huella de aprobación nombra esa acción: una corrida que la previsualización
+describió como corrección no se puede enviar como publicación ordinaria. Cuando no se puede escribir
+—hay un borrador abierto en medio, o no hay nada que escribir— no se ofrece ninguna.
+
+Seis cosas que la pantalla hace y conviene no perder de vista:
+
+- **El archivo no se guarda.** Llega como texto, se interpreta, se usa y se descarta. La
+  especificación es un archivo del cliente y no se versiona (§11).
+- **Se lee el selector después**, y se nombra cualquier cosa que una campaña pudiera elegir mal: una
+  ficha que no es de las tres, una de las tres que falta, dos versiones publicadas, un borrador
+  abierto, y —desde la revisión de §14.2— una versión publicada **cuyas preguntas no son las de la
+  entrega**, o un instrumento cuyo contenido esta corrida no cotejó.
+- **Un conflicto no autorizado rechaza la corrida completa** antes de escribir nada: nunca dos
+  fichas nuevas y una anterior.
+- **Un borrador abierto que esta carga no escribió bloquea ese instrumento.** No se reutiliza, no se
+  reemplaza y no se publica.
+- **La discrepancia con la tabla declarada se rechaza en el planificador**, no en el comando, así
+  que la pantalla no puede escribir en silencio un cuestionario que el comando habría rechazado.
+- **Las preguntas con datos personales** siguen sujetas a los controles pendientes antes de recoger
+  información identificable de población real (SECURITY.md §10a, TD-137); la pantalla lo dice y no
+  lo decide.
+
+### 14.1 El defecto que esto descubrió
+
+La comparación «¿es ésta la ficha que ya está publicada aquí?» era campo por campo y **no podía
+responder que sí** para una pregunta con cualquier control: la base devuelve `constraints` con todas
+sus claves ausentes rellenadas con `null`, y el constructor produce sólo las que fijó. Releer la
+misma entrega informaba *necesita versión nueva* en los tres instrumentos, y lo único que separaba a
+un operador de una segunda versión publicada de cada ficha era el rechazo que pide `newVersion`.
+«Una reimportación idéntica no duplica nada» era cierto sólo porque rechazaba todo.
+
+Ahora se interpretan los dos lados con el mismo esquema que aplica la base y se comparan como JSON
+canónico. Comprobado contra staging, donde las tres estaban ya publicadas desde esta misma
+especificación: `needs_new_version` antes, `already_published as v1` después.
+
+### 14.2 La revisión del 12 de diciembre, y las dos huellas
+
+Una auditoría de la rama encontró cuatro defectos, todos con la misma forma: el camino hacía lo
+correcto contra un proyecto vacío y otra cosa contra uno que ya tenía trabajo dentro. ADR-048 los
+describe uno a uno; lo que hay que recordar al leer la pantalla es que **hay dos huellas**.
+
+| | Qué nombra |
+|---|---|
+| *Huella de la entrega* (`runFingerprint`) | las tres definiciones que construye el archivo. Es la misma en cualquier proyecto |
+| *Huella de la aprobación* (`approval.fingerprint`) | el tenant, el proyecto, los documentos y su orden, la acción, la especificación entregada, el archivo y el SHA-256 **completo** de cada hoja, y el estado del proyecto que se leyó |
+
+La segunda es la que `apply` exige, y la vuelve a derivar **dentro de su propia transacción**,
+después de tomar el candado del proyecto. Cambiar el proyecto, la acción, el último carácter del
+`source_sha256` o lo que ya hay publicado invalida una aprobación; antes, ninguna de esas cuatro
+cosas la movía.
+
+La escritura de las tres fichas es además **una transacción o ninguna**: cada caso de uso de
+`authoring.ts` existe ahora como `xInTx(tx, …)` —el trabajo dentro de una transacción ajena, con sus
+permisos, su validación y su fila de auditoría— y `x(db, …)`, que abre una y lo llama.
