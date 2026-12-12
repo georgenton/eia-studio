@@ -66,6 +66,26 @@ export const CORRIDOR_INTAKE_CONTRACT = "corridor-intake@3" as const;
 const CORRIDOR_INTAKE_CONTRACT_V2 = "corridor-intake@2" as const;
 
 /**
+ * Whether an ISO-8601 date or instant names a moment that exists.
+ *
+ * `Date.parse` is not the check: given `2026-02-31` V8 falls back to lenient parsing and answers
+ * 3 March, so a day that does not exist becomes a different, plausible day. PostgreSQL refuses it
+ * outright (`date/time field value out of range`), which is the behaviour this must agree with, so
+ * the fields are compared against the calendar instead of handed to the parser.
+ */
+function isARealInstant(value: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?/.exec(value);
+  if (m === null) return false;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const at = new Date(Date.UTC(year, month - 1, day));
+  if (at.getUTCFullYear() !== year || at.getUTCMonth() !== month - 1 || at.getUTCDate() !== day) {
+    return false;
+  }
+  const [hour, minute, second] = [Number(m[4] ?? 0), Number(m[5] ?? 0), Number(m[6] ?? 0)];
+  return hour < 24 && minute < 60 && second < 60;
+}
+
+/**
  * A source code is the delivery's own, and this product does not yet know whether it survives the
  * next export. It orders and matches *within* one package; it is not a cadastral identifier, and
  * a different package may not silently update rows it named.
@@ -80,7 +100,28 @@ export const corridorIntakeInputSchema = z
     /** Identity of what arrived, so a figure on screen traces back to a file. */
     sourceLabel: z.string().min(1).max(200),
     sourceSha256: z.string().regex(/^[0-9a-f]{64}$/),
-    receivedAt: z.string().min(4).max(40),
+    /**
+     * When the delivery arrived, as an ISO-8601 date or instant.
+     *
+     * It is **not** free text. The two rows written from it — the provenance record and the
+     * dataset version — cast it to `timestamptz`, so a human-readable date such as
+     * `11 dic 2026` passed the old `z.string().min(4)` and then aborted `apply` at the first
+     * insert, after `plan` had already answered `applicable: true`. A preview that approves what
+     * the write cannot accept is worse than no preview: refusing here means the operator learns
+     * it before touching the destination.
+     *
+     * ISO rather than a locale format, because `11/12/2026` is two different days depending on
+     * who reads it, and a delivery date is evidence.
+     */
+    receivedAt: z
+      .string()
+      .regex(
+        /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/,
+        "receivedAt must be an ISO-8601 date (2026-12-11) or instant (2026-12-11T00:00:00-05:00)",
+      )
+      .refine(isARealInstant, {
+        message: "receivedAt is not a date that exists",
+      }),
     /**
      * Three coordinate systems, kept apart (ADR-045 §2).
      *
