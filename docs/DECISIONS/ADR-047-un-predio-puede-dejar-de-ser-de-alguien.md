@@ -99,3 +99,46 @@ cambió.
 - **Lo que no se construye**: liberar una ficha sola —un predio es el trabajo de una persona en
   todas sus fichas (ADR-044)— y liberar un predio con capturas, que seguiría siendo la vía de la
   revisita.
+
+## Dos correcciones al propio registro de esta decisión (12 dic 2026)
+
+### 1 · El retroceso de la migración 0070 no es recrear el índice
+
+La descripción de la PR que trajo esta decisión decía: *«Retroceso: recrear el índice con el
+predicado anterior. Eso volvería a bloquear la reasignación de un predio liberado»*. Describe el
+efecto y se equivoca en el mecanismo, y la diferencia importa para quien tenga que ejecutarlo.
+
+En cuanto un predio ha sido liberado y reasignado existen en `app.field_assignment` una fila
+`CANCELLED` y una fila viva **con el mismo** `(tenant_id, campaign_id, parcel_id)`. El predicado
+anterior no excluía las canceladas, así que `CREATE UNIQUE INDEX` con ese predicado **falla**:
+`could not create unique index … Key … is duplicated`. No hay un estado al que volver sin decidir
+antes qué hacer con esas filas, y las únicas opciones son borrar historia o dejar el índice como
+está.
+
+Dicho con precisión: **la migración 0070 no tiene retroceso mientras exista un predio liberado y
+reasignado**, y así está probado: `parcel-work.integration.test.ts` libera, reasigna e intenta crear
+el índice con el predicado anterior, que la base rechaza. Lo que sí tiene es una propiedad más útil: no cambia nada sobre una asignación viva —
+un predio sigue sin poder llevar dos en una campaña— así que no hay nada de lo que haya que
+retroceder.
+
+### 2 · Liberar y capturar eran dos actos sobre las mismas filas (ADR-049 cierra la carrera)
+
+`releaseParcelResponsible` comprueba que ninguna ficha del predio lleve visita, respuesta ni
+fotografía, y después cancela todas las vivas, todo bajo `lockProjectForOperationChange`. Iniciar
+una visita era el acto que vuelve verdadera la primera de esas condiciones y **no tomaba ese
+candado**.
+
+Con READ COMMITTED, una captura que empezaba mientras el `CANCELLED` del coordinador seguía sin
+confirmar leía la asignación *como estaba antes* —`PENDING`—, escribía la visita contra ella y
+después esperaba el `commit` ajeno para pasarla a `IN_PROGRESS`: una ficha cancelada volvía a la
+vida llevando una visita que la liberación acababa de certificar que no existía.
+
+`startVisit` toma ahora el mismo candado **antes** de leer. Alcanza para los tres tipos de
+evidencia y no sólo para las visitas, porque un borrador, una respuesta enviada y una fotografía
+exigen todos una visita que esa función creó. Los comandos del teléfono llegan de uno en uno
+(`processWorkSyncCommands`), así que lo que se serializa es una transacción corta por captura.
+
+Probado en `packages/application/test/parcel-work.integration.test.ts` con la intercalación
+escrita a mano —una transacción que toma el candado, cancela y **se queda abierta**— en lugar de
+con una carrera al azar: sin el candado, el caso falla; con él, la captura pierde y se le dice que
+la asignación no está.

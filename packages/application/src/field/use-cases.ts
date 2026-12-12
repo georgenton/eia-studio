@@ -489,6 +489,27 @@ export async function startVisit(
   }
 
   return withFieldContext(db, ctx, async (tx) => {
+    /*
+     * The lock before the read, and it is the same lock the coordinator's own acts take.
+     *
+     * *Dejar el predio sin responsable* (ADR-047) checks that no sheet of the parcel carries a
+     * visit, a response or a photograph, and then cancels every live sheet. Starting a visit is
+     * the act that makes the first of those true, and the two used to overlap: READ COMMITTED
+     * showed this transaction the row **as it was before** the coordinator's uncommitted
+     * `CANCELLED`, so the assignment read as PENDING, a visit was written against it, and the
+     * `PENDING → IN_PROGRESS` update then waited for the coordinator's commit and brought a
+     * cancelled assignment back to life — with a visit on it that the release had just certified
+     * did not exist.
+     *
+     * Serializing the two is enough, and it is enough for all three kinds of evidence rather than
+     * only for visits: a draft, a submitted response and a photograph all require a visit that
+     * this function created, so once this is behind the lock the release's own re-read — which it
+     * does after taking the lock — can no longer be overtaken. Commands arrive one at a time
+     * (`processWorkSyncCommands`), so what is serialized is one short transaction per capture.
+     */
+    await lockProjectForOperationChange(tx, ctx.tenantId, projectId);
+
+    /* Read **after** the lock, so a release that was in flight has either finished or not begun. */
     const assignment = await resolveAssignmentForCapture(tx, ctx, input.assignmentId);
     if (assignment.campaignStatus !== "ACTIVE") {
       throw new PermissionDenied({

@@ -1032,6 +1032,35 @@ describe("a parcel can be given back to the available ones", () => {
     ).toBe(3);
   });
 
+  /**
+   * And migration 0070 has no «recreate the old index» rollback, which its PR described as one.
+   *
+   * Once a parcel has been released and assigned again there is a `CANCELLED` row and a live row
+   * **with the same** `(tenant_id, campaign_id, parcel_id)`. The predicate before 0070 excluded
+   * only correction revisits, so creating that index now fails outright rather than returning the
+   * schema to an earlier state: there is nothing to go back to without first deciding what to do
+   * with the cancelled rows, and the options are to delete history or to leave the index as it is.
+   */
+  it("cannot be undone by recreating the index migration 0070 replaced", async () => {
+    const { parcelId, b } = await assignedParcel();
+    await releaseParcelResponsible(db.runtime, coordinator(), { parcelId });
+    await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [parcelId],
+      assigneeMembershipId: b.membershipId,
+      note: null,
+      declaredRegime: "DEMO_SIMULATION",
+    });
+
+    await expect(
+      db.migrator.execute(sql`
+        create unique index field_assignment_campaign_parcel_key_pre_0070
+          on app.field_assignment (tenant_id, campaign_id, parcel_id)
+          where corrects_assignment_id is null
+      `),
+      /* The driver wraps it; what it refused is the DDL above. */
+    ).rejects.toThrow(/Failed query/);
+  });
+
   it("says there is nothing to give back rather than reporting a success", async () => {
     await threeSheets();
     const [parcelId] = await synthParcels(1);
@@ -1184,5 +1213,148 @@ describe("the narrow per-campaign acts cannot leave a parcel half assigned", () 
     expect(
       await count("app.field_assignment", sql`assignee_membership_id = ${b.membershipId}`),
     ).toBe(1);
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * The release and the visit, at the same time
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * Freeing a parcel and starting a visit on it are two acts about the same rows, and until
+ * `startVisit` took the project lock they overlapped.
+ *
+ * The choreography below is the overlap itself rather than a guess at it. A transaction holds the
+ * project lock, cancels the sheet and **stays open**; the technician's capture then runs with the
+ * coordinator's work uncommitted. Under READ COMMITTED that capture used to read the assignment
+ * *as it was before* the cancellation — `PENDING` — write a visit against it, and then wait on the
+ * row lock to set `IN_PROGRESS`, so a cancelled sheet came back to life carrying a visit that the
+ * release had just certified did not exist.
+ *
+ * Both orderings are asserted, because serializing only helps if it helps in both.
+ */
+describe("a release and a capture reaching the same parcel at once", () => {
+  /** The coordinator's half: lock, cancel, and hold the transaction open until released. */
+  function cancellingTransactionHolding(assignmentId: string): {
+    readonly updated: Promise<void>;
+    readonly commit: () => void;
+    readonly done: Promise<void>;
+  } {
+    let announceUpdated = (): void => {};
+    let commit = (): void => {};
+    const updated = new Promise<void>((resolve) => {
+      announceUpdated = resolve;
+    });
+    const held = new Promise<void>((resolve) => {
+      commit = resolve;
+    });
+    const done = db.migrator.transaction(async (tx) => {
+      await tx.execute(sql`select id from app.project where id = ${w.projectX.id} for update`);
+      await tx.execute(sql`
+        update app.field_assignment set status = 'CANCELLED'
+         where tenant_id = ${w.tenantA.id} and id = ${assignmentId}
+      `);
+      announceUpdated();
+      await held;
+    });
+    return { updated, commit, done };
+  }
+
+  it("never leaves a cancelled sheet carrying a visit", async () => {
+    const { a, assignmentIds } = await assignedParcel();
+    const assignmentId = assignmentIds[0]!;
+    const cancelling = cancellingTransactionHolding(assignmentId);
+    await cancelling.updated;
+
+    const capture = startVisit(
+      db.runtime,
+      ctxFor("FIELD_TECHNICIAN", a.userId),
+      { assignmentId, location: null, locationOutcome: "not_attempted" },
+      "EIA_FIELD_MOBILE",
+    ).then(
+      (visit) => ({ ok: visit }) as const,
+      (error: unknown) => ({ err: error }) as const,
+    );
+
+    /* Long enough for the capture to reach whatever it blocks on, with the cancel uncommitted. */
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    cancelling.commit();
+    await cancelling.done;
+    const result = await capture;
+
+    // The capture loses, and it loses by being told the assignment is not there (ADR-016's rule:
+    // a row that is not the caller's to see is absent, never refused).
+    expect("err" in result).toBe(true);
+    if (!("err" in result)) return;
+    expect(errorText(result.err)).toMatch(/field assignment|not found/i);
+
+    // The cancellation stands, and no visit was written against the sheet it cancelled.
+    expect(
+      await count("app.field_assignment", sql`id = ${assignmentId} and status = 'CANCELLED'`),
+    ).toBe(1);
+    expect(await count("app.field_visit", sql`assignment_id = ${assignmentId}`)).toBe(0);
+  });
+
+  it("and a release that arrives second is told the work is already captured", async () => {
+    const { parcelId, a, assignmentIds } = await assignedParcel();
+    await startVisit(
+      db.runtime,
+      ctxFor("FIELD_TECHNICIAN", a.userId),
+      { assignmentId: assignmentIds[0]!, location: null, locationOutcome: "not_attempted" },
+      "EIA_FIELD_MOBILE",
+    );
+
+    const outcome = await releaseParcelResponsible(db.runtime, coordinator(), { parcelId });
+    expect(outcome.kind).toBe("work-captured");
+    // All of it or none: the two untouched sheets stay with their technician.
+    expect(
+      await count(
+        "app.field_assignment",
+        sql`assignee_membership_id = ${a.membershipId} and status <> 'CANCELLED'`,
+      ),
+    ).toBe(3);
+  });
+
+  it("does not interleave: a capture waits even on a sheet the coordinator did not name", async () => {
+    const { a, assignmentIds } = await assignedParcel();
+    /* A different sheet of the same parcel, so what blocks is the project and not the row. */
+    const cancelling = cancellingTransactionHolding(assignmentIds[1]!);
+    await cancelling.updated;
+
+    let settled = false;
+    const capture = startVisit(
+      db.runtime,
+      ctxFor("FIELD_TECHNICIAN", a.userId),
+      { assignmentId: assignmentIds[0]!, location: null, locationOutcome: "not_attempted" },
+      "EIA_FIELD_MOBILE",
+    ).then(
+      (visit) => {
+        settled = true;
+        return visit;
+      },
+      (error: unknown) => {
+        settled = true;
+        throw error;
+      },
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    /*
+     * Still waiting, which is the property this test is for: the two acts do not interleave even
+     * when they name **different** sheets of the parcel.
+     *
+     * It is not a negative control for the project lock — removing the lock leaves this test
+     * passing, because migration 0068's one-responsible-per-parcel trigger already makes the
+     * `PENDING → IN_PROGRESS` update wait on the coordinator's uncommitted row. What the lock
+     * changes is the *previous* test: the read happens on the right side of the wait.
+     */
+    expect(settled).toBe(false);
+
+    cancelling.commit();
+    await cancelling.done;
+    const visit = await capture;
+    /* And once the coordinator is done, the capture goes through on the sheet nobody cancelled. */
+    expect(visit.status).toBe("IN_PROGRESS");
+    expect(await count("app.field_visit", sql`assignment_id = ${assignmentIds[0]!}`)).toBe(1);
   });
 });
