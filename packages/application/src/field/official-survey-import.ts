@@ -90,6 +90,7 @@ import { withDbContext } from "@eia/db";
 
 import {
   createSurveyDraftInTx,
+  completeDeliveryOrdinalInTx,
   createSurveyTemplateInTx,
   loadSurveyAuthoringInTx,
   publishSurveyVersionInTx,
@@ -98,6 +99,7 @@ import {
 } from "./authoring";
 import {
   buildOfficialSurveyDefinition,
+  deliveryOrdinalOf,
   expectationMismatches,
   expectationOf,
   fingerprintOfOfficialSurvey,
@@ -193,6 +195,12 @@ export interface OfficialSurveyImportInstrument {
   readonly reason: string | null;
   readonly versionId: string | null;
   readonly publishedAs: string | null;
+  /**
+   * The delivery position this apply **finished declaring** on an instrument that had none
+   * (ADR-049), or null when there was nothing to finish — which is every plan, every new
+   * instrument, and every re-run over a project whose order is already declared.
+   */
+  readonly deliveryOrdinalCompleted: number | null;
 }
 
 export interface OfficialSurveySelectorView {
@@ -232,7 +240,16 @@ export class OfficialSurveyRunBlocked extends InvalidInput {
   }
 }
 
-export type OfficialSurveyApprovedAction = "publish" | "publish_next_version";
+/**
+ * The three things an approved run can do, and never two of them by accident.
+ *
+ * `complete_order` is the one that writes no questionnaire at all: the delivery is already here,
+ * identical, and what is missing is the **position** of one or more of its instruments — which is
+ * the state of every project loaded before ADR-049. It is a separate action rather than a silent
+ * repair inside an import that was approved for something else, and it is offered only when there
+ * is nothing else to do.
+ */
+export type OfficialSurveyApprovedAction = "publish" | "publish_next_version" | "complete_order";
 
 export interface OfficialSurveyApproval {
   /** Binds this project, this delivery, this state and the action below. */
@@ -502,6 +519,10 @@ function selectorOf(
 
 interface Resolved {
   readonly templateId: string | null;
+  /** The position this project's instrument carries today, or null when it carries none. */
+  readonly deliveryOrdinal: number | null;
+  /** The position this run would finish declaring, or null when there is nothing to finish. */
+  readonly ordinalToDeclare: number | null;
   readonly versions: ReadonlyArray<{
     readonly id: string;
     readonly label: string;
@@ -524,10 +545,14 @@ function resolveAgainstProject(
   view: SurveyAuthoringView,
   verified: VerifiedPublications,
 ): Resolved {
+  const declared = deliveryOrdinalOf(plan.built.documentId);
   const template = view.templates.find((t) => t.key === plan.built.templateKey) ?? null;
   if (template === null) {
     return {
       templateId: null,
+      deliveryOrdinal: null,
+      /* Nothing to finish: a questionnaire this run creates is created with its position. */
+      ordinalToDeclare: null,
       versions: [],
       alreadyPublishedAs: null,
       openDraftLabel: null,
@@ -557,6 +582,8 @@ function resolveAgainstProject(
 
   return {
     templateId: template.id,
+    deliveryOrdinal: template.deliveryOrdinal,
+    ordinalToDeclare: template.deliveryOrdinal === null ? declared : null,
     versions,
     alreadyPublishedAs,
     openDraftLabel: draft?.versionLabel ?? null,
@@ -616,12 +643,20 @@ function approvalFingerprint(input: {
  * Which single action this plan offers, if any.
  *
  * A draft in the way offers nothing: resolving it is somebody's decision and a new preview is the
- * only honest next step. Nothing to write offers nothing either — the delivery is already here.
+ * only honest next step. Nothing to write offers `complete_order` when a position is still
+ * missing, and nothing at all when the delivery is here, identical, and in its declared order.
  */
 function actionFor(resolved: ReadonlyArray<Resolved>): OfficialSurveyApprovedAction | null {
   if (resolved.some((r) => r.outcome === "blocked_by_draft")) return null;
   const toWrite = resolved.filter((r) => r.outcome !== "already_published");
-  if (toWrite.length === 0) return null;
+  if (toWrite.length === 0) {
+    /*
+     * The delivery is already here and identical, so there is no version to write. There may
+     * still be a **position** to declare, and that is an offer rather than a repair nobody asked
+     * for: an operator previews it, sees which instruments it names, and approves it.
+     */
+    return resolved.some((r) => r.ordinalToDeclare !== null) ? "complete_order" : null;
+  }
   return toWrite.some((r) => r.outcome === "needs_new_version")
     ? "publish_next_version"
     : "publish";
@@ -787,6 +822,28 @@ export async function applyOfficialSurveyImport(
     for (const [index, plan] of planned.entries()) {
       const state = resolved[index] as Resolved;
 
+      /*
+       * An instrument this project already holds may have been registered before a position could
+       * be declared at all, and one with no position sorts last on both clients. The loader knows
+       * where this sheet comes in the delivery it was handed, and the correspondence is the one
+       * this run has just verified — this document, this questionnaire — so it finishes it.
+       *
+       * Idempotent and narrow: only `null` is written to, no version is created, no answer is
+       * touched, and a position another instrument already holds is left alone and reported. See
+       * `completeDeliveryOrdinalInTx`. It runs **before** the `already_published` branch on
+       * purpose: a re-import that writes nothing is exactly the case where the order of a project
+       * loaded by an earlier version of this code can still be completed.
+       */
+      let ordinalCompleted: number | null = null;
+      const ordinal = deliveryOrdinalOf(plan.built.documentId);
+      if (state.templateId !== null && ordinal !== null) {
+        const outcome = await completeDeliveryOrdinalInTx(tx, ctx, {
+          templateId: state.templateId,
+          ordinal,
+        });
+        ordinalCompleted = outcome === "completed" ? ordinal : null;
+      }
+
       if (state.outcome === "already_published") {
         instruments.push(
           instrumentOf(plan, state, {
@@ -794,6 +851,7 @@ export async function applyOfficialSurveyImport(
             reason: `already published as ${state.alreadyPublishedAs ?? "?"}`,
             versionId: null,
             publishedAs: state.alreadyPublishedAs,
+            deliveryOrdinalCompleted: ordinalCompleted,
           }),
         );
         continue;
@@ -818,6 +876,8 @@ export async function applyOfficialSurveyImport(
           name: plan.built.name,
           description: plan.built.description,
           transcribedFrom,
+          /* The sheet's place in the delivery, so every surface offers the three in that order. */
+          deliveryOrdinal: deliveryOrdinalOf(plan.built.documentId),
         });
         versionId = created.versionId;
       } else {
@@ -840,6 +900,7 @@ export async function applyOfficialSurveyImport(
           reason: null,
           versionId,
           publishedAs: published.versionLabel,
+          deliveryOrdinalCompleted: ordinalCompleted,
         }),
       );
     }
@@ -870,6 +931,7 @@ function instrumentOf(
     readonly reason: string | null;
     readonly versionId: string | null;
     readonly publishedAs: string | null;
+    readonly deliveryOrdinalCompleted?: number | null;
   },
 ): OfficialSurveyImportInstrument {
   const { built, document } = plan;
@@ -902,6 +964,7 @@ function instrumentOf(
     },
     fingerprint: plan.fingerprint,
     outcome: resolved.outcome,
+    deliveryOrdinalCompleted: applied.deliveryOrdinalCompleted ?? null,
     ...applied,
   };
 }

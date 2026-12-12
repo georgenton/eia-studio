@@ -107,11 +107,22 @@ export function OfficialSurveyLoad({
   };
 
   const outcomeLabel = (instrument: OfficialSurveyImportResult["instruments"][number]): string => {
+    /*
+     * A position this run finished declaring is said beside the outcome rather than instead of it:
+     * on a project loaded before ADR-049 the honest sentence is «already published — and the
+     * delivery position is now declared», and the first half alone would hide a write.
+     */
+    const completed =
+      instrument.deliveryOrdinalCompleted === null
+        ? ""
+        : ` · ${t("officialSurveys.orderCompleted", {
+            position: String(instrument.deliveryOrdinalCompleted),
+          })}`;
     if (instrument.applied) {
-      return t("officialSurveys.applied", { label: instrument.publishedAs ?? "?" });
+      return t("officialSurveys.applied", { label: instrument.publishedAs ?? "?" }) + completed;
     }
     if (instrument.reason !== null) {
-      return t("officialSurveys.notApplied", { reason: instrument.reason });
+      return t("officialSurveys.notApplied", { reason: instrument.reason }) + completed;
     }
     switch (instrument.outcome) {
       case "would_create":
@@ -222,7 +233,9 @@ export function OfficialSurveyLoad({
               data-testid={
                 approval.action === "publish_next_version"
                   ? "official-survey-apply-new-version"
-                  : "official-survey-apply"
+                  : approval.action === "complete_order"
+                    ? "official-survey-complete-order"
+                    : "official-survey-apply"
               }
               disabled={pending}
               onClick={publish}
@@ -230,7 +243,9 @@ export function OfficialSurveyLoad({
             >
               {approval.action === "publish_next_version"
                 ? t("officialSurveys.applyWithNewVersion")
-                : t("officialSurveys.apply")}
+                : approval.action === "complete_order"
+                  ? t("officialSurveys.applyCompleteOrder")
+                  : t("officialSurveys.apply")}
             </button>
           ) : null}
         </div>

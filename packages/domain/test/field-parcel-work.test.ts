@@ -377,10 +377,62 @@ describe("the technician's own list, grouped by predio", () => {
     sectorLabel: "La Alegría",
     chainageM: 2840,
     instrumentName: "Ficha socioeconómica",
+    deliveryOrdinal: null,
     instanceStatus: null,
     correctsAssignmentId: null,
     correctionReason: null,
     ...over,
+  });
+
+  it("offers the three in the delivery's order, not in the alphabet's", () => {
+    /*
+     * The delivered titles, in the order the delivery declares them. Alphabetically the second
+     * sheet would come first, so this is the case the web card used to get wrong while the phone
+     * got it right — the disagreement between the two clients that ADR-049 exists to end.
+     */
+    const cards = groupMyWorkByParcel([
+      sheet({
+        assignmentId: "a2",
+        instrumentName: "ANÁLISIS DE PRECIO COMERCIAL DE PREDIOS AFECTADOS",
+        deliveryOrdinal: 2,
+      }),
+      sheet({
+        assignmentId: "a1",
+        instrumentName: "FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS",
+        deliveryOrdinal: 1,
+      }),
+      sheet({
+        assignmentId: "a3",
+        instrumentName: "SERVICIOS ECOSISTÉMICOS",
+        deliveryOrdinal: 3,
+      }),
+    ]);
+    expect(cards[0]!.sheets.map((s) => s.assignmentId)).toEqual(["a1", "a2", "a3"]);
+  });
+
+  it("puts a sheet nobody declared a position for last, and never at zero", () => {
+    const cards = groupMyWorkByParcel([
+      sheet({ assignmentId: "x", instrumentName: "Aaa sin posición", deliveryOrdinal: null }),
+      sheet({ assignmentId: "y", instrumentName: "Zzz tercera", deliveryOrdinal: 3 }),
+      sheet({ assignmentId: "z", instrumentName: "Mmm primera", deliveryOrdinal: 1 }),
+    ]);
+    expect(cards[0]!.sheets.map((s) => s.instrumentName)).toEqual([
+      "Mmm primera",
+      "Zzz tercera",
+      "Aaa sin posición",
+    ]);
+  });
+
+  it("is a total order: two sheets of the same instrument never swap between reloads", () => {
+    const rows = [
+      sheet({ assignmentId: "b", instrumentName: "Precio comercial", deliveryOrdinal: 2 }),
+      sheet({ assignmentId: "a", instrumentName: "Precio comercial", deliveryOrdinal: 2 }),
+    ];
+    expect(groupMyWorkByParcel(rows)[0]!.sheets.map((s) => s.assignmentId)).toEqual(["a", "b"]);
+    expect(groupMyWorkByParcel([...rows].reverse())[0]!.sheets.map((s) => s.assignmentId)).toEqual([
+      "a",
+      "b",
+    ]);
   });
 
   it("draws one card for three sheets of one predio", () => {
@@ -391,8 +443,8 @@ describe("the technician's own list, grouped by predio", () => {
     ]);
     expect(cards).toHaveLength(1);
     expect(cards[0]!.sheets).toHaveLength(3);
-    // Alphabetical by the sheet's own name, so the order is the same on every reload — and the
-    // same decision `apps/field/src/core/parcel-cards.ts` takes.
+    // With no declared position, by the sheet's own name — so the order is still the same on
+    // every reload, which is the whole point of sorting at all.
     expect(cards[0]!.sheets.map((s) => s.instrumentName)).toEqual([
       "Afectaciones",
       "Precio comercial",

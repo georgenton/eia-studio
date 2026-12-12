@@ -26,6 +26,7 @@ import { sql } from "drizzle-orm";
 
 import { facetsOf, loadProvenanceRecords } from "../projects/provenance";
 import { readsAllFieldResponses, withFieldContext } from "./context";
+import { instrumentDeliveryOrder } from "./instrument-order";
 
 /** Shape check only; whether the row exists, and whose it is, stays the database's answer. */
 const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -280,6 +281,11 @@ export interface MyAssignment {
   readonly surveyVersionLabel: string;
   /** The questionnaire by the name the sheet carries, so a technician knows which they are in. */
   readonly surveyTemplateName: string;
+  /**
+   * Where the instrument comes in the delivery that declared it, or null when nobody declared one
+   * (ADR-049). The card orders its sheets by this and never by the title.
+   */
+  readonly surveyTemplateDeliveryOrdinal: number | null;
   readonly openVisitId: string | null;
   readonly visitStatus: VisitStatus | null;
   readonly instanceId: string | null;
@@ -324,6 +330,7 @@ export async function loadMyWork(
              v.id as version_id,
              v.version_label,
              st.name as template_name,
+             st.delivery_ordinal as template_delivery_ordinal,
              open_visit.id as open_visit_id,
              open_visit.status as visit_status,
              si.id as instance_id,
@@ -351,7 +358,8 @@ export async function loadMyWork(
         and c.status = 'ACTIVE'
         and fa.status <> 'CANCELLED'
       order by case fa.status when 'IN_PROGRESS' then 0 when 'PENDING' then 1 else 2 end,
-               p.chainage_m nulls last, p.parcel_code
+               p.chainage_m nulls last, p.parcel_code,
+               ${instrumentDeliveryOrder("st")}
     `);
 
     return (
@@ -370,6 +378,7 @@ export async function loadMyWork(
         version_id: string;
         version_label: string;
         template_name: string;
+        template_delivery_ordinal: number | string | null;
         open_visit_id: string | null;
         visit_status: VisitStatus | null;
         instance_id: string | null;
@@ -388,6 +397,9 @@ export async function loadMyWork(
       surveyVersionId: row.version_id,
       surveyVersionLabel: row.version_label,
       surveyTemplateName: row.template_name,
+      /* `smallint` arrives as a number from this driver and as text from some others. */
+      surveyTemplateDeliveryOrdinal:
+        row.template_delivery_ordinal === null ? null : Number(row.template_delivery_ordinal),
       openVisitId: row.open_visit_id,
       visitStatus: row.visit_status,
       instanceId: row.instance_id,
@@ -498,6 +510,7 @@ export async function loadAssignmentDetail(
              v.id as version_id,
              v.version_label,
              st.name as template_name,
+             st.delivery_ordinal as template_delivery_ordinal,
              fv.id as open_visit_id,
              fv.status as visit_status,
              fv.started_at,
@@ -543,6 +556,7 @@ export async function loadAssignmentDetail(
           version_id: string;
           version_label: string;
           template_name: string;
+          template_delivery_ordinal: number | string | null;
           open_visit_id: string | null;
           visit_status: VisitStatus | null;
           started_at: string | Date | null;
@@ -576,6 +590,8 @@ export async function loadAssignmentDetail(
         surveyVersionId: row.version_id,
         surveyVersionLabel: row.version_label,
         surveyTemplateName: row.template_name,
+        surveyTemplateDeliveryOrdinal:
+          row.template_delivery_ordinal === null ? null : Number(row.template_delivery_ordinal),
         openVisitId: row.open_visit_id,
         visitStatus: row.visit_status,
         instanceId: row.instance_id,

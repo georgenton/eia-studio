@@ -1336,6 +1336,8 @@ export const messages = {
     declaredInSpec: "La entrega declara {count}",
     outcomeWouldCreate: "Se crearía con su primera versión publicada",
     outcomeWouldAddVersion: "Se publicaría como versión siguiente",
+    applyCompleteOrder: "Declarar el orden de entrega",
+    orderCompleted: "se declara la posición {position} de la entrega",
     outcomeAlreadyPublished: "Ya está publicada aquí, idéntica ({label}). No se escribiría nada.",
     outcomeNeedsNewVersion:
       "Ya hay una versión publicada **distinta**. Una versión publicada no se modifica: una corrección es la versión siguiente, y hay que pedirla explícitamente.",

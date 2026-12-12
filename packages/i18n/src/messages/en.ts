@@ -1300,6 +1300,8 @@ export const messages: Messages = {
     declaredInSpec: "The delivery declares {count}",
     outcomeWouldCreate: "Would be created with its first published version",
     outcomeWouldAddVersion: "Would be published as the next version",
+    applyCompleteOrder: "Declare the delivery order",
+    orderCompleted: "delivery position {position} is now declared",
     outcomeAlreadyPublished:
       "Already published here, identical ({label}). Nothing would be written.",
     outcomeNeedsNewVersion:

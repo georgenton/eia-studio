@@ -68,6 +68,7 @@ export function MyWork({
       sectorLabel: assignment.sectorLabel,
       chainageM: assignment.chainageM,
       instrumentName: assignment.surveyTemplateName,
+      deliveryOrdinal: assignment.surveyTemplateDeliveryOrdinal,
       instanceStatus: assignment.instanceStatus,
       correctsAssignmentId: assignment.correctsAssignmentId,
       correctionReason: assignment.correctionReason,

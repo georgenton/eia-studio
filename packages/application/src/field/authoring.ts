@@ -23,6 +23,8 @@ import {
 import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { UNDECLARED_DELIVERY_ORDINAL } from "./instrument-order";
+
 import { recordAudit } from "../audit/record";
 
 /**
@@ -89,6 +91,12 @@ export interface AuthoringTemplateSummary {
   readonly key: string;
   readonly name: string;
   readonly description: string | null;
+  /**
+   * Where this instrument comes in the delivery that declared it, or null when nobody declared one
+   * (ADR-049) — which is every instrument written by hand in the editor, and every instrument
+   * registered before the column existed.
+   */
+  readonly deliveryOrdinal: number | null;
   readonly versions: ReadonlyArray<AuthoringVersionSummary>;
 }
 
@@ -130,10 +138,16 @@ export async function loadSurveyAuthoringInTx(
       key: fieldSchema.surveyTemplate.key,
       name: fieldSchema.surveyTemplate.name,
       description: fieldSchema.surveyTemplate.description,
+      deliveryOrdinal: fieldSchema.surveyTemplate.deliveryOrdinal,
     })
     .from(fieldSchema.surveyTemplate)
     .where(eq(fieldSchema.surveyTemplate.projectId, projectId))
-    .orderBy(asc(fieldSchema.surveyTemplate.name));
+    /* The delivery's own order, with the undeclared ones after it (migration 0071). */
+    .orderBy(
+      sql`coalesce(${fieldSchema.surveyTemplate.deliveryOrdinal}, ${UNDECLARED_DELIVERY_ORDINAL})`,
+      asc(fieldSchema.surveyTemplate.name),
+      asc(fieldSchema.surveyTemplate.key),
+    );
 
   const versions = await tx.execute<{
     id: string;
@@ -210,6 +224,7 @@ export async function loadSurveyAuthoringInTx(
       key: template.key,
       name: template.name,
       description: template.description,
+      deliveryOrdinal: template.deliveryOrdinal,
       versions: byTemplate.get(template.id) ?? [],
     })),
     selected,
@@ -374,6 +389,14 @@ export const createSurveyTemplateInputSchema = z
     name: z.string().trim().min(3).max(200),
     description: z.string().trim().max(600).nullable(),
     transcribedFrom: transcribedFromSchema.nullish(),
+    /*
+     * Where this instrument comes in the delivery that declared it (migration 0071).
+     *
+     * Optional, and absent is not «first»: an instrument written question by question in the
+     * editor declares no position and sorts after the ones that do. Only something that read a
+     * delivery — today the official import, ADR-048 — knows a number to put here.
+     */
+    deliveryOrdinal: z.number().int().min(1).max(999).nullish(),
   })
   .strict();
 export type CreateSurveyTemplateInput = z.infer<typeof createSurveyTemplateInputSchema>;
@@ -418,6 +441,7 @@ export async function createSurveyTemplateInTx(
     key: input.key,
     name: input.name,
     description: input.description,
+    deliveryOrdinal: input.deliveryOrdinal ?? null,
   });
 
   const version = await openDraft(tx, ctx, {
@@ -438,6 +462,80 @@ export async function createSurveyTemplateInTx(
     },
   );
   return { templateId, ...version };
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * completing a position nobody declared
+ * ------------------------------------------------------------------------------------------ */
+
+export type DeliveryOrdinalOutcome = "completed" | "already_declared" | "position_taken";
+
+/**
+ * Write the delivery position of an instrument that has none, and never overwrite one that has.
+ *
+ * `delivery_ordinal` arrived with ADR-049, so every instrument registered before it has none — and
+ * an instrument with no position sorts last on both clients. The loader knows the position of each
+ * sheet it was handed, so when it meets a questionnaire it recognises it can finish what the
+ * earlier version of itself could not declare.
+ *
+ * Three things it deliberately does not do:
+ *
+ * - **It writes no version and touches no answer.** A position is how the three are offered, not
+ *   part of any definition: it is outside the frozen definition hash on purpose (ADR-049), so
+ *   completing it leaves every published version, every response and every denominator untouched.
+ * - **It never moves a declared position.** `delivery_ordinal is null` is in the predicate, so a
+ *   second run over the same project changes nothing and reports `already_declared`. That is what
+ *   makes an identical re-import identical.
+ * - **It never takes a position another instrument holds.** The unique index would refuse the row
+ *   and take the whole transaction down with it; the `not exists` makes it a reported outcome
+ *   instead. Two instruments disagreeing about who is second is not something this function may
+ *   decide — it is a finding for whoever loaded them.
+ */
+export async function completeDeliveryOrdinalInTx(
+  tx: DbTx,
+  ctx: RequestContext,
+  raw: { templateId: string; ordinal: number },
+): Promise<DeliveryOrdinalOutcome> {
+  requireCapability(ctx, "field.surveys");
+  requirePermission(ctx, "field.instruments.author");
+  const projectId = requireProject(ctx);
+  const input = z
+    .object({ templateId: z.string().uuid(), ordinal: z.number().int().min(1).max(999) })
+    .strict()
+    .parse(raw);
+
+  const updated = await tx.execute(sql`
+    update app.survey_template t
+       set delivery_ordinal = ${input.ordinal}
+     where t.tenant_id = ${ctx.tenantId}
+       and t.project_id = ${projectId}
+       and t.id = ${input.templateId}
+       and t.delivery_ordinal is null
+       and not exists (
+         select 1
+           from app.survey_template other
+          where other.tenant_id = t.tenant_id
+            and other.project_id = t.project_id
+            and other.delivery_ordinal = ${input.ordinal}
+            and other.id <> t.id
+       )
+    returning t.id
+  `);
+  if (updated.rows.length > 0) return "completed";
+
+  const [current] = await tx
+    .select({ ordinal: fieldSchema.surveyTemplate.deliveryOrdinal })
+    .from(fieldSchema.surveyTemplate)
+    .where(
+      and(
+        eq(fieldSchema.surveyTemplate.projectId, projectId),
+        eq(fieldSchema.surveyTemplate.id, input.templateId),
+      ),
+    );
+  if (current === undefined) {
+    throw new InvalidInput(`no questionnaire ${input.templateId} in this project`);
+  }
+  return current.ordinal === null ? "position_taken" : "already_declared";
 }
 
 export async function createSurveyTemplate(
