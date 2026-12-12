@@ -13,7 +13,8 @@ import {
   runtimeDatabaseEnvSchema,
 } from "@eia/contracts";
 import { appSchema, createDatabase, createPool } from "@eia/db";
-import { PROJECT_ROLES, TENANT_ROLES, type ProjectRole, type TenantRole } from "@eia/domain";
+import { type ProjectRole, type TenantRole } from "@eia/domain";
+import { pilotManifestSchema } from "./pilot-manifest";
 import { betterAuth } from "better-auth";
 import { config as loadDotenv } from "dotenv";
 import { and, eq } from "drizzle-orm";
@@ -21,7 +22,6 @@ import { Pool as PgPool } from "pg";
 import { randomBytes, randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { z } from "zod";
 
 import { createAuthOptions } from "../lib/auth-options";
 import { tunnelTlsOptions } from "./tunnel-tls";
@@ -79,42 +79,13 @@ function arg(name: string): string | undefined {
 }
 const APPLY = process.argv.includes("--apply");
 
-const personSchema = z
-  .object({
-    email: z.email(),
-    name: z.string().trim().min(2),
-    tenantRole: z.enum(TENANT_ROLES),
-    projectRoles: z.array(z.enum(PROJECT_ROLES)),
-    note: z.string().optional(),
-  })
-  .strict();
-
-const manifestSchema = z
-  .object({
-    tenant: z.object({ slug: z.string().min(1), name: z.string().min(1) }).strict(),
-    technicalOwner: z.object({ email: z.email(), name: z.string().min(2) }).strict(),
-    project: z
-      .object({
-        slug: z.string().min(1),
-        name: z.string().min(2),
-        profileKey: z.string().min(1),
-        officialTitle: z.string().min(2),
-        locationLabel: z.string().min(2),
-        programmeReference: z.string().nullable(),
-        offlineMode: z.string().min(1),
-      })
-      .strict(),
-    people: z.array(personSchema).min(1),
-  })
-  .strict();
-
 const manifestPath = arg("manifest");
 const outPath = arg("out");
 if (!manifestPath || !outPath) {
   console.error("provision:pilot --manifest <ruta> --out <ruta> [--apply]");
   process.exit(1);
 }
-const manifest = manifestSchema.parse(JSON.parse(readFileSync(manifestPath, "utf8")));
+const manifest = pilotManifestSchema.parse(JSON.parse(readFileSync(manifestPath, "utf8")));
 
 const appEnv = loadEnv("app", appEnvSchema);
 if (appEnv.APP_ENV === "production") {
