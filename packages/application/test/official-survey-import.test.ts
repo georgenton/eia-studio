@@ -1,0 +1,498 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  EVALUATION_QUESTIONS,
+  OFFICIAL_SURVEY_CONTROLS,
+  OPERATIONAL_ADDITIONS,
+  OPERATIONAL_RULE_ORIGIN,
+  REQUIRED_FOR_OPERATION,
+  SPLIT_FIELDS,
+} from "../scripts/official-survey-controls";
+import {
+  OFFICIAL_SURVEYS,
+  TEMPLATE_KEYS,
+  buildOfficialSurveyDefinition,
+  expectationMismatches,
+  expectationOf,
+  fingerprintOfOfficialSurvey,
+  type Json,
+} from "../scripts/official-survey-definition";
+
+/**
+ * The three delivered instruments, and the arithmetic that turns printed sheets into them.
+ *
+ * ## Why this test builds from a sheet it invents
+ *
+ * The specification of the delivered sheets is the consultancy's own file and is **never
+ * committed** (`docs/SURVEY_AUTHORING.md` §11): the sheets it describes are completed and signed.
+ * So this file cannot open it, and that shapes what is proved here and how.
+ *
+ * - **The three numbers are pinned as a declared table**, `OFFICIAL_SURVEYS`. The command builds the
+ *   real specification and refuses to import a definition that disagrees with it, so a change to
+ *   the engine that moved a count would have to move this table in the same commit — which is a
+ *   diff a reviewer reads, rather than a number nobody compared.
+ * - **The adaptation arithmetic is proved on a sheet invented here**, which carries the same printed
+ *   field identifiers the adaptations are keyed to. That is enough to show the two things that
+ *   matter: an adaptation applies once, and a definition that has already been adapted cannot be
+ *   adapted again.
+ */
+
+/* ---------------------------------------------------------------------------------------------
+ * a printed sheet, invented here
+ * ------------------------------------------------------------------------------------------ */
+
+type Field = Record<string, unknown>;
+
+function text(id: string, label = id): Field {
+  return { id, source_label: label, source_response_kind: "free_text", required_in_source: null };
+}
+function date(id: string): Field {
+  return { id, source_label: id, source_response_kind: "date_blank", required_in_source: null };
+}
+function amount(id: string): Field {
+  return { id, source_label: id, source_response_kind: "amount_blank", required_in_source: null };
+}
+function choice(id: string, options: ReadonlyArray<string>): Field {
+  return {
+    id,
+    source_label: id,
+    source_response_kind: "single_choice_explicit",
+    required_in_source: null,
+    source_options: options,
+  };
+}
+function sheet(id: string, title: string, fields: ReadonlyArray<Field>): Json {
+  return {
+    id,
+    title,
+    source_file: "inventado.pdf",
+    source_sha256: "0".repeat(64),
+    page_count: 1,
+    sections: [{ source_heading: "SECCIÓN ÚNICA", fields }],
+  };
+}
+
+/**
+ * The commercial sheet, reduced to what its rules name.
+ *
+ * Every identifier `REQUIRED_FOR_OPERATION` lists has to be present or the build fails — on
+ * purpose: a minimum naming a question nobody can answer is a questionnaire whose behaviour
+ * nobody declared.
+ */
+const COMMERCIAL_FIELDS: ReadonlyArray<Field> = [
+  date("c_date"),
+  text("c_parcel_parcel_number"),
+  text("c_parcel_province"),
+  text("c_parcel_canton"),
+  text("c_parcel_parish"),
+  amount("c_price_per_m2"),
+  choice("c_value_source", ["Avalúo municipal", "Otro"]),
+  text("c_value_source_other"),
+  text("c_crop_type"),
+  text("c_crop_age"),
+  text("c_crop_area"),
+];
+
+/** The ecosystem sheet, likewise, with the one blank the engine splits. */
+const ECOSYSTEM_FIELDS: ReadonlyArray<Field> = [
+  date("eco_date"),
+  text("eco_community"),
+  text("eco_location", "Provincia – Cantón – Parroquia"),
+  text("eco_provision_1_1"),
+  text("eco_regulation_1_1"),
+  text("eco_cultural_1_1"),
+  text("eco_changes"),
+  text("eco_changes_detail"),
+  text("eco_impacts"),
+  text("eco_impacts_detail"),
+  text("eco_measures"),
+];
+
+const commercialSheet = (fields: ReadonlyArray<Field> = COMMERCIAL_FIELDS): Json =>
+  sheet(
+    "commercial_value_affected_parcels",
+    "ANÁLISIS DE PRECIO COMERCIAL DE PREDIOS AFECTADOS",
+    fields,
+  );
+const ecosystemSheet = (fields: ReadonlyArray<Field> = ECOSYSTEM_FIELDS): Json =>
+  sheet(
+    "ecosystem_services",
+    "FORMULARIO DE IDENTIFICACIÓN Y VALORACIÓN DE SERVICIOS ECOSISTÉMICOS",
+    fields,
+  );
+
+/* ---------------------------------------------------------------------------------------------
+ * the three, as declared
+ * ------------------------------------------------------------------------------------------ */
+
+describe("the three delivered instruments", () => {
+  it("is exactly three, in the delivery's order, with the keys and titles delivered", () => {
+    expect(
+      OFFICIAL_SURVEYS.map((survey) => [survey.documentId, survey.templateKey, survey.title]),
+    ).toEqual([
+      [
+        "affected_areas_land_acquisition",
+        "levantamiento_areas_afectadas",
+        "FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS / ADQUISICIÓN DE TIERRAS",
+      ],
+      [
+        "commercial_value_affected_parcels",
+        "precio_comercial_predios",
+        "ANÁLISIS DE PRECIO COMERCIAL DE PREDIOS AFECTADOS",
+      ],
+      [
+        "ecosystem_services",
+        "servicios_ecosistemicos",
+        "FORMULARIO DE IDENTIFICACIÓN Y VALORACIÓN DE SERVICIOS ECOSISTÉMICOS",
+      ],
+    ]);
+  });
+
+  /**
+   * The numbers, pinned.
+   *
+   * 79 · 38 · 57 questions, measured against the delivered specification on 11 December 2026 with
+   * this engine, and 5 · 8 · 5 operating minimums and 8 · 4 · 1 personal questions with them. A
+   * change to the engine that moves one of these has to change this line, and a change to this line
+   * is a question a reviewer asks.
+   */
+  it("declares how many questions, minimums and personal fields each must come to", () => {
+    expect(
+      OFFICIAL_SURVEYS.map((survey) => [
+        survey.templateKey,
+        survey.questions,
+        survey.requiredForOperation,
+        survey.personal,
+      ]),
+    ).toEqual([
+      ["levantamiento_areas_afectadas", 79, 5, 8],
+      ["precio_comercial_predios", 38, 8, 4],
+      ["servicios_ecosistemicos", 57, 5, 1],
+    ]);
+  });
+
+  it("maps every document to its key and nothing else", () => {
+    expect(TEMPLATE_KEYS).toEqual({
+      affected_areas_land_acquisition: "levantamiento_areas_afectadas",
+      commercial_value_affected_parcels: "precio_comercial_predios",
+      ecosystem_services: "servicios_ecosistemicos",
+    });
+  });
+
+  /**
+   * Where the counts come apart from the paper, and where they do not.
+   *
+   * The affectations sheet declares no addition and no split, so its 79 questions are its 79
+   * printed scalar fields and there is nothing in it that could be adapted twice. The other two
+   * are +1 and −1+3, and those are the numbers the next test holds to one application.
+   */
+  it("adapts two of the three and leaves the first alone", () => {
+    expect(SPLIT_FIELDS["affected_areas_land_acquisition"]).toBeUndefined();
+    expect(OPERATIONAL_ADDITIONS["affected_areas_land_acquisition"]).toBeUndefined();
+
+    expect(Object.keys(SPLIT_FIELDS["ecosystem_services"] ?? {})).toEqual(["eco_location"]);
+    expect(SPLIT_FIELDS["ecosystem_services"]?.["eco_location"]).toHaveLength(3);
+
+    expect(
+      (OPERATIONAL_ADDITIONS["commercial_value_affected_parcels"] ?? []).map((addition) => [
+        addition.before,
+        addition.question.code,
+      ]),
+    ).toEqual([["c_crop_type", "c_crops_apply"]]);
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * the adaptation happens once, and cannot happen to its own output
+ * ------------------------------------------------------------------------------------------ */
+
+describe("an adaptation applies once", () => {
+  it("adds the crops question before the printed field, exactly one of it", () => {
+    const built = buildOfficialSurveyDefinition(commercialSheet());
+    const codes = built.questions.map((question) => question.code);
+
+    expect(codes.filter((code) => code === "c_crops_apply")).toHaveLength(1);
+    expect(codes.indexOf("c_crops_apply")).toBe(codes.indexOf("c_crop_type") - 1);
+    // One printed field in, two questions out: nothing printed was dropped to make room.
+    expect(built.questions).toHaveLength(COMMERCIAL_FIELDS.length + 1);
+  });
+
+  it("turns the one printed territorial blank into three, and does not keep the blank", () => {
+    const built = buildOfficialSurveyDefinition(ecosystemSheet());
+    const codes = built.questions.map((question) => question.code);
+
+    expect(codes).toContain("eco_location_province");
+    expect(codes).toContain("eco_location_canton");
+    expect(codes).toContain("eco_location_parish");
+    // Asking for the same datum twice, once in a form the product cannot check.
+    expect(codes).not.toContain("eco_location");
+    expect(built.questions).toHaveLength(ECOSYSTEM_FIELDS.length - 1 + 3);
+  });
+
+  /**
+   * The thing that stops 38 becoming 39 and 57 becoming 59.
+   *
+   * Every adaptation is keyed to the identifier of a **printed** field, and the build fails when
+   * that field is absent rather than skipping the adaptation. A definition that has already been
+   * adapted no longer prints `eco_location` or `c_crop_type`, so handing one back to the importer
+   * is refused instead of adapted a second time.
+   */
+  it("refuses a sheet that no longer prints the field an adaptation is keyed to", () => {
+    const alreadySplit = ECOSYSTEM_FIELDS.filter((field) => field["id"] !== "eco_location").concat([
+      text("eco_location_province"),
+      text("eco_location_canton"),
+      text("eco_location_parish"),
+    ]);
+    expect(() => buildOfficialSurveyDefinition(ecosystemSheet(alreadySplit))).toThrow(
+      /SPLIT_FIELDS names eco_location, which this specification does not print/,
+    );
+
+    const alreadyAdded = COMMERCIAL_FIELDS.filter((field) => field["id"] !== "c_crop_type").concat([
+      text("c_crops_apply"),
+    ]);
+    expect(() => buildOfficialSurveyDefinition(commercialSheet(alreadyAdded))).toThrow(
+      /OPERATIONAL_ADDITIONS places c_crops_apply before c_crop_type/,
+    );
+  });
+
+  it("builds the same sheet twice in one process to the same definition", () => {
+    const first = buildOfficialSurveyDefinition(ecosystemSheet());
+    const second = buildOfficialSurveyDefinition(ecosystemSheet());
+
+    expect(second.questions).toHaveLength(first.questions.length);
+    expect(fingerprintOfOfficialSurvey(second)).toBe(fingerprintOfOfficialSurvey(first));
+    // Three instruments are built in one run; neither may report the other's leftovers.
+    expect(second.headingFallbacks).toEqual([]);
+    expect(second.droppedNotes).toEqual([]);
+  });
+
+  it("fails an operating minimum that names a question the sheet has no field for", () => {
+    const withoutPrice = COMMERCIAL_FIELDS.filter((field) => field["id"] !== "c_price_per_m2");
+    expect(() => buildOfficialSurveyDefinition(commercialSheet(withoutPrice))).toThrow(
+      /REQUIRED_FOR_OPERATION names c_price_per_m2/,
+    );
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * the declared expectation is what the command checks
+ * ------------------------------------------------------------------------------------------ */
+
+describe("what the command compares a build against", () => {
+  it("names every disagreement at once rather than the first", () => {
+    const mismatches = expectationMismatches(buildOfficialSurveyDefinition(commercialSheet()));
+
+    // The sheet invented above is not the delivered one, so the counts differ — which is exactly
+    // the condition the command refuses to import.
+    expect(mismatches.join(" ")).toMatch(/questions: built 12, declared 38/);
+    expect(mismatches.join(" ")).toMatch(/personal questions: built 0, declared 4/);
+    // The key and the title are the delivered ones, so they do not appear.
+    expect(mismatches.join(" ")).not.toMatch(/questionnaire key/);
+    expect(mismatches.join(" ")).not.toMatch(/^title/m);
+  });
+
+  it("has an expectation for every document it has a key for", () => {
+    for (const documentId of Object.keys(TEMPLATE_KEYS)) {
+      expect(expectationOf(documentId)).toBeDefined();
+    }
+    expect(expectationMismatches({ documentId: "something_else" } as never)).toEqual([
+      "no expectation is declared for something_else",
+    ]);
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * the territorial catalogue
+ * ------------------------------------------------------------------------------------------ */
+
+describe("the territorial catalogue", () => {
+  /** Every catalogued question of the three instruments, from the overlay and from the split. */
+  const catalogued = [
+    ...Object.entries(OFFICIAL_SURVEY_CONTROLS).flatMap(([document, fields]) =>
+      Object.entries(fields)
+        .filter(([, controls]) => controls.catalog !== undefined)
+        .map(([code, controls]) => ({ document, code, catalog: controls.catalog })),
+    ),
+    ...Object.entries(SPLIT_FIELDS).flatMap(([document, splits]) =>
+      Object.values(splits)
+        .flat()
+        .filter((added) => added.catalog !== undefined)
+        .map((added) => ({ document, code: added.code, catalog: added.catalog })),
+    ),
+  ];
+
+  it("is the state's three levels and nothing else", () => {
+    expect(catalogued.length).toBeGreaterThan(0);
+    for (const entry of catalogued) {
+      expect(["ec_province", "ec_canton", "ec_parish"]).toContain(entry.catalog?.kind);
+    }
+  });
+
+  /**
+   * A canton narrowed by its province and a parish by its canton, in each of the three sheets.
+   *
+   * This is the control that made *«asdasd»* — what the November test typed into all three boxes —
+   * impossible to send, so what matters is not that a catalogue is declared but that the chain is
+   * the real dependent one: a parish hanging off nothing would accept any parish in the country.
+   */
+  it("hangs a canton off its own sheet's province and a parish off its own sheet's canton", () => {
+    const byDocument = new Map<string, typeof catalogued>();
+    for (const entry of catalogued) {
+      byDocument.set(entry.document, [...(byDocument.get(entry.document) ?? []), entry]);
+    }
+    // All three instruments ask where the parcel or the community is.
+    expect([...byDocument.keys()].sort()).toEqual(Object.keys(TEMPLATE_KEYS).sort());
+
+    for (const [document, entries] of byDocument) {
+      const of = (kind: string) => entries.find((entry) => entry.catalog?.kind === kind);
+      const province = of("ec_province");
+      const canton = of("ec_canton");
+      const parish = of("ec_parish");
+
+      expect(province, `${document} asks for a province`).toBeDefined();
+      expect(canton, `${document} asks for a canton`).toBeDefined();
+      expect(parish, `${document} asks for a parish`).toBeDefined();
+
+      expect(province?.catalog?.parentQuestionCode).toBeNull();
+      expect(canton?.catalog?.parentQuestionCode).toBe(province?.code);
+      expect(parish?.catalog?.parentQuestionCode).toBe(canton?.code);
+    }
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * what publishing these three does not change
+ * ------------------------------------------------------------------------------------------ */
+
+describe("the compliance gate is untouched by publishing a definition", () => {
+  /**
+   * A personal field is labelled, and the label is not a destination (TD-137).
+   *
+   * Publishing these three definitions says households *may be asked* these questions; it says
+   * nothing about whether a real household's answer has anywhere to go, and SECURITY.md §10a's
+   * review has authorised none. So the two claims are kept apart here: the importer classifies and
+   * records, and it never makes a personal question something a capture cannot be sent without.
+   */
+  it("never makes a personal question required, and never counts it as an evaluation", () => {
+    const personal = [
+      { id: "p_name", kind: "name" },
+      { id: "p_id", kind: "identity_or_tax_identifier" },
+      { id: "p_phone", kind: "phone" },
+      { id: "p_address", kind: "home_address" },
+    ];
+    const fields = COMMERCIAL_FIELDS.concat(
+      personal.map(({ id, kind }) => ({ ...text(id), personal_data: kind })),
+    );
+    const built = buildOfficialSurveyDefinition(commercialSheet(fields));
+
+    const marked = built.questions.filter((question) => question.sensitivity !== "NON_PERSONAL");
+    expect(marked.map((question) => question.code).sort()).toEqual(
+      personal.map(({ id }) => id).sort(),
+    );
+    for (const question of marked) {
+      expect(question.sensitivity).toBe("PERSONAL");
+      expect(question.required).toBe(false);
+      expect(question.countsAsEvaluation).toBe(false);
+    }
+  });
+
+  it("asks for no authorization, no consent and no signature", () => {
+    const built = [
+      buildOfficialSurveyDefinition(commercialSheet()),
+      buildOfficialSurveyDefinition(ecosystemSheet()),
+    ];
+    /*
+     * The sheets print a declaration above their signature lines and two signature areas each.
+     * None of the three becomes a question: a signature is photographed evidence of a visit
+     * (ADR-032) and a typed name is not a signature, and this product has no approved
+     * authorization text for this campaign — so it writes none.
+     */
+    const added = [
+      ...Object.values(OPERATIONAL_ADDITIONS)
+        .flat()
+        .map((addition) => addition.question),
+      ...Object.values(SPLIT_FIELDS).flatMap((splits) => Object.values(splits).flat()),
+    ];
+    expect(added.length).toBeGreaterThan(0);
+    for (const question of [...built.flatMap((one) => one.questions), ...added]) {
+      const words = `${question.prompt} ${question.helpText ?? ""}`.toLowerCase();
+      expect(words).not.toMatch(/\bautorizo\b|\bautorización\b|\bconsentimiento\b/);
+      expect(words).not.toMatch(/\bfirma\b|\bfirmo\b/);
+    }
+  });
+
+  it("builds a definition and nothing that could hold an answer", () => {
+    const built = buildOfficialSurveyDefinition(ecosystemSheet());
+    expect(Object.keys(built).sort()).toEqual([
+      "description",
+      "documentId",
+      "droppedNotes",
+      "graphicEvidence",
+      "headingFallbacks",
+      "name",
+      "questions",
+      "staticTexts",
+      "templateKey",
+    ]);
+    for (const question of built.questions) {
+      // The delivered example is completed and signed; no handwritten value is loaded as a default.
+      expect(question).not.toHaveProperty("defaultValue");
+      expect(question).not.toHaveProperty("value");
+    }
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * whose words these are
+ * ------------------------------------------------------------------------------------------ */
+
+describe("nothing here carries the previous road", () => {
+  /**
+   * The names and figures of the pilot study, which this delivery is not.
+   *
+   * `pnpm lint` already refuses these strings anywhere in `apps/` and `packages/` — and allowlists
+   * `*.test.ts`, which is why they can be named here. This asserts the stronger thing: that the
+   * definitions these three templates *produce* do not carry them either, including in a heading
+   * or a help text composed by the engine out of several of the sheet's own notes.
+   */
+  const PREVIOUS_ROAD = [
+    "zamora",
+    "chinchipe",
+    "puente del amor",
+    "los hachos",
+    "yantzaza",
+    "provial",
+    "ec-l1289",
+    "2+840",
+  ];
+
+  it("does not appear in a declared rule, a title, a control's reason or a built definition", () => {
+    const haystack = JSON.stringify([
+      OFFICIAL_SURVEYS,
+      OFFICIAL_SURVEY_CONTROLS,
+      SPLIT_FIELDS,
+      OPERATIONAL_ADDITIONS,
+      REQUIRED_FOR_OPERATION,
+      EVALUATION_QUESTIONS,
+      OPERATIONAL_RULE_ORIGIN,
+      buildOfficialSurveyDefinition(commercialSheet()),
+      buildOfficialSurveyDefinition(ecosystemSheet()),
+    ]).toLowerCase();
+
+    for (const token of PREVIOUS_ROAD) expect(haystack).not.toContain(token);
+  });
+
+  /**
+   * The minimums are ours until the consultancy says otherwise.
+   *
+   * An earlier version of the overlay attributed them to an instruction of Visión Ambiental that
+   * the repository does not hold. Writing somebody else's name on a rule they did not make is the
+   * same failure as writing an obligation into a sheet that does not state one, so the origin says
+   * whose rule it is and that it is pending (TD-144).
+   */
+  it("says the operating minimums are the development team's, pending confirmation", () => {
+    expect(OPERATIONAL_RULE_ORIGIN).toMatch(/equipo de desarrollo/);
+    expect(OPERATIONAL_RULE_ORIGIN).toMatch(/pendiente de confirmación/);
+    expect(OPERATIONAL_RULE_ORIGIN).not.toMatch(/18 sep/);
+  });
+});

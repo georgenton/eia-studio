@@ -327,11 +327,34 @@ async function readDefinition(
  * writing
  * ------------------------------------------------------------------------------------------ */
 
+/**
+ * The delivered sheet a definition was transcribed from, when it was transcribed from one.
+ *
+ * A questionnaire somebody typed into *Preparar proyecto* and one an operator transcribed out of a
+ * consultancy's printed ficha are not the same datum, and the provenance drawer is where a reader
+ * asks which this is. Absent, the instrument is this firm's own working document
+ * (`SYSTEM_GENERATED`); present, it is an `IMPORTED_DOCUMENT` that names the file and its hash.
+ *
+ * Only the two words are carried: no filename of a person's file, no path, no page.
+ */
+export const transcribedFromSchema = z
+  .object({
+    /** What the delivered sheet is called, in the delivery's own words. */
+    label: z.string().trim().min(3).max(200),
+    /** The sheet's SHA-256, so the transcription names a file somebody can check. */
+    sha256: z
+      .string()
+      .trim()
+      .regex(/^[0-9a-f]{64}$/, "a sha256 is 64 lowercase hexadecimal digits"),
+  })
+  .strict();
+
 export const createSurveyTemplateInputSchema = z
   .object({
     key: surveyTemplateKeySchema,
     name: z.string().trim().min(3).max(200),
     description: z.string().trim().max(600).nullable(),
+    transcribedFrom: transcribedFromSchema.nullish(),
   })
   .strict();
 export type CreateSurveyTemplateInput = z.infer<typeof createSurveyTemplateInputSchema>;
@@ -379,7 +402,12 @@ export async function createSurveyTemplate(
       description: input.description,
     });
 
-    const version = await openDraft(tx, ctx, { projectId, templateId, existingLabels: [] });
+    const version = await openDraft(tx, ctx, {
+      projectId,
+      templateId,
+      existingLabels: [],
+      transcribedFrom: input.transcribedFrom ?? null,
+    });
     await recordAudit(
       tx,
       { tenantId: ctx.tenantId, projectId },
@@ -400,6 +428,7 @@ export const createSurveyDraftInputSchema = z
     templateId: z.uuid(),
     /** Start from an existing version's questions. This is how a published one is "edited". */
     copyFromVersionId: z.uuid().nullable(),
+    transcribedFrom: transcribedFromSchema.nullish(),
   })
   .strict();
 export type CreateSurveyDraftInput = z.infer<typeof createSurveyDraftInputSchema>;
@@ -466,6 +495,7 @@ export async function createSurveyDraft(
       projectId,
       templateId: input.templateId,
       existingLabels: existing.map((row) => row.label),
+      transcribedFrom: input.transcribedFrom ?? null,
     });
     if (source) {
       await writeDefinition(tx, ctx, { projectId, versionId: version.versionId }, source);
@@ -632,23 +662,43 @@ async function openDraft(
     readonly projectId: string;
     readonly templateId: string;
     readonly existingLabels: ReadonlyArray<string>;
+    readonly transcribedFrom: { readonly label: string; readonly sha256: string } | null;
   },
 ): Promise<{ versionId: string; versionLabel: string }> {
   const provenanceId = randomUUID();
+  const transcribed = input.transcribedFrom;
   await tx.insert(appSchema.provenanceRecord).values({
     id: provenanceId,
     tenantId: ctx.tenantId,
     projectId: input.projectId,
-    // The instrument is this firm's own working document, written in this product by a named
-    // person. `SYSTEM_GENERATED` says it was produced here rather than imported; the method text
-    // says by whom, in words, because that is the fact somebody reading the drawer wants.
+    // Either way the instrument is this firm's own live working document, not a historical record
+    // and not a simulation — a rehearsal *answer* carries its own regime, on its own provenance.
     regime: "LIVE_OPERATIONAL",
-    origin: "SYSTEM_GENERATED",
+    /*
+     * What the origin distinguishes is who wrote the questions.
+     *
+     * `SYSTEM_GENERATED` says the definition was produced here, by a named person typing it into
+     * *Preparar proyecto*. A questionnaire transcribed out of a consultancy's printed ficha was
+     * not: it is an `IMPORTED_DOCUMENT`, and the method text names the sheet and its hash so
+     * somebody reading the drawer can check which sheet. Calling a transcription "written here"
+     * would be the drawer's one job done wrong.
+     */
+    origin: transcribed === null ? "SYSTEM_GENERATED" : "IMPORTED_DOCUMENT",
     transformations: ["ORIGINAL"],
     granularity: "AGGREGATE",
-    title: "Cuestionario redactado en Preparar proyecto",
-    note: "La definición del instrumento, escrita dentro del producto. No contiene respuestas.",
-    method: "Redacción manual del cuestionario en la etapa Formularios de Preparar proyecto.",
+    title:
+      transcribed === null
+        ? "Cuestionario redactado en Preparar proyecto"
+        : "Cuestionario transcrito de una ficha entregada",
+    note:
+      transcribed === null
+        ? "La definición del instrumento, escrita dentro del producto. No contiene respuestas."
+        : "La definición del instrumento, transcrita de los rótulos impresos del ejemplar " +
+          "entregado. No contiene respuestas ni las respuestas manuscritas del ejemplar.",
+    method:
+      transcribed === null
+        ? "Redacción manual del cuestionario en la etapa Formularios de Preparar proyecto."
+        : `Transcripción asistida de «${transcribed.label}» (sha256 ${transcribed.sha256}).`,
     capturedAt: new Date(),
     validationState: "PENDING",
   });

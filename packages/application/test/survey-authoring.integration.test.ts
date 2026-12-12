@@ -793,3 +793,68 @@ describe("6 · an ordinary update covers every instrument the device holds", () 
     );
   });
 });
+
+describe("7 · written here, or transcribed out of a delivered sheet", () => {
+  /**
+   * A questionnaire typed in here and one transcribed out of a delivered ficha are not the same
+   * datum, and the drawer is where a reader asks which.
+   *
+   * `survey:import-official` is the second way a `SurveyVersion` comes into existence: an operator
+   * transcribing the printed labels of a sheet a consultancy has been filling in on paper. Its
+   * provenance says `IMPORTED_DOCUMENT` and names the sheet and its hash; the form above, typed in
+   * *Preparar proyecto*, says `SYSTEM_GENERATED`. Both are `LIVE_OPERATIONAL`, because an
+   * instrument is a live working document of the firm whichever way it arrived — a rehearsal
+   * **answer** carries its own regime, on its own provenance record.
+   *
+   * Last in the file on purpose: it registers a questionnaire, and block 3 asserts what this
+   * project's selector holds.
+   */
+  it("says whether the instrument was written here or transcribed from a delivered sheet", async () => {
+    const ctx = await contextFor(dataManager);
+    const sha = "a".repeat(64);
+    const transcribed = await createSurveyTemplate(db.runtime, ctx, {
+      key: "ficha_transcrita",
+      name: "Ficha transcrita de un ejemplar entregado",
+      description: "Transcripción de los rótulos impresos.",
+      transcribedFrom: { label: "ficha-entregada.pdf", sha256: sha },
+    });
+
+    const provenanceOf = async (versionId: string) => {
+      const rows = await db.migrator.execute<{
+        origin: string;
+        regime: string;
+        method: string | null;
+        title: string | null;
+      }>(sql`
+        select p.origin, p.regime, p.method, p.title
+          from app.provenance_record p
+          join app.survey_version v
+            on v.tenant_id = p.tenant_id and v.provenance_id = p.id
+         where v.id = ${versionId}
+      `);
+      return rows.rows[0];
+    };
+
+    const imported = await provenanceOf(transcribed.versionId);
+    expect(imported?.origin).toBe("IMPORTED_DOCUMENT");
+    expect(imported?.regime).toBe("LIVE_OPERATIONAL");
+    expect(imported?.method).toContain("ficha-entregada.pdf");
+    expect(imported?.method).toContain(sha);
+
+    const authored = await provenanceOf(versionId);
+    expect(authored?.origin).toBe("SYSTEM_GENERATED");
+    expect(authored?.regime).toBe("LIVE_OPERATIONAL");
+    // Not a word about a delivered file, because there was none.
+    expect(authored?.method).not.toContain("Transcripción");
+
+    // The two words are all that is carried: a hash that is not one is refused outright.
+    await expect(
+      createSurveyTemplate(db.runtime, ctx, {
+        key: "ficha_sin_huella",
+        name: "Ficha sin huella comprobable",
+        description: null,
+        transcribedFrom: { label: "otra.pdf", sha256: "no es un sha256" },
+      }),
+    ).rejects.toThrow();
+  });
+});
