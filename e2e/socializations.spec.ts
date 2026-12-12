@@ -128,7 +128,8 @@ test.describe("Socializaciones · la convocatoria y sus invitaciones", () => {
 test.describe("Asignación de predios", () => {
   test("un especialista social decide quién levanta cada predio", async ({ page }) => {
     await page.goto(`${FIELD}/assignments`);
-    const rows = page.getByTestId("assignment-row");
+    // One card per parcel since ADR-046; the board is no longer a row per assignment.
+    const rows = page.getByTestId("parcel-card");
     await expect(rows.first()).toBeVisible();
 
     // Every parcel is listed, assigned or not. A row with work captured says why it cannot move

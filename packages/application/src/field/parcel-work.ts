@@ -2,17 +2,21 @@ import { randomUUID } from "node:crypto";
 
 import { appSchema, fieldSchema, type DbTx, type Database } from "@eia/db";
 import {
+  assertAssignmentReassignable,
   assertCampaignActivatable,
   can,
+  CAPTURE_REGIMES,
   InvalidInput,
   NotFound,
   readFieldOfflineMode,
   requireCapability,
   requirePermission,
+  resolveCaptureRegime,
   resolveFichaState,
   resolveInstrument,
   resolveParcelHold,
   type CaptureChannel,
+  type CaptureRegime,
   type FichaState,
   type FieldOfflineMode,
   type InstrumentBlocked,
@@ -91,6 +95,15 @@ export interface ParcelAssignmentPlan {
   readonly blocked: ReadonlyArray<InstrumentBlocked>;
   /** True when activating the plan's draft campaigns is this caller's to do. */
   readonly callerMayActivate: boolean;
+  /**
+   * The regime this project's existing campaigns already carry, or null when they say nothing.
+   *
+   * Null means either no campaign exists or the project's campaigns disagree, and in both cases a
+   * campaign this operation has to open needs somebody to declare what it is (ADR-046).
+   */
+  readonly projectRegime: CaptureRegime | null;
+  /** True when pressing would open a campaign and nothing in the project says what regime it is. */
+  readonly regimeDeclarationRequired: boolean;
 }
 
 /**
@@ -113,6 +126,7 @@ export async function loadParcelAssignmentPlan(
   return withFieldContext(db, ctx, async (tx) => {
     const instruments = await readInstruments(tx, ctx.tenantId, projectId, mayOpenCampaign);
     const parcels = await readCandidates(tx, ctx.tenantId, projectId, ids);
+    const regimes = await readCampaignRegimes(tx, ctx.tenantId, projectId);
     const alignment = await tx.execute<{ label: string }>(sql`
       select a.label
         from app.alignment a
@@ -122,12 +136,17 @@ export async function loadParcelAssignmentPlan(
        limit 1
     `);
 
+    const settled = resolveCaptureRegime({ declared: null, projectRegimes: [...regimes.values()] });
+    const wouldOpen = instruments.plans.some((plan) => plan.campaignId === null);
+
     return {
       alignmentLabel: alignment.rows[0]?.label ?? null,
       parcels,
       instruments: instruments.plans,
       blocked: instruments.blocked,
       callerMayActivate: mayOpenCampaign,
+      projectRegime: settled.kind === "regime" ? settled.regime : null,
+      regimeDeclarationRequired: wouldOpen && settled.kind !== "regime",
     };
   });
 }
@@ -148,6 +167,15 @@ export const assignParcelToTechnicianInputSchema = z
     /** A membership of this project. Never a user id: `assignments.ts` says why at length. */
     assigneeMembershipId: z.uuid(),
     note: z.string().max(300).nullable().default(null),
+    /**
+     * What the campaigns this operation may have to open **are** — a rehearsal or a real
+     * operation (ADR-046).
+     *
+     * Optional, and consulted only when a campaign has to be opened and the project's existing
+     * campaigns do not already say. There is no default in either direction: see
+     * `resolveCaptureRegime`.
+     */
+    declaredRegime: z.enum(CAPTURE_REGIMES).nullable().default(null),
   })
   .strict();
 export type AssignParcelToTechnicianInput = z.input<typeof assignParcelToTechnicianInputSchema>;
@@ -190,6 +218,19 @@ export type AssignParcelToTechnicianOutcome =
   | { readonly kind: "instruments-not-ready"; readonly blocked: ReadonlyArray<InstrumentBlocked> }
   /** The project has no questionnaire at all. Nothing was written. */
   | { readonly kind: "no-instruments" }
+  /**
+   * A campaign would have to be opened and nothing says what it is. Nothing was written.
+   *
+   * `projectRegime` is non-null only in the `disagrees` case: the caller declared one thing and
+   * this project's campaigns already say another, which is a sentence rather than a silent
+   * override.
+   */
+  | {
+      readonly kind: "regime-not-declared";
+      readonly declared: CaptureRegime | null;
+      readonly projectRegime: CaptureRegime | null;
+      readonly sheets: ReadonlyArray<string>;
+    }
   /** One or more parcels are somebody's already, or carry work. Nothing was written. */
   | { readonly kind: "parcels-held"; readonly held: ReadonlyArray<ParcelHoldWithCode> };
 
@@ -259,6 +300,39 @@ export async function assignParcelToTechnician(
 
     /* ---- the sheets that still need a campaign ---------------------------------------------- */
 
+    /*
+     * What a campaign opened here **is**, read before anything is written.
+     *
+     * `regimes` is the project's own declaration: the regime each of its campaigns carries. A
+     * campaign this operation opens takes the caller's declaration, or the one the project's
+     * campaigns already agree on, and otherwise nothing is written at all — never a hardcoded
+     * `LIVE_OPERATIONAL`, which is what turned the first click on a rehearsal base into live
+     * operational rows, and never «no rows yet, therefore a rehearsal» (ADR-046).
+     */
+    const regimes = await readCampaignRegimes(tx, ctx.tenantId, projectId);
+    const toOpen = instruments.plans.filter((plan) => plan.campaignId === null);
+    const resolution = resolveCaptureRegime({
+      declared: input.declaredRegime,
+      projectRegimes: [...regimes.values()],
+    });
+    /*
+     * Two refusals, and the second one matters even when no campaign has to be opened: a caller
+     * who declared *this is the real survey* while the campaigns the work would go into are
+     * declared a rehearsal has been told something false, and assigning anyway would silently
+     * override their statement rather than answer it.
+     */
+    const undeclared = toOpen.length > 0 && resolution.kind === "undeclared";
+    if (undeclared || resolution.kind === "disagrees") {
+      return {
+        kind: "regime-not-declared" as const,
+        declared: input.declaredRegime,
+        projectRegime: resolution.kind === "disagrees" ? resolution.projectRegime : null,
+        sheets: toOpen.map((plan) => plan.templateName),
+      };
+    }
+    const openingRegime: CaptureRegime | null =
+      resolution.kind === "regime" ? resolution.regime : null;
+
     const openedCampaignIds: string[] = [];
     const plans: InstrumentPlan[] = [];
     for (const plan of instruments.plans) {
@@ -266,7 +340,9 @@ export async function assignParcelToTechnician(
         plans.push(plan);
         continue;
       }
-      const opened = await openDraftCampaign(tx, ctx, projectId, plan);
+      if (openingRegime === null) throw new Error("a campaign to open with no resolved regime");
+      const opened = await openDraftCampaign(tx, ctx, projectId, plan, openingRegime);
+      regimes.set(opened.campaignId, openingRegime);
       openedCampaignIds.push(opened.campaignId);
       plans.push({
         ...plan,
@@ -278,7 +354,6 @@ export async function assignParcelToTechnician(
 
     /* ---- the assignments ------------------------------------------------------------------- */
 
-    const regime = await projectRegime(tx, ctx.tenantId, projectId, plans);
     const accesses: GrantedAccess[] = [];
     let created = 0;
     let reused = 0;
@@ -298,13 +373,28 @@ export async function assignParcelToTechnician(
           accesses.push(access(parcelId, codeOf, plan, campaignId, existing, true));
           continue;
         }
+        /*
+         * **Its own campaign's** regime, not the project's. The previous version asked one
+         * question of the whole project — «does any campaign of this project carry
+         * DEMO_SIMULATION?» — and stamped the answer on every assignment, so an assignment of a
+         * live campaign could be written `DEMO_SIMULATION` because a different, simulated
+         * campaign existed beside it. A regime is a statement about *this* work.
+         */
+        const campaignRegime = regimes.get(campaignId);
+        if (campaignRegime === undefined) {
+          // A campaign of this project with no readable provenance regime. Refusing is the only
+          // honest answer: writing a guess here is exactly the defect being closed.
+          throw new InvalidInput(
+            "this campaign has no declared regime, so the work assigned to it cannot be labelled",
+          );
+        }
         const assignmentId = await insertAssignment(tx, ctx, {
           projectId,
           campaignId,
           parcelId,
           assignee,
           note: input.note,
-          regime,
+          regime: campaignRegime,
         });
         created += 1;
         accesses.push(access(parcelId, codeOf, plan, campaignId, assignmentId, false));
@@ -673,30 +763,39 @@ async function readTechnician(
 }
 
 /**
- * The regime an assignment's provenance should carry, read from a campaign rather than assumed.
+ * What each campaign of this project **is**, keyed by campaign id.
  *
- * A demonstration project's assignments must stay `DEMO_SIMULATION`: relabelling simulated work as
- * operational is exactly what invariant 4 forbids, and it is also what decides whether the Social
- * slice may ever send an answer to a model (SECURITY.md §10c).
+ * One query, every campaign — including closed ones, because a closed campaign is still this
+ * project's own statement about what its field work was, and it is what makes «this project runs a
+ * rehearsal» readable on a project whose first campaign has ended.
+ *
+ * This replaces a function that asked the project one boolean question — *does any campaign carry
+ * `DEMO_SIMULATION`?* — and stamped the answer on every assignment it wrote. That mixed
+ * provenances: a parcel's assignment in a live campaign could be labelled a simulation because a
+ * simulated campaign existed somewhere else in the project, and the other way round the moment the
+ * question was asked of a plan whose campaigns had not been opened yet. A regime is a statement
+ * about one piece of work, so it is read per campaign and used per campaign (ADR-005, ADR-046).
  */
-async function projectRegime(
+async function readCampaignRegimes(
   tx: DbTx,
   tenantId: string,
   projectId: string,
-  plans: ReadonlyArray<InstrumentPlan>,
-): Promise<"DEMO_SIMULATION" | "LIVE_OPERATIONAL"> {
-  const ids = plans.map((p) => p.campaignId).filter((id): id is string => id !== null);
-  if (ids.length === 0) return "LIVE_OPERATIONAL";
-  const rows = await tx.execute<{ regime: string }>(sql`
-    select pr.regime::text as regime
+): Promise<Map<string, CaptureRegime>> {
+  const rows = await tx.execute<{ campaign_id: string; regime: string }>(sql`
+    select c.id as campaign_id, pr.regime::text as regime
       from app.survey_campaign c
       join app.provenance_record pr on pr.tenant_id = c.tenant_id and pr.id = c.provenance_id
      where c.tenant_id = ${tenantId} and c.project_id = ${projectId}
-       and c.id in (${uuidList(ids)})
-       and pr.regime = 'DEMO_SIMULATION'
-     limit 1
   `);
-  return rows.rows[0] ? "DEMO_SIMULATION" : "LIVE_OPERATIONAL";
+  const out = new Map<string, CaptureRegime>();
+  for (const row of rows.rows ?? []) {
+    // `HISTORICAL_OBSERVED` is not a regime a campaign can be run under, so a row carrying one is
+    // left out rather than coerced: an unreadable regime must not become a readable guess.
+    if (row.regime === "DEMO_SIMULATION" || row.regime === "LIVE_OPERATIONAL") {
+      out.set(row.campaign_id, row.regime);
+    }
+  }
+  return out;
 }
 
 async function insertAssignment(
@@ -708,7 +807,7 @@ async function insertAssignment(
     parcelId: string;
     assignee: { membershipId: string; userId: string };
     note: string | null;
-    regime: "DEMO_SIMULATION" | "LIVE_OPERATIONAL";
+    regime: CaptureRegime;
   },
 ): Promise<string> {
   const provenanceId = randomUUID();
@@ -752,19 +851,25 @@ async function insertAssignment(
  * with no offline support cannot be activated at all under a project whose policy requires
  * offline capture (ADR-018). A campaign opened explicitly in *Trabajo de campo* still chooses its
  * own channel; this is the default for the one nobody chose.
+ *
+ * The **regime is a parameter**, because it is a statement about what this operation is and this
+ * function is in no position to make it. It used to be the literal `LIVE_OPERATIONAL`, which is
+ * how the first assignment on an empty rehearsal base produced live operational rows that every
+ * visit, response and photograph then inherited (ADR-046).
  */
 async function openDraftCampaign(
   tx: DbTx,
   ctx: RequestContext,
   projectId: string,
   plan: InstrumentPlan,
+  regime: CaptureRegime,
 ): Promise<{ campaignId: string; name: string }> {
   const provenanceId = randomUUID();
   await tx.insert(appSchema.provenanceRecord).values({
     id: provenanceId,
     tenantId: ctx.tenantId,
     projectId,
-    regime: "LIVE_OPERATIONAL",
+    regime,
     origin: "SYSTEM_GENERATED",
     transformations: ["ORIGINAL"],
     granularity: "AGGREGATE",
@@ -801,7 +906,12 @@ async function openDraftCampaign(
       action: "field.campaign.created",
       objectKind: "survey_campaign",
       objectId: campaignId,
-      details: { captureChannel: "EIA_FIELD_MOBILE", surveyVersionLabel: plan.surveyVersionLabel },
+      // The regime is part of the record: *what was opened* includes whether it is a rehearsal.
+      details: {
+        captureChannel: "EIA_FIELD_MOBILE",
+        surveyVersionLabel: plan.surveyVersionLabel,
+        regime,
+      },
     },
   );
   return { campaignId, name };
@@ -943,6 +1053,10 @@ export interface ParcelWorkBoard {
   readonly instruments: ReadonlyArray<InstrumentPlan>;
   readonly blocked: ReadonlyArray<InstrumentBlocked>;
   readonly cards: ReadonlyArray<ParcelWorkCard>;
+  /** What this project's campaigns already say they are, or null when they say nothing. */
+  readonly projectRegime: CaptureRegime | null;
+  /** True when assigning would open a campaign and nobody has said what it is (ADR-046). */
+  readonly regimeDeclarationRequired: boolean;
 }
 
 /**
@@ -1081,11 +1195,224 @@ export async function loadParcelWorkBoard(
       };
     });
 
+    const settled = resolveCaptureRegime({
+      declared: null,
+      projectRegimes: [...(await readCampaignRegimes(tx, ctx.tenantId, projectId)).values()],
+    });
+
     return {
       alignmentLabel: alignment.rows[0]?.label ?? null,
       instruments: instruments.plans,
       blocked: instruments.blocked,
       cards,
+      projectRegime: settled.kind === "regime" ? settled.regime : null,
+      regimeDeclarationRequired:
+        instruments.plans.some((plan) => plan.campaignId === null) && settled.kind !== "regime",
+    };
+  });
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Changing who a parcel belongs to — all of its sheets, or none
+ * ------------------------------------------------------------------------------------------ */
+
+export const reassignParcelResponsibleInputSchema = z
+  .object({
+    parcelId: z.uuid(),
+    /** A membership of this project. Never a user id, for the reason `assignments.ts` gives. */
+    assigneeMembershipId: z.uuid(),
+  })
+  .strict();
+export type ReassignParcelResponsibleInput = z.input<typeof reassignParcelResponsibleInputSchema>;
+
+export type ReassignParcelResponsibleOutcome =
+  | {
+      readonly kind: "moved";
+      readonly parcelCode: string;
+      readonly assigneeName: string | null;
+      readonly previousAssigneeName: string | null;
+      /** How many live sheets changed hands. Zero is impossible: see `nothing-assigned`. */
+      readonly moved: number;
+    }
+  /** The parcel is already this person's. Nothing was written. */
+  | {
+      readonly kind: "unchanged";
+      readonly parcelCode: string;
+      readonly assigneeName: string | null;
+    }
+  /** Nothing is assigned here, so there is nothing to move. Assign the parcel instead. */
+  | { readonly kind: "nothing-assigned"; readonly parcelCode: string }
+  /** A sheet already carries a visit, a response or a photograph. Nothing was written. */
+  | {
+      readonly kind: "work-captured";
+      readonly parcelCode: string;
+      readonly assigneeName: string | null;
+    };
+
+/**
+ * *Cambiar de responsable*: every live sheet of one parcel, to one person, in one transaction.
+ *
+ * ## The hole this closes (TD-157)
+ *
+ * Migration 0068 refuses a commit in which two live ordinary assignments of one parcel name two
+ * different people. The only act the product offered was `reassignAssignment`, which moves **one**
+ * assignment, so a coordinator correcting who goes to a parcel with three sheets got a
+ * `unique_violation` from a trigger — unless they remembered to repeat the act three times, and
+ * nothing told them to. The rule was right and the act was missing.
+ *
+ * ## Why it is a separate use-case and not a flag on the other one
+ *
+ * Because it is a different decision with a different unit. `assignParcelToTechnician` hands a
+ * parcel **nobody holds** to somebody; this moves one that **somebody holds**. Collapsing them
+ * would make a mis-click capable of taking a parcel off a technician silently, which is precisely
+ * what `resolveParcelHold` refuses to do.
+ *
+ * ## What it refuses
+ *
+ * Everything `assertAssignmentReassignable` refuses, per row, before anything is written: a sheet
+ * with a visit, a response or a photograph does not move, because moving it would attribute one
+ * person's work to another (invariant 9). The route for a response that is wrong is a revisit
+ * (ADR-038). A correction revisit is not touched at all — it is excluded from the set, as it is
+ * from the trigger, because who performs a correction is part of what was requested.
+ *
+ * It creates nothing, cancels nothing and deletes nothing; it changes the person named on rows
+ * that have no work against them.
+ */
+export async function reassignParcelResponsible(
+  db: Database,
+  ctx: RequestContext,
+  raw: ReassignParcelResponsibleInput,
+): Promise<ReassignParcelResponsibleOutcome> {
+  requireCapability(ctx, "field.surveys");
+  requirePermission(ctx, "field.assignments.manage");
+  const projectId = requireProject(ctx);
+  const input = reassignParcelResponsibleInputSchema.parse(raw);
+
+  return withFieldContext(db, ctx, async (tx) => {
+    // Before anything is read: two coordinators moving the same parcel at once would otherwise
+    // both read the old holder and write two different people onto its sheets.
+    await lockProjectForOperationChange(tx, ctx.tenantId, projectId);
+
+    const [parcel] = await readCandidates(tx, ctx.tenantId, projectId, [input.parcelId]);
+    if (!parcel) throw new NotFound("parcel");
+    const assignee = await readTechnician(tx, ctx.tenantId, projectId, input.assigneeMembershipId);
+
+    const rows = await tx.execute<{
+      id: string;
+      status: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+      assignee_membership_id: string;
+      assignee_name: string | null;
+      has_visit: boolean;
+      has_instance: boolean;
+      has_media: boolean;
+    }>(sql`
+      select fa.id,
+             fa.status::text            as status,
+             fa.assignee_membership_id  as assignee_membership_id,
+             coalesce(u.name, u.email)  as assignee_name,
+             exists (select 1 from app.field_visit v
+                      where v.tenant_id = fa.tenant_id and v.assignment_id = fa.id) as has_visit,
+             exists (select 1 from app.survey_instance si
+                      where si.tenant_id = fa.tenant_id and si.assignment_id = fa.id)
+                                        as has_instance,
+             exists (select 1 from app.field_media m
+                       join app.field_visit v2
+                         on v2.tenant_id = m.tenant_id and v2.id = m.visit_id
+                      where m.tenant_id = fa.tenant_id and v2.assignment_id = fa.id)
+                                        as has_media
+        from app.field_assignment fa
+        left join app.project_membership pm
+          on pm.tenant_id = fa.tenant_id and pm.id = fa.assignee_membership_id
+        left join app.tenant_membership tm
+          on tm.tenant_id = pm.tenant_id and tm.id = pm.tenant_membership_id
+        left join app."user" u on u.id = tm.user_id
+       where fa.tenant_id = ${ctx.tenantId} and fa.project_id = ${projectId}
+         and fa.parcel_id = ${input.parcelId}
+         and fa.corrects_assignment_id is null and fa.status <> 'CANCELLED'
+    `);
+    const live = rows.rows ?? [];
+    if (live.length === 0) {
+      return { kind: "nothing-assigned" as const, parcelCode: parcel.parcelCode };
+    }
+
+    const previousName = live[0]?.assignee_name ?? null;
+    if (live.every((row) => row.assignee_membership_id === assignee.membershipId)) {
+      return {
+        kind: "unchanged" as const,
+        parcelCode: parcel.parcelCode,
+        assigneeName: assignee.name,
+      };
+    }
+
+    /*
+     * Every row is checked before any row is written, so a parcel whose second sheet cannot move
+     * does not end up half moved — the same «all of it or none» this file applies to assigning.
+     */
+    for (const row of live) {
+      try {
+        assertAssignmentReassignable({
+          status: row.status,
+          hasVisit: row.has_visit === true,
+          hasInstance: row.has_instance === true,
+          hasMedia: row.has_media === true,
+          isCorrection: false,
+        });
+      } catch {
+        return {
+          kind: "work-captured" as const,
+          parcelCode: parcel.parcelCode,
+          assigneeName: previousName,
+        };
+      }
+    }
+
+    /*
+     * **One statement**, not one per sheet.
+     *
+     * Migration 0068's trigger is `DEFERRABLE INITIALLY IMMEDIATE`, so it runs at the end of each
+     * statement: moving sheet 1 to the new person while sheets 2 and 3 still name the old one is a
+     * state in which the parcel has two responsible people, and a row-at-a-time loop was refused
+     * by the very rule this act exists to satisfy. Updated together, the statement ends with one
+     * person named on all three. (`SET CONSTRAINTS … DEFERRED` would also work and would be a
+     * weaker check for the rest of the transaction, so it is not used.)
+     */
+    const toMove = live.filter((row) => row.assignee_membership_id !== assignee.membershipId);
+    await tx.execute(sql`
+      update app.field_assignment
+         set assignee_membership_id = ${assignee.membershipId},
+             assignee_user_id = ${assignee.userId}
+       where tenant_id = ${ctx.tenantId} and project_id = ${projectId}
+         and id in (${uuidList(toMove.map((row) => row.id))})
+    `);
+
+    let moved = 0;
+    for (const row of toMove) {
+      moved += 1;
+      await recordAudit(
+        tx,
+        { tenantId: ctx.tenantId, projectId },
+        { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
+        {
+          // The existing action, one row per assignment moved: a reassignment is what happened,
+          // and inventing a second verb for the same event would split the history of a parcel.
+          action: "field.assignment.reassigned",
+          objectKind: "field_assignment",
+          objectId: row.id,
+          details: {
+            parcelId: input.parcelId,
+            fromMembershipId: row.assignee_membership_id,
+            toMembershipId: assignee.membershipId,
+          },
+        },
+      );
+    }
+
+    return {
+      kind: "moved" as const,
+      parcelCode: parcel.parcelCode,
+      assigneeName: assignee.name,
+      previousAssigneeName: previousName,
+      moved,
     };
   });
 }

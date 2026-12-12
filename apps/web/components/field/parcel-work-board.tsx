@@ -1,13 +1,23 @@
 "use client";
 
 import type { EligibleTechnician, ParcelWorkBoard, ParcelWorkCard } from "@eia/application";
-import { FICHA_STATE_PRESENTATION, formatChainage } from "@eia/domain";
+import {
+  CAPTURE_REGIMES,
+  FICHA_STATE_PRESENTATION,
+  formatChainage,
+  type CaptureRegime,
+} from "@eia/domain";
 import { Panel, PanelBody, PanelHeader } from "@eia/ui";
 import { useState, useTransition } from "react";
 
 import { useI18n } from "@/components/i18n/locale-provider";
 import { fichaStateLabel } from "@/lib/labels";
-import { assignTechnicianAction, type AssignTechnicianResult } from "@/lib/field-work-actions";
+import {
+  assignTechnicianAction,
+  changeParcelResponsibleAction,
+  type AssignTechnicianResult,
+  type FieldWorkResult,
+} from "@/lib/field-work-actions";
 
 import styles from "./field-work.module.css";
 
@@ -49,6 +59,9 @@ export function ParcelWorkBoardSurface({
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const [result, setResult] = useState<Record<string, AssignTechnicianResult>>({});
+  const [moved, setMoved] = useState<Record<string, FieldWorkResult>>({});
+  /* Empty, never preselected: see `assign-technician.tsx` on why there is no default regime. */
+  const [regime, setRegime] = useState<CaptureRegime | "">("");
   const [pending, startTransition] = useTransition();
 
   const assign = (card: ParcelWorkCard) => {
@@ -60,8 +73,31 @@ export function ParcelWorkBoardSurface({
         project,
         parcelIds: [card.parcelId],
         assigneeMembershipId: membershipId,
+        declaredRegime: regime === "" ? null : regime,
       });
       setResult((current) => ({ ...current, [card.parcelId]: outcome }));
+    });
+  };
+
+  /**
+   * *Cambiar de responsable* — the act TD-157 recorded as missing.
+   *
+   * A separate button from *Asignar técnico* because it is a separate decision: this one takes a
+   * parcel off somebody. It moves every live sheet of the parcel in one transaction, so the
+   * coordinator cannot leave two people responsible for one predio — which migration 0068 refuses
+   * at commit, and which used to surface as a database error.
+   */
+  const move = (card: ParcelWorkCard) => {
+    const membershipId = chosen[card.parcelId] ?? "";
+    if (membershipId === "") return;
+    startTransition(async () => {
+      const outcome = await changeParcelResponsibleAction({
+        tenant,
+        project,
+        parcelId: card.parcelId,
+        assigneeMembershipId: membershipId,
+      });
+      setMoved((current) => ({ ...current, [card.parcelId]: outcome }));
     });
   };
 
@@ -77,6 +113,35 @@ export function ParcelWorkBoardSurface({
             <p className={styles.error} role="alert">
               {t("field.assignments.notReadyTitle")}
             </p>
+          ) : null}
+
+          {/*
+            What this project's field work is — asked once, above the cards, because it is a
+            property of the project rather than of a predio (ADR-046). Drawn only while a campaign
+            still has to be opened and nothing declares what it would be.
+           */}
+          {board.regimeDeclarationRequired ? (
+            <div className={styles.controls}>
+              <label className={styles.help} htmlFor="board-regime">
+                {t("field.assignments.regimeQuestion")}
+              </label>
+              <select
+                className={styles.select}
+                data-testid="board-regime"
+                disabled={pending}
+                id="board-regime"
+                onChange={(event) => setRegime(event.target.value as CaptureRegime | "")}
+                value={regime}
+              >
+                <option value="">{t("field.assignments.regimeChoose")}</option>
+                {CAPTURE_REGIMES.map((value) => (
+                  <option key={value} value={value}>
+                    {t(`vocabulary.regime.${value}` as "vocabulary.regime.DEMO_SIMULATION")}
+                  </option>
+                ))}
+              </select>
+              <span className={styles.help}>{t("field.assignments.regimeHelp")}</span>
+            </div>
           ) : null}
 
           {board.cards.map((card) => {
@@ -168,13 +233,36 @@ export function ParcelWorkBoardSurface({
                       <button
                         className={styles.secondary}
                         data-testid="parcel-card-assign"
-                        disabled={pending || selected === "" || board.instruments.length === 0}
+                        disabled={
+                          pending ||
+                          selected === "" ||
+                          board.instruments.length === 0 ||
+                          (board.regimeDeclarationRequired && regime === "") ||
+                          card.assigneeMembershipId !== null
+                        }
                         onClick={() => assign(card)}
                         type="button"
                       >
                         {t("field.assignments.assignTechnician")}
                       </button>
+                      {/* Offered only where there is somebody to replace. */}
+                      {card.assigneeMembershipId !== null ? (
+                        <button
+                          className={styles.secondary}
+                          data-testid="parcel-card-change-responsible"
+                          disabled={
+                            pending || selected === "" || selected === card.assigneeMembershipId
+                          }
+                          onClick={() => move(card)}
+                          type="button"
+                        >
+                          {t("field.assignments.changeResponsible")}
+                        </button>
+                      ) : null}
                     </div>
+                    {card.assigneeMembershipId !== null ? (
+                      <p className={styles.help}>{t("field.assignments.changeResponsibleHelp")}</p>
+                    ) : null}
                     <p className={styles.help}>
                       {t("field.assignments.willEnable", {
                         parcel: card.parcelCode,
@@ -182,6 +270,16 @@ export function ParcelWorkBoardSurface({
                       })}
                     </p>
 
+                    {moved[card.parcelId]?.ok === true ? (
+                      <p className={styles.ok} role="status">
+                        {(moved[card.parcelId] as { ok: true; message: string }).message}
+                      </p>
+                    ) : null}
+                    {moved[card.parcelId]?.ok === false ? (
+                      <p className={styles.error} role="alert">
+                        {(moved[card.parcelId] as { ok: false; error: string }).error}
+                      </p>
+                    ) : null}
                     {outcome !== undefined && outcome.ok ? (
                       <p className={styles.ok} role="status">
                         {outcome.message}

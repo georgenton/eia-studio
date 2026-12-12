@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { appSchema, fieldSchema, type Database, type DbTx } from "@eia/db";
 import {
   assertAssignmentReassignable,
+  assertNarrowAssignmentAllowed,
+  assertNarrowReassignmentAllowed,
   InvalidInput,
   NotFound,
   requireCapability,
@@ -269,11 +271,29 @@ export const assignParcelInputSchema = z
 export type AssignParcelInput = z.infer<typeof assignParcelInputSchema>;
 
 /**
- * Send somebody to a parcel that nobody is going to.
+ * Send somebody to a parcel that nobody is going to, **for one sheet**.
  *
- * Refuses when a live ordinary assignment already exists, rather than quietly replacing it — the
- * partial unique index would refuse anyway, and a caller who meant to change who goes has a
- * different verb for it.
+ * Refuses when a live ordinary assignment already exists in this campaign, rather than quietly
+ * replacing it — the partial unique index would refuse anyway, and a caller who meant to change
+ * who goes has a different verb for it.
+ *
+ * ## Why it now refuses more than it used to
+ *
+ * A project runs one campaign per delivered sheet (migration 0065), so this narrow act can leave a
+ * parcel **partially assigned**: a technician opens predio 1 and finds one of the sheets the study
+ * asks, with nothing on any screen saying which is missing. Since migration 0068 it can also leave
+ * the parcel with two responsible people, which the database refuses as a constraint violation
+ * rather than as a sentence.
+ *
+ * `assertNarrowAssignmentAllowed` (pure, `@eia/domain`) therefore refuses exactly those two
+ * shapes, and the refusal is **here** rather than on a surface: hiding a board is not
+ * authorization (invariant 2, CLAUDE.md rule 6), and this use-case is reachable from a route
+ * handler, a job and a test.
+ *
+ * What stays permitted is the narrow act when it is genuinely one sheet's worth of work: a project
+ * that asks a single sheet, and a parcel whose live sheets already name **this same person** —
+ * a sheet whose campaign was opened after the parcel was handed over, which is the legitimate
+ * «move one sheet» case ADR-044 kept this act for.
  */
 export async function assignParcel(
   db: Database,
@@ -305,6 +325,12 @@ export async function assignParcel(
           "instead of adding a second",
       );
     }
+
+    assertNarrowAssignmentAllowed({
+      sheetCount: await countProjectSheets(tx, ctx, projectId),
+      liveAssignments: await readParcelResponsibles(tx, ctx, projectId, input.parcelId),
+      assigneeMembershipId: assignee.membershipId,
+    });
 
     const provenanceId = randomUUID();
     await tx.insert(appSchema.provenanceRecord).values({
@@ -386,6 +412,7 @@ export async function reassignAssignment(
     const rows = await tx.execute<{
       id: string;
       status: AssignmentStatus;
+      parcel_id: string;
       assignee_membership_id: string;
       corrects_assignment_id: string | null;
       has_visit: boolean;
@@ -394,6 +421,7 @@ export async function reassignAssignment(
     }>(sql`
       select fa.id,
              fa.status::text            as status,
+             fa.parcel_id               as parcel_id,
              fa.assignee_membership_id  as assignee_membership_id,
              fa.corrects_assignment_id  as corrects_assignment_id,
              exists (select 1 from app.field_visit v
@@ -418,6 +446,18 @@ export async function reassignAssignment(
       hasInstance: current.has_instance === true,
       hasMedia: current.has_media === true,
       isCorrection: current.corrects_assignment_id !== null,
+    });
+
+    /*
+     * One sheet of a parcel that has several cannot move on its own: migration 0068 refuses a
+     * commit in which two live ordinary assignments of one parcel name two different people, and
+     * until now that arrived as a `unique_violation` from a trigger (TD-157). The refusal names
+     * the act that moves the whole parcel; a parcel with a single live sheet still moves here.
+     */
+    assertNarrowReassignmentAllowed({
+      siblingCount: (
+        await readParcelResponsibles(tx, ctx, projectId, current.parcel_id, input.assignmentId)
+      ).length,
     });
 
     const assignee = await readTechnician(tx, ctx, projectId, input.assigneeMembershipId);
@@ -486,6 +526,53 @@ async function readOpenCampaign(
     throw new InvalidInput("this campaign is closed; a closed campaign receives no new work");
   }
   return { regime: row.regime };
+}
+
+/**
+ * How many sheets this project asks — its own `survey_template` rows.
+ *
+ * The project's statement of what it levies, exactly as `readInstruments` in `parcel-work.ts`
+ * reads it. Nothing here names a questionnaire or a count: «the official three» written into
+ * reusable code would be one corridor hardcoded into the product (CLAUDE.md rule 3).
+ */
+async function countProjectSheets(
+  tx: DbTx,
+  ctx: RequestContext,
+  projectId: string,
+): Promise<number> {
+  const rows = await tx.execute<{ n: number }>(sql`
+    select count(*)::int as n from app.survey_template
+     where tenant_id = ${ctx.tenantId} and project_id = ${projectId}
+  `);
+  return Number(rows.rows[0]?.n ?? 0);
+}
+
+/**
+ * Who currently holds this parcel, sheet by sheet — live ordinary assignments only.
+ *
+ * Correction revisits and cancelled rows are excluded, for the reason migration 0068 and the
+ * partial unique index of 0051 both give: who performs a correction is part of what was requested
+ * (ADR-038), and a cancellation is the record of an assignment that ended.
+ */
+async function readParcelResponsibles(
+  tx: DbTx,
+  ctx: RequestContext,
+  projectId: string,
+  parcelId: string,
+  exceptAssignmentId?: string,
+): Promise<ReadonlyArray<{ assignmentId: string; assigneeMembershipId: string }>> {
+  const rows = await tx.execute<{ id: string; assignee_membership_id: string }>(sql`
+    select fa.id, fa.assignee_membership_id
+      from app.field_assignment fa
+     where fa.tenant_id = ${ctx.tenantId} and fa.project_id = ${projectId}
+       and fa.parcel_id = ${parcelId}
+       and fa.corrects_assignment_id is null and fa.status <> 'CANCELLED'
+       and (${exceptAssignmentId ?? null}::uuid is null or fa.id <> ${exceptAssignmentId ?? null}::uuid)
+  `);
+  return (rows.rows ?? []).map((row) => ({
+    assignmentId: row.id,
+    assigneeMembershipId: row.assignee_membership_id,
+  }));
 }
 
 async function assertParcelBelongsHere(

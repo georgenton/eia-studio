@@ -34,13 +34,20 @@ async function choose(page: Page, label: string) {
  */
 async function openAssignmentWithVisit(page: Page) {
   await page.goto(FIELD);
+  // The card is the predio; the row inside it is the sheet to open (ADR-046). The code is read
+  // from the card's heading rather than from the row, because the row names the predio for a
+  // screen reader and reading *that* back would assert on the sentence instead of the code.
   const card = page
-    .getByRole("link")
+    .getByTestId("my-work-parcel")
     .filter({ hasText: /Iniciar visita|Continuar/ })
     .first();
   await expect(card).toBeVisible();
-  const code = (await card.locator("span").first().innerText()).trim();
-  await card.click();
+  const code = (await card.getByRole("heading", { level: 2 }).innerText()).trim();
+  await card
+    .getByTestId("my-work-ficha")
+    .filter({ hasText: /Iniciar visita|Continuar/ })
+    .first()
+    .click();
   await expect(page).toHaveURL(/\/field\/assignments\//);
 
   const start = page.getByRole("button", { name: "Iniciar visita" });
@@ -71,11 +78,17 @@ test.describe("FieldFlow · technician", () => {
     await expect(main).not.toContainText("Técnico de campo 2");
     await expect(main).not.toContainText("Operativo actual");
 
-    const cards = page.getByRole("link").filter({ hasText: PARCEL_CODE_PATTERN });
+    // One card per parcel, not one per sheet (ADR-046): the day's work is a list of households
+    // to visit, and the three forms of a household are inside its card. Counting links would
+    // count each parcel three times and say nothing about how many parcels this person holds.
+    const cards = page.getByTestId("my-work-parcel");
     const count = await cards.count();
     expect(count).toBeGreaterThan(0);
     // The fixture gives technician 2 every third parcel, so this must be fewer than the campaign.
     expect(count).toBeLessThan(12);
+
+    // And the card is titled by the parcel's code — the one identifier a technician navigates by.
+    await expect(cards.first().getByRole("heading", { level: 2 })).toHaveText(PARCEL_CODE_PATTERN);
   });
 
   test("the whole capture path: visit, draft, reload, submit, read-only", async ({ page }) => {
@@ -144,9 +157,17 @@ test.describe("FieldFlow · technician", () => {
 
     // 10 · and the assignment reflects it back on My Work.
     await page.getByRole("link", { name: "Volver a mi trabajo" }).click();
-    const card = page.getByRole("link").filter({ hasText: code }).first();
-    await expect(card).toContainText("Completada");
-    await expect(card).toContainText("Ver ficha enviada");
+    // The sheet that was just submitted, inside this parcel's card: each sheet row carries the
+    // parcel it belongs to in its accessible name, so it can be found by code even though the
+    // code is written once, on the card's heading. The *card* is not «Enviada» — the other two
+    // sheets of this household have not been captured, and saying otherwise would be a lie
+    // about a visit.
+    const sheet = page
+      .getByRole("link")
+      .filter({ hasText: code })
+      .filter({ hasText: "Ver ficha enviada" })
+      .first();
+    await expect(sheet).toContainText("Enviada");
   });
 
   test("submitting twice is safe: the second attempt changes nothing", async ({ page }) => {

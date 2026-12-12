@@ -2,21 +2,21 @@
 
 import {
   activateCampaign,
-  assignParcel,
   assignParcelToTechnician,
   createSurveyCampaign,
   createSocializationEvent,
   generateInvitations,
-  reassignAssignment,
   reassignInvitation,
+  reassignParcelResponsible,
   transitionSocializationEvent,
   updateSocializationEvent,
 } from "@eia/application";
-import { CampaignNotActivatable, DomainError, PayloadRejected } from "@eia/domain";
+import { CAPTURE_REGIMES, CampaignNotActivatable, DomainError, PayloadRejected } from "@eia/domain";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { getDb } from "@/lib/db";
+import { regimeLabel } from "@/lib/labels";
 import { getTranslator, type Translator } from "@/lib/locale";
 import { resolveSurfaceAccess } from "@/lib/surface-access";
 
@@ -121,51 +121,17 @@ export async function activateCampaignAction(raw: unknown): Promise<FieldWorkRes
   }
 }
 
-export async function assignParcelAction(raw: unknown): Promise<FieldWorkResult> {
-  const input = scope
-    .extend({
-      campaignId: z.uuid(),
-      parcelId: z.uuid(),
-      assigneeMembershipId: z.uuid(),
-    })
-    .strict()
-    .parse(raw);
-  const t = await getTranslator();
-  const access = await resolveSurfaceAccess(input.tenant, input.project, "field");
-  if (access.kind !== "ok") return { ok: false, error: t("actions.noSurfaceAccess") };
-  try {
-    await assignParcel(getDb(), access.ctx, {
-      campaignId: input.campaignId,
-      parcelId: input.parcelId,
-      assigneeMembershipId: input.assigneeMembershipId,
-      note: null,
-    });
-    revalidateField(input.tenant, input.project);
-    return { ok: true, message: t("field.assignments.saved") };
-  } catch (error) {
-    return toResult(error, t) ?? throwIt(error);
-  }
-}
-
-export async function reassignAssignmentAction(raw: unknown): Promise<FieldWorkResult> {
-  const input = scope
-    .extend({ assignmentId: z.uuid(), assigneeMembershipId: z.uuid() })
-    .strict()
-    .parse(raw);
-  const t = await getTranslator();
-  const access = await resolveSurfaceAccess(input.tenant, input.project, "field");
-  if (access.kind !== "ok") return { ok: false, error: t("actions.noSurfaceAccess") };
-  try {
-    await reassignAssignment(getDb(), access.ctx, {
-      assignmentId: input.assignmentId,
-      assigneeMembershipId: input.assigneeMembershipId,
-    });
-    revalidateField(input.tenant, input.project);
-    return { ok: true, message: t("field.assignments.saved") };
-  } catch (error) {
-    return toResult(error, t) ?? throwIt(error);
-  }
-}
+/*
+ * *Asignar un predio a una campaña* and *Cambiar el técnico de una asignación* used to be two
+ * server actions of their own, behind the per-campaign board. Both are gone, and the board with
+ * them (ADR-046): one parcel is one decision, so the product offers one act for handing it over
+ * (`assignTechnicianAction`) and one for moving it (`changeParcelResponsibleAction`).
+ *
+ * The use-cases underneath still exist and still refuse what they must — `assignParcel` refuses an
+ * assignment that would leave a parcel partially assigned, `reassignAssignment` refuses moving one
+ * sheet of a parcel that has several — because removing a surface is not authorization
+ * (invariant 2) and both are reachable from a test and from any future caller.
+ */
 
 const eventFields = {
   title: z.string().min(3).max(200),
@@ -345,6 +311,12 @@ export async function assignTechnicianAction(raw: unknown): Promise<AssignTechni
     .extend({
       parcelIds: z.array(z.uuid()).min(1).max(400),
       assigneeMembershipId: z.uuid(),
+      /**
+       * What a campaign opened by this act **is**, when one has to be opened and the project does
+       * not already say (ADR-046). Absent is a legitimate state, not a default: the use-case
+       * answers `regime-not-declared` and writes nothing.
+       */
+      declaredRegime: z.enum(CAPTURE_REGIMES).nullable().default(null),
     })
     .strict()
     .parse(raw);
@@ -358,6 +330,7 @@ export async function assignTechnicianAction(raw: unknown): Promise<AssignTechni
       parcelIds: input.parcelIds,
       assigneeMembershipId: input.assigneeMembershipId,
       note: null,
+      declaredRegime: input.declaredRegime,
     });
     revalidateField(input.tenant, input.project);
     revalidatePath(`/t/${input.tenant}/p/${input.project}/parcels`, "layout");
@@ -372,6 +345,19 @@ export async function assignTechnicianAction(raw: unknown): Promise<AssignTechni
         reasons: outcome.blocked.map((b) =>
           t(NOT_READY_MESSAGES[b.reason], { instrument: b.templateName }),
         ),
+      };
+    }
+    if (outcome.kind === "regime-not-declared") {
+      return {
+        ok: false,
+        title: t("field.assignments.regimeTitle"),
+        reasons: [
+          outcome.projectRegime === null
+            ? t("field.assignments.regimeUndeclared", { sheets: outcome.sheets.join(" · ") })
+            : t("field.assignments.regimeDisagrees", {
+                regime: regimeLabel(t, outcome.projectRegime),
+              }),
+        ],
       };
     }
     if (outcome.kind === "parcels-held") {
@@ -431,4 +417,66 @@ export async function assignTechnicianAction(raw: unknown): Promise<AssignTechni
 /** Anything that is not a refusal a person can act on is this product's bug, and is thrown. */
 function throwIt(error: unknown): never {
   throw error;
+}
+
+/**
+ * *Cambiar de responsable*: one parcel, every live sheet, one person.
+ *
+ * The act TD-157 was waiting for. Before it, moving who goes to a parcel meant moving each sheet
+ * separately through the per-campaign board, and migration 0068 refused the commit halfway with a
+ * `unique_violation` — a database error where a sentence belonged.
+ */
+export async function changeParcelResponsibleAction(raw: unknown): Promise<FieldWorkResult> {
+  const input = scope
+    .extend({ parcelId: z.uuid(), assigneeMembershipId: z.uuid() })
+    .strict()
+    .parse(raw);
+  const t = await getTranslator();
+  const access = await resolveSurfaceAccess(input.tenant, input.project, "field");
+  if (access.kind !== "ok") return { ok: false, error: t("actions.noSurfaceAccess") };
+  try {
+    const outcome = await reassignParcelResponsible(getDb(), access.ctx, {
+      parcelId: input.parcelId,
+      assigneeMembershipId: input.assigneeMembershipId,
+    });
+    revalidateField(input.tenant, input.project);
+    revalidatePath(`/t/${input.tenant}/p/${input.project}/parcels`, "layout");
+
+    switch (outcome.kind) {
+      case "moved":
+        return {
+          ok: true,
+          message: t("field.assignments.responsibleMoved", {
+            parcel: outcome.parcelCode,
+            person: outcome.assigneeName ?? t("field.assignments.heldUnknownPerson"),
+            fichas: String(outcome.moved),
+          }),
+        };
+      case "unchanged":
+        return {
+          ok: true,
+          message: t("field.assignments.responsibleUnchanged", {
+            parcel: outcome.parcelCode,
+            person: outcome.assigneeName ?? t("field.assignments.heldUnknownPerson"),
+          }),
+        };
+      case "nothing-assigned":
+        return {
+          ok: false,
+          error: t("field.assignments.responsibleNothingAssigned", {
+            parcel: outcome.parcelCode,
+          }),
+        };
+      case "work-captured":
+        return {
+          ok: false,
+          error: t("field.assignments.responsibleWorkCaptured", {
+            parcel: outcome.parcelCode,
+            person: outcome.assigneeName ?? t("field.assignments.heldUnknownPerson"),
+          }),
+        };
+    }
+  } catch (error) {
+    return toResult(error, t) ?? throwIt(error);
+  }
 }

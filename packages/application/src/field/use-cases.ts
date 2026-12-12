@@ -1374,6 +1374,27 @@ export async function submitLooseSurvey(
     const instance = await ensureLooseInstance(tx, ctx, capture, projectId, channel);
 
     if (instance.status === "SUBMITTED") {
+      /*
+       * Already submitted — but *saying what?*
+       *
+       * The same defect the assigned path carried and closed: returning «already done» without
+       * looking at what arrived turns a second, **different** interview into a confirmation. The
+       * sync layer answers `applied` + `SUBMITTED`, the technician's screen reads *enviada*, and
+       * the answers the server threw away are the ones on that screen. It is the ordinary shape of
+       * two devices holding one folio, or of a re-captured interview sent on a second window of
+       * signal.
+       *
+       * So the content decides. Identical content is a retry of a command whose reply was lost,
+       * and *yes, I have it* is the honest answer. Different content is a different interview: it
+       * is refused, named, and kept on the device for review, because an accepted answer is never
+       * overwritten (invariant 9) and never silently dropped.
+       */
+      const stored = await loadInstanceAnswers(tx, ctx, instance.id);
+      if (
+        !sameAnswerContent(new Map(Object.entries(stored)), new Map(Object.entries(input.answers)))
+      ) {
+        throw new SurveyAlreadySubmittedElsewhere(instance.id);
+      }
       return {
         instanceId: instance.id,
         captureId: capture.id,

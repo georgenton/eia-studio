@@ -4,6 +4,8 @@ import {
   requireCapability,
   requirePermission,
   InvalidInput,
+  resolveCaptureRegime,
+  type CaptureRegime,
   type RequestContext,
 } from "@eia/domain";
 import { and, eq, sql } from "drizzle-orm";
@@ -160,14 +162,35 @@ export async function createSurveyCampaign(
       };
     }
 
+    /*
+     * What this campaign **is**, read from the project's own campaigns when they agree.
+     *
+     * `LIVE_OPERATIONAL` was written here unconditionally, which is right for the first real
+     * operation a firm opens and wrong for every campaign opened beside a rehearsal: the project
+     * would then hold two kinds of campaign at once, and a parcel's three sheets could disagree
+     * about whether the work is a simulation (ADR-046). So an existing, agreed declaration is
+     * inherited, and a project with no campaign at all keeps the previous answer — the honest
+     * reading of «a firm is opening an operation», and the case `assignParcelToTechnician` asks
+     * somebody to declare before it opens anything itself.
+     */
+    const regimes = await tx.execute<{ regime: string }>(sql`
+      select distinct pr.regime::text as regime
+        from app.survey_campaign c
+        join app.provenance_record pr on pr.tenant_id = c.tenant_id and pr.id = c.provenance_id
+       where c.tenant_id = ${ctx.tenantId} and c.project_id = ${projectId}
+    `);
+    const settled = resolveCaptureRegime({
+      declared: null,
+      projectRegimes: (regimes.rows ?? []).map((row) => row.regime),
+    });
+    const regime: CaptureRegime = settled.kind === "regime" ? settled.regime : "LIVE_OPERATIONAL";
+
     const provenanceId = randomUUID();
     await tx.insert(appSchema.provenanceRecord).values({
       id: provenanceId,
       tenantId: ctx.tenantId,
       projectId,
-      // A real operation this firm is opening, not a demonstration: `DEMO_SIMULATION` here would
-      // mark every visit and answer that follows as simulated (invariant 4).
-      regime: "LIVE_OPERATIONAL",
+      regime,
       origin: "SYSTEM_GENERATED",
       transformations: ["ORIGINAL"],
       granularity: "AGGREGATE",

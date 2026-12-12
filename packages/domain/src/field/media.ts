@@ -157,6 +157,46 @@ export function assertVisitMediaWithinLimit(existingCount: number): void {
 }
 
 /**
+ * The same photograph, declared twice, naming **different bytes**.
+ *
+ * ## The defect
+ *
+ * A declaration is deduplicated on `(visit, localId)`: `localId` is minted on the device when the
+ * shutter closes and never regenerated, so a second arrival of the same command is a retry and the
+ * honest answer is *yes, I have it*. The lookup, however, compared **nothing else**, so a
+ * declaration carrying the same `localId` and a *different* `storedObjectId` was answered
+ * `already_declared` — a success. On the wire that is `applied`, which is one of the two outcomes
+ * the device treats as an acknowledgement, and the acknowledgement is what releases the only copy
+ * of the photograph on the phone. The study would then hold the first bytes while the device threw
+ * away the second, with nothing anywhere saying the two had ever disagreed.
+ *
+ * It is reachable without anybody doing anything wrong: a PUT that fails or times out is retried,
+ * and a retry is a **fresh** upload intent and therefore a fresh `stored_object` by design
+ * (ADR-031). So a flaky connection is all it takes.
+ *
+ * ## Why a conflict rather than a second row or a rejection
+ *
+ * A second row would be two photographs claiming to be the same shutter press. A silent success is
+ * the defect. `conflict` is the one outcome that **leaves the capture on the device** and marks it
+ * for a person to look at — the same answer `SurveyAlreadySubmittedElsewhere` produces when two
+ * devices file different answers for one response, and for the same reason: the command was well
+ * formed, the technician did nothing wrong, and the work must survive.
+ */
+export class FieldMediaDeclaredWithOtherBytes extends InvalidInput {
+  constructor(
+    readonly mediaId: string,
+    readonly storedObjectId: string,
+  ) {
+    super(
+      "this photograph is already declared against a different stored file; the file already " +
+        "recorded is never replaced, and this declaration is kept on the device for a " +
+        "coordinator to review",
+    );
+    this.name = "FieldMediaDeclaredWithOtherBytes";
+  }
+}
+
+/**
  * Why a photograph is still on the phone — and therefore what, if anything, somebody must do.
  *
  * ## The failure this exists to end

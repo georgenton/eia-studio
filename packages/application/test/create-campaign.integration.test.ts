@@ -18,6 +18,7 @@ import {
 } from "@eia/testing";
 
 import { assignParcel } from "../src/field/assignments";
+import { assignParcelToTechnician } from "../src/field/parcel-work";
 import {
   createSurveyDraft,
   createSurveyTemplate,
@@ -473,11 +474,38 @@ describe("H–I · the Field Pack a technician downloads", () => {
 });
 
 describe("J–K · one current operation, and a closed one stays closed", () => {
+  /**
+   * **One** predio and **one** technician across the sheets of a test, rather than one each.
+   *
+   * A campaign cannot be activated with no assignment, so these cases need one; and since ADR-046
+   * the narrow `assignParcel` refuses an assignment that would leave a predio holding one of the
+   * project's several sheets. Reusing the same predio and the same person is therefore not a
+   * convenience here — it is the shape the product produces: *un predio, una persona, todas sus
+   * fichas*, which `assignParcel` is allowed to complete one sheet at a time.
+   */
+  let sharedParcelId: string | null = null;
+  let sharedTech: { membershipId: string; userId: string } | null = null;
+
+  // The outer `beforeEach` truncates, so the ids from the previous case name nothing.
+  beforeEach(() => {
+    sharedParcelId = null;
+    sharedTech = null;
+  });
+
+  async function sharedWorkTarget(): Promise<{ parcelId: string; membershipId: string }> {
+    if (sharedParcelId === null) {
+      const [created] = await synthParcels(1);
+      sharedParcelId = created ?? null;
+      if (sharedParcelId === null) throw new Error("no parcel was created");
+    }
+    if (sharedTech === null) sharedTech = await technicianMembership();
+    return { parcelId: sharedParcelId, membershipId: sharedTech.membershipId };
+  }
+
   async function activeCampaign(key: string, name: string): Promise<string> {
     const ctx = coordinator();
     const versionId = await publishedVersion(key);
-    const [parcelId] = await synthParcels(1);
-    const tech = await technicianMembership();
+    const target = await sharedWorkTarget();
     const c = await createSurveyCampaign(db.runtime, ctx, {
       name,
       surveyVersionId: versionId,
@@ -485,8 +513,8 @@ describe("J–K · one current operation, and a closed one stays closed", () => 
     });
     await assignParcel(db.runtime, ctx, {
       campaignId: c.campaignId,
-      parcelId: parcelId!,
-      assigneeMembershipId: tech.membershipId,
+      parcelId: target.parcelId,
+      assigneeMembershipId: target.membershipId,
       note: null,
     });
     await activateCampaign(db.runtime, ctx, c.campaignId);
@@ -816,44 +844,39 @@ describe("the dates are part of what was asked for", () => {
  * nothing has been taken away.
  */
 describe("a technician with work in two sheets", () => {
-  async function activeCampaignFor(
-    key: string,
-    name: string,
-    userId: string,
+  /**
+   * One predio, both sheets, one act — which is now the only way a project with more than one
+   * sheet hands work over (ADR-046).
+   *
+   * This helper used to open a campaign per sheet and call `assignParcel` once in each, giving
+   * each sheet a **different** parcel. That shape is what the rule added here refuses: a predio
+   * carrying one of the two sheets the project asks is partially assigned, and nothing on any
+   * screen said which was missing. The property this describe block is about — the pack carries
+   * both sheets, each with its own questionnaire, and a pull revokes neither — is unchanged, and
+   * is now asserted over the shape the product actually produces.
+   */
+  async function bothSheetsOnOneParcel(
+    keys: readonly [string, string],
     membershipId: string,
-  ): Promise<{ campaignId: string; parcelId: string }> {
+  ): Promise<{ campaignIds: string[]; parcelId: string }> {
     const ctx = coordinator();
-    const versionId = await publishedVersion(key);
+    for (const key of keys) await publishedVersion(key);
     const [parcelId] = await synthParcels(1);
-    const c = await createSurveyCampaign(db.runtime, ctx, {
-      name,
-      surveyVersionId: versionId,
-      captureChannel: "EIA_FIELD_MOBILE",
-    });
-    await assignParcel(db.runtime, ctx, {
-      campaignId: c.campaignId,
-      parcelId: parcelId!,
+    const outcome = await assignParcelToTechnician(db.runtime, ctx, {
+      parcelIds: [parcelId!],
       assigneeMembershipId: membershipId,
       note: null,
+      declaredRegime: "DEMO_SIMULATION",
     });
-    await activateCampaign(db.runtime, ctx, c.campaignId);
-    void userId;
-    return { campaignId: c.campaignId, parcelId: parcelId! };
+    if (outcome.kind !== "assigned") throw new Error(`expected assigned, got ${outcome.kind}`);
+    return { campaignIds: [...outcome.activatedCampaignIds], parcelId: parcelId! };
   }
 
   it("downloads both, keeps each parcel under its own sheet, and revokes neither", async () => {
     const tech = await technicianMembership();
     const techCtx = ctxFor("FIELD_TECHNICIAN", w.projectX, w.tenantA, tech.userId);
-    const first = await activeCampaignFor(
-      "ficha_dos_a",
-      "Afectaciones",
-      tech.userId,
-      tech.membershipId,
-    );
-    const second = await activeCampaignFor(
-      "ficha_dos_b",
-      "Precio comercial",
-      tech.userId,
+    const { campaignIds, parcelId } = await bothSheetsOnOneParcel(
+      ["ficha_dos_a", "ficha_dos_b"],
       tech.membershipId,
     );
 
@@ -865,12 +888,19 @@ describe("a technician with work in two sheets", () => {
     if (response.kind !== "pack") throw new Error(`expected a pack, got ${response.kind}`);
     const works = response.pack.surveyWorks ?? [];
     expect(works).toHaveLength(2);
-    expect(works.map((work) => work.campaign.id)).toEqual([first.campaignId, second.campaignId]);
-    // Each sheet carries its own parcel, so an answer can never land on the wrong questionnaire.
-    expect(works[0]?.assignments.map((a) => a.parcel.parcelId)).toEqual([first.parcelId]);
-    expect(works[1]?.assignments.map((a) => a.parcel.parcelId)).toEqual([second.parcelId]);
-    // And the singular field an installed APK reads is the **first** activated, not the newest.
-    expect(response.pack.surveyWork?.campaign.id).toBe(first.campaignId);
+    expect([...works].map((work) => work.campaign.id).sort()).toEqual([...campaignIds].sort());
+    // Each sheet carries its own assignment of the predio, so an answer can never land on the
+    // wrong questionnaire — and the predio is the same one, because it is one piece of work.
+    for (const work of works) {
+      expect(work.assignments.map((a) => a.parcel.parcelId)).toEqual([parcelId]);
+    }
+    /*
+     * And the singular field an installed APK reads is the list's **first** element, not the
+     * newest sheet: `field-pack.ts` orders by `activated_at asc, id asc`, and the two campaigns
+     * this act opened were activated in one transaction, so the order is decided and stable
+     * rather than «whichever was written last».
+     */
+    expect(response.pack.surveyWork?.campaign.id).toBe(works[0]?.campaign.id);
 
     // A pull, holding every assignment the pack gave: nothing has been taken away. Computing
     // revocation per campaign would have each instrument revoke the other's work.
@@ -893,16 +923,8 @@ describe("a technician with work in two sheets", () => {
   it("and a client that cannot read a list is given one sheet and told of no revocations", async () => {
     const tech = await technicianMembership();
     const techCtx = ctxFor("FIELD_TECHNICIAN", w.projectX, w.tenantA, tech.userId);
-    const first = await activeCampaignFor(
-      "ficha_viejo_a",
-      "Afectaciones",
-      tech.userId,
-      tech.membershipId,
-    );
-    const second = await activeCampaignFor(
-      "ficha_viejo_b",
-      "Precio comercial",
-      tech.userId,
+    const { campaignIds } = await bothSheetsOnOneParcel(
+      ["ficha_viejo_a", "ficha_viejo_b"],
       tech.membershipId,
     );
 
@@ -913,7 +935,15 @@ describe("a technician with work in two sheets", () => {
     });
     if (response.kind !== "pack") throw new Error(`expected a pack, got ${response.kind}`);
     expect(response.pack.surveyWorks).toBeUndefined();
-    expect(response.pack.surveyWork?.campaign.id).toBe(first.campaignId);
+    expect(campaignIds).toContain(response.pack.surveyWork?.campaign.id);
+
+    // And it is the same sheet tomorrow: the requirement is stability, not a particular sheet.
+    const again = await buildWorkPack(db.runtime, techCtx, {
+      sessionExpiresAt: new Date(Date.now() + 86_400_000),
+      technician: { email: "tecnico@example.invalid", name: "Técnico" },
+    });
+    if (again.kind !== "pack") throw new Error(`expected a pack, got ${again.kind}`);
+    expect(again.pack.surveyWork?.campaign.id).toBe(response.pack.surveyWork?.campaign.id);
 
     /*
      * The device holds only the first sheet's assignment, and the pull must not claim the second
@@ -932,6 +962,5 @@ describe("a technician with work in two sheets", () => {
     expect(pulled.revokedAssignmentIds).toEqual([]);
     expect(pulled.surveyChangesList).toBeUndefined();
     expect(pulled.surveyChanges?.campaignStatus).toBe("ACTIVE");
-    void second;
   });
 });
