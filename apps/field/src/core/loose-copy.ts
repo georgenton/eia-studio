@@ -96,6 +96,44 @@ export interface LooseCopy {
   readonly owedSome: string;
   readonly sheetRevisit: string;
   readonly sheetRevoked: string;
+  /**
+   * The card's own summary, one word per state, singular and plural.
+   *
+   * Ten keys rather than one sentence with a number in it, because *1 enviada · 2 disponibles* is
+   * what a predio with one delivered sheet actually is, and the single word the card used to show
+   * — the worst state of the three — read *Sin iniciar* over a form somebody had already filled
+   * in. Two forms per state because Spanish has two and *2 enviada* is not Spanish.
+   */
+  readonly summaryOneNOT_STARTED: string;
+  readonly summaryManyNOT_STARTED: string;
+  readonly summaryOneDRAFT: string;
+  readonly summaryManyDRAFT: string;
+  readonly summaryOneREADY_TO_SYNC: string;
+  readonly summaryManyREADY_TO_SYNC: string;
+  readonly summaryOneSYNCED: string;
+  readonly summaryManySYNCED: string;
+  readonly summaryOneNEEDS_ATTENTION: string;
+  readonly summaryManyNEEDS_ATTENTION: string;
+
+  /* A sheet the **server** already holds, captured somewhere other than this phone */
+  readonly sheetDeliveredElsewhere: string;
+  readonly sheetStartedElsewhere: string;
+  readonly responseOnServer: string;
+  readonly sheetOfficialTitle: string;
+
+  /* Why a new capture is not offered (`core/capture-guard.ts`) */
+  readonly captureRevoked: string;
+  readonly captureAlreadySubmitted: string;
+  readonly captureElsewhere: string;
+
+  /* What this phone holds, against what the server confirmed (`core/work-scope.ts`) */
+  readonly deviceVsServerHeading: string;
+  readonly deviceVsServerBody: string;
+  readonly deviceStillHas: string;
+  readonly serverClearingNote: string;
+  readonly setAsideCount: string;
+  readonly setAsideBody: string;
+  readonly setAsideKeptPrivate: string;
 
   /* A photograph whose acknowledgement did not match (`core/media-ack.ts`) */
   readonly photographHeld: string;
@@ -202,6 +240,49 @@ const ES: LooseCopy = {
   owedSome: "ficha(s) pendiente(s) de envío",
   sheetRevisit: "Revisita de corrección",
   sheetRevoked: "La coordinación retiró esta asignación",
+
+  summaryOneNOT_STARTED: "disponible",
+  summaryManyNOT_STARTED: "disponibles",
+  summaryOneDRAFT: "en borrador",
+  summaryManyDRAFT: "en borrador",
+  summaryOneREADY_TO_SYNC: "por sincronizar",
+  summaryManyREADY_TO_SYNC: "por sincronizar",
+  summaryOneSYNCED: "enviada",
+  summaryManySYNCED: "enviadas",
+  summaryOneNEEDS_ATTENTION: "requiere atención",
+  summaryManyNEEDS_ATTENTION: "requieren atención",
+
+  sheetDeliveredElsewhere: "Enviada desde otro dispositivo",
+  sheetStartedElsewhere: "Empezada en otro dispositivo",
+  responseOnServer:
+    "La respuesta está en el servidor. Este teléfono no la trae: ver que fue enviada no es ver " +
+    "lo que contestó el hogar.",
+  sheetOfficialTitle: "Título de la ficha, como lo entregó la consultoría",
+
+  captureRevoked:
+    "La coordinación retiró esta asignación. No se inicia una visita nueva; lo que ya se capturó " +
+    "sigue en el teléfono y una persona lo revisa.",
+  captureAlreadySubmitted:
+    "Esta ficha ya fue enviada al servidor. No se inicia otra visita ni se toman fotografías de " +
+    "una visita nueva. Si hay algo que corregir, la coordinación pide una revisita.",
+  captureElsewhere:
+    "Esta ficha se empezó en otro dispositivo y el servidor la tiene abierta. Este teléfono no " +
+    "trae esas respuestas, así que no se inicia una visita nueva aquí.",
+
+  deviceVsServerHeading: "Este teléfono y el servidor",
+  deviceVsServerBody:
+    "Son dos cuentas distintas y no se mezclan: lo que este teléfono todavía tiene, y lo que el " +
+    "servidor confirmó haber recibido.",
+  deviceStillHas: "elemento(s) que este teléfono todavía tiene sin confirmación del servidor",
+  serverClearingNote:
+    "Si en el servidor se borran datos, este teléfono no se borra solo. Lo capturado aquí sigue " +
+    "aquí hasta que el teléfono se conecte y una persona decida qué hacer con ello.",
+  setAsideCount: "elemento(s) guardado(s) aparte en este teléfono",
+  setAsideBody:
+    "El servidor ya no es la misma base de datos con la que se descargó este trabajo. Lo que no " +
+    "se había entregado se guardó aparte aquí, sin enviarse a ninguna parte, y no se reenvía a la " +
+    "base nueva: las fichas que nombra ya no existen allí.",
+  setAsideKeptPrivate: "Se queda en este teléfono. No se envía ni se publica en ningún lugar.",
 
   photographHeld:
     "La fotografía sigue en el teléfono: el servidor no confirmó exactamente este archivo.",
@@ -314,6 +395,50 @@ const EN: LooseCopy = {
   owedSome: "sheet(s) pending delivery",
   sheetRevisit: "Correction revisit",
   sheetRevoked: "The coordination withdrew this assignment",
+
+  summaryOneNOT_STARTED: "available",
+  summaryManyNOT_STARTED: "available",
+  summaryOneDRAFT: "in draft",
+  summaryManyDRAFT: "in draft",
+  summaryOneREADY_TO_SYNC: "pending synchronisation",
+  summaryManyREADY_TO_SYNC: "pending synchronisation",
+  summaryOneSYNCED: "submitted",
+  summaryManySYNCED: "submitted",
+  summaryOneNEEDS_ATTENTION: "needs attention",
+  summaryManyNEEDS_ATTENTION: "need attention",
+
+  sheetDeliveredElsewhere: "Submitted from another device",
+  sheetStartedElsewhere: "Started on another device",
+  responseOnServer:
+    "The response is on the server. This phone does not carry it: seeing that it was submitted " +
+    "is not seeing what the household answered.",
+  sheetOfficialTitle: "The sheet's title, as the consultancy delivered it",
+
+  captureRevoked:
+    "The coordination withdrew this assignment. No new visit is started; what was already " +
+    "captured stays on the phone and a person reviews it.",
+  captureAlreadySubmitted:
+    "This sheet has already been submitted to the server. No second visit is started and no " +
+    "photograph is taken as a new visit. If something needs correcting, the coordination asks " +
+    "for a revisit.",
+  captureElsewhere:
+    "This sheet was started on another device and the server holds it open. This phone does not " +
+    "carry those answers, so no new visit is started here.",
+
+  deviceVsServerHeading: "This phone and the server",
+  deviceVsServerBody:
+    "Two different counts, never merged: what this phone still holds, and what the server " +
+    "confirmed it received.",
+  deviceStillHas: "item(s) this phone still holds with no confirmation from the server",
+  serverClearingNote:
+    "If data is cleared on the server, this phone does not clear itself. What was captured here " +
+    "stays here until the phone connects and a person decides what to do with it.",
+  setAsideCount: "item(s) set aside on this phone",
+  setAsideBody:
+    "The server is no longer the same database this work was downloaded from. What had not been " +
+    "delivered was set aside here, sent nowhere, and is not re-sent to the new database: the " +
+    "sheets it names no longer exist there.",
+  setAsideKeptPrivate: "It stays on this phone. It is not sent or published anywhere.",
 
   photographHeld:
     "The photograph is still on the phone: the server did not confirm exactly this file.",

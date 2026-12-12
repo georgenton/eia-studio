@@ -11,6 +11,12 @@ import {
   insertLooseMedia,
   listLooseMedia,
 } from "../src/db/loose-repo";
+import {
+  acknowledgeLocalMedia,
+  insertLocalMedia,
+  listAllMedia,
+  setMediaState,
+} from "../src/db/repo";
 import { openTestDatabase, type LocalTestDatabase } from "./support/local-db";
 
 /**
@@ -279,5 +285,131 @@ describe("the loose acknowledgement, against a real database", () => {
     const [stored] = await listLooseMedia(database.db, CAPTURE);
     expect(stored?.serverMediaId).toBeNull();
     expect(stored?.lastError).toBeNull();
+  });
+});
+
+/**
+ * **The parcel path, against a real database.**
+ *
+ * `sync/media.ts`'s `acknowledgeMedia` cannot be imported here — it reaches `expo-crypto`, which
+ * does not load outside a device runtime — so what is exercised is everything it composes: the
+ * stored row as `listAllMedia` reads it, `decideMediaAck` over it, the write
+ * `acknowledgeLocalMedia` performs, and the domain predicate that releases the file. The three
+ * steps below are the function's own, in its own order.
+ */
+describe("the parcel acknowledgement, against a real database", () => {
+  let database: LocalTestDatabase;
+  const ASSIGNMENT = randomUUID();
+  const MEDIA = randomUUID();
+  const STORED = randomUUID();
+
+  /** What `acknowledgeMedia` does with a decision, and nothing more. */
+  const settle = async (declared: MediaDeclaration) => {
+    const stored = (await listAllMedia(database.db)).find((entry) => entry.localId === MEDIA)!;
+    const decision = decideMediaAck(
+      {
+        localId: stored.localId,
+        holderId: stored.visitId,
+        storedObjectId: stored.storedObjectId,
+        sha256: stored.sha256,
+      },
+      declared,
+    );
+    if (decision.kind === "acknowledged") {
+      await acknowledgeLocalMedia(database.db, MEDIA, {
+        objectId: decision.objectId,
+        commandId: decision.commandId,
+      });
+    } else if (decision.kind === "kept") {
+      await setMediaState(database.db, MEDIA, { lastError: decision.reason });
+    }
+    return decision;
+  };
+
+  const current = async () => {
+    const stored = (await listAllMedia(database.db)).find((entry) => entry.localId === MEDIA)!;
+    return {
+      ...stored,
+      releasable: mayDeleteLocalFile({
+        state: stored.state,
+        serverMediaId: stored.serverMediaId,
+      }),
+    };
+  };
+
+  beforeEach(async () => {
+    database = openTestDatabase();
+    await insertLocalMedia(database.db, {
+      localId: MEDIA,
+      assignmentLocalId: ASSIGNMENT,
+      visitServerId: HOLDER,
+      fileUri: `file:///data/eia-field/media/${MEDIA}.jpg`,
+      mimeType: "image/jpeg",
+      sizeBytes: 1_800_000,
+      sha256: DIGEST,
+      kind: "parcel",
+      note: null,
+      locationOutcome: "not_attempted",
+      locationSession: null,
+    });
+    await database.db.runAsync(
+      "update local_media set stored_object_id = ?, state = 'UPLOADING' where local_id = ?",
+      STORED,
+      MEDIA,
+    );
+  });
+
+  afterEach(() => database.close());
+
+  it("binds the row to the object the server named, and only then releases the file", async () => {
+    const decision = await settle(
+      declaration({ localId: MEDIA, holderId: HOLDER, storedObjectId: STORED }),
+    );
+    expect(decision).toMatchObject({ kind: "acknowledged", objectId: STORED });
+
+    const after = await current();
+    // The **server's** object, never the identifier this device minted at the shutter.
+    expect(after.serverMediaId).toBe(STORED);
+    expect(after.serverMediaId).not.toBe(MEDIA);
+    expect(after.releasable).toBe(true);
+  });
+
+  it("conflicts and keeps the file when the same photograph names a different object", async () => {
+    const decision = await settle(
+      declaration({ localId: MEDIA, holderId: HOLDER, storedObjectId: randomUUID() }),
+    );
+    expect(decision).toEqual({ kind: "kept", reason: "object_mismatch" });
+
+    const after = await current();
+    expect(after.serverMediaId).toBeNull();
+    expect(after.releasable).toBe(false);
+    expect(after.fileUri).toContain(MEDIA);
+    expect(after.lastError).toContain("object_mismatch");
+  });
+
+  it("does not conclude «done» from the row already being delivered", async () => {
+    // First the real acknowledgement, which does release the file.
+    await settle(declaration({ localId: MEDIA, holderId: HOLDER, storedObjectId: STORED }));
+    expect((await current()).releasable).toBe(true);
+
+    /*
+     * Now a second declaration naming a different object. The decision is reached from the object,
+     * the holder and the digest — the row's state is not an input to it at all — so a row that is
+     * already `UPLOADED` cannot shortcut a mismatching receipt into an acknowledgement.
+     */
+    const decision = await settle(
+      declaration({ localId: MEDIA, holderId: HOLDER, storedObjectId: randomUUID() }),
+    );
+    expect(decision).toEqual({ kind: "kept", reason: "object_mismatch" });
+    // And the binding that was verified is not rewritten by the one that was not.
+    expect((await current()).serverMediaId).toBe(STORED);
+  });
+
+  it("refuses an acknowledgement addressed to another visit", async () => {
+    const decision = await settle(
+      declaration({ localId: MEDIA, holderId: randomUUID(), storedObjectId: STORED }),
+    );
+    expect(decision).toEqual({ kind: "kept", reason: "holder_mismatch" });
+    expect((await current()).releasable).toBe(false);
   });
 });

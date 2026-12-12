@@ -3,9 +3,11 @@ import type { Translator } from "@eia/i18n";
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
+import { looseCopy } from "../core/loose-copy";
 import { countPendingWork } from "../core/project-switch";
 import { pendingCommands, type OutboxRow } from "../db/repo";
-import { useT } from "../i18n";
+import { listQuarantinedWork, type QuarantinedWorkRow } from "../db/work-scope-repo";
+import { useLocaleState, useT } from "../i18n";
 import { useField } from "../store";
 import { theme } from "../theme";
 import { Body, Button, Card, Chip, Heading, Label, Notice, Screen, Title } from "../ui";
@@ -33,11 +35,19 @@ export function SyncCenterScreen({ onBack }: { onBack: () => void }) {
     pendingWork,
     invitations,
   } = useField();
+  const { locale } = useLocaleState();
+  const copy = looseCopy(locale);
   const [queue, setQueue] = useState<ReadonlyArray<OutboxRow>>([]);
+  /*
+   * Work set aside because the server is no longer the base this device downloaded from
+   * (`db/work-scope-repo.ts`). Read here and nowhere else in the sync path: nothing sends it.
+   */
+  const [setAside, setSetAside] = useState<ReadonlyArray<QuarantinedWorkRow>>([]);
 
   useEffect(() => {
     if (!db) return;
     void pendingCommands(db, 50).then(setQueue);
+    void listQuarantinedWork(db).then(setSetAside);
   }, [db, pending, syncing]);
 
   /** The same arithmetic as Mi trabajo, Ajustes and the sign-out refusal. */
@@ -138,6 +148,37 @@ export function SyncCenterScreen({ onBack }: { onBack: () => void }) {
             />
           ) : null}
         </View>
+
+        {/*
+         * **Two counts, never one.** What this phone still holds is not what the server confirmed,
+         * and the screen says which is which — because the one sentence nothing in this
+         * application may imply is that clearing the server empties a disconnected phone. It
+         * cannot: a device learns of a change at its next contact and not before, exactly as
+         * ADR-028 records for a revoked account.
+         */}
+        <Card>
+          <Heading>{copy.deviceVsServerHeading}</Heading>
+          <Body muted>{copy.deviceVsServerBody}</Body>
+          <Body>
+            {undelivered} {copy.deviceStillHas}
+          </Body>
+          <Body muted>{copy.serverClearingNote}</Body>
+          {setAside.length > 0 ? (
+            <>
+              <Notice
+                text={`${setAside.length} ${copy.setAsideCount}. ${copy.setAsideBody}`}
+                tone="warn"
+              />
+              <Body muted>{copy.setAsideKeptPrivate}</Body>
+              {/* A reference and a kind. No answer content: this screen prints none, ever. */}
+              {setAside.map((item) => (
+                <Body key={item.id} muted>
+                  {item.reference ?? item.kind}
+                </Body>
+              ))}
+            </>
+          ) : null}
+        </Card>
 
         {lastOutcome?.error ? <Notice text={lastOutcome.error} tone="warn" /> : null}
 

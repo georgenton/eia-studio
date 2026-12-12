@@ -8,7 +8,9 @@ import {
   SHEET_ACTION_GLYPH,
   SHEET_STATE_GLYPH,
   type ParcelCard,
+  type SheetState,
 } from "../core/parcel-cards";
+import { shortSheetLabel } from "../core/sheet-title";
 import { countPendingWork } from "../core/project-switch";
 import { downloadProject } from "../sync/engine";
 import { useLocaleState, useT } from "../i18n";
@@ -351,18 +353,31 @@ function ParcelCardView({
       </Title>
       <Body muted>{context}</Body>
       <View style={styles.chips}>
-        <Chip
-          text={`${SHEET_STATE_GLYPH[card.state]} ${copy[`sheetState${card.state}`]}`}
-          tone={
-            card.state === "SYNCED"
-              ? "ok"
-              : card.state === "NEEDS_ATTENTION"
-                ? "crit"
-                : card.state === "NOT_STARTED"
-                  ? "neutral"
-                  : "warn"
-          }
-        />
+        {/*
+         * **The breakdown, not one word.** This chip used to show `card.state` — the worst thing
+         * any of the three sheets is doing — and with one sheet delivered and two untouched that
+         * reads *Sin iniciar*, over a predio somebody has already filled in a form for. No single
+         * word is true of three sheets in three states, so the card reads them out: *1 enviada ·
+         * 2 disponibles*.
+         *
+         * `card.state` keeps its own job, which is the one state that must shout before the
+         * counts are read.
+         */}
+        {card.state === "NEEDS_ATTENTION" ? (
+          <Chip
+            text={`${SHEET_STATE_GLYPH.NEEDS_ATTENTION} ${copy.sheetStateNEEDS_ATTENTION}`}
+            tone="crit"
+          />
+        ) : null}
+        {card.summary.map((part) => (
+          <Chip
+            key={part.state}
+            text={`${SHEET_STATE_GLYPH[part.state]} ${part.count} ${
+              part.count === 1 ? copy[`summaryOne${part.state}`] : copy[`summaryMany${part.state}`]
+            }`}
+            tone={sheetTone(part.state)}
+          />
+        ))}
         <Chip
           text={card.owed === 0 ? copy.owedNone : `${card.owed} ${copy.owedSome}`}
           tone={card.owed === 0 ? "ok" : "warn"}
@@ -386,26 +401,43 @@ function ParcelCardView({
           <Label>{copy.sheetsHeading}</Label>
           {card.sheets.map((sheet, index) => (
             <Card key={sheet.assignmentId} onPress={() => onOpen(sheet.assignmentId)}>
+              {/*
+               * **A short label to choose by; the full title inside the sheet.** The delivered
+               * names run to seventy characters — *FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA
+               * ÁREAS AFECTADAS / ADQUISICIÓN DE TIERRAS* — and three of those wrapping over
+               * three lines each is not a choice somebody makes beside a road. `shortSheetLabel`
+               * **cuts** and marks the cut; it never rewords, abbreviates or renames, and the
+               * assignment screen shows the consultancy's title in full.
+               */}
               <Heading>
-                {index + 1}. {sheet.instrumentName ?? copy.sheetUnnamed}
+                {index + 1}. {shortSheetLabel(sheet.instrumentName) ?? copy.sheetUnnamed}
               </Heading>
               {/* A revisit is not a second household (ADR-038); the row says so unopened. */}
               {sheet.isCorrection ? (
                 <Chip text={t("mobile.correctionRevisit")} tone="warn" />
               ) : null}
               {sheet.revoked ? <Chip text={copy.sheetRevoked} tone="crit" /> : null}
+              {/*
+               * Where the capture is, when it is not here. A response submitted from the web used
+               * to read *Sin iniciar* with *Iniciar* offered beside it, because the device read
+               * its own empty journal and nothing else. It says where the work is instead — and
+               * says nothing about what was answered, which is a permission a technician does not
+               * hold (SECURITY.md §10b).
+               */}
+              {!sheet.holdsLocalWork && sheet.remoteCapture !== "NONE" && !sheet.revoked ? (
+                <Chip
+                  text={
+                    sheet.remoteCapture === "SUBMITTED_ELSEWHERE"
+                      ? copy.sheetDeliveredElsewhere
+                      : copy.sheetStartedElsewhere
+                  }
+                  tone={sheet.remoteCapture === "SUBMITTED_ELSEWHERE" ? "ok" : "warn"}
+                />
+              ) : null}
               <View style={styles.chips}>
                 <Chip
                   text={`${SHEET_STATE_GLYPH[sheet.state]} ${copy[`sheetState${sheet.state}`]}`}
-                  tone={
-                    sheet.state === "SYNCED"
-                      ? "ok"
-                      : sheet.state === "NEEDS_ATTENTION"
-                        ? "crit"
-                        : sheet.state === "NOT_STARTED"
-                          ? "neutral"
-                          : "warn"
-                  }
+                  tone={sheetTone(sheet.state)}
                 />
                 {/*
                  * The action, as a word with an icon. Four of them, chosen from the sheet's real
@@ -424,6 +456,24 @@ function ParcelCardView({
       ) : null}
     </Card>
   );
+}
+
+/**
+ * The tone of a state's chip, in one place rather than in two ternaries that can disagree.
+ *
+ * A colour is never the only mark: every chip carries `SHEET_STATE_GLYPH` and a word (ADR-025).
+ */
+function sheetTone(state: SheetState): "ok" | "warn" | "crit" | "neutral" {
+  switch (state) {
+    case "SYNCED":
+      return "ok";
+    case "NEEDS_ATTENTION":
+      return "crit";
+    case "NOT_STARTED":
+      return "neutral";
+    default:
+      return "warn";
+  }
 }
 
 /**

@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { cardStateOf, groupByParcel, hasUnidentifiedParcel } from "../src/core/parcel-cards";
+import {
+  cardStateOf,
+  groupByParcel,
+  hasUnidentifiedParcel,
+  remoteCaptureOf,
+  summariseSheets,
+} from "../src/core/parcel-cards";
 import { LOOSE_CATALOGUES } from "../src/core/loose-copy";
 import { countPendingWork } from "../src/core/project-switch";
 import { applyAssignments, listAssignments, type LocalAssignmentRow } from "../src/db/repo";
@@ -41,8 +47,32 @@ const row = (over: Partial<LocalAssignmentRow> = {}): LocalAssignmentRow => ({
   localVisitId: null,
   surveyState: "NOT_STARTED",
   lastMessage: null,
+  instrumentPosition: null,
   ...over,
 });
+
+/** The three sheets of this delivery, in the order the server sends them. */
+const DELIVERED_SHEETS = [
+  "FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS / ADQUISICIÓN DE TIERRAS",
+  "ANÁLISIS DE PRECIO COMERCIAL DE PREDIOS AFECTADOS",
+  "FORMULARIO DE IDENTIFICACIÓN Y VALORACIÓN DE SERVICIOS ECOSISTÉMICOS",
+] as const;
+
+/** What the card reads out, as the screen composes it: `1 enviada · 2 disponibles`. */
+const summaryText = (
+  summary: ReturnType<typeof summariseSheets>,
+  locale: "es-EC" | "en" = "es-EC",
+): string =>
+  summary
+    .map((part) => {
+      const catalogue = LOOSE_CATALOGUES[locale];
+      const word =
+        part.count === 1
+          ? catalogue[`summaryOne${part.state}`]
+          : catalogue[`summaryMany${part.state}`];
+      return `${part.count} ${word}`;
+    })
+    .join(" · ");
 
 /** One predio, the three delivered sheets, freshly assigned and untouched. */
 function freshParcel(parcelId: string, parcelCode: string): LocalAssignmentRow[] {
@@ -265,5 +295,226 @@ describe("the same two predios, written through the repository", () => {
     const pending = await summarisePendingWork(database.db);
     expect(countPendingWork(pending)).toBe(0);
     expect(cards.map((card) => card.owed)).toEqual([0, 0]);
+  });
+});
+
+/**
+ * **Defect 1 — a response already submitted from the web read as *Sin iniciar*.**
+ *
+ * Reproduced before it was fixed: with the server holding the assignment as `COMPLETED` and its
+ * instance as `SUBMITTED`, and **no `local_survey` row at all** — a clean installation, or a
+ * device that never captured this sheet — `sheetStateOf` answered from `row.surveyState`, which
+ * `listAssignments` resolves to `NOT_STARTED` precisely because there is no local row. So the card
+ * offered *Iniciar* on all three sheets of a predio one of whose interviews was finished.
+ *
+ * The absence of a local row is not evidence that nothing was captured.
+ */
+describe("a sheet the server already holds, on a device that holds nothing", () => {
+  const A = randomUUID();
+
+  const submittedElsewhere = (over: Partial<LocalAssignmentRow> = {}) =>
+    row({
+      parcelId: A,
+      serverStatus: "COMPLETED",
+      instanceId: randomUUID(),
+      instanceStatus: "SUBMITTED",
+      localSurveyId: null,
+      surveyState: "NOT_STARTED",
+      ...over,
+    });
+
+  it("reads «1 enviada · 2 disponibles», not «sin iniciar» with three starts", () => {
+    const [first, second, third] = freshParcel(A, "021");
+    const cards = groupByParcel([
+      { ...first!, ...submittedElsewhere(), instrumentName: first!.instrumentName },
+      second!,
+      third!,
+    ]);
+    expect(cards).toHaveLength(1);
+    const card = cards[0]!;
+
+    // The sentence the owner's own measure asks for.
+    expect(summaryText(card.summary)).toBe("1 enviada · 2 disponibles");
+    expect(summaryText(card.summary, "en")).toBe("1 submitted · 2 available");
+
+    // And the delivered sheet is not offered as a fresh start.
+    const delivered = card.sheets.find((sheet) => sheet.state === "SYNCED")!;
+    expect(delivered.action).toBe("OPEN");
+    expect(delivered.remoteCapture).toBe("SUBMITTED_ELSEWHERE");
+    expect(delivered.holdsLocalWork).toBe(false);
+    expect(card.sheets.filter((sheet) => sheet.action === "START")).toHaveLength(2);
+  });
+
+  it("owes nothing for it: the delivery was not this device's to make", () => {
+    const cards = groupByParcel([submittedElsewhere()]);
+    expect(cards[0]!.sheets[0]!.owed).toBe(false);
+    expect(cards[0]!.owed).toBe(0);
+  });
+
+  it("reads a draft started on another device as needing a person, never as available", () => {
+    // The server holds an instance it has not been told is finished, and this phone has none of
+    // its answers. Starting over here would be a second capture of one interview.
+    const cards = groupByParcel([
+      submittedElsewhere({ serverStatus: "IN_PROGRESS", instanceStatus: "IN_PROGRESS" }),
+    ]);
+    expect(cards[0]!.sheets[0]!.state).toBe("NEEDS_ATTENTION");
+    expect(cards[0]!.sheets[0]!.remoteCapture).toBe("DRAFT_ELSEWHERE");
+    expect(cards[0]!.sheets[0]!.action).toBe("OPEN");
+    // Nothing is owed by this device for work it never did.
+    expect(cards[0]!.owed).toBe(0);
+  });
+
+  it("keeps a local draft and the conflict, and claims nothing about the remote response", () => {
+    /*
+     * The incompatible case: a draft being typed on this phone against a response the server
+     * already holds as submitted. Neither side is overwritten — invariant 9 — and the sheet says
+     * a person has to settle it. The local state is untouched, which is what keeps the answers.
+     */
+    const cards = groupByParcel([
+      submittedElsewhere({ surveyState: "DRAFT", localSurveyId: randomUUID() }),
+    ]);
+    const sheet = cards[0]!.sheets[0]!;
+    expect(sheet.state).toBe("NEEDS_ATTENTION");
+    expect(sheet.surveyState).toBe("DRAFT");
+    expect(sheet.holdsLocalWork).toBe(true);
+    // Still owed: this device is holding answers nobody has.
+    expect(sheet.owed).toBe(true);
+  });
+
+  it("does not raise a conflict over our own submission in flight", () => {
+    // `READY_TO_SYNC` with the server saying SUBMITTED is the commonest sequence there is: our
+    // submit arrived and the receipt did not. Crying conflict there teaches people to ignore it.
+    const cards = groupByParcel([
+      submittedElsewhere({ surveyState: "READY_TO_SYNC", localSurveyId: randomUUID() }),
+    ]);
+    expect(cards[0]!.sheets[0]!.state).toBe("READY_TO_SYNC");
+  });
+
+  it("reads the server's two statements independently", () => {
+    expect(
+      remoteCaptureOf({ serverStatus: "COMPLETED", instanceId: null, instanceStatus: null }),
+    ).toBe("SUBMITTED_ELSEWHERE");
+    expect(
+      remoteCaptureOf({ serverStatus: "PENDING", instanceId: "i", instanceStatus: "SUBMITTED" }),
+    ).toBe("SUBMITTED_ELSEWHERE");
+    expect(
+      remoteCaptureOf({ serverStatus: "IN_PROGRESS", instanceId: "i", instanceStatus: null }),
+    ).toBe("DRAFT_ELSEWHERE");
+    expect(
+      remoteCaptureOf({ serverStatus: "PENDING", instanceId: null, instanceStatus: null }),
+    ).toBe("NONE");
+  });
+});
+
+/**
+ * **Defect 2 — the summary said *Sin iniciar* with one sheet already synced.**
+ *
+ * `cardStateOf` answers *what must be acted on first*, and `NOT_STARTED` outranks `SYNCED` there
+ * for a good reason: a predio with two untouched sheets is not finished. Printing that one word as
+ * the card's **summary** is the defect — it is false about the sheet that was delivered, and false
+ * in the direction that hides work a technician has already done.
+ */
+describe("what the card reads out", () => {
+  const A = randomUUID();
+  const sheetsOf = (states: ReadonlyArray<LocalAssignmentRow["surveyState"]>) =>
+    groupByParcel(
+      states.map((surveyState) =>
+        row({
+          parcelId: A,
+          surveyState,
+          localSurveyId: surveyState === "NOT_STARTED" ? null : randomUUID(),
+        }),
+      ),
+    )[0]!;
+
+  it("counts one delivered sheet beside two available ones", () => {
+    const card = sheetsOf(["SYNCED", "NOT_STARTED", "NOT_STARTED"]);
+    expect(summaryText(card.summary)).toBe("1 enviada · 2 disponibles");
+    // The word that used to be the whole summary is still the thing to act on first, unchanged.
+    expect(card.state).toBe("NOT_STARTED");
+  });
+
+  it("puts what needs acting on first, then what is done, then what is free", () => {
+    expect(summaryText(sheetsOf(["SYNCED", "CONFLICT", "NOT_STARTED"]).summary)).toBe(
+      "1 requiere atención · 1 enviada · 1 disponible",
+    );
+    expect(summaryText(sheetsOf(["DRAFT", "READY_TO_SYNC", "SYNCED"]).summary)).toBe(
+      "1 por sincronizar · 1 en borrador · 1 enviada",
+    );
+  });
+
+  it("says a predio is delivered only when every sheet is", () => {
+    const card = sheetsOf(["SYNCED", "SYNCED", "SYNCED"]);
+    expect(summaryText(card.summary)).toBe("3 enviadas");
+    expect(card.state).toBe("SYNCED");
+    expect(card.owed).toBe(0);
+  });
+
+  it("names nothing that is not there", () => {
+    expect(summariseSheets([])).toEqual([]);
+    expect(sheetsOf(["NOT_STARTED"]).summary.map((part) => part.state)).toEqual(["NOT_STARTED"]);
+  });
+
+  it("still counts as a debt only what this device holds undelivered", () => {
+    // The distinction the card already made, and it survives: an available sheet nobody started
+    // is not synchronisation debt; a draft and a submitted-on-device sheet are.
+    expect(sheetsOf(["NOT_STARTED", "NOT_STARTED", "SYNCED"]).owed).toBe(0);
+    expect(sheetsOf(["DRAFT", "READY_TO_SYNC", "NOT_STARTED"]).owed).toBe(2);
+  });
+});
+
+/**
+ * **Defect 3 — the three sheets appeared alphabetically, not in the delivery's order.**
+ *
+ * With the delivered titles, alphabetical is wrong in a way a technician notices immediately:
+ * *ANÁLISIS DE PRECIO COMERCIAL…* sorts before *FICHA DE LEVANTAMIENTO…*, so the delivery's second
+ * form is offered first. The order belongs to the project's instruments, so the device stores the
+ * position the pack arrived in and never re-decides it (CLAUDE.md rule 3).
+ */
+describe("the order of a predio's sheets", () => {
+  const A = randomUUID();
+
+  it("was alphabetical, which puts the delivery's second sheet first", () => {
+    // The defect, stated as arithmetic: this is what sorting by the name produces.
+    expect([...DELIVERED_SHEETS].sort((a, b) => a.localeCompare(b))[0]).toBe(DELIVERED_SHEETS[1]);
+  });
+
+  it("follows the position the server sent, whatever the names are", () => {
+    const shuffled = [2, 0, 1].map((position) =>
+      row({
+        parcelId: A,
+        instrumentName: DELIVERED_SHEETS[position]!,
+        instrumentPosition: position,
+      }),
+    );
+    expect(groupByParcel(shuffled)[0]!.sheets.map((sheet) => sheet.instrumentName)).toEqual([
+      ...DELIVERED_SHEETS,
+    ]);
+  });
+
+  it("puts a sheet with no position last, and never at zero", () => {
+    const rows = [
+      row({ parcelId: A, instrumentName: "Sin posición", instrumentPosition: null }),
+      row({ parcelId: A, instrumentName: DELIVERED_SHEETS[0]!, instrumentPosition: 0 }),
+    ];
+    expect(groupByParcel(rows)[0]!.sheets.map((sheet) => sheet.instrumentName)).toEqual([
+      DELIVERED_SHEETS[0]!,
+      "Sin posición",
+    ]);
+  });
+
+  it("is total, so every phone and every refresh agree", () => {
+    const same = (seed: ReadonlyArray<number>) =>
+      groupByParcel(
+        seed.map((position) =>
+          row({
+            id: `assignment-${position}`,
+            parcelId: A,
+            instrumentName: DELIVERED_SHEETS[position]!,
+            instrumentPosition: position,
+          }),
+        ),
+      )[0]!.sheets.map((sheet) => sheet.assignmentId);
+    expect(same([0, 1, 2])).toEqual(same([2, 1, 0]));
   });
 });
