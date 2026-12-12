@@ -16,6 +16,8 @@ import type * as SQLite from "expo-sqlite";
 
 import { visitStartCommand, withResolvedVisitId } from "../core/commands";
 import { declarationOf } from "../core/media-ack";
+import { withholdCommandsOutsideScope } from "../core/work-scope";
+import { currentScopeToken } from "../db/work-scope-repo";
 import { needsVisitStartRepair, repairVisitOutcome } from "../core/visit-location";
 import {
   dispositionFor,
@@ -400,8 +402,32 @@ export async function synchronise(
      * in, and this request goes to one endpoint, so another project's folio is removed from this
      * push and advanced by its own scope below — not dropped.
      */
+    /*
+     * **A queue minted against another base is refused, not replayed.**
+     *
+     * Every command carries the scope it was minted under (local migration 13), and a row whose
+     * scope is not the one in force is left where it is: the work stays on the phone, in
+     * `local_quarantined_work` as a readable copy, and nothing of it is sent to a database that
+     * never had the assignment it names. The email, the project slug and the parcel code matching
+     * is exactly the case this refuses — after an environment is zeroed and re-created they all
+     * match, over different rows.
+     *
+     * The residual window is stated rather than hidden: a device that has not yet *learned* of a
+     * new base — its first contact after a re-creation the pack's identifiers do not reveal — can
+     * still carry one batch before the reconciliation runs. Closing that needs the push to carry
+     * the generation and the server to refuse the batch; see `core/work-scope.ts`.
+     */
+    const scopeToken = await currentScopeToken(db);
+    const scoped = withholdCommandsOutsideScope(everything, scopeToken);
+    if (scoped.refused.length > 0) {
+      await recordSyncError(
+        db,
+        "push",
+        `${scoped.refused.length} orden(es) no se reenvían: pertenecen a otra base del servidor`,
+      );
+    }
     const looseOwner = await looseEntityScopes(db);
-    const mine = everything.filter((row) => {
+    const mine = scoped.send.filter((row) => {
       if (row.entityKind !== "loose" && row.entityKind !== "loose-media") return true;
       const owner = looseOwner.get(row.entityLocalId);
       return (

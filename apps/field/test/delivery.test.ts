@@ -239,10 +239,10 @@ describe("a device that was in the field when the application was updated", () =
 });
 
 describe("the local database upgrades forward", () => {
-  it("adds migrations 4 to 12, and drops nothing a handset is holding", () => {
-    expect(LOCAL_SCHEMA_VERSION).toBe(12);
+  it("adds migrations 4 to 13, and drops nothing a handset is holding", () => {
+    expect(LOCAL_SCHEMA_VERSION).toBe(13);
     const upgrade = pendingMigrations(3);
-    expect(upgrade.map((m) => m.version)).toEqual([4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(upgrade.map((m) => m.version)).toEqual([4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
     const sql = upgrade
       .flatMap((m) => m.statements)
       .join("\n")
@@ -311,6 +311,52 @@ describe("the local database upgrades forward", () => {
         .join("\n")
         .toLowerCase(),
     ).not.toContain("update ");
+  });
+
+  it("13 adds the delivery's order and the base these rows belong to, and only adds", () => {
+    const thirteen = LOCAL_MIGRATIONS.filter((m) => m.version === 13)
+      .flatMap((m) => m.statements)
+      .join("\n")
+      .toLowerCase();
+
+    /*
+     * The position the pack arrived in, which is the order the delivery's sheets are offered in.
+     * Nullable and not backfilled: there is nothing to backfill from, and a row with no position
+     * sorts last by name rather than at zero (`core/parcel-cards.ts`).
+     */
+    expect(thirteen).toContain("alter table local_assignment add column instrument_position");
+
+    /*
+     * And which **base** this phone's rows belong to. An environment's operational data is zeroed
+     * and re-created; afterwards the same account, the same project slug and the same parcel code
+     * exist again over different rows, and every one of those is something the device used to
+     * scope itself by. The scope is the identifiers the server mints, plus its own generation when
+     * it sends one (`core/work-scope.ts`).
+     */
+    expect(thirteen).toContain("create table if not exists local_work_scope");
+    expect(thirteen).toContain("alter table sync_outbox add column scope_token");
+    // Undelivered work is set aside before any historical cache is cleared, and read only here.
+    expect(thirteen).toContain("create table if not exists local_quarantined_work");
+
+    /*
+     * **No statement in 13 changes or removes a row.** A technician upgrading may be holding a
+     * draft, a photograph and a queue against every assignment on the phone; setting work aside
+     * is something the application does, with the work in hand, and never something a schema
+     * upgrade does on its way past.
+     */
+    for (const destructive of ["drop table", "drop column", "delete from", "truncate", "update "]) {
+      expect(thirteen, destructive).not.toContain(destructive);
+    }
+  });
+
+  it("leaves migrations 1 to 12 exactly as the devices in the field ran them", () => {
+    // A migration a handset has already applied is history. Editing one would mean two devices
+    // claiming the same schema version over different tables.
+    const upToTwelve = LOCAL_MIGRATIONS.filter((m) => m.version <= 12);
+    expect(upToTwelve.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(upToTwelve.map((m) => m.statements.length)).toEqual([
+      12, 3, 3, 6, 5, 1, 1, 5, 1, 1, 8, 10,
+    ]);
   });
 
   it("and every migration is still forward-only, from 1", () => {

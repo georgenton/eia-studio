@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 
 import { mediaHoldNeedsAction, mediaHoldReason } from "@eia/domain/mobile";
 
+import { CAPTURE_REFUSAL_COPY, mayPhotograph, mayStartCapture } from "../core/capture-guard";
 import { readCapturedImage } from "../core/captured-image";
 // One implementation, shared with the loose-capture screen: what it is careful about is easy to
 // be careless about twice.
@@ -201,7 +202,22 @@ export function AssignmentScreen({
     })();
   };
 
-  const hasLocalWork = assignment.localSurveyId !== null;
+  /*
+   * **May anything be captured here at all?**
+   *
+   * This used to be `assignment.localSurveyId !== null` and nothing else, which asks only *does
+   * this phone hold a draft?* On a clean installation the answer is no for a response that was
+   * submitted from the web weeks ago — the server's assignment is `COMPLETED` and its instance
+   * `SUBMITTED` — so the screen offered *Iniciar visita* and three cameras over a finished
+   * interview. An independent audit reproduced it.
+   *
+   * `mayStartCapture` reads the server's own statement beside the device's (`core/capture-guard.ts`).
+   * A legitimate correction revisit still works, because ADR-038's revisit is its own assignment
+   * with its own response and the pack carries no instance for it.
+   */
+  const capture = mayStartCapture(assignment);
+  const photographs = mayPhotograph(assignment);
+  const hasLocalWork = capture.kind === "under_way";
 
   /**
    * Take a photograph, and keep it before anything else is attempted.
@@ -214,7 +230,7 @@ export function AssignmentScreen({
    * parcel is evidence of *this* visit, and a picker over the whole device is a picker over
    * everything else on it.
    */
-  const capture = async (kind: "parcel" | "affectation" | "access" | "other") => {
+  const capturePhotograph = async (kind: "parcel" | "affectation" | "access" | "other") => {
     if (!db) return;
     setMessage(null);
     const permission = await ImagePicker.requestCameraPermissionsAsync();
@@ -382,6 +398,13 @@ export function AssignmentScreen({
         {message ? <Notice text={message} tone="crit" /> : null}
 
         <Card>
+          {/*
+            The consultancy's own title, **in full and unchanged**. *Mi trabajo* shows a cut
+            version of it so three sheets can be chosen between on a phone (`core/sheet-title.ts`);
+            this is the place that says what the sheet actually is, so nothing here abbreviates,
+            rewords or renames it.
+          */}
+          <Label>{looseCopy(locale).sheetOfficialTitle}</Label>
           <Heading>{pack.campaign.surveyVersion.templateName}</Heading>
           <Body muted>
             {t("common.version")} {pack.campaign.surveyVersion.versionLabel}
@@ -438,17 +461,30 @@ export function AssignmentScreen({
           {media.some((item) => mediaHoldNeedsAction(mediaHoldReason(item))) ? (
             <Notice text={t("mobile.photographsNeedVisit")} tone="warn" />
           ) : null}
-          <View style={styles.mediaActions}>
-            {(["parcel", "affectation", "access"] as const).map((kind) => (
-              <Button
-                disabled={busy || offlineState === "expired"}
-                key={kind}
-                label={t(`vocabulary.mediaKind.${kind}` as "vocabulary.mediaKind.parcel")}
-                onPress={() => void capture(kind)}
-                tone="secondary"
-              />
-            ))}
-          </View>
+          {/*
+            A photograph is evidence of a visit (ADR-032), so «may I photograph this?» and «may I
+            visit this?» are one question and one function answers both. Offering the camera over
+            a response the server already holds would accumulate photographs with no visit to
+            belong to, and every declaration of them would be refused.
+          */}
+          {photographs.kind === "refused" ? (
+            <Notice
+              text={looseCopy(locale)[CAPTURE_REFUSAL_COPY[photographs.reason]]}
+              tone="warn"
+            />
+          ) : (
+            <View style={styles.mediaActions}>
+              {(["parcel", "affectation", "access"] as const).map((kind) => (
+                <Button
+                  disabled={busy || offlineState === "expired"}
+                  key={kind}
+                  label={t(`vocabulary.mediaKind.${kind}` as "vocabulary.mediaKind.parcel")}
+                  onPress={() => void capturePhotograph(kind)}
+                  tone="secondary"
+                />
+              ))}
+            </View>
+          )}
         </Card>
 
         <View style={styles.actions}>
@@ -466,6 +502,22 @@ export function AssignmentScreen({
               label={t("mobile.continueSurvey")}
               onPress={() => onOpenSurvey(assignment.id)}
             />
+          ) : capture.kind === "refused" ? (
+            /*
+             * Refused, with the reason, and **nothing is offered instead**. No *Iniciar* over a
+             * response the server already holds, and no answer either: that the interview was
+             * submitted is not what it said, and reading a household's response is a permission
+             * this technician does not hold (SECURITY.md §10b).
+             */
+            <>
+              <Notice
+                text={looseCopy(locale)[CAPTURE_REFUSAL_COPY[capture.reason]]}
+                tone={capture.reason === "revoked" ? "crit" : "warn"}
+              />
+              {capture.reason === "already_submitted" ? (
+                <Body muted>{looseCopy(locale).responseOnServer}</Body>
+              ) : null}
+            </>
           ) : (
             <Button
               disabled={busy || offlineState === "expired"}
