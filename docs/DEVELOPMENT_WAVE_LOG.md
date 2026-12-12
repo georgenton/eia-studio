@@ -1591,3 +1591,59 @@ local y su clave. TD-148.
 
 **Ningún modelo participó.** Sin migración. `FIELD_SYNC_PROTOCOL_VERSION` sigue en 3, y el Field
 Pack sigue siendo compatible con la instalación de código 12.
+
+## 11 de diciembre de 2026 — la cartografía autorizada entra por el producto
+
+Existe un paquete cartográfico real y provisional de una vía nueva —Bramadora – La Alegría, El
+Carmen, Manabí— y había que cargarlo **por el camino autorizado del producto**, no por la consola.
+La herramienta del operador rechaza producción a propósito y ese control no se toca; lo que faltaba
+era la pantalla.
+
+### Lo que ya existía, medido antes de escribir nada
+
+`packages/application/src/gis/corridor-intake.ts` ya era maduro en `main`: plan y ejecución
+separados, la huella del plan recalculada dentro de la transacción que escribe, el no-op demostrado
+contra el contenido de la capa y no contra una etiqueta, `IDENTITY_CONFIRMATION_REQUIRED`,
+procedencia `LIVE_OPERATIONAL` con validación `PENDING`, y la activación dentro de la misma
+transacción. Lo que no existía era la superficie web, la entrega por etapas y la validación de la
+vista previa. Una rama anterior de este programa —`feat/cartografia-en-dos-etapas`, sin PR y sin
+fusionar— los tenía escritos y en buen estado, así que **se reutilizó** en lugar de reescribirse, y
+se corrigió lo que estaba roto en ella: la migración no tenía instantánea de drizzle, de modo que el
+trabajo `db` de CI habría fallado; el diario traía un hueco de un número que ya se había tomado; y
+los dos números de deuda técnica que creó estaban ocupados por otras ramas.
+
+### `sourceSrid` no es una instrucción para transformar nada
+
+Las cifras del paquete están **ya en grados** y `origen.json` declara `sourceSrid: 32717`. El
+importador lee cada geometría como `ST_SetSRID(ST_GeomFromGeoJSON(…), 4326)` y **no reproyecta**:
+`sourceSrid` describe el levantamiento original y se guarda como procedencia; `analysisSrid` es el
+proyectado con el que se miden longitudes, áreas y abscisas (ADR-017). Reproyectar otra vez según
+`sourceSrid` convertiría grados correctos en metros sin sentido, en silencio, porque el resultado
+seguiría siendo un número válido. En lugar de adivinar se **comprueba**: que las cifras sean grados,
+que la extensión sea la de un corredor y que esté donde se aplica el sistema de análisis declarado.
+Un archivo en metros se rechaza por su nombre; no hay camino de entrada en UTM, y una prueba lo
+afirma.
+
+### Dos predios que reclaman el mismo terreno
+
+El paquete trae 59 pares que se intersecan: seis entre 1,91 m² y 122,85 m², y 53 por debajo de
+0,006 m². No se recorta, no se ajusta, no se descarta ningún predio y no se infiere identidad por
+proximidad. Los pares por encima de 0,05 m² se **nombran** con su superficie; los de debajo se
+**cuentan** con el umbral a la vista, porque son una linde dibujada dos veces. Una superposición
+**no impide la importación**: rechazar el paquete dejaría el estudio sin cartografía ninguna en un
+corredor cuyos predios en su mayoría no tienen discusión. Y la respuesta se recalcula de los
+polígonos almacenados en cada lectura, nunca se guarda como una marca: una marca sobrevive a la
+linde que describía. Cerrar esa revisión dentro del producto no existe, y se dice (TD-162).
+
+### La abscisa es calculada, y la pantalla lo dice
+
+Mientras nadie confirme un origen oficial de abscisado, `0+000` es el primer vértice de la línea
+entregada. `2+840` se lee igual venga de una estación levantada en campo o de un vértice, así que la
+diferencia se escribe en la pantalla y en la procedencia derivada, siempre que hay un eje.
+
+**Ningún modelo participó.** Migración **0069**, generada por drizzle-kit con una cola escrita a
+mano de tres CHECKs; sin tabla nueva, sin política nueva y sin entrada en el registro RLS. Ninguna
+capacidad y ningún permiso nuevos: cargar cartografía sigue siendo `geometry.import`, de Gestor de
+información y Cartografía. **Nada del paquete real está en el repositorio, en `fixtures/`, en CI ni
+en un commit**, y ninguna prueba lo lee: toda la cartografía de prueba se escribe en el propio
+archivo de prueba.

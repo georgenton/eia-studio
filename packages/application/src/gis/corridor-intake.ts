@@ -2,9 +2,21 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { gisSchema, withDbContext, type Database, type DbTx } from "@eia/db";
 import {
+  checkDeclaredChainageOrigin,
+  CORRIDOR_INTAKE_STAGES,
+  DELIVERED_FIGURES_SRID,
+  inspectDeliveredExtent,
   InvalidInput,
+  layersExpectedForStage,
   requireCapability,
   requirePermission,
+  reviewBoundaryOverlaps,
+  SPATIAL_DELIVERY_CONDITIONS,
+  type AnalysisZoneBand,
+  type BoundaryOverlapPair,
+  type BoundaryOverlapReview,
+  type CorridorIntakeStage,
+  type GeoBounds,
   type RequestContext,
 } from "@eia/domain";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -21,11 +33,37 @@ import { z } from "zod";
  * is the part that is genuinely about geometry: the dataset → version → parcel → geometry shape,
  * `ST_Multi` into canonical 4326, and `activateDatasetVersion`.
  *
- * Two layers, because two layers arrived. The delivery carries an axis and parcels and nothing
- * else; affectations, chainage and influence areas are **absent, not empty**, so this use-case
+ * Affectations, declared chainage and influence areas are **absent, not empty**, so this use-case
  * neither demands them nor writes a zero that would read as "none exist".
+ *
+ * ## A delivery arrives in stages (ADR-045)
+ *
+ * The axis comes first and the polygons days later, because that is how a cartographer works. So
+ * `stage` says which half is in the package:
+ *
+ * | stage | carries | writes |
+ * |---|---|---|
+ * | `AXIS_ONLY` | the axis | the alignment version and its geometry — **no parcel** |
+ * | `PARCELS_INCORPORATION` | the polygons | the parcels version, measured against the axis it names |
+ * | `AXIS_AND_PARCELS` | both | what this use-case has always written |
+ *
+ * `AXIS_ONLY` writes no parcel on purpose, and that is the honest answer to why the two were
+ * coupled in the first place: a parcel's `side` and `chainage_m` are derived against the axis and
+ * `app.parcel.side` is NOT NULL, so there is no "unknown" side to store. A parcels delivery with no
+ * axis has nothing to derive from — which is why the axis goes first and not the other way round —
+ * and the derivation happens when the polygons arrive, against the version they name.
+ *
+ * ## What staging did not weaken
+ *
+ * `IDENTITY_CONFIRMATION_REQUIRED` is a deliberate protection and it is unchanged: a second,
+ * different package may not silently update rows the first one named, and the operator's boolean is
+ * **not** enough on its own. Incorporating polygons is not substituting a package — it names the
+ * axis version it continues, that version must be the active one, and if any *other* parcels
+ * version is already in the destination the refusal stands.
  */
-export const CORRIDOR_INTAKE_CONTRACT = "corridor-intake@2" as const;
+export const CORRIDOR_INTAKE_CONTRACT = "corridor-intake@3" as const;
+/** The contract that wrote the notes already in a destination. Still read, never written. */
+const CORRIDOR_INTAKE_CONTRACT_V2 = "corridor-intake@2" as const;
 
 /**
  * A source code is the delivery's own, and this product does not yet know whether it survives the
@@ -43,20 +81,48 @@ export const corridorIntakeInputSchema = z
     sourceLabel: z.string().min(1).max(200),
     sourceSha256: z.string().regex(/^[0-9a-f]{64}$/),
     receivedAt: z.string().min(4).max(40),
-    /** Declared by the delivery, never inferred from the country. */
+    /**
+     * Three coordinate systems, kept apart (ADR-045 §2).
+     *
+     * `sourceSrid` declares what the **original survey** was in and is recorded as provenance.
+     * Nothing is reprojected by it: the figures inside the GeoJSON must already be
+     * EPSG:4326, which is the established convention, and transforming them again by `sourceSrid`
+     * would turn degrees into metres in data that follows it. `analysisSrid` is the projected CRS
+     * metres are computed in.
+     */
     sourceSrid: z.number().int().positive(),
     analysisSrid: z.number().int().positive(),
     /** The attribute this product reads as the parcel code, named rather than guessed. */
     parcelCodeField: z.string().min(1).max(60),
-    condition: z.enum(["PRELIMINARY_DRAFT", "FINAL"]),
-    /** Normalised layers already on this machine. No URL is fetched. */
-    alignment: z.unknown(),
-    parcels: z.unknown(),
-    alignmentLabel: z.string().min(1).max(120),
+    condition: z.enum(SPATIAL_DELIVERY_CONDITIONS),
+    /** Which half of the delivery this package is. Defaults to the undivided contract. */
+    stage: z.enum(CORRIDOR_INTAKE_STAGES).default("AXIS_AND_PARCELS"),
+    /**
+     * Normalised layers already on this machine. No URL is fetched.
+     *
+     * Optional in the *schema* and required by the **stage**: `superRefine` below rejects a stage
+     * whose layer is missing, and `readLayers` rejects a layer the stage does not deliver. An
+     * omission is therefore never silent in either direction.
+     */
+    alignment: z.unknown().optional(),
+    parcels: z.unknown().optional(),
+    alignmentLabel: z.string().min(1).max(120).optional(),
+    /**
+     * For `PARCELS_INCORPORATION`: the `version_label` of the axis these polygons are measured
+     * against. Named rather than inferred — "whatever is active now" is a different fact from
+     * "what this derivation was computed against", and only the second one stays true.
+     */
+    incorporateIntoAlignmentVersionLabel: z.string().min(1).max(200).optional(),
+    /**
+     * Optional: where the study measures `0+000` from, as `[lon, lat]`. A line has two ends and no
+     * GeoJSON says which is the start, so when the delivery declares it the product checks the
+     * declaration against the geometry instead of trusting the vertex order (ADR-045 §4).
+     */
+    declaredChainageOrigin: z.tuple([z.number().finite(), z.number().finite()]).optional(),
     /**
      * A second, different package against a destination that already holds one is refused unless
      * somebody states that the source codes mean the same parcels. Nothing infers that from
-     * overlap, proximity or row order.
+     * overlap, proximity or row order — and the boolean alone does not lift the refusal either.
      */
     identityConfirmedForNewPackage: z.boolean().default(false),
     /**
@@ -65,7 +131,51 @@ export const corridorIntakeInputSchema = z
      */
     activate: z.boolean().default(false),
   })
-  .strict();
+  .strict()
+  .superRefine((value, ctx) => {
+    const expected = layersExpectedForStage(value.stage);
+    if (expected.includes("alignment")) {
+      if (value.alignment === undefined) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["alignment"],
+          message: "this stage delivers an axis",
+        });
+      }
+      if (value.alignmentLabel === undefined) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["alignmentLabel"],
+          message: "an axis is named on the map, so its label is required",
+        });
+      }
+    }
+    if (expected.includes("parcels") && value.parcels === undefined) {
+      ctx.addIssue({ code: "custom", path: ["parcels"], message: "this stage delivers polygons" });
+    }
+    if (
+      value.stage === "PARCELS_INCORPORATION" &&
+      value.incorporateIntoAlignmentVersionLabel === undefined
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["incorporateIntoAlignmentVersionLabel"],
+        message:
+          "polygons incorporated later must name the axis version their side and chainage are " +
+          "derived against",
+      });
+    }
+    if (
+      value.stage !== "PARCELS_INCORPORATION" &&
+      value.incorporateIntoAlignmentVersionLabel !== undefined
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["incorporateIntoAlignmentVersionLabel"],
+        message: "only an incorporation of polygons names an axis version to measure against",
+      });
+    }
+  });
 
 export type CorridorIntakeInput = z.input<typeof corridorIntakeInputSchema>;
 
@@ -104,16 +214,56 @@ const collectionSchema = <T extends z.ZodTypeAny>(feature: T) =>
 export interface CorridorIntakeProblem {
   readonly code:
     | "layer_unreadable"
+    | "layer_not_expected_for_stage"
     | "parcel_code_missing"
     | "parcel_code_duplicated"
     | "geometry_invalid"
     | "geometry_empty"
     | "multiple_alignments"
     | "incomplete_import_state"
-    | "import_content_mismatch";
+    | "import_content_mismatch"
+    | "alignment_stage_missing"
+    | "alignment_not_continuous"
+    | "alignment_degenerate"
+    | "figures_not_in_degrees"
+    | "extent_implausible"
+    | "extent_degenerate"
+    | "location_outside_analysis_zone"
+    | "chainage_origin_mismatch";
   readonly detail: string;
   /** Source codes or row positions, never an attribute value of a person. */
   readonly subjects: readonly string[];
+}
+
+/**
+ * What the delivered figures are, before anything is written. Reported on the plan so a person
+ * approves a *location*, not only a feature count (ADR-045 §4).
+ */
+export interface DeliveryExtentFacts {
+  readonly figuresSrid: typeof DELIVERED_FIGURES_SRID;
+  readonly bounds: GeoBounds | null;
+  readonly positions: number;
+  readonly spanLonDegrees: number | null;
+  readonly spanLatDegrees: number | null;
+  readonly analysisZone: AnalysisZoneBand | null;
+  /** False when the analysis code says nothing about where it applies: not asked, not answered. */
+  readonly locationVerifiable: boolean;
+}
+
+/** What the delivered axis is, measured before any parcel exists. */
+export interface AlignmentFacts {
+  /** More than one means merging left pieces that do not meet: there is no route to measure. */
+  readonly routeParts: number;
+  readonly continuous: boolean;
+  readonly lengthM: number;
+  readonly vertices: number;
+  /** The end the product will treat as `0+000`, so a cartographer can recognise it. */
+  readonly origin: readonly [number, number] | null;
+  readonly terminus: readonly [number, number] | null;
+  /** Grid bearing origin → terminus, in the analysis CRS. Reported, never used to reorder. */
+  readonly bearingDegrees: number | null;
+  /** Null when the delivery declared no origin; otherwise which end the declaration is nearer. */
+  readonly declaredOriginNearerTo: "origin" | "terminus" | null;
 }
 
 export interface CorridorIntakePlan {
@@ -122,11 +272,13 @@ export interface CorridorIntakePlan {
    * What an operator approves, and what APPLY must be handed back **separately**.
    *
    * It covers the destination, the declared source, the **bytes actually read** for each layer,
-   * the mapping, both SRIDs, the condition and the destination's current version state. A GeoJSON
-   * edited after the plan was reviewed changes it, and so does a version appearing underneath.
+   * the mapping, both SRIDs, the stage, the condition and the destination's current version state.
+   * A GeoJSON edited after the plan was reviewed changes it, and so does a version appearing
+   * underneath.
    */
   readonly fingerprint: string;
-  readonly layerSha256: { readonly alignment: string; readonly parcels: string };
+  readonly stage: CorridorIntakeStage;
+  readonly layerSha256: { readonly alignment: string | null; readonly parcels: string | null };
   readonly destinationVersionLabels: readonly string[];
   readonly tenantId: string;
   readonly projectId: string;
@@ -140,8 +292,32 @@ export interface CorridorIntakePlan {
   readonly parcelsToMatch: number;
   /** Layers the delivery did not contain. Absent, never zero. */
   readonly layersAbsent: readonly string[];
-  readonly versionLabels: { readonly parcels: string; readonly alignment: string };
-  /** True only when **both** versions of this exact package are already present. */
+  /** Which layers this stage expects, so the reader knows what "complete" means here. */
+  readonly expectedLayers: ReadonlyArray<"alignment" | "parcels">;
+  readonly versionLabels: {
+    readonly parcels: string | null;
+    readonly alignment: string | null;
+  };
+  /** The axis an incorporation measures against, resolved from the label it named. */
+  readonly measuredAgainstVersionLabel: string | null;
+  readonly measuredAgainstVersionId: string | null;
+  /** True after an axis-only delivery: the map has a corridor and no polygons yet. */
+  readonly parcelsPending: boolean;
+  readonly extent: DeliveryExtentFacts;
+  readonly alignmentFacts: AlignmentFacts | null;
+  /**
+   * Delivered polygons claiming the same ground.
+   *
+   * Reported, never repaired, and deliberately **not** a `problem`: an overlap does not block the
+   * import, because refusing the package would leave the study with no cartography at all rather
+   * than with cartography two drawings disagree about over part of it (ADR-045 §6).
+   *
+   * **Null means the question was not asked**, not that nothing overlaps — this stage carries no
+   * polygons, the figures are not degrees, or a ring is invalid and GEOS will not intersect it. An
+   * empty review and an unasked question are different facts and the surface shows them as such.
+   */
+  readonly boundaryReview: BoundaryOverlapReview | null;
+  /** True only when **every layer this stage expects** is already present and proven. */
   readonly reusesExistingVersions: boolean;
   readonly problems: readonly CorridorIntakeProblem[];
   readonly applicable: boolean;
@@ -195,32 +371,48 @@ function stableHash(value: unknown): string {
  * archive. Nothing in it is evidence about the bytes that were actually imported, so a label
  * match alone once answered "already here" about geometry the import had never seen. This note
  * carries the hash of the layer as read, the declared source it came with, the contract that
- * wrote it and the feature count, so a repeat can be verified instead of assumed.
+ * wrote it, the stage it was delivered in and the feature count, so a repeat can be verified
+ * instead of assumed.
  *
- * It lives in `spatial_dataset_version.note`, an existing text column: a table for four fields
+ * It lives in `spatial_dataset_version.note`, an existing text column: a table for five fields
  * would be a migration this does not need. It is JSON so it parses unambiguously, and it is
  * versioned by `contract`, so a note this code did not write — or cannot read — denies the no-op
  * rather than being guessed at.
+ *
+ * `corridor-intake@2` notes are still **read**, because a destination that holds one was imported
+ * by this product and a genuine repeat of that package must still be a no-op. They carry no stage,
+ * and a package that was written whole was `AXIS_AND_PARCELS`, so that is what they are read as —
+ * the one coercion in this file, and it restates a fact rather than inventing one.
  */
-const intakeNoteSchema = z
+const intakeNoteFields = {
+  kind: z.enum(["parcels", "alignment"]),
+  sourceSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  layerSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  condition: z.enum(SPATIAL_DELIVERY_CONDITIONS),
+  featureCount: z.number().int().nonnegative(),
+};
+const intakeNoteSchemaV3 = z
   .object({
     contract: z.literal(CORRIDOR_INTAKE_CONTRACT),
-    kind: z.enum(["parcels", "alignment"]),
-    sourceSha256: z.string().regex(/^[0-9a-f]{64}$/),
-    layerSha256: z.string().regex(/^[0-9a-f]{64}$/),
-    condition: z.enum(["PRELIMINARY_DRAFT", "FINAL"]),
-    featureCount: z.number().int().nonnegative(),
+    stage: z.enum(CORRIDOR_INTAKE_STAGES),
+    ...intakeNoteFields,
   })
   .strict();
+const intakeNoteSchemaV2 = z
+  .object({ contract: z.literal(CORRIDOR_INTAKE_CONTRACT_V2), ...intakeNoteFields })
+  .strict()
+  .transform((note) => ({ ...note, stage: "AXIS_AND_PARCELS" as CorridorIntakeStage }));
 
-type IntakeNote = z.infer<typeof intakeNoteSchema>;
+type IntakeNote = z.infer<typeof intakeNoteSchemaV3>;
 
-function readIntakeNote(note: string | null): IntakeNote | null {
+function readIntakeNote(note: string | null): Omit<IntakeNote, "contract"> | null {
   if (note === null || note === "") return null;
   try {
     const parsed: unknown = JSON.parse(note);
-    const result = intakeNoteSchema.safeParse(parsed);
-    return result.success ? result.data : null;
+    const v3 = intakeNoteSchemaV3.safeParse(parsed);
+    if (v3.success) return v3.data;
+    const v2 = intakeNoteSchemaV2.safeParse(parsed);
+    return v2.success ? v2.data : null;
   } catch {
     return null;
   }
@@ -231,29 +423,67 @@ function versionLabel(kind: "parcels" | "alignment", sha256: string): string {
   return `${kind}_intake_${sha256.slice(0, 12)}`;
 }
 
+type ParsedIntake = z.output<typeof corridorIntakeInputSchema>;
+
+type ParcelCollection = z.infer<ReturnType<typeof collectionSchema<typeof parcelFeatureSchema>>>;
+type AlignmentCollection = z.infer<
+  ReturnType<typeof collectionSchema<typeof alignmentFeatureSchema>>
+>;
+
+/**
+ * Read the layers this stage expects, and refuse one it does not.
+ *
+ * A parcels layer handed to an axis-only stage is not harmless: the operator believes the polygons
+ * are being imported, and silently ignoring them would be the product deciding which half of
+ * somebody's delivery mattered.
+ */
 function readLayers(input: ParsedIntake): {
-  parcels: z.infer<ReturnType<typeof collectionSchema<typeof parcelFeatureSchema>>> | null;
-  alignment: z.infer<ReturnType<typeof collectionSchema<typeof alignmentFeatureSchema>>> | null;
+  parcels: ParcelCollection | null;
+  alignment: AlignmentCollection | null;
   problems: CorridorIntakeProblem[];
 } {
   const problems: CorridorIntakeProblem[] = [];
-  const p = collectionSchema(parcelFeatureSchema).safeParse(input.parcels);
-  const a = collectionSchema(alignmentFeatureSchema).safeParse(input.alignment);
-  if (!p.success) {
+  const expected = layersExpectedForStage(input.stage);
+  let parcels: ParcelCollection | null = null;
+  let alignment: AlignmentCollection | null = null;
+
+  if (expected.includes("parcels")) {
+    const p = collectionSchema(parcelFeatureSchema).safeParse(input.parcels);
+    if (p.success) parcels = p.data;
+    else {
+      problems.push({
+        code: "layer_unreadable",
+        detail: "parcels layer is not a usable FeatureCollection of polygons",
+        subjects: [],
+      });
+    }
+  } else if (input.parcels !== undefined) {
     problems.push({
-      code: "layer_unreadable",
-      detail: "parcels layer is not a usable FeatureCollection of polygons",
-      subjects: [],
+      code: "layer_not_expected_for_stage",
+      detail: `stage ${input.stage} does not import polygons, and this package carries some`,
+      subjects: ["parcels"],
     });
   }
-  if (!a.success) {
+
+  if (expected.includes("alignment")) {
+    const a = collectionSchema(alignmentFeatureSchema).safeParse(input.alignment);
+    if (a.success) alignment = a.data;
+    else {
+      problems.push({
+        code: "layer_unreadable",
+        detail: "alignment layer is not a usable FeatureCollection of lines",
+        subjects: [],
+      });
+    }
+  } else if (input.alignment !== undefined) {
     problems.push({
-      code: "layer_unreadable",
-      detail: "alignment layer is not a usable FeatureCollection of lines",
-      subjects: [],
+      code: "layer_not_expected_for_stage",
+      detail: `stage ${input.stage} does not import an axis, and this package carries one`,
+      subjects: ["alignment"],
     });
   }
-  return { parcels: p.success ? p.data : null, alignment: a.success ? a.data : null, problems };
+
+  return { parcels, alignment, problems };
 }
 
 function readCodes(
@@ -333,6 +563,144 @@ async function checkGeometries(
   return problems;
 }
 
+/**
+ * Which delivered polygons claim the same ground, measured in square metres, before anything is
+ * written (ADR-045 §6).
+ *
+ * One statement rather than a loop over pairs: the polygons go in as a single JSON parameter, are
+ * read as canonical 4326 and transformed **once** into the analysis CRS, because an area is metres
+ * and degrees-squared is not a unit. The pairing is on row position rather than on the delivered
+ * code, so a package whose codes repeat — which is a separate problem, already reported — still
+ * yields each pair exactly once.
+ *
+ * `a.geom && b.geom` is the bounding-box filter; `ST_Area(ST_Intersection(...)) > 0` is the answer.
+ * Two parcels sharing a boundary intersect in a **line**, whose area is zero, so adjacency does not
+ * appear here at all — only ground that two polygons both cover.
+ *
+ * Nothing is repaired, and this returns no problem: the areas go to `reviewBoundaryOverlaps`, which
+ * sorts them into *a cartographer must look* and *one edge drawn twice*, and the import proceeds.
+ */
+async function measureBoundaryOverlaps(
+  tx: DbTx,
+  features: readonly { geometry: unknown }[],
+  codes: readonly string[],
+  analysisSrid: number,
+): Promise<BoundaryOverlapPair[]> {
+  if (features.length < 2) return [];
+  const payload = features.map((f, i) => ({
+    idx: i,
+    code: codes[i] !== undefined && codes[i] !== "" ? codes[i]! : `row ${i + 1}`,
+    geometry: f.geometry,
+  }));
+  const rows = await tx.execute<{ a: string; b: string; area_m2: string }>(sql`
+    with p as (
+      select (e->>'idx')::int as idx,
+             e->>'code' as code,
+             ST_Transform(
+               ST_SetSRID(ST_GeomFromGeoJSON((e->'geometry')::text), 4326),
+               ${analysisSrid}::integer) as geom
+        from jsonb_array_elements(${JSON.stringify(payload)}::jsonb) as e
+    )
+    select a.code as a, b.code as b,
+           round(ST_Area(ST_Intersection(a.geom, b.geom))::numeric, 4)::text as area_m2
+      from p a join p b on a.idx < b.idx
+     where a.geom && b.geom
+       and ST_Area(ST_Intersection(a.geom, b.geom)) > 0`);
+  const list = rows.rows ?? (rows as unknown as Array<{ a: string; b: string; area_m2: string }>);
+  return list.map((r) => ({ a: r.a, b: r.b, areaM2: Number(r.area_m2) }));
+}
+
+/**
+ * Measure the delivered axis **before any parcel exists**, so continuity, direction and the origin
+ * of the chainage are a reader's decision rather than a surprise half way through an import.
+ *
+ * The measurement happens in the dataset's own analysis CRS, as every metre in this product does.
+ * `ST_LineMerge` over the whole delivery answers the only question that matters structurally: is
+ * there one route to measure along? More than one piece and there is no distance *along* anything.
+ */
+async function measureAlignment(
+  tx: DbTx,
+  geometry: unknown,
+  analysisSrid: number,
+): Promise<AlignmentFacts> {
+  const rows = await tx.execute<{
+    route_type: string;
+    parts: number;
+    length_m: string;
+    vertices: number;
+    origin_lon: number | null;
+    origin_lat: number | null;
+    terminus_lon: number | null;
+    terminus_lat: number | null;
+    bearing: string | null;
+  }>(sql`
+    with g as (
+      select ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(geometry)}), 4326) as geom
+    ),
+    r as (
+      select ST_LineMerge(ST_Transform(geom, ${analysisSrid}::integer)) as route from g
+    ),
+    t as (select route, GeometryType(route) as gt from r)
+    select gt as route_type,
+           coalesce(ST_NumGeometries(route), 1)::int as parts,
+           round(ST_Length(route)::numeric, 2)::text as length_m,
+           ST_NPoints(route)::int as vertices,
+           case when gt = 'LINESTRING'
+                then ST_X(ST_Transform(ST_StartPoint(route), 4326)) end as origin_lon,
+           case when gt = 'LINESTRING'
+                then ST_Y(ST_Transform(ST_StartPoint(route), 4326)) end as origin_lat,
+           case when gt = 'LINESTRING'
+                then ST_X(ST_Transform(ST_EndPoint(route), 4326)) end as terminus_lon,
+           case when gt = 'LINESTRING'
+                then ST_Y(ST_Transform(ST_EndPoint(route), 4326)) end as terminus_lat,
+           case when gt = 'LINESTRING'
+                then round(degrees(ST_Azimuth(ST_StartPoint(route), ST_EndPoint(route)))::numeric, 1)::text
+           end as bearing
+      from t`);
+  const row = (rows.rows ?? (rows as unknown as Array<Record<string, unknown>>))[0] as
+    | {
+        route_type: string;
+        parts: number;
+        length_m: string;
+        vertices: number;
+        origin_lon: number | null;
+        origin_lat: number | null;
+        terminus_lon: number | null;
+        terminus_lat: number | null;
+        bearing: string | null;
+      }
+    | undefined;
+  if (row === undefined) {
+    return {
+      routeParts: 0,
+      continuous: false,
+      lengthM: 0,
+      vertices: 0,
+      origin: null,
+      terminus: null,
+      bearingDegrees: null,
+      declaredOriginNearerTo: null,
+    };
+  }
+  const continuous = row.route_type === "LINESTRING";
+  return {
+    routeParts: row.parts,
+    continuous,
+    lengthM: Number(row.length_m),
+    vertices: row.vertices,
+    origin:
+      row.origin_lon !== null && row.origin_lat !== null
+        ? [Number(row.origin_lon), Number(row.origin_lat)]
+        : null,
+    terminus:
+      row.terminus_lon !== null && row.terminus_lat !== null
+        ? [Number(row.terminus_lon), Number(row.terminus_lat)]
+        : null,
+    bearingDegrees: row.bearing === null ? null : Number(row.bearing),
+    declaredOriginNearerTo: null,
+  };
+}
+
 async function resolveDestination(
   tx: DbTx,
   ctx: RequestContext,
@@ -355,7 +723,15 @@ async function resolveDestination(
   return { tenantId: row.tenant_id, projectId: row.project_id };
 }
 
-type ParsedIntake = z.output<typeof corridorIntakeInputSchema>;
+type ExistingVersion = {
+  version_label: string;
+  kind: string;
+  note: string | null;
+  feature_count: number;
+  stored: number;
+  id: string;
+  is_active: boolean;
+};
 
 async function buildPlan(
   tx: DbTx,
@@ -363,9 +739,20 @@ async function buildPlan(
   input: ParsedIntake,
 ): Promise<CorridorIntakePlan> {
   const { tenantId, projectId } = await resolveDestination(tx, ctx, input);
+  const expectedLayers = layersExpectedForStage(input.stage);
   const layers = readLayers(input);
   const problems: CorridorIntakeProblem[] = [...layers.problems];
   let codes: string[] = [];
+  /**
+   * Whether every delivered polygon is one GEOS will operate on.
+   *
+   * `ST_Intersection` **raises** on a self-intersecting ring rather than returning a figure, so
+   * measuring overlaps over an invalid layer would abort the plan with a topology exception from
+   * inside the database instead of reporting the invalid ring the plan has already named. An
+   * overlap measured against a bow-tie is not a finding about a boundary anyway: it is a finding
+   * about the ring, and that one is already on the plan and already blocks the import.
+   */
+  let parcelGeometryUsable = true;
 
   if (layers.alignment !== null && layers.alignment.features.length !== 1) {
     // A corridor has one axis. Two lines in the layer may be a split centreline, two alternative
@@ -381,7 +768,9 @@ async function buildPlan(
     const read = readCodes(layers.parcels.features, input.parcelCodeField);
     codes = read.codes;
     problems.push(...read.problems);
-    problems.push(...(await checkGeometries(tx, layers.parcels.features, codes)));
+    const geometryProblems = await checkGeometries(tx, layers.parcels.features, codes);
+    problems.push(...geometryProblems);
+    parcelGeometryUsable = geometryProblems.length === 0;
   }
   if (layers.alignment !== null) {
     problems.push(
@@ -393,14 +782,113 @@ async function buildPlan(
     );
   }
 
+  /*
+   * Are these figures degrees, is this the size of one corridor, and is it where the declared
+   * analysis CRS applies? Three separate questions over everything delivered, asked before any
+   * write and with nothing reprojected (ADR-045 §4).
+   */
+  const deliveredGeometries: unknown[] = [
+    ...(layers.alignment?.features ?? []).map((f) => f.geometry),
+    ...(layers.parcels?.features ?? []).map((f) => f.geometry),
+  ];
+  const deliveredSubjects = [
+    ...(layers.alignment?.features ?? []).map((_, i) => `alignment ${i + 1}`),
+    ...(layers.parcels?.features ?? []).map((_, i) =>
+      codes[i] !== undefined && codes[i] !== "" ? codes[i]! : `row ${i + 1}`,
+    ),
+  ];
+  const extentReport = inspectDeliveredExtent(
+    deliveredGeometries,
+    input.analysisSrid,
+    deliveredSubjects,
+  );
+  problems.push(...extentReport.problems);
+
+  /*
+   * The axis, measured before any parcel exists. This used to happen inside the per-parcel loop in
+   * APPLY, so a delivery in pieces that do not meet was discovered after the run had started and
+   * only because a parcel needed an abscissa. Continuity is a property of the axis, and an axis-only
+   * delivery has no parcel to discover it for.
+   */
+  let alignmentFacts: AlignmentFacts | null = null;
+  /*
+   * Only once the figures are known to be degrees. `ST_Transform` of a UTM easting read as a
+   * longitude is not a wrong answer, it is a PROJ error — so a delivery in metres is refused by the
+   * range check above and never measured, rather than failing with `Invalid coordinate` from
+   * somewhere inside the database.
+   */
+  const figuresAreDegrees = !extentReport.problems.some((p) => p.code === "figures_not_in_degrees");
+  if (figuresAreDegrees && layers.alignment !== null && layers.alignment.features.length === 1) {
+    const measured = await measureAlignment(
+      tx,
+      layers.alignment.features[0]!.geometry,
+      input.analysisSrid,
+    );
+    let declaredOriginNearerTo: "origin" | "terminus" | null = null;
+    if (!measured.continuous) {
+      problems.push({
+        code: "alignment_not_continuous",
+        detail:
+          `merging the delivered parts leaves ${measured.routeParts} pieces, so there is no single ` +
+          "continuous route to measure a chainage along. Joining them would turn the gap into " +
+          "route length and shift every abscissa after it: deliver a continuous axis, or state " +
+          "how the pieces connect",
+        subjects: ["alignment 1"],
+      });
+    } else if (measured.lengthM <= 0) {
+      problems.push({
+        code: "alignment_degenerate",
+        detail: "the delivered axis has no length, so there is nothing to measure along",
+        subjects: ["alignment 1"],
+      });
+    } else if (
+      input.declaredChainageOrigin !== undefined &&
+      measured.origin !== null &&
+      measured.terminus !== null
+    ) {
+      const check = checkDeclaredChainageOrigin(
+        input.declaredChainageOrigin,
+        measured.origin,
+        measured.terminus,
+      );
+      declaredOriginNearerTo = check.nearerTo;
+      problems.push(...check.problems);
+    }
+    alignmentFacts = { ...measured, declaredOriginNearerTo };
+  }
+
+  /*
+   * Which polygons claim the same ground. Only once the figures are known to be degrees, for the
+   * same reason the axis is measured only then: `ST_Transform` of a UTM easting read as a longitude
+   * is a PROJ error, not a wrong answer.
+   *
+   * The answer sits on the plan beside the counts, so what an operator approves is *170 polygons,
+   * six boundary disagreements, the largest 123 m²* rather than a feature count that says nothing
+   * about whether the package is coherent.
+   */
+  let boundaryReview: BoundaryOverlapReview | null = null;
+  if (figuresAreDegrees && parcelGeometryUsable && layers.parcels !== null) {
+    const overlaps: BoundaryOverlapPair[] = await measureBoundaryOverlaps(
+      tx,
+      layers.parcels.features,
+      codes,
+      input.analysisSrid,
+    );
+    boundaryReview = reviewBoundaryOverlaps(overlaps);
+  }
+
   const labels = {
-    parcels: versionLabel("parcels", input.sourceSha256),
-    alignment: versionLabel("alignment", input.sourceSha256),
+    parcels: expectedLayers.includes("parcels")
+      ? versionLabel("parcels", input.sourceSha256)
+      : null,
+    alignment: expectedLayers.includes("alignment")
+      ? versionLabel("alignment", input.sourceSha256)
+      : null,
   };
 
   const layerSha256 = {
-    alignment: stableHash(input.alignment),
-    parcels: stableHash(input.parcels),
+    alignment: expectedLayers.includes("alignment") ? stableHash(input.alignment) : null,
+    parcels: expectedLayers.includes("parcels") ? stableHash(input.parcels) : null,
   };
 
   /*
@@ -408,14 +896,8 @@ async function buildPlan(
    * attached to it. The counts come back in the same query because they are the cheap half of
    * rule E: a note claiming 170 features over a version carrying 3 rows is not this package.
    */
-  const existing = await tx.execute<{
-    version_label: string;
-    kind: string;
-    note: string | null;
-    feature_count: number;
-    stored: number;
-  }>(
-    sql`select v.version_label, d.kind, v.note, v.feature_count,
+  const existing = await tx.execute<ExistingVersion>(
+    sql`select v.id, v.version_label, v.is_active, d.kind, v.note, v.feature_count,
                case when d.kind = 'parcels'
                     then (select count(*)::int from app.parcel_geometry g
                            where g.tenant_id = v.tenant_id and g.dataset_version_id = v.id)
@@ -428,20 +910,47 @@ async function buildPlan(
            and d.kind in ('parcels','alignment')
          order by v.version_label`,
   );
-  type ExistingVersion = {
-    version_label: string;
-    kind: string;
-    note: string | null;
-    feature_count: number;
-    stored: number;
-  };
   const existingRows = existing.rows ?? (existing as unknown as ExistingVersion[]);
   const byLabel = new Map(existingRows.map((r) => [r.version_label, r]));
-  const parcelsRow = byLabel.get(labels.parcels);
-  const alignmentRow = byLabel.get(labels.alignment);
-  const otherPackage = existingRows.some(
-    (r) => r.version_label !== labels.parcels && r.version_label !== labels.alignment,
-  );
+  const parcelsRow = labels.parcels === null ? undefined : byLabel.get(labels.parcels);
+  const alignmentRow = labels.alignment === null ? undefined : byLabel.get(labels.alignment);
+
+  /*
+   * The axis an incorporation is measured against, resolved from the label the delivery named.
+   *
+   * Named rather than "the active one": the derivation is recorded on the version and must stay
+   * explainable after somebody activates a different axis. It still has to *be* the active one —
+   * measuring new polygons against a superseded corridor would put them on a map nobody is reading.
+   */
+  let measuredAgainst: ExistingVersion | null = null;
+  if (input.stage === "PARCELS_INCORPORATION") {
+    const named = byLabel.get(input.incorporateIntoAlignmentVersionLabel!);
+    if (named === undefined || named.kind !== "alignment") {
+      problems.push({
+        code: "alignment_stage_missing",
+        detail:
+          "no axis version with that label is in this project, so there is nothing to derive a " +
+          "side and an abscissa against. The axis is delivered and activated first",
+        subjects: [input.incorporateIntoAlignmentVersionLabel!],
+      });
+    } else if (!named.is_active) {
+      problems.push({
+        code: "alignment_stage_missing",
+        detail:
+          "that axis version is not the active one. Polygons measured against a superseded " +
+          "corridor would carry abscissas nobody can place on the map the project is reading",
+        subjects: [named.version_label],
+      });
+    } else if (named.stored < 1) {
+      problems.push({
+        code: "alignment_stage_missing",
+        detail: "that axis version carries no geometry, so there is no route to measure along",
+        subjects: [named.version_label],
+      });
+    } else {
+      measuredAgainst = named;
+    }
+  }
 
   const expectedParcels = layers.parcels?.features.length ?? 0;
   const expectedAlignments = layers.alignment?.features.length ?? 0;
@@ -450,7 +959,7 @@ async function buildPlan(
   const proves = (
     row: ExistingVersion | undefined,
     kind: "parcels" | "alignment",
-    expectedHash: string,
+    expectedHash: string | null,
     expectedFeatures: number,
   ): { ok: boolean; why: string } => {
     if (row === undefined) return { ok: false, why: "absent" };
@@ -460,11 +969,14 @@ async function buildPlan(
     if (note.sourceSha256 !== input.sourceSha256) {
       return { ok: false, why: "it was imported from a different declared source" };
     }
-    if (note.layerSha256 !== expectedHash) {
+    if (expectedHash === null || note.layerSha256 !== expectedHash) {
       return { ok: false, why: "the layer content differs from what is stored" };
     }
     if (note.condition !== input.condition) {
       return { ok: false, why: "it was imported under a different condition" };
+    }
+    if (note.stage !== input.stage) {
+      return { ok: false, why: "it was imported in a different stage of the delivery" };
     }
     if (note.featureCount !== expectedFeatures || row.feature_count !== expectedFeatures) {
       return { ok: false, why: "the feature count differs" };
@@ -475,30 +987,48 @@ async function buildPlan(
     return { ok: true, why: "" };
   };
 
-  const parcelsProven = proves(parcelsRow, "parcels", layerSha256.parcels, expectedParcels);
-  const alignmentProven = proves(
-    alignmentRow,
-    "alignment",
-    layerSha256.alignment,
-    expectedAlignments,
-  );
+  const parcelsProven = expectedLayers.includes("parcels")
+    ? proves(parcelsRow, "parcels", layerSha256.parcels, expectedParcels)
+    : { ok: true, why: "" };
+  const alignmentProven = expectedLayers.includes("alignment")
+    ? proves(alignmentRow, "alignment", layerSha256.alignment, expectedAlignments)
+    : { ok: true, why: "" };
 
   let refusal: string | null = null;
-  const bothPresent = parcelsRow !== undefined && alignmentRow !== undefined;
-  const eitherPresent = parcelsRow !== undefined || alignmentRow !== undefined;
-  const reuses = parcelsProven.ok && alignmentProven.ok;
+  const ownLabels = [labels.alignment, labels.parcels].filter((l): l is string => l !== null);
+  const presentOwn = ownLabels.filter((l) => byLabel.has(l));
+  const allPresent = presentOwn.length === ownLabels.length;
+  const somePresent = presentOwn.length > 0;
+  const reuses = parcelsProven.ok && alignmentProven.ok && allPresent;
 
-  if (eitherPresent && !bothPresent) {
+  /*
+   * A version that is neither this package's own nor the axis an incorporation continues.
+   *
+   * This is the input to `IDENTITY_CONFIRMATION_REQUIRED`, and the only thing staging changed about
+   * it: the axis a second-stage delivery explicitly names is not "another package". Everything else
+   * still is — including any other parcels version, checked separately below, because incorporating
+   * polygons where polygons already exist is a *substitution* however it is spelled.
+   */
+  const continued = measuredAgainst?.version_label ?? null;
+  const otherPackage = existingRows.some(
+    (r) => !ownLabels.includes(r.version_label) && r.version_label !== continued,
+  );
+  const otherParcelsPackage = existingRows.some(
+    (r) => r.kind === "parcels" && !ownLabels.includes(r.version_label),
+  );
+
+  if (somePresent && !allPresent) {
     problems.push({
       code: "incomplete_import_state",
       detail: "this destination holds one half of this package; the import did not finish",
-      subjects: [parcelsRow !== undefined ? labels.parcels : labels.alignment],
+      subjects: presentOwn,
     });
     refusal = "INCOMPLETE_IMPORT_STATE";
-  } else if (bothPresent && !reuses) {
+  } else if (allPresent && !reuses) {
     /*
-     * Both labels are here and at least one cannot prove it holds this content. The declared
-     * source hash is unchanged — that is exactly the case a label comparison called a no-op.
+     * Every label of this stage is here and at least one cannot prove it holds this content. The
+     * declared source hash is unchanged — that is exactly the case a label comparison called a
+     * no-op.
      */
     problems.push({
       code: "import_content_mismatch",
@@ -510,12 +1040,12 @@ async function buildPlan(
         ]
           .filter((x): x is string => x !== null)
           .join("; "),
-      subjects: [labels.parcels, labels.alignment],
+      subjects: ownLabels,
     });
     refusal = "IMPORT_CONTENT_MISMATCH";
-  } else if (otherPackage && !reuses) {
+  } else if (!reuses && (otherPackage || otherParcelsPackage)) {
     /*
-     * A different package against a destination that already holds one. `ficha_num` is unique
+     * A different package against a destination that already holds one. A source code is unique
      * within a delivery and unproven across deliveries, so matching by code could rename somebody
      * else's parcel. The boolean an operator can set is deliberately **not** enough on its own:
      * lifting this needs a reviewed mapping, which V1 does not have, and overlap, proximity and
@@ -548,9 +1078,12 @@ async function buildPlan(
     contract: CORRIDOR_INTAKE_CONTRACT,
     tenantId,
     projectId,
+    stage: input.stage,
     sourceLabel: input.sourceLabel,
     receivedAt: input.receivedAt,
-    alignmentLabel: input.alignmentLabel,
+    alignmentLabel: input.alignmentLabel ?? null,
+    incorporateIntoAlignmentVersionLabel: input.incorporateIntoAlignmentVersionLabel ?? null,
+    declaredChainageOrigin: input.declaredChainageOrigin ?? null,
     sourceSha256: input.sourceSha256,
     layerSha256,
     parcelCodeField: input.parcelCodeField,
@@ -562,9 +1095,22 @@ async function buildPlan(
     activate: input.activate,
   });
 
+  /*
+   * Absent, never zero. An axis-only delivery says so by naming `parcels` among the layers it did
+   * not bring, which is what *Predios pendientes de carga* reads from.
+   */
+  const layersAbsent = [
+    ...(expectedLayers.includes("parcels") ? [] : ["parcels"]),
+    ...(expectedLayers.includes("alignment") ? [] : ["alignment"]),
+    "affectations",
+    "chainage",
+    "influenceAreas",
+  ];
+
   return {
     contract: CORRIDOR_INTAKE_CONTRACT,
     fingerprint,
+    stage: input.stage,
     layerSha256,
     destinationVersionLabels,
     tenantId,
@@ -577,8 +1123,23 @@ async function buildPlan(
     alignmentsRead: layers.alignment?.features.length ?? 0,
     parcelsToCreate: parcelsRead - matched,
     parcelsToMatch: matched,
-    layersAbsent: ["affectations", "chainage", "influenceAreas"],
+    layersAbsent,
+    expectedLayers,
     versionLabels: labels,
+    measuredAgainstVersionLabel: measuredAgainst?.version_label ?? null,
+    measuredAgainstVersionId: measuredAgainst?.id ?? null,
+    parcelsPending: input.stage === "AXIS_ONLY",
+    extent: {
+      figuresSrid: DELIVERED_FIGURES_SRID,
+      bounds: extentReport.bounds,
+      positions: extentReport.positions,
+      spanLonDegrees: extentReport.spanLonDegrees,
+      spanLatDegrees: extentReport.spanLatDegrees,
+      analysisZone: extentReport.analysisZone,
+      locationVerifiable: extentReport.locationVerifiable,
+    },
+    alignmentFacts,
+    boundaryReview,
     reusesExistingVersions: reuses,
     problems,
     applicable: problems.length === 0 && refusal === null,
@@ -600,6 +1161,14 @@ export async function planCorridorIntake(
     await tx.execute(sql`select 1`);
     return plan;
   });
+}
+
+/** Why a run was refused, in the words the plan already used. */
+function refusalMessage(plan: CorridorIntakePlan): string {
+  const codes = plan.problems.map((p) => p.code).join(", ");
+  const details = plan.problems.map((p) => p.detail).join(" · ");
+  const head = plan.refusal ?? (codes === "" ? "not applicable" : codes);
+  return details === "" ? head : `${head} — ${details}`;
 }
 
 /**
@@ -637,9 +1206,7 @@ export async function applyCorridorIntake(
     // Applicability first. A no-op reached before this would have answered "already imported"
     // over an input whose geometry or codes this run had just refused.
     if (!plan.applicable && !plan.reusesExistingVersions) {
-      throw new Error(
-        `corridor intake refused: ${plan.refusal ?? plan.problems.map((p) => p.code).join(", ")}`,
-      );
+      throw new Error(`corridor intake refused: ${refusalMessage(plan)}`);
     }
     if (plan.reusesExistingVersions) {
       return {
@@ -657,14 +1224,12 @@ export async function applyCorridorIntake(
       };
     }
     if (!plan.applicable) {
-      throw new Error(
-        `corridor intake refused: ${plan.refusal ?? plan.problems.map((p) => p.code).join(", ")}`,
-      );
+      throw new Error(`corridor intake refused: ${refusalMessage(plan)}`);
     }
 
     const layers = readLayers(parsed);
-    const parcelFeatures = layers.parcels!.features;
-    const alignmentFeature = layers.alignment!.features[0]!;
+    const parcelFeatures = layers.parcels?.features ?? [];
+    const alignmentFeature = layers.alignment?.features[0] ?? null;
     const { codes } = readCodes(parcelFeatures, parsed.parcelCodeField);
     const { tenantId, projectId } = plan;
 
@@ -692,14 +1257,10 @@ export async function applyCorridorIntake(
       return id;
     };
 
-    const importedNote = `imported from ${parsed.sourceLabel}; EPSG:${parsed.sourceSrid} transformed to 4326; ${parsed.condition}`;
-    const alignProv = await provenance("ORIGINAL", "Eje vial importado", importedNote);
-    const parcelProv = await provenance("ORIGINAL", "Predios importados", importedNote);
-    const derivedProv = await provenance(
-      "DERIVED",
-      "Lateralidad y abscisa derivadas",
-      "side and chainage computed from the delivered axis; the delivery declares neither",
-    );
+    const importedNote =
+      `imported from ${parsed.sourceLabel}; figures received in EPSG:${DELIVERED_FIGURES_SRID}, ` +
+      `source declared EPSG:${parsed.sourceSrid}, measured in EPSG:${parsed.analysisSrid}; ` +
+      `${parsed.condition}; stage ${parsed.stage}`;
 
     const dataset = async (kind: "parcels" | "alignment", label: string) => {
       const found = await tx.execute<{ id: string }>(
@@ -721,6 +1282,7 @@ export async function applyCorridorIntake(
       count: number,
       layerHash: string,
       provenanceId: string,
+      measuredAgainstVersionId: string | null,
     ) => {
       const id = randomUUID();
       // The note is what a later run reads to decide whether this package is already here. It
@@ -728,6 +1290,7 @@ export async function applyCorridorIntake(
       const note: IntakeNote = {
         contract: CORRIDOR_INTAKE_CONTRACT,
         kind,
+        stage: parsed.stage,
         sourceSha256: parsed.sourceSha256,
         layerSha256: layerHash,
         condition: parsed.condition,
@@ -738,38 +1301,84 @@ export async function applyCorridorIntake(
       await tx.execute(sql`
         insert into app.spatial_dataset_version
           (id, tenant_id, project_id, dataset_id, version_label, origin, source_srid, analysis_srid,
-           feature_count, is_active, produced_at, note, provenance_id, created_at)
+           feature_count, is_active, produced_at, note, intake_stage, delivery_condition,
+           measured_against_version_id, provenance_id, created_at)
         values (${id}, ${tenantId}, ${projectId}, ${datasetId}, ${label}, 'imported',
                 ${parsed.sourceSrid}, ${parsed.analysisSrid}, ${count}, false,
                 ${parsed.receivedAt}::timestamptz, ${JSON.stringify(note)},
-                ${provenanceId}, now())`);
+                ${parsed.stage}::app.corridor_intake_stage,
+                ${parsed.condition}::app.spatial_delivery_condition,
+                ${measuredAgainstVersionId}, ${provenanceId}, now())`);
       return id;
     };
 
-    const alignmentDatasetId = await dataset("alignment", parsed.alignmentLabel);
-    const parcelsDatasetId = await dataset("parcels", "Predios");
-    const alignmentVersionId = await version(
-      alignmentDatasetId,
-      plan.versionLabels.alignment,
-      "alignment",
-      1,
-      plan.layerSha256.alignment,
-      alignProv,
-    );
-    const parcelsVersionId = await version(
-      parcelsDatasetId,
-      plan.versionLabels.parcels,
-      "parcels",
-      parcelFeatures.length,
-      plan.layerSha256.parcels,
-      parcelProv,
-    );
+    let alignmentVersionId: string | null = null;
+    if (alignmentFeature !== null && plan.versionLabels.alignment !== null) {
+      const alignProv = await provenance("ORIGINAL", "Eje vial importado", importedNote);
+      const alignmentDatasetId = await dataset("alignment", parsed.alignmentLabel!);
+      alignmentVersionId = await version(
+        alignmentDatasetId,
+        plan.versionLabels.alignment,
+        "alignment",
+        1,
+        plan.layerSha256.alignment!,
+        alignProv,
+        null,
+      );
+      await tx.execute(sql`
+        insert into app.alignment (id, tenant_id, project_id, dataset_version_id, label, geom, length_m, provenance_id, created_at)
+        select ${randomUUID()}, ${tenantId}, ${projectId}, ${alignmentVersionId}, ${parsed.alignmentLabel!},
+               ST_Multi(g), round(ST_Length(ST_Transform(g, ${parsed.analysisSrid}::integer))::numeric, 2), ${alignProv}, now()
+          from (select ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(alignmentFeature.geometry)}), 4326) as g) s`);
+    }
 
-    await tx.execute(sql`
-      insert into app.alignment (id, tenant_id, project_id, dataset_version_id, label, geom, length_m, provenance_id, created_at)
-      select ${randomUUID()}, ${tenantId}, ${projectId}, ${alignmentVersionId}, ${parsed.alignmentLabel},
-             ST_Multi(g), round(ST_Length(ST_Transform(g, ${parsed.analysisSrid}::integer))::numeric, 2), ${alignProv}, now()
-        from (select ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(alignmentFeature.geometry)}), 4326) as g) s`);
+    /*
+     * Which axis the polygons are measured against.
+     *
+     * When they arrive with it, that is the version just written. When they arrive days later, it
+     * is the version the delivery **named** and the plan verified is the active one. Either way it
+     * is recorded on the parcels version, so the derivation stays explainable after a later
+     * replacement.
+     */
+    const measuredAgainstVersionId =
+      plan.stage === "PARCELS_INCORPORATION" ? plan.measuredAgainstVersionId : alignmentVersionId;
+
+    let parcelsVersionId: string | null = null;
+    let parcelProv: string | null = null;
+    let derivedProv: string | null = null;
+    if (parcelFeatures.length > 0 && plan.versionLabels.parcels !== null) {
+      parcelProv = await provenance("ORIGINAL", "Predios importados", importedNote);
+      derivedProv = await provenance(
+        "DERIVED",
+        "Lateralidad y abscisa derivadas",
+        /*
+         * The note says the abscissa is **calculated**, and whether anybody confirmed where
+         * `0+000` is. A chainage derived from the first vertex of a delivered line is a number
+         * measured along geometry, not a station from a surveyed origin, and the difference is
+         * invisible once it reads `2+840` on a screen. The two cases are different sentences
+         * rather than one hedged one (ADR-045 §4).
+         */
+        parsed.declaredChainageOrigin === undefined
+          ? "side and chainage calculated from the axis version " +
+              `${plan.measuredAgainstVersionLabel ?? plan.versionLabels.alignment ?? "—"}; ` +
+              "the delivery declares neither, and no official origin of the chainage has been " +
+              "confirmed: 0+000 is the first vertex of the delivered line"
+          : "side and chainage calculated from the axis version " +
+              `${plan.measuredAgainstVersionLabel ?? plan.versionLabels.alignment ?? "—"}; ` +
+              "the delivery declares an origin of the chainage and it was checked against the " +
+              "first vertex of the delivered line",
+      );
+      const parcelsDatasetId = await dataset("parcels", "Predios");
+      parcelsVersionId = await version(
+        parcelsDatasetId,
+        plan.versionLabels.parcels,
+        "parcels",
+        parcelFeatures.length,
+        plan.layerSha256.parcels!,
+        parcelProv,
+        measuredAgainstVersionId,
+      );
+    }
 
     let parcelsCreated = 0;
     let parcelsMatched = 0;
@@ -780,14 +1389,15 @@ export async function applyCorridorIntake(
       const code = codes[i]!;
       const geomJson = JSON.stringify(feature.geometry);
       /*
-       * Side and chainage are computed from the axis this same package delivered, and recorded as
+       * Side and chainage are computed against the axis version named above, and recorded as
        * DERIVED. The delivery declares neither, and `parcel.side` is NOT NULL: `both` means a plot
-       * on both sides and `left` would be a coin toss, so neither is used to mean "unknown".
+       * on both sides and `left` would be a coin toss, so neither is used to mean "unknown". That
+       * is exactly why an axis-only delivery writes no parcel — there would be nothing honest to
+       * put in the column — and why the derivation happens here, when the polygons arrive.
        * The sign of the cross product against the axis direction is deterministic, and
        * `chainage_method = 'centroid_projection'` is the value the product already uses for exactly
        * this — a derived point, never a declared abscissa, which stays null.
-       */
-      /*
+       *
        * Measured on the **whole** route, in metres, in one space.
        *
        * What this replaced had three compounding errors: `ST_GeometryN(geom, 1)` — the first part
@@ -804,7 +1414,8 @@ export async function applyCorridorIntake(
        *
        * `route_parts` comes back so the caller can refuse a delivery that cannot be walked: when
        * merging leaves more than one piece there is no single distance *along* anything, and a
-       * chainage derived from one of the pieces would be a number with no referent.
+       * chainage derived from one of the pieces would be a number with no referent. The plan has
+       * already refused that case; this stays as the layer underneath it.
        */
       const derived = await tx.execute<{
         side: string;
@@ -814,7 +1425,7 @@ export async function applyCorridorIntake(
         with a as (
           select ST_LineMerge(ST_Transform(geom, ${parsed.analysisSrid}::integer)) as route
             from app.alignment
-           where tenant_id = ${tenantId} and dataset_version_id = ${alignmentVersionId}
+           where tenant_id = ${tenantId} and dataset_version_id = ${measuredAgainstVersionId}
            limit 1
         ),
         g as (
@@ -856,9 +1467,9 @@ export async function applyCorridorIntake(
       const d = rows[0];
       if (d === undefined) {
         throw new InvalidInput(
-          "the delivered alignment is not a single continuous route: merging the parts leaves " +
-            "more than one, so there is no distance along it to derive an abscissa from. Deliver " +
-            "a continuous axis, or state how the pieces connect.",
+          "the alignment these polygons are measured against is not a single continuous route: " +
+            "merging the parts leaves more than one, so there is no distance along it to derive " +
+            "an abscissa from. Deliver a continuous axis, or state how the pieces connect.",
         );
       }
       sideDerived += 1;
@@ -902,12 +1513,13 @@ export async function applyCorridorIntake(
      * Activation shares this transaction. Done afterwards through the public use-case it opened a
      * transaction of its own per version, so a failure on the second committed the first and left
      * the map showing this package's axis beside the previous package's parcels, with nothing to
-     * roll it back. Both, or neither.
+     * roll it back. Both, or neither — and in a staged delivery, each stage activates what it
+     * actually wrote.
      */
     const activations: DatasetActivation[] = [];
     if (parsed.activate) {
       for (const id of [alignmentVersionId, parcelsVersionId]) {
-        activations.push(await activateDatasetVersionInTx(tx, ctx, id));
+        if (id !== null) activations.push(await activateDatasetVersionInTx(tx, ctx, id));
       }
     }
 
