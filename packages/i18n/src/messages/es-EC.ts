@@ -1306,6 +1306,38 @@ export const messages = {
    * se *escribe* un borrador y se *publica* una versión, y publicar es una decisión que no se
    * deshace — por eso la pantalla lo dice antes, no después.
    */
+  /* ---- Cargar las tres fichas entregadas (ADR-048) ---- */
+  officialSurveys: {
+    title: "Cargar las fichas oficiales entregadas",
+    lead: "Lee el archivo de especificación de las fichas entregadas y publica una versión de cada una. No se guarda el archivo: lo que queda en el proyecto es el cuestionario.",
+    chooseFile: "Elegir el archivo de especificación",
+    preview: "Previsualizar",
+    apply: "Publicar las fichas",
+    applyWithNewVersion: "Publicar como versión siguiente",
+    notJson: "Ese archivo no es la especificación: no se pudo leer como JSON.",
+    noFile: "Elige primero el archivo de especificación.",
+    cannotPublish:
+      "Puedes previsualizar, no publicar. Publicar decide que se pregunte a los hogares, y eso lo autoriza Coordinación.",
+    runFingerprint: "Huella de la corrida",
+    runFingerprintHelp:
+      "Se aprueba la corrida completa con una sola huella. Si el archivo cambia entre la previsualización y el clic, la huella cambia y la publicación se rechaza.",
+    questions: "{count} preguntas",
+    declaredInSpec: "La entrega declara {count}",
+    outcomeWouldCreate: "Se crearía con su primera versión publicada",
+    outcomeWouldAddVersion: "Se publicaría como versión siguiente",
+    outcomeAlreadyPublished: "Ya está publicada aquí, idéntica ({label}). No se escribiría nada.",
+    outcomeNeedsNewVersion:
+      "Ya hay una versión publicada **distinta**. Una versión publicada no se modifica: una corrección es la versión siguiente, y hay que pedirla explícitamente.",
+    applied: "Publicada como {label}",
+    notApplied: "No se escribió: {reason}",
+    personalQuestions: "{count} preguntas con datos personales",
+    personalNotice:
+      "Las preguntas con datos personales siguen sujetas a los controles pendientes antes de recoger información identificable de población real.",
+    selectorTitle: "Lo que ofrece el selector de la campaña",
+    selectorFindings: "Hay que revisar el selector",
+    selectorClean:
+      "El selector ofrece exactamente las fichas entregadas, una versión publicada cada una.",
+  },
   authoring: {
     title: "Cuestionarios del proyecto",
     lead: "Aquí se escribe el instrumento con el que se sale a campo. Una versión publicada no vuelve a cambiar: las respuestas ya dadas conservan el cuestionario que se les hizo, y corregir es publicar una versión nueva.",

@@ -7,24 +7,16 @@ import {
 import { createDatabase, createPool, tunnelTlsOptions } from "@eia/db";
 import { config as loadDotenv } from "dotenv";
 import { sql } from "drizzle-orm";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import {
-  createSurveyDraft,
-  createSurveyTemplate,
-  loadSurveyAuthoring,
-  publishSurveyVersion,
-  saveSurveyDefinition,
-} from "../src/field/authoring";
 import { buildRequestContext } from "../src/tenancy/request-context";
 import {
   OFFICIAL_SURVEY_CONTROLS,
   OPERATIONAL_ADDITIONS,
   OPERATIONAL_RULE_ORIGIN,
   SPLIT_FIELDS,
-} from "./official-survey-controls";
+} from "../src/field/official-survey-controls";
 import {
   OFFICIAL_SURVEYS,
   buildOfficialSurveyDefinition,
@@ -34,7 +26,12 @@ import {
   asArray,
   type Built,
   type Json,
-} from "./official-survey-definition";
+} from "../src/field/official-survey-definition";
+import {
+  applyOfficialSurveyImport,
+  planOfficialSurveyImport,
+  type OfficialSurveyImportInstrument,
+} from "../src/field/official-survey-import";
 
 /**
  * Operator-assisted import of a consultancy's **printed** questionnaire into a `SurveyVersion`.
@@ -166,20 +163,6 @@ const planned: Planned[] = documentIds.map((id) => {
   };
 });
 
-/**
- * One approval for one operation.
- *
- * A run over three instruments is approved by one fingerprint over the three, in order, rather than
- * by three flags: an operator who had to paste three would be able to paste two and a stale one,
- * and the command would have no way to tell.
- */
-const runFingerprint =
-  planned.length === 1 && planned[0] !== undefined
-    ? planned[0].fingerprint
-    : createHash("sha256")
-        .update(planned.map((p) => `${p.built.documentId}:${p.fingerprint}`).join("\n"))
-        .digest("hex");
-
 const database = loadEnv("database", runtimeDatabaseEnvSchema);
 const migrator = loadEnv("migrator", migratorDatabaseEnvSchema);
 const tlsServername = flag("tls-servername");
@@ -223,46 +206,9 @@ async function assertExpectedDatabase(): Promise<void> {
   );
 }
 
-/** The same questionnaire, already published? Compared field by field, not by a stored hash. */
-function sameDefinition(built: Built, published: Json): boolean {
-  const theirs = asArray(published["questions"]);
-  if (theirs.length !== built.questions.length) return false;
-  return built.questions.every((mine, index) => {
-    const other = theirs[index] as Json | undefined;
-    if (other === undefined) return false;
-    const theirOptions = asArray(other["options"]);
-    return (
-      other["code"] === mine.code &&
-      other["type"] === mine.type &&
-      other["prompt"] === mine.prompt &&
-      (other["helpText"] ?? null) === mine.helpText &&
-      other["required"] === mine.required &&
-      (other["countsAsEvaluation"] ?? false) === mine.countsAsEvaluation &&
-      other["sensitivity"] === mine.sensitivity &&
-      JSON.stringify(other["constraints"] ?? null) === JSON.stringify(mine.constraints) &&
-      JSON.stringify(other["appliesWhen"] ?? null) === JSON.stringify(mine.appliesWhen) &&
-      JSON.stringify(other["catalog"] ?? null) === JSON.stringify(mine.catalog) &&
-      (other["section"] ?? null) === mine.section &&
-      theirOptions.length === mine.options.length &&
-      mine.options.every((option, i) => {
-        const theirOption = theirOptions[i] as Json | undefined;
-        return (
-          theirOption !== undefined &&
-          theirOption["code"] === option.code &&
-          theirOption["label"] === option.label
-        );
-      })
-    );
-  });
-}
-
-type Authoring = Awaited<ReturnType<typeof loadSurveyAuthoring>>;
-type Template = Authoring["templates"][number];
-
 function reportOf(
   plan: Planned,
-  template: Template | null,
-  alreadyPublishedAs: string | null,
+  instrument: OfficialSurveyImportInstrument,
 ): Record<string, unknown> {
   const { built, document, fingerprint, mismatches } = plan;
   return {
@@ -328,53 +274,14 @@ function reportOf(
     staticTextsNotRepresentable: built.staticTexts,
     headingFallbacks: built.headingFallbacks,
     notesThatDidNotFitTheHelp: built.droppedNotes,
-    inProject: {
-      template: template ? { id: template.id, versions: template.versions } : null,
-      alreadyPublishedAs,
-    },
+    inProject: instrument.inProject,
+    outcome: instrument.outcome,
+    applied: instrument.applied,
+    reason: instrument.reason,
+    versionId: instrument.versionId,
+    publishedAs: instrument.publishedAs,
     fingerprint,
   };
-}
-
-/**
- * What the questionnaire selector of this project holds, once the run is over.
- *
- * The requirement is not "the three were written" but "the three are what is there": a campaign is
- * assigned by picking a questionnaire from a list, and a training version or a leftover draft in
- * that list is a wrong form a technician can choose. So the selector is read back and anything in
- * it that is not one of the three — and any of the three that is not exactly one published version
- * with no draft open — is named.
- */
-function selectorFindings(view: Authoring): ReadonlyArray<string> {
-  const findings: string[] = [];
-  const expected = new Set(OFFICIAL_SURVEYS.map((survey) => survey.templateKey));
-  for (const template of view.templates) {
-    if (!expected.has(template.key)) {
-      findings.push(
-        `the selector also offers "${template.key}", which is not one of the three delivered ` +
-          "instruments",
-      );
-      continue;
-    }
-    const published = template.versions.filter((v) => v.status === "PUBLISHED");
-    const drafts = template.versions.filter((v) => v.status === "DRAFT");
-    if (published.length === 0) findings.push(`${template.key} has no published version`);
-    if (published.length > 1) {
-      findings.push(
-        `${template.key} has ${published.length} published versions ` +
-          `(${published.map((v) => v.versionLabel).join(", ")}): a campaign would have to choose`,
-      );
-    }
-    if (drafts.length > 0) {
-      findings.push(`${template.key} has a draft left open (${drafts[0]?.versionLabel ?? "?"})`);
-    }
-  }
-  for (const survey of OFFICIAL_SURVEYS) {
-    if (!view.templates.some((template) => template.key === survey.templateKey)) {
-      findings.push(`${survey.templateKey} is missing from the selector`);
-    }
-  }
-  return findings;
 }
 
 try {
@@ -391,130 +298,45 @@ try {
     projectSlug,
   });
 
-  if (mode === "apply" && approvedFingerprint !== runFingerprint) {
-    throw new Error(
-      `refusing: this run's fingerprint is ${runFingerprint}, not the one supplied` +
-        (planned.length > 1
-          ? ". A run over several instruments is approved by one fingerprint over all of them"
-          : ""),
-    );
-  }
-
   /*
-   * A build that disagrees with its declared expectation stops the run — in `plan` too, and before
-   * anything is written. An operator who was told the count moved and shrugged is a different
-   * outcome from one who was never told.
+   * The decision is the use-case's (ADR-048).
+   *
+   * What is already published here, whether this definition is the same one, whether a correction
+   * needs the next version, and what the selector holds afterwards are answered in
+   * `@eia/application` — so this command and *Preparar proyecto › Formularios* cannot disagree
+   * about whether a project already asks a questionnaire. What stays here is what only a command
+   * needs: the database guard, the actor lookup, and the deep per-instrument diagnostics, which are
+   * rebuilt from the specification without touching the database.
    */
-  const disagreeing = planned.filter((p) => p.mismatches.length > 0);
-  if (disagreeing.length > 0) {
-    throw new Error(
-      "refusing: the built definition disagrees with what OFFICIAL_SURVEYS declares — " +
-        disagreeing.map((p) => `${p.built.documentId}: ${p.mismatches.join("; ")}`).join(" · ") +
-        ". Either the specification changed or the engine did; neither is a thing to import quietly",
-    );
-  }
-
-  const reports: Array<Record<string, unknown>> = [];
-
-  for (const plan of planned) {
-    const { built } = plan;
-    const view = await loadSurveyAuthoring(db, ctx);
-    const template = view.templates.find((t) => t.key === built.templateKey) ?? null;
-    const published = template?.versions.filter((v) => v.status === "PUBLISHED") ?? [];
-    const draft = template?.versions.find((v) => v.status === "DRAFT") ?? null;
-
-    let alreadyPublishedAs: string | null = null;
-    for (const version of published) {
-      const selection = await loadSurveyAuthoring(db, ctx, version.id);
-      if (
-        selection.selected &&
-        sameDefinition(built, selection.selected.definition as unknown as Json)
-      ) {
-        alreadyPublishedAs = version.versionLabel;
-        break;
-      }
-    }
-
-    const report = reportOf(plan, template, alreadyPublishedAs);
-
-    if (mode === "plan") {
-      reports.push(report);
-      continue;
-    }
-
-    if (alreadyPublishedAs !== null) {
-      reports.push({
-        ...report,
-        applied: false,
-        reason: `already published as ${alreadyPublishedAs}`,
-      });
-      continue;
-    }
-    if (published.length > 0 && flag("new-version") === undefined && draft === null) {
-      throw new Error(
-        `refusing: ${built.templateKey} already has a published version that differs. ` +
-          "A correction is the next version: re-run with --new-version to open one.",
-      );
-    }
-
-    /*
-     * Which sheet this definition was transcribed from, so the provenance drawer says
-     * `IMPORTED_DOCUMENT` and names the file rather than claiming somebody typed it here.
-     *
-     * `copyFromVersionId` stays null for the same reason the counts cannot double-adapt: a draft
-     * is written from the printed sheet, never from an already-adapted definition.
-     */
-    const transcribedFrom = {
-      label: String(plan.document["source_file"] ?? built.documentId),
-      sha256: String(plan.document["source_sha256"] ?? ""),
-    };
-
-    let versionId: string;
-    if (template === null) {
-      const created = await createSurveyTemplate(db, ctx, {
-        key: built.templateKey,
-        name: built.name,
-        description: built.description,
-        transcribedFrom,
-      });
-      versionId = created.versionId;
-    } else if (draft !== null) {
-      versionId = draft.id;
-    } else {
-      const created = await createSurveyDraft(db, ctx, {
-        templateId: template.id,
-        copyFromVersionId: null,
-        transcribedFrom,
-      });
-      versionId = created.versionId;
-    }
-
-    const saved = await saveSurveyDefinition(db, ctx, {
-      versionId,
-      definition: { questions: built.questions } as never,
-    });
-    const result = await publishSurveyVersion(db, ctx, { versionId });
-    reports.push({ ...report, applied: true, versionId, saved, published: result });
-  }
-
-  /*
-   * Read the selector back — after a plan as well as after an apply, because an operator deciding
-   * whether to apply wants to know what is already in the list.
-   */
-  const after = await loadSurveyAuthoring(db, ctx);
-  const findings = selectorFindings(after);
-  const selector = {
-    templates: after.templates.map((template) => ({
-      key: template.key,
-      name: template.name,
-      versions: template.versions.map((v) => ({ label: v.versionLabel, status: v.status })),
-    })),
-    findings,
+  const request = {
+    specification: spec as Json,
+    documents: documentArgument === "all" ? ("all" as const) : [documentArgument],
   };
+  const result =
+    mode === "plan"
+      ? await planOfficialSurveyImport(db, ctx, request)
+      : await applyOfficialSurveyImport(db, ctx, {
+          ...request,
+          approvedFingerprint: approvedFingerprint ?? "",
+          newVersion: flag("new-version") !== undefined,
+        });
+
+  const reports = result.instruments.map((instrument) => {
+    const plan = planned.find((p) => p.built.documentId === instrument.documentId);
+    if (plan === undefined) throw new Error(`no plan for ${instrument.documentId}`);
+    return reportOf(plan, instrument);
+  });
+  const findings = result.selector.findings;
+  const selector = result.selector;
 
   console.log(
     JSON.stringify(
-      { mode, runFingerprint, instruments: reports, selectorAfterwards: selector },
+      {
+        mode,
+        runFingerprint: result.runFingerprint,
+        instruments: reports,
+        selectorAfterwards: selector,
+      },
       null,
       2,
     ),

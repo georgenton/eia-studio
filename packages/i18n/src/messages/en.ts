@@ -1275,6 +1275,38 @@ export const messages: Messages = {
    * *written* and a version is *published*, and publishing does not come undone — which is why the
    * screen says so beforehand rather than afterwards.
    */
+  /* ---- Loading the three delivered sheets (ADR-048) ---- */
+  officialSurveys: {
+    title: "Load the delivered official sheets",
+    lead: "Reads the specification file of the delivered sheets and publishes one version of each. The file is not stored: what stays in the project is the questionnaire.",
+    chooseFile: "Choose the specification file",
+    preview: "Preview",
+    apply: "Publish the sheets",
+    applyWithNewVersion: "Publish as the next version",
+    notJson: "That file is not the specification: it could not be read as JSON.",
+    noFile: "Choose the specification file first.",
+    cannotPublish:
+      "You can preview, not publish. Publishing decides that households will be asked, and coordination authorises that.",
+    runFingerprint: "Run fingerprint",
+    runFingerprintHelp:
+      "The whole run is approved by one fingerprint. If the file changes between the preview and the click, the fingerprint changes and publishing is refused.",
+    questions: "{count} questions",
+    declaredInSpec: "The delivery declares {count}",
+    outcomeWouldCreate: "Would be created with its first published version",
+    outcomeWouldAddVersion: "Would be published as the next version",
+    outcomeAlreadyPublished:
+      "Already published here, identical ({label}). Nothing would be written.",
+    outcomeNeedsNewVersion:
+      "A **different** version is already published. A published version is never modified: a correction is the next version, and it has to be asked for explicitly.",
+    applied: "Published as {label}",
+    notApplied: "Nothing was written: {reason}",
+    personalQuestions: "{count} questions carrying personal data",
+    personalNotice:
+      "Questions carrying personal data remain subject to the pending controls before any identifiable information about real people is collected.",
+    selectorTitle: "What the campaign selector offers",
+    selectorFindings: "The selector needs looking at",
+    selectorClean: "The selector offers exactly the delivered sheets, one published version each.",
+  },
   authoring: {
     title: "This project's questionnaires",
     lead: "This is where the instrument people are sent to the field with is written. A published version never changes again: the answers already given keep the questionnaire they were asked, and correcting one means publishing a new version.",
