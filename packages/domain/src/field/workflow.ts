@@ -244,6 +244,77 @@ export function assertAssignmentReassignable(facts: {
   }
 }
 
+export class AssignmentNotReleasable extends InvalidInput {
+  constructor(reason: string) {
+    super(`this assignment cannot be released: ${reason}`);
+    this.name = "AssignmentNotReleasable";
+  }
+}
+
+/**
+ * A parcel handed to the wrong person can be moved; a parcel handed out **by mistake** has had
+ * nowhere to go back to (TD-169).
+ *
+ * `assertAssignmentReassignable` answers *may this change hands?* and the product has offered only
+ * that. The missing question is *may this stop being anybody's?* — which an operator needs after a
+ * rehearsal, after assigning the wrong parcel, and before handing a project over to somebody who is
+ * to make the first assignment themselves.
+ *
+ * ## It is a separate predicate, not a flag
+ *
+ * The refusals coincide today and the **reasons do not**, so collapsing them would make one of the
+ * two explanations wrong wherever they diverge. Moving a sheet with a response would attribute one
+ * person's work to another; releasing it would leave that response attached to an assignment nobody
+ * holds. The first is about attribution, the second about orphaning, and a reader of the refusal is
+ * entitled to the one that applies.
+ *
+ * ## What it refuses, and why each one
+ *
+ * - **A visit, a response or a photograph.** Field work exists against this row. Releasing is a
+ *   planning act and this has stopped being planning (invariant 9). The route for a response that
+ *   is wrong is a revisit (ADR-038), which is a new assignment — never the quiet disappearance of
+ *   the one that holds the answers.
+ * - **`COMPLETED`.** The same, at the level of the whole sheet.
+ * - **`CANCELLED`.** It is already nobody's. Saying so is more useful than reporting success for an
+ *   act that wrote nothing.
+ * - **A correction revisit.** Who performs a correction is part of what was requested, so it is
+ *   withdrawn by cancelling the request (ADR-038) and not by releasing the assignment underneath
+ *   it, which would leave the request pointing at nothing.
+ *
+ * What it deliberately does **not** refuse is a `PENDING` or `IN_PROGRESS` row with no capture
+ * against it. `IN_PROGRESS` without a visit means the device has acknowledged the work and nobody
+ * has knocked on a door yet; keeping that hostage was the rehearsal's actual failure.
+ */
+export function assertAssignmentReleasable(facts: {
+  readonly status: AssignmentStatus;
+  readonly hasVisit: boolean;
+  readonly hasInstance: boolean;
+  readonly hasMedia: boolean;
+  readonly isCorrection: boolean;
+}): void {
+  if (facts.status === "CANCELLED") {
+    throw new AssignmentNotReleasable("it is already cancelled, so the parcel is nobody's");
+  }
+  if (facts.status === "COMPLETED") {
+    throw new AssignmentNotReleasable(
+      "it is completed; a response that needs changing is corrected by a revisit, which is a " +
+        "new assignment, and releasing this one would leave that response with no holder",
+    );
+  }
+  if (facts.isCorrection) {
+    throw new AssignmentNotReleasable(
+      "it is a correction revisit, and who performs a correction is part of what was requested; " +
+        "cancel the request instead, which withdraws the revisit with it",
+    );
+  }
+  if (facts.hasVisit || facts.hasInstance || facts.hasMedia) {
+    throw new AssignmentNotReleasable(
+      "work has already been captured against it, and releasing it would leave that work " +
+        "attached to an assignment nobody holds",
+    );
+  }
+}
+
 /* ---------------------------------------------------------------------------------------------
  * Visit
  * ------------------------------------------------------------------------------------------ */

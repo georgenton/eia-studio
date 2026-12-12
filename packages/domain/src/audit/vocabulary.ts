@@ -46,6 +46,13 @@ export const AUDIT_ACTIONS = [
   "field.assignment.created",
   "field.assignment.reassigned",
   /*
+   * A parcel stops being anybody's (TD-169). Its own verb rather than a `reassigned` to nobody,
+   * because the history of a parcel should distinguish *it changed hands* from *it went back to the
+   * pool*: a reader asking «who was sent here?» gets a different answer in each case. Identifiers
+   * and a count; no parcel code, no technician's name, never the note.
+   */
+  "field.assignment.released",
+  /*
    * One parcel handed to one person for every sheet the project asks — the decision an operator
    * actually takes, recorded once rather than as three unrelated `created` lines. The counts are
    * the point of the line: how many parcels, how many sheets, how many rows it produced and how

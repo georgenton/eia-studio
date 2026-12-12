@@ -408,6 +408,17 @@ export const messages = {
         "{parcel} no tiene nada asignado todavía. Asigna el predio en lugar de cambiar de responsable.",
       responsibleWorkCaptured:
         "{parcel} ya tiene trabajo levantado por {person}. No se mueve: lo levantado se corrige con una revisita.",
+      /* ---- Dejar el predio sin responsable (TD-169) ---- */
+      releaseResponsible: "Dejar sin responsable",
+      releaseResponsibleHelp:
+        "Devuelve este predio a los disponibles: sus fichas vivas dejan de ser de nadie y vuelve a poder asignarse desde cero. Lo ya levantado no se devuelve.",
+      releaseConfirm: "¿Dejar {parcel} sin responsable? Volverá a contar como disponible.",
+      responsibleReleased:
+        "{parcel} vuelve a estar disponible: se devolvieron {fichas} fichas que estaban a cargo de {person}.",
+      responsibleReleaseNothingAssigned:
+        "{parcel} no tiene nada asignado, así que no hay nada que devolver.",
+      responsibleReleaseWorkCaptured:
+        "{parcel} ya tiene trabajo levantado por {person}. No se devuelve: lo levantado se corrige con una revisita, no retirando la asignación que lo sostiene.",
     },
     /* ---- Autorización de captura propia (ADR-043) ---- */
     captureAuthorization: {

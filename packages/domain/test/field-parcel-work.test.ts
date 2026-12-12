@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  assertAssignmentReleasable,
   assertNarrowAssignmentAllowed,
   assertNarrowReassignmentAllowed,
   CAPTURE_REGIMES,
@@ -458,5 +459,74 @@ describe("the technician's own list, grouped by predio", () => {
       sheet({ assignmentId: "a3", instrumentName: "C", instanceStatus: "SUBMITTED" }),
     ]).flatMap((card) => [card.state, ...card.sheets.map((s) => s.state)]);
     expect(states).not.toContain("PENDING_SYNC");
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * Giving a parcel back to the pool (TD-169)
+ * ------------------------------------------------------------------------------------------ */
+
+describe("a parcel can stop being anybody's — until somebody has been there", () => {
+  const planned = {
+    status: "PENDING" as const,
+    hasVisit: false,
+    hasInstance: false,
+    hasMedia: false,
+    isCorrection: false,
+  };
+
+  it("releases a planned assignment nobody has acted on", () => {
+    expect(() => assertAssignmentReleasable(planned)).not.toThrow();
+  });
+
+  it("releases one the device has acknowledged but nobody has knocked on a door for", () => {
+    // `IN_PROGRESS` with no visit is the rehearsal's real case, and keeping it hostage was the bug.
+    expect(() => assertAssignmentReleasable({ ...planned, status: "IN_PROGRESS" })).not.toThrow();
+  });
+
+  for (const [label, facts] of [
+    ["a visit", { hasVisit: true }],
+    ["a response", { hasInstance: true }],
+    ["a photograph", { hasMedia: true }],
+  ] as const) {
+    it(`refuses one that already carries ${label}`, () => {
+      expect(() => assertAssignmentReleasable({ ...planned, ...facts })).toThrowError(
+        /nobody holds/,
+      );
+    });
+  }
+
+  it("refuses a completed sheet and names the revisit rather than the release", () => {
+    expect(() => assertAssignmentReleasable({ ...planned, status: "COMPLETED" })).toThrowError(
+      /revisit/,
+    );
+  });
+
+  it("refuses a correction revisit and sends the caller to the request instead", () => {
+    expect(() => assertAssignmentReleasable({ ...planned, isCorrection: true })).toThrowError(
+      /cancel the request/,
+    );
+  });
+
+  it("says a cancelled one is already nobody's rather than reporting a success", () => {
+    expect(() => assertAssignmentReleasable({ ...planned, status: "CANCELLED" })).toThrowError(
+      /already cancelled/,
+    );
+  });
+
+  /*
+   * The two predicates refuse the same facts today and explain them differently, which is the
+   * reason they are two functions: moving work would misattribute it, releasing it would orphan
+   * it. A reader of the refusal is entitled to the one that applies.
+   */
+  it("explains a captured sheet as orphaning, not as misattribution", () => {
+    let message = "";
+    try {
+      assertAssignmentReleasable({ ...planned, hasInstance: true });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain("cannot be released");
+    expect(message).not.toContain("somebody who did not do it");
   });
 });

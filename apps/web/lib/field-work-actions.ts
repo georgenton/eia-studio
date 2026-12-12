@@ -8,6 +8,7 @@ import {
   generateInvitations,
   reassignInvitation,
   reassignParcelResponsible,
+  releaseParcelResponsible,
   transitionSocializationEvent,
   updateSocializationEvent,
 } from "@eia/application";
@@ -471,6 +472,57 @@ export async function changeParcelResponsibleAction(raw: unknown): Promise<Field
         return {
           ok: false,
           error: t("field.assignments.responsibleWorkCaptured", {
+            parcel: outcome.parcelCode,
+            person: outcome.assigneeName ?? t("field.assignments.heldUnknownPerson"),
+          }),
+        };
+    }
+  } catch (error) {
+    return toResult(error, t) ?? throwIt(error);
+  }
+}
+
+/**
+ * *Dejar sin responsable* — the act TD-169 recorded as missing.
+ *
+ * It names no technician, so it takes no `assigneeMembershipId`: there is nothing to choose. The
+ * four outcomes are the use-case's own, and `work-captured` is the one worth reading — it says the
+ * parcel keeps its responsible person **and** why, rather than reporting a success that wrote
+ * nothing.
+ */
+export async function releaseParcelResponsibleAction(raw: unknown): Promise<FieldWorkResult> {
+  const input = scope.extend({ parcelId: z.uuid() }).strict().parse(raw);
+  const t = await getTranslator();
+  const access = await resolveSurfaceAccess(input.tenant, input.project, "field");
+  if (access.kind !== "ok") return { ok: false, error: t("actions.noSurfaceAccess") };
+  try {
+    const outcome = await releaseParcelResponsible(getDb(), access.ctx, {
+      parcelId: input.parcelId,
+    });
+    revalidateField(input.tenant, input.project);
+    revalidatePath(`/t/${input.tenant}/p/${input.project}/parcels`, "layout");
+
+    switch (outcome.kind) {
+      case "released":
+        return {
+          ok: true,
+          message: t("field.assignments.responsibleReleased", {
+            parcel: outcome.parcelCode,
+            fichas: String(outcome.released),
+            person: outcome.previousAssigneeName ?? t("field.assignments.heldUnknownPerson"),
+          }),
+        };
+      case "nothing-assigned":
+        return {
+          ok: false,
+          error: t("field.assignments.responsibleReleaseNothingAssigned", {
+            parcel: outcome.parcelCode,
+          }),
+        };
+      case "work-captured":
+        return {
+          ok: false,
+          error: t("field.assignments.responsibleReleaseWorkCaptured", {
             parcel: outcome.parcelCode,
             person: outcome.assigneeName ?? t("field.assignments.heldUnknownPerson"),
           }),
