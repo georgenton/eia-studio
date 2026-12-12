@@ -1,4 +1,6 @@
 import {
+  listEligibleTechnicians,
+  loadParcelAssignmentPlan,
   loadParcelMedia,
   loadParcelVisits,
   loadParcelWorkspace,
@@ -7,6 +9,7 @@ import {
 import { can } from "@eia/domain";
 import { notFound, redirect } from "next/navigation";
 
+import { AssignTechnicianPanel } from "@/components/field/assign-technician";
 import { isParcelTab, ParcelWorkspace } from "@/components/gis/parcel-workspace";
 import { ProvenancePanel } from "@/components/provenance-panel";
 import { projectBreadcrumb, projectLabel, WorkspaceShell } from "@/components/workspace-shell";
@@ -111,6 +114,24 @@ export default async function ParcelWorkspacePage({
       ? await loadParcelMedia(getDb(), ctx, view.parcel.id)
       : null;
 
+  /*
+   * *Asignar técnico*, on the screen where somebody is already looking at the parcel and its map.
+   *
+   * The same action as in Trabajo de campo, the same use-case and the same permission: the owner's
+   * measure begins «abro el predio 1 en la web», and until now the answer to «and now send
+   * somebody» was to leave this page, pick a campaign and repeat the act per sheet.
+   *
+   * Behind `field.assignments.manage`, which is not implied by parcel access — the panel names who
+   * currently holds the parcel, and that is a question only somebody deciding assignments asks.
+   */
+  const assignment =
+    seesField && can(ctx, "field.assignments.manage")
+      ? {
+          plan: await loadParcelAssignmentPlan(getDb(), ctx, [view.parcel.id]),
+          crew: await listEligibleTechnicians(getDb(), ctx, null),
+        }
+      : null;
+
   return (
     <WorkspaceShell
       {...shell}
@@ -133,6 +154,15 @@ export default async function ParcelWorkspacePage({
         media={media}
         visits={visits}
       />
+      {/* No `mapHref`: the map of this very parcel is on this screen, above. */}
+      {assignment !== null ? (
+        <AssignTechnicianPanel
+          plan={assignment.plan}
+          project={project}
+          technicians={assignment.crew}
+          tenant={tenant}
+        />
+      ) : null}
     </WorkspaceShell>
   );
 }

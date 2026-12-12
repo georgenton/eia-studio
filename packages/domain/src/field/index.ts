@@ -13,3 +13,4 @@ export * from "./loose-capture";
 export * from "./socializations";
 export * from "./parcel-progress";
 export * from "./capture-authorization";
+export * from "./parcel-work";

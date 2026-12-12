@@ -176,3 +176,77 @@
   background: var(--color-surface-raised);
   font-weight: 600;
 }
+
+/* «Asignar técnico» and the parcel-first board. Tokens only; no pixel from a screenshot. */
+.identity {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--eia-space-1) var(--eia-space-3);
+  margin: 0 0 var(--eia-space-3);
+  font-size: var(--eia-size-body);
+}
+.identity dt {
+  color: var(--eia-text-muted);
+}
+.identity dd {
+  margin: 0;
+  color: var(--eia-ink);
+}
+.subheading {
+  margin: var(--eia-space-3) 0 var(--eia-space-1);
+  font-size: var(--eia-size-body);
+  font-weight: 600;
+  color: var(--eia-ink);
+}
+.fichaList {
+  margin: 0 0 var(--eia-space-3);
+  padding-left: var(--eia-space-4);
+  font-size: var(--eia-size-body);
+  color: var(--eia-ink);
+}
+
+/* One card per parcel. The code is large because it is what somebody scans for. */
+.card {
+  border-top: 1px solid var(--eia-hairline);
+  padding: var(--eia-space-3) 0;
+}
+.card:first-of-type {
+  border-top: none;
+}
+.cardHeader {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--eia-space-2) var(--eia-space-3);
+  align-items: baseline;
+}
+.cardCode {
+  font-family: var(--eia-font-mono);
+  font-size: var(--eia-size-title-card);
+  color: var(--eia-ink);
+}
+.cardMeta {
+  color: var(--eia-text-muted);
+  font-size: var(--eia-size-body);
+}
+.fichaRow {
+  display: grid;
+  grid-template-columns: 1fr max-content;
+  gap: var(--eia-space-3);
+  align-items: center;
+  padding: var(--eia-space-2) 0 var(--eia-space-2) var(--eia-space-4);
+  font-size: var(--eia-size-body);
+}
+/* State as a glyph *and* a word: a hue alone is not a state anybody can read. */
+.glyph {
+  font-family: var(--eia-font-mono);
+  margin-right: var(--eia-space-1);
+}
+.disclosure {
+  font: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--eia-accent);
+  cursor: pointer;
+  text-align: left;
+}

@@ -3,6 +3,7 @@
 import {
   activateCampaign,
   assignParcel,
+  assignParcelToTechnician,
   createSurveyCampaign,
   createSocializationEvent,
   generateInvitations,
@@ -311,6 +312,119 @@ export async function reassignInvitationAction(raw: unknown): Promise<FieldWorkR
     return { ok: true, message: t("field.socializations.saved") };
   } catch (error) {
     return toResult(error, t) ?? throwIt(error);
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * «Asignar técnico»: one parcel, one person, every sheet the project asks
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * The outcome of one combined assignment, already in the reader's language.
+ *
+ * Richer than `FieldWorkResult` because three of the four outcomes are *decisions*, not failures:
+ * a parcel somebody else already holds, a sheet nobody has published, a project with no
+ * questionnaire at all. Each comes back as a title and a list of sentences, resolved from the
+ * catalogue here on the server (ADR-025: a code never reaches a screen), so the component renders
+ * strings and decides nothing.
+ */
+export type AssignTechnicianResult =
+  | { ok: true; message: string; notes: ReadonlyArray<string> }
+  | { ok: false; title: string; reasons: ReadonlyArray<string> };
+
+const NOT_READY_MESSAGES = {
+  NO_PUBLISHED_VERSION: "field.assignments.notReadyNoPublishedVersion",
+  AMBIGUOUS_PUBLISHED_VERSION: "field.assignments.notReadyAmbiguousVersion",
+  NO_CAMPAIGN: "field.assignments.notReadyNoCampaign",
+  CAMPAIGN_VERSION_NOT_PUBLISHED: "field.assignments.notReadyCampaignVersionNotPublished",
+  AMBIGUOUS_CAMPAIGN: "field.assignments.notReadyAmbiguousCampaign",
+} as const;
+
+export async function assignTechnicianAction(raw: unknown): Promise<AssignTechnicianResult> {
+  const input = scope
+    .extend({
+      parcelIds: z.array(z.uuid()).min(1).max(400),
+      assigneeMembershipId: z.uuid(),
+    })
+    .strict()
+    .parse(raw);
+  const t = await getTranslator();
+  const access = await resolveSurfaceAccess(input.tenant, input.project, "field");
+  if (access.kind !== "ok") {
+    return { ok: false, title: t("actions.noSurfaceAccess"), reasons: [] };
+  }
+  try {
+    const outcome = await assignParcelToTechnician(getDb(), access.ctx, {
+      parcelIds: input.parcelIds,
+      assigneeMembershipId: input.assigneeMembershipId,
+      note: null,
+    });
+    revalidateField(input.tenant, input.project);
+    revalidatePath(`/t/${input.tenant}/p/${input.project}/parcels`, "layout");
+
+    if (outcome.kind === "no-instruments") {
+      return { ok: false, title: t("field.assignments.noInstruments"), reasons: [] };
+    }
+    if (outcome.kind === "instruments-not-ready") {
+      return {
+        ok: false,
+        title: t("field.assignments.notReadyTitle"),
+        reasons: outcome.blocked.map((b) =>
+          t(NOT_READY_MESSAGES[b.reason], { instrument: b.templateName }),
+        ),
+      };
+    }
+    if (outcome.kind === "parcels-held") {
+      return {
+        ok: false,
+        title: t("field.assignments.heldTitle"),
+        reasons: outcome.held.map((hold) =>
+          t(
+            hold.reason === "WORK_CAPTURED"
+              ? "field.assignments.heldWorkCaptured"
+              : "field.assignments.heldOtherResponsible",
+            {
+              parcel: hold.parcelCode,
+              person: hold.assigneeName ?? t("field.assignments.heldUnknownPerson"),
+            },
+          ),
+        ),
+      };
+    }
+
+    const notes: string[] = [];
+    if (outcome.reused > 0) {
+      notes.push(t("field.assignments.assignedReused", { reused: String(outcome.reused) }));
+    }
+    if (outcome.activatedCampaignIds.length > 0) {
+      notes.push(
+        t("field.assignments.activatedCampaigns", {
+          count: String(outcome.activatedCampaignIds.length),
+        }),
+      );
+    }
+    if (outcome.awaitingActivationCampaignIds.length > 0) {
+      notes.push(
+        t("field.assignments.awaitingActivation", {
+          count: String(outcome.awaitingActivationCampaignIds.length),
+        }),
+      );
+    }
+    return {
+      ok: true,
+      message: t("field.assignments.assignedOk", {
+        parcels: String(input.parcelIds.length),
+        accesses: String(outcome.accesses.length),
+        person: outcome.assigneeName ?? "",
+      }),
+      notes,
+    };
+  } catch (error) {
+    const refusal = toResult(error, t);
+    if (refusal !== null && refusal.ok === false) {
+      return { ok: false, title: refusal.error, reasons: [] };
+    }
+    return throwIt(error);
   }
 }
 
