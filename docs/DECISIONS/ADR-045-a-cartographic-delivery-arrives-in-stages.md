@@ -271,7 +271,8 @@ invocation at `staging` gets past that guard and stops on its descriptor.
   *for* — a workflow, a decision, a resolution — does not exist: it is a sentence addressed to a
   cartographer and that is all it claims to be (TD-162).
 - `FINAL` and `PRELIMINARY_DRAFT` are now queryable and renderable, so a report drawn from a draft
-  delivery can say so. Nothing yet *does* say so (TD-161).
+  delivery can say so. **The map says so since the revision below**; a report and the client portal
+  still do not (TD-161).
 - The note contract is `corridor-intake@3`. Notes written at `@2` are still **read**, as stage
   `AXIS_AND_PARCELS`, so an existing project's genuine repeat delivery is still a no-op rather than
   an `IMPORT_CONTENT_MISMATCH`.
@@ -297,3 +298,38 @@ coordinates invented in the zone the real delivery declares, and overlaps constr
 repository to straddle §6's threshold in the proportions the real package showed. **No client
 cartography is in the repository, in CI, in `fixtures/` or in a commit**, and no test reads the
 private package.
+
+## Revision · 12 December 2026 · the legend carries the condition
+
+A delivery that calls itself a preliminary draft was captioned, on the map of every parcel, as
+**«Catastro oficial · capa catastral oficial importada»**. Seen on staging with the Bramadora – La
+Alegría package: 170 polygons imported as `PRELIMINARY_DRAFT`, activated, and labelled with a
+registry's authority that nobody had claimed. The delivery panel two clicks away said *entrega
+preliminar*; the map is where the polygons are, so the map is the more believed of the two.
+
+`deriveLayerLegend` therefore takes a third argument — the version's `delivery_condition` — and two
+legends join the vocabulary of invariant 13:
+
+| legend | es-EC | what it refuses to claim |
+|---|---|---|
+| `PROVISIONAL_STUDY_PARCELS` | *Predios provisionales del estudio · entrega preliminar · no es catastro oficial* | that a registry issued these boundaries |
+| `PROVISIONAL_ALIGNMENT` | *Eje provisional entregado · eje de una entrega preliminar · no es el eje oficial* | that this axis came from the official GIS package |
+
+Three orderings are deliberate, and each is a claim about *who said what*:
+
+1. **A reconstructed axis stays `RECONSTRUCTED_ALIGNMENT`.** *We drew it* is a different statement,
+   already honest, and it does not become provisional because the package it travelled in was.
+2. **A simulated layer stays `SYNTHETIC_PARCELS`, and a field capture stays `FIELD_CAPTURED`.**
+   *Provisional* would read as though somebody had surveyed the ground.
+3. **Provisional outranks anonymised.** Both are true of a consultancy's own stripped working
+   survey delivered as a draft, and each legend carries one warning; *provisional* carries both —
+   preliminary delivery **and** not an official cadastre — so it is the one that loses nothing by
+   winning.
+
+A `delivery_condition` of `null` — an older import, or the generator — infers nothing and keeps the
+legend it had. No existing row changes meaning, which the unit tests assert directly.
+
+This is the narrow half of TD-161: the map legend is **mandatory on every map, including
+thumbnails** (invariant 13), so there was no surface on which to postpone the decision. What a
+report or a client publication does with a preliminary delivery is still undecided, and still
+TD-161.

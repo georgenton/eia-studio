@@ -192,7 +192,7 @@ async function loadVersions(
       analysisSrid: row.analysis_srid,
       producedAt: new Date(row.produced_at).toISOString(),
       provenanceId: row.provenance_id,
-      legend: deriveLayerLegend(row.kind, facets),
+      legend: deriveLayerLegend(row.kind, facets, row.delivery_condition),
       provenance: facets,
     };
   });

@@ -188,6 +188,9 @@ async function loadLayers(
       generatorVersion: gisSchema.spatialDatasetVersion.generatorVersion,
       featureCount: gisSchema.spatialDatasetVersion.featureCount,
       provenanceId: gisSchema.spatialDatasetVersion.provenanceId,
+      // What the delivery said about itself: the legend is captioned with it, so a preliminary
+      // draft is never captioned as a registry's cadastre (ADR-045).
+      deliveryCondition: gisSchema.spatialDatasetVersion.deliveryCondition,
     })
     .from(gisSchema.spatialDatasetVersion)
     .innerJoin(
@@ -219,7 +222,7 @@ async function loadLayers(
     if (!record) throw new Error("provenance record missing for an active dataset version");
     const facets = facetsOf(record);
     return {
-      legend: deriveLayerLegend(row.kind, facets),
+      legend: deriveLayerLegend(row.kind, facets, row.deliveryCondition),
       datasetKind: row.kind,
       versionLabel: row.versionLabel,
       origin: row.origin,
