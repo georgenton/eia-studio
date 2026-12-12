@@ -135,7 +135,13 @@ export function formatNumber(value: number, locale: string): string {
  * issues
  * ------------------------------------------------------------------------------------------ */
 
-export interface ResolvedIssue extends AnswerIssue {
+export interface ResolvedIssue extends Omit<AnswerIssue, "code"> {
+  /**
+   * The rule that objected, or `server_refusal` when the objection came back from a save instead
+   * of from this form's own review (matrix defect D16). The distinction matters for nothing but
+   * honesty: the sentence shown is the one whoever objected wrote.
+   */
+  readonly code: AnswerIssue["code"] | "server_refusal";
   /** The question's own words, so the list reads as the sheet does. */
   readonly prompt: string;
   readonly section: string | null;
@@ -153,7 +159,16 @@ export function resolveIssues(
   answers: AnswerState,
   raw: RawState,
   t: Translator,
-  options: { readonly territory?: TerritoryIndex | null; readonly requireComplete?: boolean } = {},
+  options: {
+    readonly territory?: TerritoryIndex | null;
+    readonly requireComplete?: boolean;
+    /**
+     * The project's civil date, sent down by the page. Omitted, the domain falls back to UTC's,
+     * which is what made the review on screen disagree with the server for the last five hours of
+     * every field day (matrix defect D1).
+     */
+    readonly today?: string;
+  } = {},
 ): ReadonlyArray<ResolvedIssue> {
   const reviewable = questions.map(toReviewable);
   const byCode = new Map(questions.map((question) => [question.code, question]));
@@ -161,6 +176,7 @@ export function resolveIssues(
     ...reviewSubmission(reviewable, toAnswerMap(answers), {
       territory: options.territory?.lookup ?? null,
       requireComplete: options.requireComplete ?? true,
+      ...(options.today === undefined ? {} : { today: options.today }),
     }),
   ];
 

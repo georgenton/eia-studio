@@ -239,6 +239,13 @@ export const messages = {
     submitting: "Enviando…",
     submitForm: "Enviar ficha",
     questionCount: "{count} preguntas",
+    draftSaved: "Borrador guardado.",
+    draftSavedWithRejected:
+      "Borrador guardado, pero {count} respuesta(s) no se guardaron porque no se pueden leer como la pregunta pide: {codes}. Lo tecleado sigue en pantalla: corrígelo y vuelve a guardar.",
+    sheetSent: "Ficha enviada.",
+    sheetAlreadySent: "Esta ficha ya estaba enviada.",
+    answerNotValid:
+      "La respuesta a «{code}» no tiene el formato que la pregunta pide. Corrígela y vuelve a intentarlo.",
     /* ---- Qué falta, pregunta por pregunta (Bloque 4 del encargo de campo) ---- */
     issue: {
       required: "Falta responder esta pregunta.",
@@ -260,6 +267,8 @@ export const messages = {
       identifier_not_digits:
         "Escribe sólo dígitos, sin puntos ni guiones. Los ceros iniciales se conservan.",
       phone_not_digits: "Escribe el teléfono con dígitos; se admiten espacios, + y guiones.",
+      chainage_not_abscissa:
+        "Escribe la abscisa con su notación, por ejemplo 2+840. No la conviertas en un número suelto.",
       catalog_unknown_code: "Esa opción no está en el catálogo oficial.",
       catalog_parent_missing: "Elige primero {parent}.",
       catalog_parent_mismatch: "Esta opción no pertenece a {parent}. Vuelve a elegirla.",
@@ -1671,6 +1680,7 @@ export const messages = {
     campaignNotActivatableSameInstrument:
       "Este proyecto ya tiene una campaña vigente con esta misma ficha. Ciérrala antes de activar otra, para que la campaña que se ejecutó conserve su propio registro. Las campañas de las demás fichas no se ven afectadas.",
     noAssignmentAccess: "No tienes acceso a esta asignación.",
+    noVisitAccess: "No tienes acceso a esta visita.",
     checkPayload: "Revisa los datos enviados.",
     checkForm: "Revisa los datos del formulario.",
     checkQuestion: "Revisa la pregunta enviada.",
@@ -2800,6 +2810,8 @@ export const messages = {
     continueSurvey: "Continuar ficha",
     saveDraft: "Guardar borrador",
     draftSaved: "Borrador guardado en el dispositivo.",
+    draftSaveFailed:
+      "No se pudo guardar el borrador en este teléfono. Lo tecleado sigue en pantalla: no cierres la ficha y vuelve a intentarlo.",
     submitOnDevice: "Enviar en el dispositivo",
     submittedOnDevice:
       "Enviada en el dispositivo. Queda pendiente de sincronización hasta que haya señal.",

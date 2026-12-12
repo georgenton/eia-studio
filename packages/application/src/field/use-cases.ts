@@ -1,12 +1,14 @@
 import { appSchema, fieldSchema, type Database, type DbTx } from "@eia/db";
 import {
   answerInputSchema,
+  AnswerTypeMismatch,
   assertAssignmentTransition,
   assertCampaignActivatable,
   assertCampaignClosable,
   assertInstanceEditable,
   assertLooseCaptureRegimeAllowed,
   assertSubmissionComplete,
+  civilDate,
   deriveFolio,
   looseCaptureContextSchema,
   looseCaptureRegimes,
@@ -659,6 +661,14 @@ export const saveDraftInputSchema = z
     assignmentId: z.string().uuid(),
     visitId: z.string().uuid().nullable(),
     answers: answerMapSchema,
+    /**
+     * What the technician literally typed, per question (matrix defect D2).
+     *
+     * The same shape, the same bounds and the same rule as the loose draft's: stored verbatim and
+     * **never promoted to an answer**. Optional, because a caller that sends none is saying
+     * nothing about the raw text rather than clearing it.
+     */
+    editTexts: z.record(z.string().min(1).max(60), z.string().max(200)).optional(),
   })
   .strict();
 export type SaveDraftInput = z.infer<typeof saveDraftInputSchema>;
@@ -670,6 +680,14 @@ export interface InstanceResult {
   readonly surveyVersionId: string;
   /** True when the call found the work already done rather than doing it. */
   readonly alreadySubmitted: boolean;
+  /**
+   * Questions whose answer did **not** fit the question and was therefore not stored, on a draft
+   * save (matrix defect D3). Empty on a submission, which refuses rather than selects.
+   *
+   * The caller is expected to say so. A draft that reported success while dropping an answer would
+   * be the worst version of this defect: the technician would learn on the next reopen.
+   */
+  readonly rejectedQuestionCodes?: ReadonlyArray<string>;
 }
 
 /**
@@ -694,9 +712,16 @@ export interface InstanceResult {
  */
 const TERRITORY_INDEX = buildTerritoryIndex(EC_TERRITORY);
 
-/** Ecuador's civil date, which is UTC-5 all year: the country keeps no daylight saving. */
+/**
+ * Minutes to add to UTC to read Ecuador's civil date. The country keeps no daylight saving, so one
+ * number holds all year. It lives here, in the layer that knows which country the deployment
+ * operates in, and not in `@eia/domain`, which does the arithmetic and knows no country.
+ */
+export const PROJECT_UTC_OFFSET_MINUTES = -300;
+
+/** Ecuador's civil date: the calendar the sheet is dated on, not the host's. */
 export function projectToday(now: Date = new Date()): string {
-  return new Date(now.getTime() - 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return civilDate(now, PROJECT_UTC_OFFSET_MINUTES);
 }
 
 function serverReviewOptions(): { today: string; territory: typeof TERRITORY_INDEX.lookup } {
@@ -763,9 +788,23 @@ async function writeAnswers(
     definitions: ReadonlyArray<ReviewableQuestion>;
     optionIdByCode: Map<string, string>;
     questionIdByCode: Map<string, string>;
+    /**
+     * What to do with an answer that does not fit its question.
+     *
+     * `"throw"` for a submission: a submitted response is a statement, and a statement with a
+     * decimal in a whole-number question is not one this product will make.
+     *
+     * `"collect"` for a draft, and that is matrix defect D3. One unreadable number used to abort
+     * the whole save — a technician who typed `1,23.5` in question 40 lost the other thirty-nine
+     * answers of that visit and was told, in English, what `INTEGER expects`. A draft is
+     * unfinished work by definition; the rest of it is saved, the offending questions come back
+     * by code, and the surface says plainly which ones were **not** stored.
+     */
+    invalid: "throw" | "collect";
   },
-): Promise<void> {
+): Promise<ReadonlyArray<string>> {
   const byCode = new Map(input.definitions.map((definition) => [definition.code, definition]));
+  const rejected: string[] = [];
 
   // A draft save is the whole form, so the previous set is replaced rather than merged: merging
   // would make a cleared answer indistinguishable from an untouched one.
@@ -777,7 +816,13 @@ async function writeAnswers(
   for (const [code, answer] of input.answers) {
     const question = byCode.get(code);
     if (!question) continue;
-    validateAnswer(question, answer);
+    try {
+      validateAnswer(question, answer);
+    } catch (error) {
+      if (input.invalid === "throw" || !(error instanceof AnswerTypeMismatch)) throw error;
+      rejected.push(code);
+      continue;
+    }
     if (answer.kind === "blank") continue;
     if (answer.kind === "text" && answer.value.trim().length === 0) continue;
     if (answer.kind === "options" && answer.optionCodes.length === 0) continue;
@@ -816,6 +861,7 @@ async function writeAnswers(
       }
     }
   }
+  return rejected;
 }
 
 /**
@@ -844,13 +890,15 @@ export async function saveSurveyDraft(
       ctx,
       assignment.surveyVersionId,
     );
-    await writeAnswers(tx, ctx, {
+    const rejectedAnswers = await writeAnswers(tx, ctx, {
       instanceId: instance.id,
       answers: new Map(Object.entries(input.answers)),
       definitions,
       optionIdByCode,
       questionIdByCode,
+      invalid: "collect",
     });
+    await saveInstanceEditTexts(tx, ctx, instance.id, input.editTexts);
 
     return {
       instanceId: instance.id,
@@ -858,6 +906,7 @@ export async function saveSurveyDraft(
       status: "IN_PROGRESS" as const,
       surveyVersionId: assignment.surveyVersionId,
       alreadySubmitted: false,
+      rejectedQuestionCodes: rejectedAnswers,
     };
   });
 }
@@ -988,11 +1037,14 @@ export async function submitSurveyInstance(
       definitions,
       optionIdByCode,
       questionIdByCode,
+      invalid: "throw",
     });
 
     await tx
       .update(fieldSchema.surveyInstance)
-      .set({ status: "SUBMITTED", submittedAt: new Date() })
+      // The draft's raw text goes with the draft: a submitted response has no half-typed number
+      // left to preserve, and every answer in it parsed or the submission would have been refused.
+      .set({ status: "SUBMITTED", submittedAt: new Date(), draftEditTexts: null })
       .where(
         and(
           eq(fieldSchema.surveyInstance.tenantId, ctx.tenantId),
@@ -1288,6 +1340,28 @@ const looseAnswersInputSchema = z
  * Whole-value rather than merged per key: the device sends the state of the form it is looking at,
  * and merging would resurrect a value the person deleted.
  */
+/**
+ * Store what the technician typed, verbatim, for an open response against an assignment.
+ *
+ * Whole-value rather than merged per key, for the reason `saveLooseEditTexts` gives: the client
+ * sends the state of the form it is looking at, and merging would resurrect a value somebody
+ * deleted. A submission clears it, because a submitted response has no draft left to keep.
+ */
+async function saveInstanceEditTexts(
+  tx: DbTx,
+  ctx: RequestContext,
+  instanceId: string,
+  editTexts: Record<string, string> | undefined | null,
+): Promise<void> {
+  if (editTexts === undefined) return;
+  const value = editTexts === null ? null : JSON.stringify(editTexts);
+  await tx.execute(sql`
+    update app.survey_instance
+       set draft_edit_texts = ${value}::jsonb
+     where tenant_id = ${ctx.tenantId} and id = ${instanceId}
+  `);
+}
+
 async function saveLooseEditTexts(
   tx: DbTx,
   ctx: RequestContext,
@@ -1329,7 +1403,14 @@ export async function saveLooseSurveyDraft(
   ctx: RequestContext,
   raw: unknown,
   channel: CaptureChannel,
-): Promise<{ instanceId: string; captureId: string; folio: string; status: InstanceStatus }> {
+): Promise<{
+  instanceId: string;
+  captureId: string;
+  folio: string;
+  status: InstanceStatus;
+  /** Questions whose answer did not fit and was not stored. See `InstanceResult` (D3). */
+  rejectedQuestionCodes: ReadonlyArray<string>;
+}> {
   requireCapability(ctx, "field.surveys");
   requirePermission(ctx, "field.capture");
   if (ctx.projectId === null) throw new Error("saveLooseSurveyDraft requires a project context");
@@ -1348,12 +1429,13 @@ export async function saveLooseSurveyDraft(
       ctx,
       capture.surveyVersionId,
     );
-    await writeAnswers(tx, ctx, {
+    const rejectedLooseAnswers = await writeAnswers(tx, ctx, {
       instanceId: instance.id,
       answers: new Map(Object.entries(input.answers)),
       definitions,
       optionIdByCode,
       questionIdByCode,
+      invalid: "collect",
     });
 
     return {
@@ -1361,6 +1443,7 @@ export async function saveLooseSurveyDraft(
       captureId: capture.id,
       folio: capture.folio,
       status: "IN_PROGRESS" as const,
+      rejectedQuestionCodes: rejectedLooseAnswers,
     };
   });
 }
@@ -1440,11 +1523,14 @@ export async function submitLooseSurvey(
       definitions,
       optionIdByCode,
       questionIdByCode,
+      invalid: "throw",
     });
 
     await tx
       .update(fieldSchema.surveyInstance)
-      .set({ status: "SUBMITTED", submittedAt: new Date() })
+      // The draft's raw text goes with the draft: a submitted response has no half-typed number
+      // left to preserve, and every answer in it parsed or the submission would have been refused.
+      .set({ status: "SUBMITTED", submittedAt: new Date(), draftEditTexts: null })
       .where(
         and(
           eq(fieldSchema.surveyInstance.tenantId, ctx.tenantId),

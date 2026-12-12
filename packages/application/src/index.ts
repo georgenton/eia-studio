@@ -164,6 +164,8 @@ export {
   closeCampaign,
   completeVisit,
   createLooseCapture,
+  /* The project's civil date: the page sends it to the form so the two cannot disagree (D1). */
+  projectToday,
   saveLooseSurveyDraft,
   saveSurveyDraft,
   submitLooseSurvey,

@@ -450,6 +450,14 @@ export interface AssignmentDetail {
   readonly questions: ReadonlyArray<SurveyQuestionView>;
   /** Existing draft answers, keyed by question code. Empty until the technician saves. */
   readonly answers: Readonly<Record<string, AnswerView>>;
+  /**
+   * What the technician literally typed, keyed by question code, while this is a draft.
+   *
+   * Only text that could **not** be read as the question asks ever reaches here — `"1,23.5"`,
+   * `"-"`, `"15,"` — and it is never an answer: the question stays unanswered and the characters
+   * stay on the screen so somebody can fix them rather than retype them (matrix defect D2).
+   */
+  readonly editTexts: Readonly<Record<string, string>>;
   readonly visit: {
     readonly id: string;
     readonly status: VisitStatus;
@@ -520,7 +528,8 @@ export async function loadAssignmentDetail(
              ST_X(fv.location) as longitude,
              fv.location_accuracy_m,
              si.id as instance_id,
-             si.status as instance_status
+             si.status as instance_status,
+             si.draft_edit_texts
       from app.field_assignment fa
       join app.survey_campaign c on c.tenant_id = fa.tenant_id and c.id = fa.campaign_id
       join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
@@ -567,6 +576,7 @@ export async function loadAssignmentDetail(
           location_accuracy_m: string | null;
           instance_id: string | null;
           instance_status: InstanceStatus | null;
+          draft_edit_texts: Record<string, string> | null;
         }
       | undefined;
     if (!row) throw new NotFound("field assignment");
@@ -601,6 +611,7 @@ export async function loadAssignmentDetail(
       },
       questions,
       answers,
+      editTexts: row.draft_edit_texts ?? {},
       visit:
         row.open_visit_id && row.visit_status && row.started_at
           ? {

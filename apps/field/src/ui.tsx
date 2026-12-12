@@ -39,6 +39,20 @@ export function Label({ children }: { children: ReactNode }) {
   return <Text style={styles.label}>{children}</Text>;
 }
 
+/**
+ * A short line beside a control: a unit, a note, a sentence explaining what is wrong.
+ *
+ * `Label` is a **section heading**: 12 pt, letter-spaced and `textTransform: "uppercase"`. It was
+ * being used for prose, so a unit printed as `M²` and a whole sentence came out as
+ * *«ESCRIBE UN NÚMERO ENTERO, SIN DECIMALES.»* — twelve points of shouted, letter-spaced text to
+ * read in the sun, with the capitals that make Spanish accents disappear (matrix defect D9).
+ */
+export function Caption({ children, tone }: { children: ReactNode; tone?: "crit" }) {
+  return (
+    <Text style={[styles.caption, tone === "crit" ? styles.captionCrit : null]}>{children}</Text>
+  );
+}
+
 export function Button({
   label,
   onPress,
@@ -130,6 +144,8 @@ const styles = StyleSheet.create({
   heading: { fontSize: theme.font.heading, fontWeight: "600", color: theme.ink },
   body: { fontSize: theme.font.body, color: theme.inkSoft, lineHeight: 23 },
   mutedText: { color: theme.muted },
+  caption: { fontSize: theme.font.body, color: theme.inkSoft, lineHeight: 21 },
+  captionCrit: { color: theme.crit },
   label: {
     fontSize: theme.font.label,
     letterSpacing: 1,

@@ -1,3 +1,5 @@
+import { civilDate } from "@eia/domain/mobile";
+
 /**
  * What day it is **where the work is happening**.
  *
@@ -40,6 +42,6 @@ export function fieldToday(now: Date = new Date()): string {
   } catch {
     // No ICU data for the zone. The constant below is exact for mainland Ecuador.
   }
-  const shifted = new Date(now.getTime() + FIELD_UTC_OFFSET_MINUTES * 60_000);
-  return shifted.toISOString().slice(0, 10);
+  // The arithmetic itself is the domain's and is tested there, with the hours that produced D1.
+  return civilDate(now, FIELD_UTC_OFFSET_MINUTES);
 }

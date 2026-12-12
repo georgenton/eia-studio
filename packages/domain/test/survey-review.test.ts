@@ -4,6 +4,7 @@ import {
   assertAuthoredVersionPublishable,
   assertSubmissionComplete,
   DEFAULT_CONSTRAINTS,
+  DEFAULT_MAX_LENGTH,
   incompatibleTerritorialAnswers,
   isApplicable,
   reviewSubmission,
@@ -643,5 +644,116 @@ describe("at least one of the sheet's own findings", () => {
   it("is silent while a draft is being saved", () => {
     const issues = reviewSubmission(sheet, answers({}), { requireComplete: false });
     expect(issues).toEqual([]);
+  });
+});
+
+/**
+ * The defects of form and validation the 174-question matrix recorded, each as the sentence the
+ * product now puts beside a question.
+ */
+describe("an abscissa keeps its notation", () => {
+  const chainage = question({
+    code: "a_parcel_chainage_initial",
+    type: "SHORT_TEXT",
+    constraints: constraints({ format: "chainage" }),
+  });
+
+  it.each(["2+840", "0+000", "12+345", "2 + 840", "2+840,50", "12+345.5"])(
+    "accepts %s",
+    (value) => {
+      expect(
+        reviewSubmission([chainage], answers({ a_parcel_chainage_initial: text(value) })),
+      ).toEqual([]);
+    },
+  );
+
+  it.each(["2840", "2+84", "km 2+840", "dos más ochocientos", "2+", "+840"])(
+    "refuses %s, because the sheet asks for the notation and not a bare number",
+    (value) => {
+      expect(
+        reviewSubmission([chainage], answers({ a_parcel_chainage_initial: text(value) })),
+      ).toEqual([{ questionCode: "a_parcel_chainage_initial", code: "chainage_not_abscissa" }]);
+    },
+  );
+
+  it("says nothing about a question that declares no format", () => {
+    const plain = question({ code: "sector", type: "SHORT_TEXT" });
+    expect(reviewSubmission([plain], answers({ sector: text("2840") }))).toEqual([]);
+  });
+});
+
+describe("a question that stopped applying is not measured", () => {
+  const trigger = question({
+    code: "has_building",
+    type: "SINGLE_CHOICE",
+    options: [
+      { code: "YES", label: "Sí", ordinal: 0 },
+      { code: "NO", label: "No", ordinal: 1 },
+    ],
+  });
+  const area = question({
+    code: "building_area",
+    type: "DECIMAL",
+    ordinal: 1,
+    required: true,
+    constraints: constraints({ minNumber: 10 }),
+    appliesWhen: { whenQuestionCode: "has_building", anyOfOptionCodes: ["YES"] },
+  });
+
+  it("leaves an answer below the minimum alone once the question no longer applies", () => {
+    expect(
+      reviewSubmission(
+        [trigger, area],
+        answers({ has_building: option("NO"), building_area: { kind: "number", value: 2 } }),
+        { requireComplete: true },
+      ),
+    ).toEqual([]);
+  });
+
+  it("still measures it while it does apply", () => {
+    expect(
+      reviewSubmission(
+        [trigger, area],
+        answers({ has_building: option("YES"), building_area: { kind: "number", value: 2 } }),
+        { requireComplete: true },
+      ),
+    ).toEqual([{ questionCode: "building_area", code: "below_min", params: { min: 10 } }]);
+  });
+});
+
+describe("the ceiling a control must carry", () => {
+  it("is the one the review applies when a question declares none", () => {
+    const long = question({ code: "notes", type: "LONG_TEXT" });
+    const short = question({ code: "name", type: "SHORT_TEXT" });
+    expect(
+      reviewSubmission([long], answers({ notes: text("x".repeat(DEFAULT_MAX_LENGTH.LONG_TEXT)) })),
+    ).toEqual([]);
+    expect(
+      reviewSubmission(
+        [long],
+        answers({ notes: text("x".repeat(DEFAULT_MAX_LENGTH.LONG_TEXT + 1)) }),
+      ),
+    ).toEqual([
+      {
+        questionCode: "notes",
+        code: "too_long",
+        params: { max: DEFAULT_MAX_LENGTH.LONG_TEXT, length: DEFAULT_MAX_LENGTH.LONG_TEXT + 1 },
+      },
+    ]);
+    expect(
+      reviewSubmission(
+        [short],
+        answers({ name: text("x".repeat(DEFAULT_MAX_LENGTH.SHORT_TEXT + 1)) }),
+      ),
+    ).toEqual([
+      {
+        questionCode: "name",
+        code: "too_long",
+        params: {
+          max: DEFAULT_MAX_LENGTH.SHORT_TEXT,
+          length: DEFAULT_MAX_LENGTH.SHORT_TEXT + 1,
+        },
+      },
+    ]);
   });
 });

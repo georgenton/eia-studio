@@ -3,6 +3,7 @@ import {
   loadAssignmentDetail,
   loadCorrectionLineage,
   loadWorkspaceHeader,
+  projectToday,
   type CorrectionLineage,
 } from "@eia/application";
 import { ASSIGNMENT_STATUS_PRESENTATION, can, formatChainage } from "@eia/domain";
@@ -146,6 +147,12 @@ export default async function AssignmentPage({
               ? EC_TERRITORY
               : null
           }
+          /*
+           * The day the sheet is dated on, decided here rather than by the reader's clock: the
+           * server refuses a visit dated tomorrow, and a browser reading UTC offered exactly that
+           * every evening after 19:00 in Ecuador (matrix defect D1).
+           */
+          today={projectToday()}
         />
 
         {detail.assignment.instanceStatus === "SUBMITTED" ? (
