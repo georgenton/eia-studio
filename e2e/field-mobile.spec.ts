@@ -51,8 +51,18 @@ test.describe("FieldFlow · the technician's device", () => {
 
   test("an assignment with its questionnaire passes the accessibility scan", async ({ page }) => {
     await page.goto(FIELD);
-    // The sheet row is the target now: the card is the predio and holds its three forms.
-    await page.getByTestId("my-work-ficha").first().click();
+    /*
+     * The sheet row is the target: the card is the predio and holds its forms. It has to be a row
+     * with work still on it. The first row of the first card is a *submitted* one, so taking the
+     * first row opened the read-only sheet — this scan covered the same page as the next test, and
+     * the questionnaire a technician actually fills in went unscanned.
+     */
+    const pending = page
+      .getByTestId("my-work-ficha")
+      .filter({ hasText: /Iniciar visita/ })
+      .first();
+    await expect(pending).toBeVisible();
+    await pending.click();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await scan(page);
   });
@@ -98,8 +108,16 @@ test.describe("FieldFlow · the technician's device", () => {
     await expect(page.getByRole("heading", { name: "Mi trabajo", level: 1 })).toBeVisible();
     await page.screenshot({ path: `${OUT}/01-my-work-mobile.png`, fullPage: true });
 
-    // The sheet row is the target now: the card is the predio and holds its three forms.
-    await page.getByTestId("my-work-ficha").first().click();
+    /*
+     * The same row, for the same reason: taking the first row made this capture a second picture of
+     * 03 under a name that said otherwise.
+     */
+    const pending = page
+      .getByTestId("my-work-ficha")
+      .filter({ hasText: /Iniciar visita/ })
+      .first();
+    await expect(pending).toBeVisible();
+    await pending.click();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await page.screenshot({ path: `${OUT}/02-assignment-mobile.png`, fullPage: true });
 
