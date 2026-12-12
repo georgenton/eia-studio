@@ -312,3 +312,326 @@ export function resolveFichaState(facts: {
   if (facts.instanceStatus === "IN_PROGRESS") return "DRAFT";
   return "NOT_STARTED";
 }
+
+/* ---------------------------------------------------------------------------------------------
+ * Which regime the work this operation creates belongs to
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * The two regimes a field operation can be, and the one thing that must never decide between them.
+ *
+ * `HISTORICAL_OBSERVED` is not here: a campaign is an operation somebody is running now, not a
+ * figure read out of a finished study.
+ */
+export const CAPTURE_REGIMES = ["DEMO_SIMULATION", "LIVE_OPERATIONAL"] as const;
+export type CaptureRegime = (typeof CAPTURE_REGIMES)[number];
+
+export function isCaptureRegime(value: unknown): value is CaptureRegime {
+  return value === "DEMO_SIMULATION" || value === "LIVE_OPERATIONAL";
+}
+
+export type CaptureRegimeResolution =
+  /** `declared` — somebody said so now; `project` — the project's own campaigns already say so. */
+  | {
+      readonly kind: "regime";
+      readonly regime: CaptureRegime;
+      readonly source: "declared" | "project";
+    }
+  /** Nothing to read and nobody declared. The caller must write nothing. */
+  | { readonly kind: "undeclared" }
+  /** The declaration contradicts what this project's existing campaigns say. */
+  | { readonly kind: "disagrees"; readonly projectRegime: CaptureRegime };
+
+/**
+ * The regime a campaign about to be opened should carry — read, never guessed.
+ *
+ * ## The defect this replaces
+ *
+ * A campaign opened as a side effect of the first assignment was written `LIVE_OPERATIONAL`,
+ * unconditionally, because that is what the explicit campaign opener writes. So the **first click
+ * on an empty rehearsal base produced live operational rows**: every visit, every response and
+ * every photograph that followed read its regime from that campaign and inherited the label. That
+ * is the conversion of a rehearsal into historical fact that invariant 4 exists to forbid, and it
+ * is worse than usual here, because `DEMO_SIMULATION` is also the gate that decides whether a
+ * response may ever be sent to a model (SECURITY.md §10c).
+ *
+ * ## Why «no rows yet, therefore a rehearsal» is not the fix
+ *
+ * It is a guess that is false the first time a real study starts empty — which is every real study
+ * on its first day. The absence of rows says nothing at all about what the rows will be.
+ *
+ * ## What is actually declared, today
+ *
+ * The **campaign's own provenance record** is this product's declaration of regime for a whole
+ * capture chain: `campaignIsDemo` decides a visit's regime, the visit decides the response's, and
+ * the visit decides a photograph's. So there are exactly two honest sources, and this function
+ * admits only those two:
+ *
+ * 1. a **declaration by the person deciding**, at the moment the campaign is opened; or
+ * 2. the regime this project's **existing campaigns already carry**, when they agree — which is
+ *    reading a declaration somebody made earlier, not inferring one from silence.
+ *
+ * Anything else is `undeclared`, and the caller writes nothing. There is no default in either
+ * direction, for the reason IG4-001 gives about the classifier: a wrong `LIVE_OPERATIONAL` turns a
+ * rehearsal into fact, and a wrong `DEMO_SIMULATION` hides real household answers from every
+ * control that looks for live personal data *and* opens the door to a model.
+ */
+export function resolveCaptureRegime(facts: {
+  readonly declared: CaptureRegime | null;
+  /** The regimes the project's campaigns carry, as stored. Unknown values are ignored. */
+  readonly projectRegimes: ReadonlyArray<string>;
+}): CaptureRegimeResolution {
+  const present = new Set(facts.projectRegimes.filter(isCaptureRegime));
+  const settled = present.size === 1 ? [...present][0] : undefined;
+
+  if (facts.declared !== null) {
+    if (settled !== undefined && settled !== facts.declared) {
+      return { kind: "disagrees", projectRegime: settled };
+    }
+    return { kind: "regime", regime: facts.declared, source: "declared" };
+  }
+  if (settled !== undefined) return { kind: "regime", regime: settled, source: "project" };
+  return { kind: "undeclared" };
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * The narrow per-campaign acts, and what they may no longer leave behind
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * Why a single-sheet assignment is refused on a project that asks several sheets.
+ *
+ * `assignParcel` is the older, narrower act: one parcel into one campaign. On a project running one
+ * campaign per delivered sheet (migration 0065) it can leave a parcel **partially assigned** — a
+ * technician opens predio 1 expecting the sheets the study asks and finds one, with nothing on any
+ * screen saying which is missing or why. Since migration 0068 it can also be refused by the
+ * database, as a constraint violation rather than as a sentence.
+ *
+ * The refusal is therefore in the use-case, where hiding a surface never was authorization
+ * (invariant 2). What stays permitted is the case that is genuinely one sheet's worth of work:
+ *
+ * - a project that asks exactly **one** sheet, where no partial set is possible; and
+ * - a parcel whose live sheets already name **this same person**, where the act completes a set
+ *   somebody already decided — a sheet whose campaign was opened after the parcel was assigned.
+ */
+export type NarrowAssignmentRefusal =
+  /** The parcel has nothing live and the project asks more than one sheet. */
+  | "WOULD_LEAVE_PARCEL_PARTIAL"
+  /** A live sheet of this parcel names somebody else. One parcel, one person (migration 0068). */
+  | "ANOTHER_RESPONSIBLE";
+
+export class ParcelAssignmentWouldBePartial extends InvalidInput {
+  constructor(readonly reason: NarrowAssignmentRefusal) {
+    super(
+      reason === "ANOTHER_RESPONSIBLE"
+        ? "this parcel is already somebody else's responsibility; a parcel is one person's work " +
+            "across every sheet the project asks, so change the parcel's responsible person " +
+            "rather than one sheet of it"
+        : "this project asks more than one sheet, so assigning one campaign at a time would " +
+            "leave the parcel partially assigned; assign the parcel, which hands over every " +
+            "sheet in one transaction",
+    );
+    this.name = "ParcelAssignmentWouldBePartial";
+  }
+}
+
+export function assertNarrowAssignmentAllowed(facts: {
+  /** How many sheets the project asks — its own `survey_template` rows, not the product's. */
+  readonly sheetCount: number;
+  /** Every live ordinary assignment of this parcel, whatever campaign it belongs to. */
+  readonly liveAssignments: ReadonlyArray<{ readonly assigneeMembershipId: string }>;
+  readonly assigneeMembershipId: string;
+}): void {
+  const foreign = facts.liveAssignments.some(
+    (a) => a.assigneeMembershipId !== facts.assigneeMembershipId,
+  );
+  if (foreign) throw new ParcelAssignmentWouldBePartial("ANOTHER_RESPONSIBLE");
+  if (facts.liveAssignments.length === 0 && facts.sheetCount > 1) {
+    throw new ParcelAssignmentWouldBePartial("WOULD_LEAVE_PARCEL_PARTIAL");
+  }
+}
+
+/**
+ * Moving **one** sheet of a parcel that has several, which is the hole TD-157 recorded.
+ *
+ * Migration 0068 refuses a commit in which two live ordinary assignments of one parcel name two
+ * different people, so a coordinator who changed the technician of one ficha got a
+ * `unique_violation` from a trigger instead of a sentence — unless they happened to change all
+ * three. The rule is the one the owner asked for; what was missing was an act that performs it.
+ *
+ * So the narrow move is refused **when there is a sibling to contradict**, and the refusal names
+ * the act that moves the whole parcel in one transaction. A parcel with a single live sheet still
+ * moves narrowly, because there is nothing it could leave inconsistent, and a **correction
+ * revisit** is untouched: who performs a correction is part of what was requested (ADR-038), and
+ * the trigger excludes those rows for the same reason.
+ */
+export class ParcelResponsibilityMovesWholeParcel extends InvalidInput {
+  constructor(readonly siblingCount: number) {
+    super(
+      "this parcel has other sheets assigned, and a parcel has one responsible person across all " +
+        "of them; move the parcel's responsible person, which moves every live sheet in one " +
+        "transaction, rather than one sheet of it",
+    );
+    this.name = "ParcelResponsibilityMovesWholeParcel";
+  }
+}
+
+export function assertNarrowReassignmentAllowed(facts: {
+  /** Live ordinary assignments of the same parcel **other than** the one being moved. */
+  readonly siblingCount: number;
+}): void {
+  if (facts.siblingCount > 0) {
+    throw new ParcelResponsibilityMovesWholeParcel(facts.siblingCount);
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * *Mi trabajo*, as a list of parcels
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * One card per parcel on the technician's own list, which is what the phone already draws.
+ *
+ * ## What was wrong
+ *
+ * The web list grouped by **instrument**: a heading per sheet, and under each a row reading
+ * *P-003*. A project running three delivered sheets (migration 0065) therefore showed one parcel
+ * as three unrelated lines, in three parts of a scrolling list, with nothing on any of them saying
+ * which sheet was about to open. The phone was corrected to read parcel-first; the desk was not, so
+ * **the two clients disagreed about what a day's work is** — and the owner's success measure is
+ * written about exactly that agreement.
+ *
+ * ## Grouping is by the server's identifier and by nothing else
+ *
+ * `parcelId`. Not the code, which is text somebody typed and is unique only per project; not the
+ * sector, which is prose; not the position, which is not an identity. Each of those merges two
+ * parcels the day two of them print the same number, and a merged card is a technician filling one
+ * parcel's sheet believing it is another's — worse than three confusing rows.
+ *
+ * ## Why this is pure
+ *
+ * The same reason `apps/field/src/core/parcel-cards.ts` is: «submitting the first sheet must not
+ * close the other two» is then an assertion rather than a hope. The two implementations are
+ * deliberately separate — one reads a device's local rows and the other a server read model — and
+ * what they share is this vocabulary, `FICHA_STATES`, so the words and the glyphs cannot drift.
+ */
+export interface MyWorkSheetFacts {
+  readonly assignmentId: string;
+  readonly parcelId: string;
+  readonly parcelCode: string;
+  readonly sectorLabel: string | null;
+  readonly chainageM: number | null;
+  /** The sheet by the name it carries, so a technician knows which they are opening. */
+  readonly instrumentName: string;
+  readonly instanceStatus: InstanceStatus | null;
+  /** A revisit says what it is before it is opened (ADR-038). Never a previous answer. */
+  readonly correctsAssignmentId: string | null;
+  readonly correctionReason: string | null;
+}
+
+export interface MyWorkSheet {
+  readonly assignmentId: string;
+  readonly instrumentName: string;
+  readonly state: FichaState;
+  readonly isCorrection: boolean;
+  readonly correctionReason: string | null;
+}
+
+export interface MyWorkParcelCard {
+  /** Stable key, derived from the identity and never from a position in a list. */
+  readonly key: string;
+  readonly parcelId: string;
+  readonly parcelCode: string;
+  /** False when the code is blank. There is no «Predio 0» and no stand-in. */
+  readonly hasCode: boolean;
+  readonly sectorLabel: string | null;
+  readonly chainageM: number | null;
+  readonly sheets: ReadonlyArray<MyWorkSheet>;
+  /** The card's own state: the first thing any of its sheets needs. */
+  readonly state: FichaState;
+  /** Sheets still to deliver. A sheet nobody has started counts; a submitted one does not. */
+  readonly pending: number;
+}
+
+/**
+ * The order in which a technician must act, which is what a card's own state reports.
+ *
+ * `SUBMITTED` is last, so a parcel reads *Enviada* only when **every** one of its sheets is — the
+ * whole reason the card exists. `NOT_STARTED` sits above it, because a parcel with one sheet
+ * delivered and two untouched is not a finished parcel. `PENDING_SYNC` is in the vocabulary and
+ * never derived here: it is the device's own state, and the server does not know about work it has
+ * not received.
+ */
+const CARD_STATE_ORDER: ReadonlyArray<FichaState> = [
+  "NEEDS_ATTENTION",
+  "DRAFT",
+  "PENDING_SYNC",
+  "UNASSIGNED",
+  "NOT_STARTED",
+  "SUBMITTED",
+];
+
+export function resolveParcelCardState(sheets: ReadonlyArray<{ state: FichaState }>): FichaState {
+  for (const candidate of CARD_STATE_ORDER) {
+    if (sheets.some((sheet) => sheet.state === candidate)) return candidate;
+  }
+  return "NOT_STARTED";
+}
+
+export function groupMyWorkByParcel(
+  rows: ReadonlyArray<MyWorkSheetFacts>,
+): ReadonlyArray<MyWorkParcelCard> {
+  const order: string[] = [];
+  const groups = new Map<string, MyWorkSheetFacts[]>();
+  for (const row of rows) {
+    const found = groups.get(row.parcelId);
+    if (found) found.push(row);
+    else {
+      groups.set(row.parcelId, [row]);
+      order.push(row.parcelId);
+    }
+  }
+
+  return order.map((parcelId) => {
+    const items = groups.get(parcelId) ?? [];
+    const first = items[0]!;
+    /*
+     * By the sheet's name, then by assignment id. The product declares no order for a project's
+     * instruments, and an order that is the same on every reload is worth more here than the
+     * order rows happened to come back in — which is the decision `parcel-cards.ts` takes on the
+     * phone, so the two lists read the same.
+     */
+    const sheets: MyWorkSheet[] = [...items]
+      .sort((a, b) =>
+        a.instrumentName === b.instrumentName
+          ? a.assignmentId.localeCompare(b.assignmentId)
+          : a.instrumentName.localeCompare(b.instrumentName),
+      )
+      .map((row) => ({
+        assignmentId: row.assignmentId,
+        instrumentName: row.instrumentName,
+        state: resolveFichaState({
+          hasAssignment: true,
+          instanceStatus: row.instanceStatus,
+          // A revisit is work to do, not an alarm: the row says it is a correction and carries the
+          // reason. `NEEDS_ATTENTION` on the desk means somebody has asked for a correction of a
+          // response already filed, which is not what a technician holding the revisit sees.
+          correctionRequested: false,
+        }),
+        isCorrection: row.correctsAssignmentId !== null,
+        correctionReason: row.correctionReason,
+      }));
+
+    return {
+      key: `parcel:${parcelId}`,
+      parcelId,
+      parcelCode: first.parcelCode.trim(),
+      hasCode: first.parcelCode.trim() !== "",
+      sectorLabel: first.sectorLabel,
+      chainageM: first.chainageM,
+      sheets,
+      state: resolveParcelCardState(sheets),
+      pending: sheets.filter((sheet) => sheet.state !== "SUBMITTED").length,
+    };
+  });
+}

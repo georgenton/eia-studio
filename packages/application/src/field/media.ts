@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { appSchema, fieldSchema, storageSchema, type Database } from "@eia/db";
 import {
   assertVisitMediaWithinLimit,
+  FieldMediaDeclaredWithOtherBytes,
   InvalidInput,
   NotFound,
   parseFieldMediaDeclaration,
@@ -64,7 +65,10 @@ export async function declareFieldMedia(
     const visit = await resolveOwnVisit(tx, ctx, projectId, input.visitId, input.assignmentId);
 
     const [existing] = await tx
-      .select({ id: fieldSchema.fieldMedia.id })
+      .select({
+        id: fieldSchema.fieldMedia.id,
+        storedObjectId: fieldSchema.fieldMedia.storedObjectId,
+      })
       .from(fieldSchema.fieldMedia)
       .where(
         and(
@@ -73,6 +77,15 @@ export async function declareFieldMedia(
         ),
       );
     if (existing) {
+      /*
+       * A retry replays; a declaration naming **different bytes** does not. The stored object is
+       * contrasted before anything is answered, because `already_declared` travels as `applied`
+       * and `applied` is what releases the only copy of the photograph on the device
+       * (`FieldMediaDeclaredWithOtherBytes`, `mayDeleteLocalFile`).
+       */
+      if (existing.storedObjectId !== input.storedObjectId) {
+        throw new FieldMediaDeclaredWithOtherBytes(existing.id, existing.storedObjectId);
+      }
       return { mediaId: existing.id, visitId: visit.id, outcome: "already_declared" as const };
     }
 
@@ -522,7 +535,10 @@ export async function declareLooseMedia(
     if (!capture || capture.capturedBy !== ctx.userId) throw new NotFound("no such loose capture");
 
     const [existing] = await tx
-      .select({ id: fieldSchema.fieldMedia.id })
+      .select({
+        id: fieldSchema.fieldMedia.id,
+        storedObjectId: fieldSchema.fieldMedia.storedObjectId,
+      })
       .from(fieldSchema.fieldMedia)
       .where(
         and(
@@ -530,7 +546,14 @@ export async function declareLooseMedia(
           eq(fieldSchema.fieldMedia.localId, input.localId),
         ),
       );
-    if (existing) return { mediaId: existing.id, alreadyDeclared: true };
+    if (existing) {
+      // The same contrast the parcel path makes, for the same reason: the risks are identical and
+      // so is the consequence of answering a success — the device releases its only copy.
+      if (existing.storedObjectId !== input.storedObjectId) {
+        throw new FieldMediaDeclaredWithOtherBytes(existing.id, existing.storedObjectId);
+      }
+      return { mediaId: existing.id, alreadyDeclared: true };
+    }
 
     const [object] = await tx
       .select({

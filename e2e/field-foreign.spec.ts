@@ -19,7 +19,8 @@ test.describe("FieldFlow · a second technician", () => {
     await page.goto(FIELD);
     await expect(page.getByRole("heading", { name: "Mi trabajo", level: 1 })).toBeVisible();
 
-    const cards = page.getByRole("link").filter({ hasText: PARCEL_CODE_PATTERN });
+    // One card per parcel (ADR-046); see field-technician.spec.ts for why this is not links.
+    const cards = page.getByTestId("my-work-parcel");
     const count = await cards.count();
     // The fixture gives this technician every third assignment of a twelve-parcel campaign.
     expect(count).toBeGreaterThan(0);

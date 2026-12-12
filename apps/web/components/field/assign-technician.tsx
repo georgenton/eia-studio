@@ -1,7 +1,7 @@
 "use client";
 
 import type { EligibleTechnician, ParcelAssignmentPlan } from "@eia/application";
-import { formatChainage } from "@eia/domain";
+import { CAPTURE_REGIMES, formatChainage, type CaptureRegime } from "@eia/domain";
 import { Panel, PanelBody, PanelHeader } from "@eia/ui";
 import { useState, useTransition } from "react";
 
@@ -48,6 +48,13 @@ export function AssignTechnicianPanel({
 }) {
   const { t } = useI18n();
   const [chosen, setChosen] = useState("");
+  /*
+   * What this operation is — asked only when this assignment would open the project's first
+   * campaign and nothing in the project declares it (ADR-046). Empty is a real state and is never
+   * preselected: a default here would decide, silently, whether a day's field work becomes
+   * historical fact or stays a rehearsal, and the regime cannot be relabelled afterwards.
+   */
+  const [regime, setRegime] = useState<CaptureRegime | "">("");
   const [result, setResult] = useState<AssignTechnicianResult | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -65,6 +72,7 @@ export function AssignTechnicianPanel({
           project,
           parcelIds,
           assigneeMembershipId: chosen,
+          declaredRegime: regime === "" ? null : regime,
         }),
       );
     });
@@ -157,6 +165,41 @@ export function AssignTechnicianPanel({
             </select>
           </label>
 
+          {/*
+            What this operation is. Drawn only when the server says a campaign has to be opened and
+            the project does not already say what it would be; a project whose campaigns already
+            carry a regime reads it instead of being asked again.
+           */}
+          {plan.regimeDeclarationRequired ? (
+            <label className={styles.field} htmlFor="assign-regime">
+              {t("field.assignments.regimeQuestion")}
+              <select
+                className={styles.select}
+                data-testid="assign-regime"
+                disabled={pending}
+                id="assign-regime"
+                onChange={(event) => setRegime(event.target.value as CaptureRegime | "")}
+                value={regime}
+              >
+                <option value="">{t("field.assignments.regimeChoose")}</option>
+                {CAPTURE_REGIMES.map((value) => (
+                  <option key={value} value={value}>
+                    {t(`vocabulary.regime.${value}` as "vocabulary.regime.DEMO_SIMULATION")}
+                  </option>
+                ))}
+              </select>
+              <span className={styles.help}>{t("field.assignments.regimeHelp")}</span>
+            </label>
+          ) : plan.projectRegime !== null ? (
+            <p className={styles.help} data-testid="assign-regime-known">
+              {t("field.assignments.regimeOfProject", {
+                regime: t(
+                  `vocabulary.regime.${plan.projectRegime}` as "vocabulary.regime.DEMO_SIMULATION",
+                ),
+              })}
+            </p>
+          ) : null}
+
           {/* The sentence the owner asked for, in words, before the button. */}
           <p className={styles.lead} data-testid="assign-will-enable">
             {single !== null
@@ -173,7 +216,12 @@ export function AssignTechnicianPanel({
           <button
             className={styles.primary}
             data-testid="assign-confirm"
-            disabled={pending || chosen === "" || plan.instruments.length === 0}
+            disabled={
+              pending ||
+              chosen === "" ||
+              plan.instruments.length === 0 ||
+              (plan.regimeDeclarationRequired && regime === "")
+            }
             onClick={submit}
             type="button"
           >
