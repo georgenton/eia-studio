@@ -23,6 +23,8 @@ import {
 import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { UNDECLARED_DELIVERY_ORDINAL } from "./instrument-order";
+
 import { recordAudit } from "../audit/record";
 
 /**
@@ -133,7 +135,12 @@ export async function loadSurveyAuthoringInTx(
     })
     .from(fieldSchema.surveyTemplate)
     .where(eq(fieldSchema.surveyTemplate.projectId, projectId))
-    .orderBy(asc(fieldSchema.surveyTemplate.name));
+    /* The delivery's own order, with the undeclared ones after it (migration 0071). */
+    .orderBy(
+      sql`coalesce(${fieldSchema.surveyTemplate.deliveryOrdinal}, ${UNDECLARED_DELIVERY_ORDINAL})`,
+      asc(fieldSchema.surveyTemplate.name),
+      asc(fieldSchema.surveyTemplate.key),
+    );
 
   const versions = await tx.execute<{
     id: string;
@@ -374,6 +381,14 @@ export const createSurveyTemplateInputSchema = z
     name: z.string().trim().min(3).max(200),
     description: z.string().trim().max(600).nullable(),
     transcribedFrom: transcribedFromSchema.nullish(),
+    /*
+     * Where this instrument comes in the delivery that declared it (migration 0071).
+     *
+     * Optional, and absent is not «first»: an instrument written question by question in the
+     * editor declares no position and sorts after the ones that do. Only something that read a
+     * delivery — today the official import, ADR-048 — knows a number to put here.
+     */
+    deliveryOrdinal: z.number().int().min(1).max(999).nullish(),
   })
   .strict();
 export type CreateSurveyTemplateInput = z.infer<typeof createSurveyTemplateInputSchema>;
@@ -418,6 +433,7 @@ export async function createSurveyTemplateInTx(
     key: input.key,
     name: input.name,
     description: input.description,
+    deliveryOrdinal: input.deliveryOrdinal ?? null,
   });
 
   const version = await openDraft(tx, ctx, {

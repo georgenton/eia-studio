@@ -30,6 +30,7 @@ import { withFieldContext } from "./context";
 import { buildSurveyWorks, packQuestions } from "./field-pack";
 import { loadSurveyQuestions } from "./read-models";
 import { pullWorkSurveyChanges } from "./sync";
+import { instrumentDeliveryOrder } from "./instrument-order";
 
 /**
  * Protocol v4: a technician's work is surveys **and** invitations, in any number of projects.
@@ -239,7 +240,11 @@ export async function buildWorkPack(
    * does a technician need to run a questionnaire offline?". Its `no_work` outcomes are not
    * failures here: they mean *this project has no survey work*, which v4 can represent.
    */
-  const { project: surveyProject, works } = await buildSurveyWorks(db, ctx, options);
+  const {
+    project: surveyProject,
+    works,
+    earliestActivated,
+  } = await buildSurveyWorks(db, ctx, options);
   const wantsControls = options.supports?.controls === true;
   const wantsLoose = options.supports?.looseCapture === true;
   /*
@@ -247,7 +252,9 @@ export async function buildWorkPack(
    * reason the contract states: an installed APK parses this object strictly, reads the singular
    * field, and must keep reading the same sheet it read yesterday.
    */
-  const surveyWork: PackSurveyWork | null = works[0] ?? null;
+  /* One instrument for a client that holds one: still the earliest activated, never the first of
+     the delivery — see `buildSurveyWorks`. */
+  const surveyWork: PackSurveyWork | null = earliestActivated;
   const surveyWorks = options.supports?.multiInstrument === true ? works : null;
 
   const invitations = await readInvitations(db, ctx, ctx.projectId);
@@ -342,7 +349,7 @@ async function readLooseSurveys(
        where v.tenant_id = ${ctx.tenantId}
          and v.project_id = ${projectId}
          and v.status = 'PUBLISHED'
-       order by t.name asc, v.id asc
+       order by ${instrumentDeliveryOrder("t")}, v.id asc
        limit 20
     `);
     const versions = (rows.rows ?? []) as unknown as ReadonlyArray<{

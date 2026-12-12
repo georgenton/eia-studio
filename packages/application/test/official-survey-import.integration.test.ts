@@ -706,3 +706,91 @@ describe("7 · previewing is not publishing", () => {
     expect(applied.instruments.every((i) => i.applied)).toBe(true);
   });
 });
+
+/* ---------------------------------------------------------------------------------------------
+ * the order the sheets are filled in
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * The order a project offers its instruments in is the delivery's, and the server decides it.
+ *
+ * Alphabetically the three delivered sheets are *Análisis de precio comercial…*, *Ficha de
+ * levantamiento…*, *Servicios ecosistémicos…* — the second sheet first — and inside one parcel's
+ * card on *Mi trabajo* there was no order at all, because three sheets of one parcel tie on status,
+ * chainage and parcel code alike. `survey_template.delivery_ordinal` (migration 0071) is what the
+ * import declares and what every surface now sorts by.
+ */
+describe("8 · the three are offered in the order they are filled in", () => {
+  let project: { id: string; slug: string };
+
+  beforeAll(async () => {
+    project = await freshProject("official-order");
+    const ctx = await contextFor(coordinator, project);
+    const specification = syntheticOfficialDelivery();
+    const plan = await planOfficialSurveyImport(db.runtime, ctx, {
+      specification,
+      documents: "all",
+    });
+    await applyOfficialSurveyImport(db.runtime, ctx, {
+      specification,
+      documents: "all",
+      approvedFingerprint: plan.approval?.fingerprint ?? "",
+      newVersion: false,
+    });
+  });
+
+  it("stores the sheet's place in the delivery, not its place in the alphabet", async () => {
+    const rows = await db.migrator.execute(sql`
+      select key, delivery_ordinal, name
+        from app.survey_template
+       where project_id = ${project.id}
+       order by coalesce(delivery_ordinal, 32767), name, key
+    `);
+    expect(
+      (rows.rows as unknown as ReadonlyArray<{ key: string; delivery_ordinal: number }>).map(
+        (r) => [r.key, Number(r.delivery_ordinal)],
+      ),
+    ).toEqual([
+      [KEY_AFECTACIONES, 1],
+      [KEY_PRECIO, 2],
+      [KEY_SERVICIOS, 3],
+    ]);
+  });
+
+  it("offers them in that order wherever a person chooses one", async () => {
+    const view = await loadSurveyAuthoring(db.runtime, await contextFor(coordinator, project));
+    expect(view.templates.map((template) => template.key)).toEqual([
+      KEY_AFECTACIONES,
+      KEY_PRECIO,
+      KEY_SERVICIOS,
+    ]);
+  });
+
+  it("leaves an instrument nobody declared a position for after them, by name", async () => {
+    const ctx = await contextFor(coordinator, project);
+    /* Written question by question in the editor (ADR-037): it declares no position. */
+    await createSurveyTemplate(db.runtime, ctx, {
+      key: "aa_primera_alfabeticamente",
+      name: "AAA — un instrumento escrito a mano",
+      description: null,
+    });
+    const view = await loadSurveyAuthoring(db.runtime, ctx);
+    /* First by name, and still last: an undeclared position is not «the first one». */
+    expect(view.templates.map((template) => template.key)).toEqual([
+      KEY_AFECTACIONES,
+      KEY_PRECIO,
+      KEY_SERVICIOS,
+      "aa_primera_alfabeticamente",
+    ]);
+  });
+
+  it("refuses two instruments of one project in the same place", async () => {
+    await expect(
+      db.migrator.execute(sql`
+        update app.survey_template set delivery_ordinal = 1
+         where project_id = ${project.id} and key = ${KEY_SERVICIOS}
+      `),
+      /* The driver wraps the violation; what it refused is the statement above. */
+    ).rejects.toThrow(/Failed query/);
+  });
+});

@@ -7,6 +7,7 @@ import {
   integer,
   jsonb,
   numeric,
+  smallint,
   text,
   timestamp,
   unique,
@@ -158,6 +159,16 @@ export const surveyTemplate = app.table(
     key: text("key").notNull(),
     name: text("name").notNull(),
     description: text("description"),
+    /*
+     * Where this instrument comes in the delivery that declared it, 1-based.
+     *
+     * NULL means nobody has declared one, and NULL sorts **last**, behind the instruments that
+     * have — so a project that predates migration 0071 keeps the alphabetical order it had.
+     * Never derived from the name, the key or the id: the order three delivered sheets are filled
+     * in is a fact about the delivery, and a product that inferred it from a title would be
+     * guessing on behalf of whoever printed them.
+     */
+    deliveryOrdinal: smallint("delivery_ordinal"),
     createdAt: createdAt(),
   },
   (t) => [

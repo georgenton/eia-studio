@@ -26,6 +26,7 @@ import { sql } from "drizzle-orm";
 
 import { facetsOf, loadProvenanceRecords } from "../projects/provenance";
 import { readsAllFieldResponses, withFieldContext } from "./context";
+import { instrumentDeliveryOrder } from "./instrument-order";
 
 /** Shape check only; whether the row exists, and whose it is, stays the database's answer. */
 const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -351,7 +352,8 @@ export async function loadMyWork(
         and c.status = 'ACTIVE'
         and fa.status <> 'CANCELLED'
       order by case fa.status when 'IN_PROGRESS' then 0 when 'PENDING' then 1 else 2 end,
-               p.chainage_m nulls last, p.parcel_code
+               p.chainage_m nulls last, p.parcel_code,
+               ${instrumentDeliveryOrder("st")}
     `);
 
     return (

@@ -22,6 +22,7 @@ import { and, eq, sql } from "drizzle-orm";
 
 import { withFieldContext } from "./context";
 import { loadSurveyQuestions } from "./read-models";
+import { UNDECLARED_DELIVERY_ORDINAL } from "./instrument-order";
 
 /**
  * Everything one technician needs to work with no network, and nothing else.
@@ -73,7 +74,7 @@ export async function buildFieldPack(
   if (ctx.projectId === null) throw new Error("buildFieldPack requires a project context");
   const now = options.now ?? new Date();
 
-  const { project, works, activeCampaigns } = await buildSurveyWorks(db, ctx, options);
+  const { project, earliestActivated, activeCampaigns } = await buildSurveyWorks(db, ctx, options);
   if (activeCampaigns === 0) {
     return {
       kind: "no_work",
@@ -85,10 +86,11 @@ export async function buildFieldPack(
   }
   /*
    * v3 carries **one** instrument, and it is the earliest activated — see `readActiveSurveyWorks`
-   * for why ascending: an installed APK must keep reading the sheet it already read.
+   * for why: an installed APK must keep reading the sheet it already read, so it is deliberately
+   * not the first of the delivery, whatever order migration 0071 gave the list.
    */
-  const first = works[0];
-  if (first === undefined) {
+  const first = earliestActivated;
+  if (first === null) {
     return {
       kind: "no_work",
       reason: "no_assignments",
@@ -137,6 +139,7 @@ export async function buildSurveyWorks(
 ): Promise<{
   readonly project: FieldPack["project"];
   readonly works: ReadonlyArray<PackSurveyWork>;
+  readonly earliestActivated: PackSurveyWork | null;
   readonly activeCampaigns: number;
 }> {
   requireCapability(ctx, "field.surveys");
@@ -146,8 +149,13 @@ export async function buildSurveyWorks(
   const projectId = ctx.projectId;
   return withFieldContext(db, ctx, async (tx) => {
     const project = await readProject(tx, ctx, projectId);
-    const { works, activeCampaigns } = await readActiveSurveyWorks(tx, ctx, projectId, options);
-    return { project, works, activeCampaigns };
+    const { works, earliestActivated, activeCampaigns } = await readActiveSurveyWorks(
+      tx,
+      ctx,
+      projectId,
+      options,
+    );
+    return { project, works, earliestActivated, activeCampaigns };
   });
 }
 
@@ -162,13 +170,19 @@ export async function buildSurveyWorks(
  * unreachable from a phone (TD-143). The rule now holds per questionnaire, and this is the read
  * side of that: every current instrument, each with its own assignments.
  *
- * ## The order matters, and it is the **earliest activated** first
+ * ## Two orders, and the difference is about installed APKs
  *
- * Ascending, not descending. An APK built before this change reads one `surveyWork` and must keep
- * reading the same one: with `desc`, activating a second campaign would silently move an installed
- * device onto a different sheet — a technician mid-parcel would find a different form. Ascending,
- * what an old device sees is what it already saw, and the new instruments simply do not reach it
- * until it is updated.
+ * The **list** comes back in the delivery's order (`survey_template.delivery_ordinal`, migration
+ * 0071): the sequence the sheets are printed and filled in, which is what a device that holds
+ * several of them should show. Before 0071 the only order available was activation, and three
+ * campaigns activated in one act share an `activated_at` to the microsecond — so the real
+ * tiebreak was the campaign's UUID.
+ *
+ * `earliestActivated` is what a client that can hold **one** instrument gets, and it stays the
+ * earliest activated, ascending. An APK built before this change reads one `surveyWork` and must
+ * keep reading the same one: moving it onto a different sheet from a server deploy would find a
+ * technician mid-parcel with a different form in their hand. New instruments simply do not reach
+ * an old device until it is updated.
  *
  * A campaign in which the caller has **no** assignments is left out rather than sent empty: there
  * is nothing to do in it, and an instrument on a phone with no parcel behind it is an invitation
@@ -180,14 +194,17 @@ export async function readActiveSurveyWorks(
   projectId: string,
   options: { readonly supports?: { readonly controls?: boolean | undefined } | undefined },
 ): Promise<{
+  /** Every instrument this technician has work in, **in the delivery's order** (migration 0071). */
   readonly works: ReadonlyArray<PackSurveyWork>;
+  /** The one a single-instrument client gets, which stays the earliest activated. */
+  readonly earliestActivated: PackSurveyWork | null;
   /** How many campaigns are running, whoever they are assigned to: `no_work` needs the reason. */
   readonly activeCampaigns: number;
 }> {
   const campaignRows = await tx.execute(sql`
     select c.id, c.name, c.status, c.capture_channel, c.offline_mode_at_activation,
            v.id as version_id, v.version_label, v.status as version_status,
-           t.name as template_name
+           t.name as template_name, t.delivery_ordinal
       from app.survey_campaign c
       join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
       join app.survey_template t on t.tenant_id = v.tenant_id and t.id = v.template_id
@@ -204,10 +221,12 @@ export async function readActiveSurveyWorks(
     version_label: string;
     version_status: string;
     template_name: string;
+    delivery_ordinal: number | null;
   }>;
 
-  const works: PackSurveyWork[] = [];
-  for (const campaign of campaigns) {
+  /* Built in activation order, then handed back in delivery order — see the two fields below. */
+  const built: Array<{ work: PackSurveyWork; ordinal: number; activation: number }> = [];
+  for (const [activation, campaign] of campaigns.entries()) {
     if (campaign.version_status !== "PUBLISHED") {
       // Not reachable through the product — activation refuses it — but a pack built against a
       // draft questionnaire would collect answers to questions that can still change.
@@ -222,7 +241,7 @@ export async function readActiveSurveyWorks(
     );
     if (assignments.length === 0) continue;
     const questions = await loadSurveyQuestions(tx, ctx, campaign.version_id);
-    works.push({
+    const work: PackSurveyWork = {
       campaign: {
         id: campaign.id,
         name: campaign.name,
@@ -240,9 +259,33 @@ export async function readActiveSurveyWorks(
         },
       },
       assignments: [...assignments],
+    };
+    built.push({
+      work,
+      ordinal: campaign.delivery_ordinal ?? UNDECLARED_DELIVERY_ORDINAL,
+      activation,
     });
   }
-  return { works, activeCampaigns: campaigns.length };
+
+  /*
+   * Two orders, because two questions.
+   *
+   * `works` is the **delivery** order: a device that can hold several instruments shows the sheets
+   * in the sequence they are filled in, and migration 0071 is where that sequence is stored. Until
+   * it existed the only order available was activation, and three campaigns activated in one act
+   * share an `activated_at` to the microsecond — so the tiebreak was the campaign's UUID, which is
+   * to say no order at all.
+   *
+   * `earliestActivated` is the one a client that can hold **one** instrument gets, and it is
+   * deliberately *not* the first of the delivery. An APK already in a technician's hand is reading
+   * a particular sheet; changing which one it receives, from a server deploy, would silently move
+   * somebody's work mid-campaign. A one-instrument client keeps what it had.
+   */
+  const works = [...built]
+    .sort((a, b) => a.ordinal - b.ordinal || a.activation - b.activation)
+    .map((entry) => entry.work);
+  const earliestActivated = [...built].sort((a, b) => a.activation - b.activation)[0]?.work ?? null;
+  return { works, earliestActivated, activeCampaigns: campaigns.length };
 }
 
 /**

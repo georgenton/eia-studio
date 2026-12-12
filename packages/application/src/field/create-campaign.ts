@@ -15,6 +15,7 @@ import { z } from "zod";
 import { recordAudit } from "../audit/record";
 import { withFieldContext } from "./context";
 import { lockProjectForOperationChange } from "./project-operation-lock";
+import { instrumentDeliveryOrder } from "./instrument-order";
 
 /**
  * Opening the operation that field work belongs to.
@@ -292,7 +293,7 @@ export async function listPublishableSurveyVersions(
             join app.survey_template t on t.tenant_id = v.tenant_id and t.id = v.template_id
            where v.tenant_id = ${ctx.tenantId} and v.project_id = ${projectId}
              and v.status = 'PUBLISHED'
-           order by t.name, v.version_label`,
+           order by ${instrumentDeliveryOrder("t")}, v.version_label`,
     );
     return (rows.rows ?? []).map((r) => ({
       id: r.id,

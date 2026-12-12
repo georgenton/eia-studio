@@ -22,6 +22,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { recordAudit } from "../audit/record";
+import { instrumentDeliveryOrder } from "../field/instrument-order";
 
 /**
  * *Preparar proyecto* — the eight stages that make a project operable, read in one transaction.
@@ -276,7 +277,7 @@ export async function loadProjectIntake(
         from app.survey_version v
         join app.survey_template t on t.id = v.template_id
        where v.project_id = ${projectId}
-       order by t.name, v.version_label
+       order by ${instrumentDeliveryOrder("t")}, v.version_label
     `);
 
     const [campaign] = await tx

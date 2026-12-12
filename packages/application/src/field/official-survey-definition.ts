@@ -119,6 +119,20 @@ export function expectationOf(documentId: string): OfficialSurveyExpectation | u
 }
 
 /**
+ * Where a delivered sheet comes in the delivery, 1-based, or `null` for a document this table
+ * does not declare.
+ *
+ * It is the position in `OFFICIAL_SURVEYS` and not the position in whatever subset a run chose to
+ * import: `--document precio` alone is still the **second** sheet. The number is stored on the
+ * template (migration 0071) and is what every surface sorts a project's instruments by, so getting
+ * it from a filtered list would make the order depend on how somebody ran the import.
+ */
+export function deliveryOrdinalOf(documentId: string): number | null {
+  const index = OFFICIAL_SURVEYS.findIndex((survey) => survey.documentId === documentId);
+  return index === -1 ? null : index + 1;
+}
+
+/**
  * What the built definition disagrees with the declared expectation about, if anything.
  *
  * Returned rather than thrown so the plan can print every disagreement at once: an operator who

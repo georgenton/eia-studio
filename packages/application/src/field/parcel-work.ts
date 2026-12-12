@@ -32,6 +32,7 @@ import { z } from "zod";
 import { recordAudit } from "../audit/record";
 import { withFieldContext } from "./context";
 import { lockProjectForOperationChange } from "./project-operation-lock";
+import { instrumentDeliveryOrder } from "./instrument-order";
 
 /**
  * «Abro el predio 1, lo asigno una vez a una sola persona, y esa persona encuentra el predio 1 con
@@ -511,10 +512,10 @@ async function readInstruments(
   callerMayOpenCampaign: boolean,
 ): Promise<{ plans: InstrumentPlan[]; blocked: InstrumentBlocked[] }> {
   const templates = await tx.execute<{ id: string; key: string; name: string }>(sql`
-    select id, key, name
-      from app.survey_template
-     where tenant_id = ${tenantId} and project_id = ${projectId}
-     order by name, key
+    select t.id, t.key, t.name
+      from app.survey_template t
+     where t.tenant_id = ${tenantId} and t.project_id = ${projectId}
+     order by ${instrumentDeliveryOrder("t")}
   `);
   if ((templates.rows ?? []).length === 0) return { plans: [], blocked: [] };
 

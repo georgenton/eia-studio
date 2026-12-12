@@ -98,6 +98,7 @@ import {
 } from "./authoring";
 import {
   buildOfficialSurveyDefinition,
+  deliveryOrdinalOf,
   expectationMismatches,
   expectationOf,
   fingerprintOfOfficialSurvey,
@@ -818,6 +819,8 @@ export async function applyOfficialSurveyImport(
           name: plan.built.name,
           description: plan.built.description,
           transcribedFrom,
+          /* The sheet's place in the delivery, so every surface offers the three in that order. */
+          deliveryOrdinal: deliveryOrdinalOf(plan.built.documentId),
         });
         versionId = created.versionId;
       } else {
