@@ -105,13 +105,29 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // `looseWork`). Sube también porque el texto numérico de un borrador pasa a guardarse tal como
     // se escribió, y porque un 401 deja de reintentarse en bucle: dos arreglos que cambian lo que
     // el teléfono conserva, no sólo lo que muestra (11 dic 2026).
-    versionCode: 16,
+    //
+    // La 16 se construyó y **no se distribuyó**: la página de descarga seguía ofreciendo la 15
+    // cuando el trabajo del día ya había cambiado de forma, y entregar una cosa mientras se
+    // publica otra es la confusión que este contador existe para evitar. Su número no se
+    // reutiliza, porque lo que se entrega ahora no es lo que se compiló entonces.
+    //
+    // 17: el trabajo del día es una lista de predios con sus tres fichas dentro, cada una con su
+    // cuenta declarada; una ficha que el servidor ya tiene deja de ofrecerse como sin iniciar y
+    // conserva lo capturado en vez de pisarlo; una fotografía declarada dos veces con otros bytes
+    // se contesta `conflict` y el aparato conserva la única copia que hay; y una segunda
+    // entrevista suelta con otras respuestas se rechaza en lugar de darse por enviada. Sube
+    // además por la migración local 12. Todo eso cambia lo que el teléfono guarda y devuelve, no
+    // sólo lo que dibuja (12 dic 2026).
+    versionCode: 17,
   },
   production: {
     applicationId: "ec.eiastudio.field.prod",
     name: "EIA Field",
     scheme: "eiafieldprod",
-    versionCode: 4,
+    // 5: la contraparte de producción de la 17 de pruebas — mismo contenido, su propio paquete,
+    // su propio certificado y su propio contador. La 4 se publicó el 27 nov 2026 y es anterior a
+    // todo lo que enumera la nota de arriba.
+    versionCode: 5,
   },
 };
 
