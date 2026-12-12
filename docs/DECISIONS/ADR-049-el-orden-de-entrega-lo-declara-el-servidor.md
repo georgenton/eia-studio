@@ -90,3 +90,58 @@ producto sólo ordena por él.**
 - `packages/application/test/official-survey-import.integration.test.ts` §8: la importación escribe
   1 · 2 · 3, *Formularios* las ofrece en ese orden, una plantilla sin posición queda detrás y el
   índice único rechaza dos instrumentos en el mismo lugar.
+
+## Revisión del 12 de diciembre de 2026: la tarjeta de la web y los proyectos ya cargados
+
+Dos cosas que esta decisión dejó a medias y que se cierran en la misma rama, antes de integrarla.
+
+### 1 · Dentro de la tarjeta, la web volvía a ordenar por nombre
+
+`groupMyWorkByParcel` ordenaba las fichas de un predio alfabéticamente, de modo que la consulta
+—que ya ordenaba por `delivery_ordinal`— quedaba deshecha en memoria. Con los títulos entregados el
+alfabeto **coincide** con la entrega, que es la peor forma de estar bien: deja de coincidir el día
+que llega un cuarto instrumento o que se corrige un título, y el teléfono seguiría ordenando por la
+posición recibida mientras la web ordena por la inicial.
+
+`MyWorkSheetFacts` lleva ahora `deliveryOrdinal`, el comparador es *posición → nombre → id de
+asignación*, y una ficha sin posición va **última** y nunca en el lugar cero. Es el mismo
+comparador que `apps/field/src/core/parcel-cards.ts`, escrito por separado a propósito: las dos
+implementaciones siguen siendo dos, y la regla de orden es una.
+
+### 2 · Un proyecto cargado antes de esta decisión no tenía ninguna posición
+
+La columna llegó anulable, así que todo proyecto cargado por la versión anterior del importador
+tiene las tres fichas publicadas y ninguna posición — y una ficha sin posición va al final, es
+decir: las tres al final, en orden alfabético. Reimportar la misma entrega no lo arreglaba, porque
+una entrega idéntica no escribe nada y no ofrece ninguna acción.
+
+La importación oficial ofrece ahora una **tercera acción**, `complete_order` (*Declarar el orden de
+entrega*), y sólo cuando no hay nada más que hacer: la entrega ya está aquí, idéntica, y a uno o
+más de sus instrumentos les falta el lugar. Es una acción aparte y no una reparación silenciosa
+dentro de una importación aprobada para otra cosa — se previsualiza, dice a qué instrumentos
+afecta, y la aprobación la cubre porque la posición actual de cada instrumento entra en la huella.
+
+`completeDeliveryOrdinalInTx` es lo que escribe, y es deliberadamente estrecha:
+
+- **No crea versión y no toca ninguna respuesta.** La posición queda fuera del hash de definición
+  (§ anterior de este ADR), así que completarla no mueve ninguna versión publicada, ningún
+  denominador y ninguna ficha entregada.
+- **No mueve una posición ya declarada.** `delivery_ordinal is null` está en el predicado: una
+  segunda pasada no cambia nada e informa `already_declared`. Eso es lo que hace que una
+  reimportación idéntica sea idéntica.
+- **No le quita el lugar a otro instrumento.** Un `not exists` comprueba que nadie más del proyecto
+  tenga esa posición, de modo que el índice único no llega a rechazar la fila y tumbar la
+  transacción: queda como desenlace informado. Que dos instrumentos digan ser el primero es un
+  hallazgo para quien los cargó, no una decisión de este código.
+
+### Cómo se comprobó
+
+- `packages/domain/test/field-parcel-work.test.ts`: las tres en el orden de la entrega y no en el
+  del alfabeto —con los títulos entregados, donde el alfabeto pone la segunda primera—, la ficha
+  sin posición al final, y el orden total con dos fichas del mismo instrumento.
+- `packages/application/test/official-survey-import.integration.test.ts` §9, sobre un proyecto al
+  que se le quitan las posiciones para que sea el que cargó la versión anterior: la previsualización
+  ofrece `complete_order` y ninguna publicación ordinaria; aplicar declara 1 · 2 · 3 y el selector
+  queda **byte a byte igual**; una segunda pasada no ofrece nada y una aplicación sin aprobación se
+  rechaza; y con un cuestionario del equipo sentado en la posición 1, la posición de *Afectaciones*
+  queda sin declarar y la corrida no falla.

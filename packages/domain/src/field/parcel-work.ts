@@ -523,6 +523,11 @@ export interface MyWorkSheetFacts {
   readonly chainageM: number | null;
   /** The sheet by the name it carries, so a technician knows which they are opening. */
   readonly instrumentName: string;
+  /**
+   * Where this sheet comes in the delivery that declared it, 1-based, or null when nobody declared
+   * one. The server reads it from the instrument; this function never derives it from a name.
+   */
+  readonly deliveryOrdinal: number | null;
   readonly instanceStatus: InstanceStatus | null;
   /** A revisit says what it is before it is opened (ADR-038). Never a previous answer. */
   readonly correctsAssignmentId: string | null;
@@ -578,6 +583,19 @@ export function resolveParcelCardState(sheets: ReadonlyArray<{ state: FichaState
   return "NOT_STARTED";
 }
 
+/** Where a sheet with no declared ordinal sorts: after every sheet that has one, never at zero. */
+const NO_DELIVERY_ORDINAL = Number.MAX_SAFE_INTEGER;
+
+function bySheetDeliveryOrder(a: MyWorkSheetFacts, b: MyWorkSheetFacts): number {
+  const left = a.deliveryOrdinal ?? NO_DELIVERY_ORDINAL;
+  const right = b.deliveryOrdinal ?? NO_DELIVERY_ORDINAL;
+  if (left !== right) return left - right;
+  if (a.instrumentName !== b.instrumentName) {
+    return a.instrumentName.localeCompare(b.instrumentName);
+  }
+  return a.assignmentId.localeCompare(b.assignmentId);
+}
+
 export function groupMyWorkByParcel(
   rows: ReadonlyArray<MyWorkSheetFacts>,
 ): ReadonlyArray<MyWorkParcelCard> {
@@ -596,31 +614,33 @@ export function groupMyWorkByParcel(
     const items = groups.get(parcelId) ?? [];
     const first = items[0]!;
     /*
-     * By the sheet's name, then by assignment id. The product declares no order for a project's
-     * instruments, and an order that is the same on every reload is worth more here than the
-     * order rows happened to come back in — which is the decision `parcel-cards.ts` takes on the
-     * phone, so the two lists read the same.
+     * In the **delivery's** order, then by name, then by assignment id.
+     *
+     * It used to be by name alone, on the stated grounds that the product declares no order for a
+     * project's instruments. It does declare one (ADR-049) — the ordinal the loader wrote on the
+     * instrument — and with the delivered titles alphabetical happens to agree for these three and
+     * would stop agreeing the day a fourth arrives or a title is corrected. An order that is right
+     * by coincidence is the defect, not the order it produced.
+     *
+     * A sheet with no ordinal sorts **last**: a position nobody declared is not position zero. The
+     * two remaining keys make the order total, so it is identical on every reload — and identical
+     * to `apps/field/src/core/parcel-cards.ts`, which takes the same decision from the position the
+     * pack delivered. The two implementations stay separate; the ordering rule is the same one.
      */
-    const sheets: MyWorkSheet[] = [...items]
-      .sort((a, b) =>
-        a.instrumentName === b.instrumentName
-          ? a.assignmentId.localeCompare(b.assignmentId)
-          : a.instrumentName.localeCompare(b.instrumentName),
-      )
-      .map((row) => ({
-        assignmentId: row.assignmentId,
-        instrumentName: row.instrumentName,
-        state: resolveFichaState({
-          hasAssignment: true,
-          instanceStatus: row.instanceStatus,
-          // A revisit is work to do, not an alarm: the row says it is a correction and carries the
-          // reason. `NEEDS_ATTENTION` on the desk means somebody has asked for a correction of a
-          // response already filed, which is not what a technician holding the revisit sees.
-          correctionRequested: false,
-        }),
-        isCorrection: row.correctsAssignmentId !== null,
-        correctionReason: row.correctionReason,
-      }));
+    const sheets: MyWorkSheet[] = [...items].sort(bySheetDeliveryOrder).map((row) => ({
+      assignmentId: row.assignmentId,
+      instrumentName: row.instrumentName,
+      state: resolveFichaState({
+        hasAssignment: true,
+        instanceStatus: row.instanceStatus,
+        // A revisit is work to do, not an alarm: the row says it is a correction and carries the
+        // reason. `NEEDS_ATTENTION` on the desk means somebody has asked for a correction of a
+        // response already filed, which is not what a technician holding the revisit sees.
+        correctionRequested: false,
+      }),
+      isCorrection: row.correctsAssignmentId !== null,
+      correctionReason: row.correctionReason,
+    }));
 
     return {
       key: `parcel:${parcelId}`,

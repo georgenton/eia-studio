@@ -794,3 +794,131 @@ describe("8 · the three are offered in the order they are filled in", () => {
     ).rejects.toThrow(/Failed query/);
   });
 });
+
+describe("9 · a project loaded before a position could be declared", () => {
+  let project: { id: string; slug: string };
+
+  /** The three positions this project's instruments carry, by key, as the database holds them. */
+  async function ordinals(): Promise<Record<string, number | null>> {
+    const rows = await db.migrator.execute(sql`
+      select key, delivery_ordinal from app.survey_template where project_id = ${project.id}
+    `);
+    return Object.fromEntries(
+      (rows.rows as unknown as ReadonlyArray<{ key: string; delivery_ordinal: number | null }>).map(
+        (row) => [row.key, row.delivery_ordinal === null ? null : Number(row.delivery_ordinal)],
+      ),
+    );
+  }
+
+  async function previewAndApply(): Promise<OfficialSurveyImportResult> {
+    const ctx = await contextFor(coordinator, project);
+    const specification = syntheticOfficialDelivery();
+    const plan = await planOfficialSurveyImport(db.runtime, ctx, {
+      specification,
+      documents: "all",
+    });
+    return applyOfficialSurveyImport(db.runtime, ctx, {
+      specification,
+      documents: "all",
+      approvedFingerprint: plan.approval?.fingerprint ?? "",
+      newVersion: plan.approval?.action === "publish_next_version",
+    });
+  }
+
+  beforeAll(async () => {
+    project = await freshProject("official-order-completion");
+    await previewAndApply();
+    /*
+     * What a project loaded by the previous version of this code looks like: the three
+     * questionnaires, published and identical to the delivery, and no position on any of them.
+     * The column arrived nullable (migration 0071), so this is the state of every project loaded
+     * before it — not a state this product can produce today.
+     */
+    await db.migrator.execute(sql`
+      update app.survey_template set delivery_ordinal = null where project_id = ${project.id}
+    `);
+  });
+
+  it("offers to declare the order, and offers no ordinary publication", async () => {
+    const ctx = await contextFor(coordinator, project);
+    const plan = await planOfficialSurveyImport(db.runtime, ctx, {
+      specification: syntheticOfficialDelivery(),
+      documents: "all",
+    });
+    /* Every instrument is already here, identical: there is nothing to publish and it says so. */
+    expect(outcomes(plan)).toEqual({
+      [KEY_AFECTACIONES]: "already_published",
+      [KEY_PRECIO]: "already_published",
+      [KEY_SERVICIOS]: "already_published",
+    });
+    expect(plan.approval?.action).toBe("complete_order");
+  });
+
+  it("declares the three positions and writes nothing else", async () => {
+    const before = await selectorOf(project);
+    const result = await previewAndApply();
+
+    expect(await ordinals()).toEqual({
+      [KEY_AFECTACIONES]: 1,
+      [KEY_PRECIO]: 2,
+      [KEY_SERVICIOS]: 3,
+    });
+    /* No version was created, none was published, and no label moved. */
+    expect(await selectorOf(project)).toBe(before);
+    expect(result.instruments.every((instrument) => !instrument.applied)).toBe(true);
+    expect(
+      Object.fromEntries(
+        result.instruments.map((i) => [i.templateKey, i.deliveryOrdinalCompleted]),
+      ),
+    ).toEqual({ [KEY_AFECTACIONES]: 1, [KEY_PRECIO]: 2, [KEY_SERVICIOS]: 3 });
+  });
+
+  it("then offers nothing at all, and a repeat changes nothing", async () => {
+    const ctx = await contextFor(coordinator, project);
+    const plan = await planOfficialSurveyImport(db.runtime, ctx, {
+      specification: syntheticOfficialDelivery(),
+      documents: "all",
+    });
+    /* The delivery is here, identical, and in its declared order: there is nothing left to do. */
+    expect(plan.approval).toBeNull();
+    const before = await ordinals();
+    /* And an apply that nobody can legitimately reach is refused rather than repeating itself. */
+    await expect(
+      applyOfficialSurveyImport(db.runtime, ctx, {
+        specification: syntheticOfficialDelivery(),
+        documents: "all",
+        approvedFingerprint: "",
+        newVersion: false,
+      }),
+    ).rejects.toThrow(/not the one that was approved/);
+    expect(await ordinals()).toEqual(before);
+  });
+
+  it("never takes a position another instrument of the project already holds", async () => {
+    const ctx = await contextFor(coordinator, project);
+    /* Somebody's own questionnaire, sitting where the delivery's first sheet belongs. */
+    await db.migrator.execute(sql`
+      update app.survey_template set delivery_ordinal = null
+       where project_id = ${project.id} and key = ${KEY_AFECTACIONES}
+    `);
+    const mine = await createSurveyTemplate(db.runtime, ctx, {
+      key: "escrita_a_mano_en_primera_posicion",
+      name: "Cuestionario del equipo",
+      description: null,
+      deliveryOrdinal: 1,
+    });
+    expect(mine.templateId).toBeTruthy();
+
+    const result = await previewAndApply();
+    /*
+     * The import does not move anybody out of the way, and does not fail the run either: the
+     * position stays undeclared, the sheet sorts last, and two instruments claiming to be first
+     * is a finding for whoever loaded them rather than a decision this code may take.
+     */
+    expect((await ordinals())[KEY_AFECTACIONES]).toBeNull();
+    expect(
+      result.instruments.find((i) => i.templateKey === KEY_AFECTACIONES)?.deliveryOrdinalCompleted,
+    ).toBeNull();
+    expect(await ordinals()).toMatchObject({ [KEY_PRECIO]: 2, [KEY_SERVICIOS]: 3 });
+  });
+});
