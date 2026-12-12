@@ -484,6 +484,13 @@
       "when": 1797031097232,
       "tag": "0068_one_responsible_per_parcel",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797035051287,
+      "tag": "0069_staged_cartography_delivery",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,150 @@
+.surface {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 8px 0 32px;
+}
+
+.lead {
+  max-width: 760px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--eia-text-secondary);
+}
+
+.note {
+  max-width: 760px;
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--eia-text-secondary);
+}
+
+.stateTitle {
+  margin: 0;
+  font-family: var(--eia-font-serif);
+  font-size: 19px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px 20px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+}
+
+.factLabel {
+  display: block;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--eia-text-secondary);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.table th,
+.table td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--eia-border-subtle);
+  vertical-align: top;
+}
+
+.form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px 18px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.field input,
+.field select {
+  padding: 6px 8px;
+  font: inherit;
+  color: var(--eia-text-primary);
+  background: var(--eia-surface);
+  border: 1px solid var(--eia-border);
+  border-radius: 3px;
+}
+
+.checkbox {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 12px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 14px;
+}
+
+.primary,
+.secondary {
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.primary {
+  color: var(--eia-surface);
+  background: var(--eia-accent);
+  border: 1px solid var(--eia-accent);
+}
+
+.secondary {
+  color: var(--eia-text-primary);
+  background: transparent;
+  border: 1px solid var(--eia-border);
+}
+
+.primary:disabled,
+.secondary:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.feedback {
+  font-size: 12px;
+}
+
+.ok {
+  color: var(--eia-state-ok, var(--eia-text-primary));
+}
+
+.bad {
+  color: var(--eia-state-alert, var(--eia-text-primary));
+}
+
+.problems {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.mono {
+  font-family: var(--eia-font-mono);
+  font-size: 11px;
+  word-break: break-all;
+}
