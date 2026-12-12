@@ -15,8 +15,10 @@ import {
   type WorkPackOrigin,
 } from "../core/pack-upgrade";
 import type { PendingWorkSummary } from "../core/project-switch";
+import { scopeOfPack, type ScopeVerdict } from "../core/work-scope";
 import { summariseLoosePending } from "./loose-repo";
 import { applyAssignments, readPack } from "./repo";
+import { reconcileWorkScope } from "./work-scope-repo";
 
 /**
  * The v4 half of the capture journal: the active project, its invitations, and what a technician
@@ -66,10 +68,12 @@ export async function saveWorkPack(
   db: SQLite.SQLiteDatabase,
   pack: WorkPack,
   origin: WorkPackOrigin = "download",
-): Promise<void> {
+): Promise<ScopeVerdict> {
+  let verdict: ScopeVerdict = "same";
   await db.withTransactionAsync(async () => {
-    await writeWorkPackSnapshot(db, pack, origin);
+    verdict = await writeWorkPackSnapshot(db, pack, origin);
   });
+  return verdict;
 }
 
 /**
@@ -83,7 +87,18 @@ async function writeWorkPackSnapshot(
   db: SQLite.SQLiteDatabase,
   pack: WorkPack,
   origin: WorkPackOrigin,
-): Promise<void> {
+): Promise<ScopeVerdict> {
+  /*
+   * **Which base is this?** — asked before a single row of the new pack is written, and inside
+   * this transaction, so «set aside the undelivered work, refuse the old queue, adopt the new
+   * scope, write the pack» is one commit.
+   *
+   * The identifiers are the server's: the tenant's, the project's and the technician's user id.
+   * Not the email and not the slug, which is what the device scoped itself by until now — and
+   * after an environment's operational data is zeroed and re-created, the email, the slug and the
+   * parcel codes all come back identical over different rows (`core/work-scope.ts`).
+   */
+  const verdict = await reconcileWorkScope(db, scopeOfPack(pack));
   await insertWorkPackRow(db, pack, origin);
 
   /*
@@ -121,11 +136,20 @@ async function writeWorkPackSnapshot(
    */
   const projections = fieldPacksFromWorkPack(pack);
   const assignments = projections.flatMap((projection) => projection.assignments);
-  for (const projection of projections) {
+  /*
+   * `entries()` rather than a plain loop, because the **index is the datum** (local migration 13).
+   * The order of `surveyWorks` is the order the server emits the project's instruments in, and the
+   * card sorts a predio's sheets by it; sorting by the sheet's *name* instead put *ANÁLISIS DE
+   * PRECIO COMERCIAL* before *FICHA DE LEVANTAMIENTO*, which is the delivery's second form offered
+   * first. The protocol carries no explicit position yet, so this preserves the one it does carry
+   * rather than re-deciding the order on the phone (CLAUDE.md rule 3).
+   */
+  for (const [position, projection] of projections.entries()) {
     await applyAssignments(db, projection.assignments, [], {
       campaignId: projection.campaign.id,
       surveyVersionId: projection.campaign.surveyVersion.id,
       instrumentName: projection.campaign.surveyVersion.templateName,
+      position,
     });
   }
   await applyAssignments(
@@ -154,6 +178,7 @@ async function writeWorkPackSnapshot(
   for (const projection of projections) {
     await writeSurveyQuestions(db, projection.campaign.surveyVersion);
   }
+  return verdict;
 }
 
 /**
@@ -828,7 +853,19 @@ export async function summarisePendingWork(db: SQLite.SQLiteDatabase): Promise<P
   const loose = await summariseLoosePending(db);
   return {
     outboxPending: await one("select count(*) as n from sync_outbox where state = 'PENDING'"),
-    outboxFailed: await one("select count(*) as n from sync_outbox where state = 'FAILED'"),
+    /*
+     * `REFUSED_SCOPE` counts here, with the failures, and the reason is the sign-out guard.
+     *
+     * A command refused because its base is gone is not retryable — `pendingCommands` will never
+     * send it again — but it *is* work this phone is still holding, and the order this device
+     * operates under is explicit that an application with pending work is not uninstalled.
+     * `outboxFailed` already means «the outbox gave up on it; it needs a person, not a retry»,
+     * which is exactly what this is, so the guard and the chip keep counting it without anybody
+     * having to learn a new word.
+     */
+    outboxFailed: await one(
+      "select count(*) as n from sync_outbox where state in ('FAILED', 'REFUSED_SCOPE')",
+    ),
     unsyncedSurveys:
       (await one(
         "select count(*) as n from local_survey where state not in ('SYNCED', 'NOT_STARTED')",

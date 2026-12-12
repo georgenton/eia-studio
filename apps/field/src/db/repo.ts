@@ -9,6 +9,7 @@ import { MEDIA_LOCATION_WAIT_LIMIT_MS } from "@eia/domain/mobile";
 import type * as SQLite from "expo-sqlite";
 
 import { stateForOutcome } from "../core/survey-state";
+import { currentScopeToken } from "./work-scope-repo";
 
 /**
  * Every read and write the application makes against the local journal.
@@ -55,6 +56,14 @@ export interface LocalAssignmentRow {
   readonly campaignId: string | null;
   readonly surveyVersionId: string | null;
   readonly instrumentName: string | null;
+  /**
+   * Where in the delivery this sheet comes, as the **server** sent it (local migration 13).
+   *
+   * Null on a row written before the device learned to store it, and on one the caller named no
+   * instrument for. The card sorts by it and puts a row that has none last, because a position
+   * nobody sent is not a position zero.
+   */
+  readonly instrumentPosition: number | null;
   /**
    * What the server actually said about this sheet, in its own words.
    *
@@ -173,6 +182,12 @@ export async function applyAssignments(
     readonly campaignId: string;
     readonly surveyVersionId: string;
     readonly instrumentName: string;
+    /**
+     * Which of the delivery's sheets this is, counted from the order the pack arrived in
+     * (local migration 13). Optional: a caller that does not know it leaves the row's own value
+     * alone rather than overwriting a known position with a guess.
+     */
+    readonly position?: number | null;
   } | null,
 ): Promise<void> {
   for (const assignment of assignments) {
@@ -196,11 +211,11 @@ export async function applyAssignments(
          (id, parcel_id, parcel_code, sector_label, chainage_label, side, server_status,
           open_visit_id, instance_id, instance_status, revision, revoked_at, conflict_reason,
           updated_at, corrects_assignment_id, correction_reason, correction_requested_at,
-          campaign_id, survey_version_id, instrument_name)
+          campaign_id, survey_version_id, instrument_name, instrument_position)
        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, ?, ?, ?, ?,
                coalesce(?, (select campaign_id from field_pack where id = 1)),
                coalesce(?, (select survey_version_id from field_pack where id = 1)),
-               ?)
+               ?, ?)
        on conflict(id) do update set
          -- coalesce(excluded, local) and not excluded alone: a predio's identifier is stable for
          -- the life of the row, so a payload carrying none -- an older server, or a caller this
@@ -212,6 +227,8 @@ export async function applyAssignments(
            coalesce(?, local_assignment.survey_version_id, excluded.survey_version_id),
          instrument_name =
            coalesce(?, local_assignment.instrument_name, excluded.instrument_name),
+         instrument_position =
+           coalesce(?, local_assignment.instrument_position, excluded.instrument_position),
          parcel_code = excluded.parcel_code, sector_label = excluded.sector_label,
          chainage_label = excluded.chainage_label, side = excluded.side,
          server_status = excluded.server_status, open_visit_id = excluded.open_visit_id,
@@ -240,11 +257,13 @@ export async function applyAssignments(
       instrument?.campaignId ?? null,
       instrument?.surveyVersionId ?? null,
       instrument?.instrumentName ?? null,
+      instrument?.position ?? null,
       // Again, for the update branch — deliberately the **raw** values, not the ones the insert
       // branch already defaulted. See the comment above the statement.
       instrument?.campaignId ?? null,
       instrument?.surveyVersionId ?? null,
       instrument?.instrumentName ?? null,
+      instrument?.position ?? null,
     );
   }
   for (const id of revokedIds) {
@@ -286,13 +305,14 @@ export async function listAssignments(
     campaign_id: string | null;
     survey_version_id: string | null;
     instrument_name: string | null;
+    instrument_position: number | null;
     last_message: string | null;
   }>(
     `select a.id, a.parcel_id, a.parcel_code, a.sector_label, a.chainage_label, a.side,
             a.server_status,
             a.open_visit_id, a.instance_id, a.instance_status, a.revoked_at, a.conflict_reason,
             a.corrects_assignment_id, a.correction_reason, a.correction_requested_at,
-            a.campaign_id, a.survey_version_id, a.instrument_name,
+            a.campaign_id, a.survey_version_id, a.instrument_name, a.instrument_position,
             s.state as survey_state, s.id as survey_id, s.last_message, v.id as visit_id
        from local_assignment a
        left join local_survey s on s.assignment_id = a.id
@@ -322,6 +342,7 @@ export async function listAssignments(
     campaignId: row.campaign_id,
     surveyVersionId: row.survey_version_id,
     instrumentName: row.instrument_name,
+    instrumentPosition: row.instrument_position,
   }));
 }
 
@@ -681,6 +702,8 @@ export interface OutboxRow {
   readonly attempts: number;
   readonly state: string;
   readonly lastError: string | null;
+  /** The base this command was minted against. Null on a row queued before migration 13. */
+  readonly scopeToken: string | null;
 }
 
 /**
@@ -712,16 +735,26 @@ export async function enqueue(
     entityLocalId: string;
   },
 ): Promise<void> {
+  /*
+   * The command carries the **base** it was minted against (local migration 13).
+   *
+   * Stamped at the moment of intent and never recomputed, exactly as `commandId` is: the question
+   * this column answers is *which server's rows did the person mean?*, and a value refreshed at
+   * send time would answer *which server are we talking to now?* — which is the question that
+   * replays a dead queue against a re-created database.
+   */
   await db.runAsync(
     `insert into sync_outbox
-       (command_id, command_type, entity_kind, entity_local_id, command_json, created_at)
-     values (?, ?, ?, ?, ?, ?)`,
+       (command_id, command_type, entity_kind, entity_local_id, command_json, created_at,
+        scope_token)
+     values (?, ?, ?, ?, ?, ?, ?)`,
     input.command.commandId,
     input.command.type,
     input.entityKind,
     input.entityLocalId,
     JSON.stringify(input.command),
     nowIso(),
+    await currentScopeToken(db),
   );
 }
 
@@ -752,9 +785,10 @@ export async function pendingCommands(
     attempts: number;
     state: string;
     last_error: string | null;
+    scope_token: string | null;
   }>(
     `select seq, command_id, command_type, entity_kind, entity_local_id, command_json, attempts,
-            state, last_error
+            state, last_error, scope_token
        from sync_outbox
       where state = 'PENDING'
       order by seq
@@ -771,6 +805,7 @@ export async function pendingCommands(
     attempts: row.attempts,
     state: row.state,
     lastError: row.last_error,
+    scopeToken: row.scope_token,
   }));
 }
 

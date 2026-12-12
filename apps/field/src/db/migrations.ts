@@ -720,6 +720,112 @@ export const LOCAL_MIGRATIONS: ReadonlyArray<LocalMigration> = [
       `alter table local_loose_media add column ack_at text`,
     ],
   },
+  {
+    /*
+     * **Where in the delivery this sheet comes** — the position the server sent it in.
+     *
+     * ## Why the order cannot be decided on the phone
+     *
+     * *Mi trabajo* sorted a predio's sheets **alphabetically by name**, on the stated grounds that
+     * the product declares no order for its instruments and a stable order beats an arbitrary one.
+     * With the delivered titles that order is wrong in a way a technician notices: *ANÁLISIS DE
+     * PRECIO COMERCIAL DE PREDIOS AFECTADOS* sorts before *FICHA DE LEVANTAMIENTO DE INFORMACIÓN
+     * PARA ÁREAS AFECTADAS*, so the second form of the delivery is offered first and the first is
+     * offered second.
+     *
+     * The order is a property of the **project's instruments**, not of their spelling, and a list
+     * of this road's three template keys inside `apps/field` is precisely what CLAUDE.md rule 3
+     * forbids. So the device stores the position the pack arrived in and sorts by it: the server
+     * already emits every instrument in one deterministic order (`surveyWorks`), and preserving
+     * that order is neither a guess nor a hardcoded list.
+     *
+     * ## Nullable, and not backfilled
+     *
+     * There is nothing to backfill from: a row written before this migration arrived with no
+     * position, and the pack it came from is not re-read to invent one. Such a row sorts **after**
+     * the ones that have a position, by name, exactly as it did yesterday; one refresh with signal
+     * fills it, because `applyAssignments` upserts by assignment id and never deletes.
+     *
+     * It is deliberately *not* read from a field on the wire, because the protocol has none yet:
+     * an explicit `position` per instrument is what this product should be sent, and until it is,
+     * arrival order is the honest interim rather than a reinvention of the order on the device.
+     */
+    version: 13,
+    name: "assignment_instrument_position_and_work_scope",
+    statements: [
+      `alter table local_assignment add column instrument_position integer`,
+      /*
+       * **Which base this phone's rows belong to**, by identifiers that cannot be reused.
+       *
+       * ## The event this exists for
+       *
+       * An environment's operational data is about to be zeroed, and afterwards the **same**
+       * account, the **same** project slug and the **same** parcel code will exist again over
+       * different rows. Everything the device scoped itself by until now is in that list:
+       * `work_pack` and `field_pack` store `tenant_slug`, `project_slug` and
+       * `technician_email`, and not one uuid. A phone coming back after the zeroing would
+       * recognise the project as its own and replay a queue naming assignments that no longer
+       * exist — and, worse, a photograph or a draft could be read as belonging to «predio 1»
+       * when the predio with code 1 is a different row.
+       *
+       * So the scope is the identifiers the server mints: the tenant's, the project's and the
+       * technician's user id — all three already in the pack (`packProjectSchema`,
+       * `workPackSchema.technician`) and all three thrown away by the device until now.
+       *
+       * ## `generation`, and why it is nullable
+       *
+       * A zeroing that **re-creates** the project gives it a new `project_id`, and this table
+       * sees it. A zeroing that keeps the project row and empties only its operational tables
+       * does not, and no identifier the pack carries today would reveal it. The honest device
+       * answer is a column the server fills with its own generation of the project's operational
+       * data; until the protocol carries one it is null, which is *unknown* and never *the same*.
+       * What is needed from the server is written down in the report and in
+       * `core/work-scope.ts`.
+       */
+      `create table if not exists local_work_scope (
+         id integer primary key check (id = 1),
+         tenant_id text not null,
+         project_id text not null,
+         technician_user_id text not null,
+         /* The server's own generation of this project's operational data, when it sends one. */
+         generation text,
+         adopted_at text not null
+       )`,
+      /*
+       * The scope a queued command was minted under.
+       *
+       * Null on a row queued before this migration, which is adopted by the scope in force when
+       * the device next learns one — the only honest reading, because such a row was queued
+       * against whatever base the phone was pointed at then, and that is the base it is still
+       * pointed at until a pack says otherwise.
+       */
+      `alter table sync_outbox add column scope_token text`,
+      /*
+       * Undelivered work set aside **before** any historical cache is cleared.
+       *
+       * It is a private copy on the device and nothing reads it over the network: there is no
+       * command that sends it, no endpoint that takes it, and nothing in the sync engine that
+       * looks at this table. Its purpose is that a technician whose phone met a new base can
+       * still read what they captured — the answers, the folios, the photographs' own paths —
+       * rather than being told their day is gone.
+       *
+       * `detail` is the row's own content as JSON. It holds answers, which are a household's
+       * words, so it stays in the encrypted local database and is never logged, never attached
+       * to a command and never shown outside the device (SECURITY.md §10e).
+       */
+      `create table if not exists local_quarantined_work (
+         id text primary key,
+         scope_token text not null,
+         kind text not null,
+         /* What a person recognises it by: a parcel code, a folio, a sheet's name. Never a name. */
+         reference text,
+         detail text not null,
+         set_aside_at text not null
+       )`,
+      `create index if not exists local_quarantined_work_scope_idx
+         on local_quarantined_work (scope_token)`,
+    ],
+  },
 ];
 
 export const LOCAL_SCHEMA_VERSION = LOCAL_MIGRATIONS[LOCAL_MIGRATIONS.length - 1]!.version;
