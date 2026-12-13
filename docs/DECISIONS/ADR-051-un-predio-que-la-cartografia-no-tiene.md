@@ -162,6 +162,14 @@ su sitio. El actor y la fecha son columnas de la propia fila.
   dispositivo instalado nunca envía un discriminante nuevo y `commandResultSchema` no ganó campos.
 - La cola vive en *Cartografía y predios*, no en *Trabajo de campo*, porque la pregunta que hace es
   cartográfica.
-- Queda pendiente, y se registra como tal: la asociación «Asociar a temporal» desde el teléfono
+- ~~Queda pendiente, y se registra como tal: la asociación «Asociar a temporal» desde el teléfono
   —el tipo de vínculo y el permiso ya existen— y la pantalla propia del técnico para sus
-  temporales en EIA Field.
+  temporales en EIA Field.~~ **Entregado el 12 dic 2026** (TD-171, `docs/FIELD_TEMPORARY_PARCELS.md`):
+  la sección *Predios temporales* de *Mi trabajo*, la pantalla de declaración y «Asociar a temporal»
+  sobre un borrador. Con ello se corrigió lo que esta decisión dio por escrito y no lo estaba: un
+  vínculo `TEMPORARY_PARCEL` **no se podía escribir**, porque el dominio aceptaba la variante, el
+  CHECK de la migración 0073 exigía `temporary_parcel_id` y nada en el trayecto lo ponía. La
+  negativa `temporary_parcel_not_open` es nueva: un folio que Cartografía ya resolvió no es destino
+  para una entrevista capturada después, porque la decisión se tomó sobre las capturas que existían
+  entonces. El octavo comando v4 es `temporary.link` —tipo nuevo, versión sin mover, migración 0075
+  para su literal de recibo—.

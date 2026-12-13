@@ -29,6 +29,8 @@ import {
   createS3Storage,
   createUploadIntent,
   finalizeUpload,
+  decideTemporaryParcel,
+  declareTemporaryParcel,
   linkLooseCapture,
   withdrawLooseCaptureLink,
   listLooseCaptures,
@@ -969,5 +971,157 @@ describe("the same placement, arriving from a device", () => {
     expect(
       await count("app.field_loose_capture_link", sql`loose_capture_id = ${DRAFT_CAPTURE}`),
     ).toBe(before);
+  });
+});
+
+/**
+ * A destination that is not on any map yet: the placeholder the technician declared (ADR-051).
+ *
+ * This is the half of the circle the rest of this file could not close. An interview held at a
+ * house the cartography does not contain had no destination at all — the parcel does not exist, the
+ * road alone says less than the technician knows, and until migration 0075 a `TEMPORARY_PARCEL`
+ * link could not even be written: the domain accepted the variant, the kind CHECK of migration 0073
+ * required the placeholder's id, and nothing on the way through set it.
+ *
+ * What is asserted:
+ *
+ * - the placement **writes**, over the sync route the phone uses, and hands the link id back;
+ * - **the official parcel count does not move**, before or after;
+ * - a folio Cartography has already settled is **refused by name**, not written;
+ * - a placeholder of another project is refused and names nothing;
+ * - the interview's own status and answers are untouched — placing is not delivering;
+ * - the receipt says `temporary.link`, so *what did this device do?* has its own answer.
+ */
+describe("an interview placed on a temporary parcel", () => {
+  const PLACEHOLDER = "018f6f1a-4b2c-7d66-8e37-9a0b1c2d3e01";
+  const SETTLED_PLACEHOLDER = "018f6f1a-4b2c-7d66-8e37-9a0b1c2d3e02";
+  const OTHER_PROJECT_PLACEHOLDER = "018f6f1a-4b2c-7d66-8e37-9a0b1c2d3e03";
+
+  const envelope = (type: string, payload: Record<string, unknown>) => ({
+    commandId: randomUUID(),
+    protocolVersion: FIELD_SYNC_PROTOCOL_VERSION_V4,
+    deviceRevision: 1,
+    occurredAt: new Date().toISOString(),
+    appVersion: "0.1.0",
+    packSchemaVersion: FIELD_PACK_SCHEMA_VERSION,
+    type,
+    payload,
+  });
+
+  let parcelsBefore = 0;
+
+  beforeAll(async () => {
+    parcelsBefore = await count("app.parcel");
+    const ctx = await contextFor(technician);
+    for (const id of [PLACEHOLDER, SETTLED_PLACEHOLDER]) {
+      await declareTemporaryParcel(db.runtime, ctx, {
+        temporaryParcelId: id,
+        declaredRegime: "DEMO_SIMULATION",
+        context: { placeReference: "Casa junto a la quebrada", communityLabel: "La Bramadora" },
+        notes: "No aparece en la cartografía entregada.",
+        location: null,
+        locationOutcome: "not_attempted",
+      });
+    }
+    // One that Cartography has settled: it is no longer a destination for new interviews.
+    // The coordinator settles it: `field.temporary_parcels.review` is theirs as well as the GIS
+    // specialist's, because a coordinator answers for the study's coverage (ADR-051).
+    await decideTemporaryParcel(db.runtime, await contextFor(coordinator), {
+      temporaryParcelId: SETTLED_PLACEHOLDER,
+      decision: "MATCHES_EXISTING_PARCEL",
+      parcelId: parcelX,
+      justification: "Corresponde al predio ya levantado en la cartografía entregada.",
+    });
+  });
+
+  it("writes the placement over the sync route and hands the link id back", async () => {
+    const ctx = await contextFor(technician);
+    const response = await processWorkSyncCommands(db.runtime, ctx, [
+      envelope("temporary.link", {
+        captureId: DRAFT_CAPTURE,
+        temporaryParcelId: PLACEHOLDER,
+        reason: "La entrevista es de la casa que declaré como predio temporal en este recorrido.",
+      }) as never,
+    ]);
+
+    expect(response.results[0]?.outcome).toBe("applied");
+    expect(response.results[0]?.message).toMatch(/^[0-9a-f-]{36}$/);
+
+    const detail = await loadLooseCaptureDetail(
+      db.runtime,
+      await contextFor(coordinator),
+      DRAFT_CAPTURE,
+    );
+    expect(detail.capture.linkState).toBe("LINKED_TO_TEMPORARY_PARCEL");
+    expect(detail.links.filter((link) => link.live).length).toBe(1);
+  });
+
+  it("leaves the project's parcel count exactly where it was", async () => {
+    expect(await count("app.parcel")).toBe(parcelsBefore);
+  });
+
+  it("does not deliver the interview it placed", async () => {
+    /*
+     * This capture was opened and never submitted, which is exactly the case the placement exists
+     * for: the sheet asks for a parcel number that does not exist yet. So there is **no**
+     * `survey_instance` at all, and placing it created none — no visit, no assignment, no response.
+     * A destination recorded while the interview is still open settles nothing about the answers.
+     */
+    const instances = await db.migrator.execute(sql`
+      select 1 from app.survey_instance
+       where tenant_id = ${w.tenantA.id} and loose_capture_id = ${DRAFT_CAPTURE}
+    `);
+    expect(instances.rows.length).toBe(0);
+    expect(await count("app.field_visit")).toBe(0);
+    expect(await count("app.field_assignment")).toBe(0);
+  });
+
+  it("refuses a folio Cartography has already settled, by name, and writes nothing", async () => {
+    const ctx = await contextFor(technician);
+    const before = await count(
+      "app.field_loose_capture_link",
+      sql`temporary_parcel_id = ${SETTLED_PLACEHOLDER}`,
+    );
+    const response = await processWorkSyncCommands(db.runtime, ctx, [
+      envelope("temporary.link", {
+        captureId: CONFLICT_CAPTURE,
+        temporaryParcelId: SETTLED_PLACEHOLDER,
+        reason: "Intento de colgar una entrevista de un folio ya resuelto.",
+      }) as never,
+    ]);
+    expect(response.results[0]).toMatchObject({
+      outcome: "rejected",
+      message: "temporary_parcel_not_open",
+    });
+    expect(
+      await count(
+        "app.field_loose_capture_link",
+        sql`temporary_parcel_id = ${SETTLED_PLACEHOLDER}`,
+      ),
+    ).toBe(before);
+  });
+
+  it("refuses a placeholder that is not this project's, and names nothing", async () => {
+    const ctx = await contextFor(technician);
+    const response = await processWorkSyncCommands(db.runtime, ctx, [
+      envelope("temporary.link", {
+        captureId: CONFLICT_CAPTURE,
+        temporaryParcelId: OTHER_PROJECT_PLACEHOLDER,
+        reason: "Un identificador que este proyecto no tiene.",
+      }) as never,
+    ]);
+    expect(response.results[0]).toMatchObject({
+      outcome: "rejected",
+      message: "parcel_of_another_project",
+    });
+  });
+
+  it("leaves a receipt of its own kind", async () => {
+    const receipts = await db.migrator.execute<{ command_type: string }>(
+      sql`select command_type::text as command_type from app.field_sync_receipt
+           where tenant_id = ${w.tenantA.id} and entity_id = ${DRAFT_CAPTURE}
+             and command_type::text = 'temporary.link'`,
+    );
+    expect(receipts.rows.length).toBe(1);
   });
 });

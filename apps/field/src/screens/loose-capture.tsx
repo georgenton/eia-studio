@@ -52,9 +52,11 @@ import { QuestionField } from "./survey";
  */
 export function LooseCaptureScreen({
   captureId,
+  onAttachToTemporary,
   onBack,
 }: {
   captureId: string;
+  onAttachToTemporary: (captureId: string) => void;
   onBack: () => void;
 }) {
   const t = useT();
@@ -512,6 +514,20 @@ export function LooseCaptureScreen({
             disabled={!editable}
             label={t("mobile.saveDraft")}
             onPress={() => void saveDraft()}
+            tone="secondary"
+          />
+          {/*
+           * Offered on a **draft**, which is the whole point (ADR-050, ADR-051).
+           *
+           * The circle this breaks: the sheet asks for a parcel number that does not exist, so it
+           * cannot be submitted; an unsubmitted sheet could not be placed; so Cartography never
+           * heard of the parcel and the number never arrived. Placing is not delivering — no
+           * visit, no answer sent, no assignment consumed, no coverage — so there is nothing
+           * unfinished about an interview whose destination is already recorded.
+           */}
+          <Button
+            label={t("mobile.temporaryLink")}
+            onPress={() => onAttachToTemporary(captureId)}
             tone="secondary"
           />
           <Button

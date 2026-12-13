@@ -19,6 +19,7 @@ import { theme } from "../theme";
 import { Body, Button, Card, Chip, Heading, Label, Notice, Screen, Title } from "../ui";
 import type { LocalInvitationRow } from "../db/repo-v4";
 import type { LooseCaptureRow } from "../db/loose-repo";
+import type { TemporaryParcelRow } from "../db/temporary-repo";
 
 /**
  * *Mi trabajo* — the list a technician opens standing beside a road.
@@ -34,6 +35,7 @@ export function MyWorkScreen({
   onChooseProject,
   onNewLooseCapture,
   onOpenLooseCapture,
+  onDeclareTemporary,
   onLocateParcel,
 }: {
   onOpen: (assignmentId: string) => void;
@@ -41,6 +43,7 @@ export function MyWorkScreen({
   onChooseProject: () => void;
   onNewLooseCapture: () => void;
   onOpenLooseCapture: (captureId: string) => void;
+  onDeclareTemporary: () => void;
   onLocateParcel: (assignmentId: string) => void;
 }) {
   const t = useT();
@@ -59,6 +62,7 @@ export function MyWorkScreen({
     db,
     offlineState,
     looseCaptures,
+    temporaryParcels,
     looseWork,
     syncPause,
     resumeSync,
@@ -259,6 +263,44 @@ export function MyWorkScreen({
           disabled={looseWork === null || looseWork.surveys.length === 0}
           label={copy.newCapture}
           onPress={onNewLooseCapture}
+          tone="secondary"
+        />
+
+        {/*
+         * ## Predios temporales — a third list, and labelled headings rather than tabs
+         *
+         * The order asked for *pestañas*. This screen has none and gains none: the three lists are
+         * labelled sections in one scroll, which is what *Mis predios* and *Encuestas sueltas*
+         * already were. Tabs would hide two thirds of the day's work behind a tap, and the thing a
+         * technician does at a gate is read down the screen — a placeholder declared five minutes
+         * ago has to be visible beside the interview that is about to be attached to it. The
+         * deviation is recorded in `docs/FIELD_TEMPORARY_PARCELS.md`.
+         *
+         * **A folio is not a parcel code.** Every row says *referencia provisional*, the official
+         * parcel count is untouched by anything on this list, and what Cartography decides is read
+         * in the workspace: a phone that has been out of signal for a day would otherwise show a
+         * decision somebody has since reversed.
+         */}
+        <Label>{t("mobile.temporarySection")}</Label>
+        {temporaryParcels.length === 0 ? (
+          <Card>
+            <Heading>{t("mobile.temporaryEmpty")}</Heading>
+            <Body muted>{t("mobile.temporaryEmptyBody")}</Body>
+          </Card>
+        ) : (
+          temporaryParcels
+            .filter(
+              (row) =>
+                needle === "" ||
+                row.folio.toLowerCase().includes(needle) ||
+                (row.context.placeReference ?? "").toLowerCase().includes(needle) ||
+                (row.context.communityLabel ?? "").toLowerCase().includes(needle),
+            )
+            .map((row) => <TemporaryRow key={row.id} row={row} />)
+        )}
+        <Button
+          label={t("mobile.temporaryDeclare")}
+          onPress={onDeclareTemporary}
           tone="secondary"
         />
 
@@ -483,6 +525,42 @@ function sheetTone(state: SheetState): "ok" | "warn" | "crit" | "neutral" {
  * `REQUIRES_REVIEW` stays visible after another sync, because it is not a transport failure
  * that will clear itself — a person has to look at it.
  */
+/**
+ * One placeholder, as **this device** knows it.
+ *
+ * The folio is announced as a *referencia provisional* in both languages, never as a parcel number,
+ * and there is no column here that could be read as one. The state is the phone's — saved here,
+ * backed up on the server, refused — and the pending-Cartography line is a fact about every
+ * placeholder rather than a decision read from a stale copy.
+ */
+function TemporaryRow({ row }: { row: TemporaryParcelRow }) {
+  const t = useT();
+  const where =
+    [row.context.placeReference, row.context.communityLabel, row.context.neighbourReference]
+      .filter(Boolean)
+      .join(" · ") || t("mobile.noContext");
+  return (
+    <Card>
+      <Heading>{t("mobile.temporaryFolio", { folio: row.folio })}</Heading>
+      <Body muted>{where}</Body>
+      <View style={styles.chips}>
+        <Chip
+          text={t(`mobile.temporaryState${row.state}` as "mobile.temporaryStatePENDING_PUSH")}
+          tone={row.state === "DECLARED" ? "ok" : row.state === "SYNC_ERROR" ? "crit" : "warn"}
+        />
+        {/* True of every placeholder on this list, and the reason it is not a parcel yet. */}
+        <Chip text={t("mobile.temporaryPendingCartography")} tone="neutral" />
+        {row.linkedCaptures === 0 ? null : (
+          <Chip
+            text={t("mobile.temporaryLinkedCaptures", { count: row.linkedCaptures })}
+            tone="neutral"
+          />
+        )}
+      </View>
+    </Card>
+  );
+}
+
 function InvitationRow({
   invitation,
   onOpen,

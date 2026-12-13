@@ -1084,6 +1084,37 @@ async function applyLoose(
               message: placed.refusal,
             };
       }
+      /*
+       * The interview belongs to a placeholder the technician declared (ADR-051).
+       *
+       * One call, the same use-case the browser uses, and the same refusals: whose capture it is,
+       * whether the placeholder is of this project, and whether Cartography has already settled
+       * it. `isPrimary: true` because this is the destination, not a reference beside one.
+       */
+      case "temporary.link": {
+        const placed = await linkLooseCapture(db, ctx, {
+          captureId: command.payload.captureId,
+          link: {
+            linkKind: "TEMPORARY_PARCEL" as const,
+            temporaryParcelId: command.payload.temporaryParcelId,
+            isPrimary: true,
+            reason: command.payload.reason,
+          },
+        });
+        return placed.ok
+          ? {
+              ...EMPTY_V4,
+              commandId: command.commandId,
+              outcome: "applied",
+              message: placed.linkId,
+            }
+          : {
+              ...EMPTY_V4,
+              commandId: command.commandId,
+              outcome: "rejected",
+              message: placed.refusal,
+            };
+      }
       case "loose.link.withdraw": {
         const withdrawn = await withdrawLooseCaptureLink(db, ctx, {
           captureId: command.payload.captureId,

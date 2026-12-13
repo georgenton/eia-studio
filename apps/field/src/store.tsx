@@ -31,6 +31,7 @@ import { EMPTY_PENDING, type PendingWorkSummary } from "./core/project-switch";
 import { looseWorkOf, type LooseWork } from "./core/loose-work";
 import type { SyncPauseReason } from "./core/outbox-policy";
 import { listLooseCaptures, type LooseCaptureRow } from "./db/loose-repo";
+import { listTemporaryParcels, type TemporaryParcelRow } from "./db/temporary-repo";
 import { sessionUserId } from "./core/device-owner";
 import { authClient } from "./auth/client";
 import { fieldPacksFromWorkPack } from "./core/pack-upgrade";
@@ -96,6 +97,15 @@ export interface FieldState {
    */
   readonly looseCaptures: ReadonlyArray<LooseCaptureRow>;
   /**
+   * The placeholders this device declared for parcels the cartography does not have (ADR-051).
+   *
+   * A list of its own for the same reason `looseCaptures` is one, and one more: a placeholder is
+   * **not a parcel**. Nothing here is counted as coverage, nothing here has a parcel code, and what
+   * Cartography decided about one is deliberately not mirrored — that is read in the workspace,
+   * because a phone out of signal for a day would otherwise show a reversed decision.
+   */
+  readonly temporaryParcels: ReadonlyArray<TemporaryParcelRow>;
+  /**
    * The questionnaires that may be answered with no predio, as the pack declared them.
    *
    * `null` on a device whose pack predates the section, or whose server does not send it. The
@@ -159,6 +169,7 @@ export function FieldProvider({ children }: { children: ReactNode }) {
   const [assignments, setAssignments] = useState<ReadonlyArray<LocalAssignmentRow>>([]);
   const [invitations, setInvitations] = useState<ReadonlyArray<LocalInvitationRow>>([]);
   const [looseCaptures, setLooseCaptures] = useState<ReadonlyArray<LooseCaptureRow>>([]);
+  const [temporaryParcels, setTemporaryParcels] = useState<ReadonlyArray<TemporaryParcelRow>>([]);
   const [syncPause, setSyncPause] = useState<SyncPauseReason | null>(null);
   const [pending, setPending] = useState(0);
   const [pendingWork, setPendingWork] = useState<PendingWorkSummary>(EMPTY_PENDING);
@@ -182,6 +193,7 @@ export function FieldProvider({ children }: { children: ReactNode }) {
     // Read unconditionally, and **not** from the pack: a loose interview belongs to no assignment
     // and must be visible on a device whose pack was replaced or never downloaded.
     setLooseCaptures(await listLooseCaptures(handle));
+    setTemporaryParcels(await listTemporaryParcels(handle));
     setSyncPause(await readSyncPause(handle));
     setPending(await countPending(handle));
     setPendingWork(await summarisePendingWork(handle));
@@ -385,6 +397,7 @@ export function FieldProvider({ children }: { children: ReactNode }) {
       assignments,
       invitations,
       looseCaptures,
+      temporaryParcels,
       looseWork,
       pending,
       pendingWork,
@@ -412,6 +425,7 @@ export function FieldProvider({ children }: { children: ReactNode }) {
       assignments,
       invitations,
       looseCaptures,
+      temporaryParcels,
       looseWork,
       pending,
       pendingWork,

@@ -731,7 +731,24 @@ export async function enqueue(
      * different — `applyResult` writes visit and instance ids onto rows a loose capture does not
      * have — and because `assignmentsHoldingMedia` must not see a loose photograph.
      */
-    entityKind: "visit" | "survey" | "media" | "delivery" | "loose" | "loose-media";
+    entityKind:
+      | "visit"
+      | "survey"
+      | "media"
+      | "delivery"
+      | "loose"
+      | "loose-media"
+      /*
+       * A placeholder the cartography does not have, and the placement of an interview on one
+       * (local migration 14). Two more members, and still no second queue: minted once, retried by
+       * the same rules, settled by the same answers, and they must not overtake anything.
+       *
+       * `temporary` is separate from `loose` because the settlement is different — a declaration
+       * is about a placeholder and `settleLooseCommand` writes to a capture — and separate from
+       * `survey` because none of the parcel statements may ever reach these rows.
+       */
+      | "temporary"
+      | "temporary-link";
     entityLocalId: string;
   },
 ): Promise<void> {

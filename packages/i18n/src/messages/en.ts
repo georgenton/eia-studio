@@ -2765,6 +2765,47 @@ export const messages: Messages = {
     continueSurvey: "Continue form",
     saveDraft: "Save draft",
     draftSaved: "Draft saved on this device.",
+    /* Temporary parcels (ADR-051). A folio is not a parcel code, and the screen says so. */
+    temporarySection: "Temporary parcels",
+    temporaryEmpty: "No temporary parcel declared",
+    temporaryEmptyBody:
+      "If you find a parcel that is not in the delivered cartography, declare it here: it gets a provisional reference and you can run the interview today.",
+    temporaryDeclare: "Declare temporary parcel",
+    temporaryTitle: "Parcel not in the cartography",
+    temporaryIntro:
+      "This creates no parcel and gives it no number. It stands as a provisional reference that Cartography reviews with the next delivery.",
+    temporaryFolio: "Provisional reference {folio}",
+    temporaryContextHeading: "Where it is",
+    temporaryContextBody:
+      "Every field is optional. Write what will let you find it again: a landmark, the community, the road you were told, or whose neighbour it is.",
+    temporaryNeighbourReference: "Neighbour or adjoining parcel",
+    temporaryNeighbourHelp:
+      "A reference to the land, not to the person: “next to parcel 41”, “opposite the school”.",
+    temporaryNotes: "Observation",
+    temporaryUseLocation: "Take my position",
+    temporaryLocationHelp:
+      "Your position only suggests where you are: it does not decide where the parcel is and does not place it on the map.",
+    temporaryLocationCaptured: "Position taken",
+    temporaryLocationDenied: "The phone gave no location permission. It is declared anyway.",
+    temporaryLocationUnavailable: "No position was obtained. It is declared anyway.",
+    temporaryDeclared: "Declared on this phone with reference {folio}.",
+    temporaryStatePENDING_PUSH: "Saved on this phone",
+    temporaryStateDECLARED: "Backed up on the server",
+    temporaryStateSYNC_ERROR: "The server did not accept it",
+    temporaryPendingCartography: "Awaiting Cartography",
+    temporaryLinkedCaptures: "{count} interview(s) attached",
+    temporaryLink: "Attach to a temporary parcel",
+    temporaryLinkTitle: "Attach this interview to a temporary parcel",
+    temporaryLinkBody:
+      "Attaching does not submit the interview and consumes no assignment: it only says which parcel it belongs to. You can keep editing the draft.",
+    temporaryLinkReason: "Why it belongs here",
+    temporaryLinkReasonHelp: "At least four characters. Cartography reads it beside the interview.",
+    temporaryLinkNone:
+      "You have not declared any temporary parcel on this phone yet. Declare one first in My work.",
+    temporaryLinkSaved: "Attachment saved on this phone. It is sent at the next synchronisation.",
+    temporaryLinkStatePENDING_PUSH: "Attachment pending upload",
+    temporaryLinkStateRECORDED: "Attachment backed up on the server",
+    temporaryLinkStateSYNC_ERROR: "The server did not accept the attachment",
     draftSaveFailed:
       "The draft could not be saved on this phone. What you typed is still on screen: do not close the sheet, and try again.",
     submitOnDevice: "Submit on device",
