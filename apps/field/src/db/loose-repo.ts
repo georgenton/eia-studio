@@ -1,8 +1,14 @@
+import {
+  type LooseCaptureStanding,
+  readLinkState,
+  readLooseCaptureStanding,
+} from "@eia/domain/mobile";
 import type { WireAnswer } from "@eia/field-sync-contract";
 import type * as SQLite from "expo-sqlite";
 
 import type { LooseContextWire } from "../core/loose-commands";
 import { decideMediaAck, type MediaAckDecision, type MediaDeclaration } from "../core/media-ack";
+import { readLiveLooseLink } from "./temporary-repo";
 
 /**
  * Every read and write for an interview that has no predio (local migration 11).
@@ -739,6 +745,46 @@ export async function releaseLooseMediaFile(
   localId: string,
 ): Promise<void> {
   await db.runAsync("update local_loose_media set file_uri = null where local_id = ?", localId);
+}
+
+/* ------------------------------------------------------------- where one capture stands, read */
+
+/**
+ * The three axes of one capture, read from this device's own rows (ADR-044 §4).
+ *
+ * `readLooseCaptureStanding` has existed since the placement work and **nothing rendered it**: the
+ * screen showed one `state` chip and a hardcoded *«Sin predio asignado»* beside it, which is the
+ * collapse the domain comment warns about — one word answering three questions, and the one a
+ * technician actually asks (*can I stop worrying about this?*) answered by whether they pressed a
+ * button rather than by whether the server has it.
+ *
+ * Each input is a fact on a row, never a belief:
+ *
+ *   - `serverAcknowledged`: the capture has a `server_id`, which only `settleLooseCapture` writes
+ *     and only from the server's own answer. Not `synced_at`, which an attempt also moves.
+ *   - `submitted`: the local state is one the technician finished, not `submitted_locally_at`,
+ *     which a draft queued for push also carries.
+ *   - `linkState`: the live placement's kind, or `UNLINKED`. A withdrawn placement is not live.
+ *   - `photosPending`: photographs whose **row** the server has not acknowledged
+ *     (`server_media_id is null`). A released file is not pending; an unreleased one whose row was
+ *     acknowledged is the storage half, and it is counted by the outbox rather than here.
+ */
+export async function readStandingOfCapture(
+  db: SQLite.SQLiteDatabase,
+  capture: LooseCaptureRow,
+): Promise<LooseCaptureStanding> {
+  const link = await readLiveLooseLink(db, capture.id);
+  const pending = await db.getFirstAsync<{ pending: number }>(
+    `select count(*) as pending from local_loose_media
+      where capture_id = ? and server_media_id is null`,
+    capture.id,
+  );
+  return readLooseCaptureStanding({
+    serverAcknowledged: capture.serverId !== null,
+    submitted: !isLooseEditable(capture.state),
+    linkState: readLinkState(link === null ? [] : [{ linkKind: link.linkKind, isPrimary: true }]),
+    photosPending: pending?.pending ?? 0,
+  });
 }
 
 /* ------------------------------------------------------------------ what is still being held */
