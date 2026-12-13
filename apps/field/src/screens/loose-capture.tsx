@@ -374,7 +374,13 @@ export function LooseCaptureScreen({
           />
           <Chip text={copy.declaredRegime} tone="warn" />
         </View>
-        {standing !== null ? (
+        {standing !== null && capture.conflictReason === null ? (
+          /*
+            Withheld while there is a conflict. A capture the server rejected can carry a
+            `server_id` from an earlier acknowledgement, so the headline would read *«Entrevista
+            terminada y recibida por el servidor»* directly above a red notice saying it needs
+            review — true, reassuring and exactly the wrong thing to read first.
+          */
           <Notice
             text={t(`vocabulary.looseCaptureStandingNote.${standing.headline}`)}
             tone={standing.headline === "HELD_ON_DEVICE" ? "warn" : "ok"}
