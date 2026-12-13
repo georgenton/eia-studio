@@ -424,3 +424,72 @@ describe("a device pointed at a re-created base", () => {
     expect(await listQuarantinedWork(database.db)).toHaveLength(after.length);
   });
 });
+
+/**
+ * **The case the identifiers cannot catch** — a base re-created under the *same* project id, which
+ * is gap (a) of TD-166 and what `project.dataGeneration` exists to close.
+ *
+ * Operational rows are cleared and re-created, and the project row survives: the tenant id, the
+ * project id and the technician's user id are all the ones the device holds. Every comparison the
+ * previous describe relies on says *the same base*, and the queue would be replayed into rows that
+ * have never heard of it. The only thing that differs is the token the server stamps.
+ */
+describe("a base re-created under the same project id", () => {
+  const GENERATION_A = "aaaaaaaa-1111-7111-8111-aaaaaaaaaaaa";
+  const GENERATION_B = "bbbbbbbb-2222-7222-8222-bbbbbbbbbbbb";
+
+  const base = (generation: string | null): WorkScope => scope({ generation });
+
+  it("is the same base while the token is the same", () => {
+    expect(compareWorkScope(base(GENERATION_A), base(GENERATION_A))).toBe("same");
+  });
+
+  it("is a new generation when the token changes and nothing else does", () => {
+    const verdict = compareWorkScope(base(GENERATION_A), base(GENERATION_B));
+    expect(verdict).toBe("new_generation");
+    // And that verdict is one of the three that set the undelivered work aside.
+    expect(supersedesHeldWork(verdict)).toBe(true);
+  });
+
+  /*
+   * The honest reading of silence, on the device as on the server. A server that does not send the
+   * token leaves `null`, and `null` is *unknown*: a device adopts it and never concludes from it
+   * that the base is the one it left.
+   */
+  it("adopts a token it is learning for the first time rather than setting work aside", () => {
+    expect(compareWorkScope(base(null), base(GENERATION_A))).toBe("same");
+    expect(compareWorkScope(base(GENERATION_A), base(null))).toBe("same");
+  });
+
+  it("puts the token in the scope a command carries, so two bases cannot compose one token", () => {
+    expect(scopeTokenOf(base(GENERATION_A))).not.toBe(scopeTokenOf(base(GENERATION_B)));
+    expect(scopeTokenOf(base(GENERATION_A))).toContain(GENERATION_A);
+  });
+
+  it("reads the token from the pack's top level, not from its project object", () => {
+    const pack = {
+      project: { tenantId: TENANT, projectId: "55555555-5555-7555-8555-555555555555" },
+      technician: { userId: TECHNICIAN },
+      dataGeneration: GENERATION_A,
+    };
+    expect(scopeOfPack(pack as never, pack.dataGeneration)).toMatchObject({
+      generation: GENERATION_A,
+    });
+    // A server that sends none leaves it unknown, and `scopeOfPack` says so rather than inventing.
+    expect(scopeOfPack(pack as never)).toMatchObject({ generation: null });
+  });
+
+  it("refuses the old queue by token, with the identifiers all matching", () => {
+    const held = scopeTokenOf(base(GENERATION_A));
+    const now = scopeTokenOf(base(GENERATION_B));
+    const outcome = withholdCommandsOutsideScope(
+      [
+        { seq: 1, scopeToken: held },
+        { seq: 2, scopeToken: now },
+      ],
+      now,
+    );
+    expect(outcome.send.map((row) => row.seq)).toEqual([2]);
+    expect(outcome.refused.map((row) => row.seq)).toEqual([1]);
+  });
+});

@@ -17,7 +17,7 @@ import type * as SQLite from "expo-sqlite";
 import { visitStartCommand, withResolvedVisitId } from "../core/commands";
 import { declarationOf } from "../core/media-ack";
 import { withholdCommandsOutsideScope } from "../core/work-scope";
-import { currentScopeToken } from "../db/work-scope-repo";
+import { currentScopeToken, readWorkScope } from "../db/work-scope-repo";
 import { needsVisitStartRepair, repairVisitOutcome } from "../core/visit-location";
 import {
   dispositionFor,
@@ -150,6 +150,14 @@ export interface SyncOutcome {
    * never reach zero (`core/outbox-policy.ts`).
    */
   readonly pausedReason: SyncPauseReason | null;
+  /**
+   * The server refused this device's queue because it names a base that is gone (TD-166).
+   *
+   * Reported rather than counted: nothing was pushed and nothing was lost, and the screens say
+   * **that** instead of showing a pending figure that this run did nothing about. The queue is set
+   * aside by the reconciliation the following pull performs — kept, never deleted.
+   */
+  readonly staleGeneration: boolean;
 }
 
 /** Every field zero and nothing paused: the shape an early return has to produce. */
@@ -159,6 +167,8 @@ const NOTHING_HAPPENED = {
   conflicts: 0,
   pulled: false,
   error: null,
+  // Nothing was attempted, so nothing was refused for naming another base (TD-166).
+  staleGeneration: false,
   mediaUploaded: 0,
   evidenceUploaded: 0,
   deliveriesQueued: 0,
@@ -264,6 +274,12 @@ export async function synchronise(
   let settled = 0;
   let conflicts = 0;
   let error: string | null = null;
+  /*
+   * Whether the server refused the batch whole because it names a base that is gone (TD-166). It
+   * ends the push loop and is **not** a failure of this device's making: the pull that follows
+   * learns the new generation and sets the queue aside intact.
+   */
+  let staleGeneration = false;
 
   let mediaUploaded = 0;
   let mediaPendingAfter = await countPendingMedia(db);
@@ -455,10 +471,41 @@ export async function synchronise(
        * command means exactly what it meant. `commandId` is never regenerated here — a retry
        * sends the same id and the server replays its own answer.
        */
+      const held = await readWorkScope(db);
       const response = await pushWorkCommands({
         ...scope,
         commands: resolved.map((entry) => entry.command),
+        /*
+         * Which base this batch belongs to (TD-166). Omitted while unknown, which a server reads as
+         * *this device cannot tell* rather than as agreement.
+         */
+        dataGeneration: held?.generation ?? null,
       });
+
+      /*
+       * **The server says this queue belongs to a base that is gone** — and said so before writing
+       * anything (`processWorkSyncCommands`).
+       *
+       * This closes the residual window this module's own comment above describes: a device whose
+       * first contact after a re-creation is a *push* used to deliver a day's work into the new
+       * base and learn afterwards. Now the batch is refused at the end that knows.
+       *
+       * What happens to the work: it is **set aside, not deleted and not retried**. Retrying would
+       * loop against a server that will keep saying no; settling each command as a failure would
+       * bury the reason in nine rows of borrowed vocabulary. The pull that follows this push
+       * carries the new generation, `reconcileWorkScope` sets the queue aside in
+       * `local_quarantined_work`, and the technician reads one sentence rather than nine.
+       */
+      if (isStaleGenerationResponse(response)) {
+        await recordSyncError(
+          db,
+          "push",
+          "el servidor dice que estas órdenes pertenecen a otra base de datos; se apartan sin borrarse",
+        );
+        staleGeneration = true;
+        break;
+      }
+
       pushed += resolved.length;
       const byId = new Map(response.results.map((result) => [result.commandId, result]));
       for (const entry of resolved) {
@@ -761,6 +808,7 @@ export async function synchronise(
     looseMediaUploaded,
     looseMediaPending: await countPendingLooseMedia(db),
     pausedReason,
+    staleGeneration,
   };
 }
 
@@ -772,6 +820,27 @@ export async function synchronise(
  * transport nor a server error is treated as no response — the conservative reading, because a
  * device that does not know what happened must keep its work and ask again.
  */
+/**
+ * Whether a push was refused whole because this device's queue names another base (TD-166).
+ *
+ * Read from the results rather than from a status code, because the refusal travels inside the
+ * ordinary response: every command is answered `rejected` with one closed reason, which is the
+ * shape the five outcomes already have and needs no sixth.
+ *
+ * `every` rather than `some`, deliberately: one rejected command is an ordinary rejection of that
+ * command, and reading it as a stale base would stop a whole sync over a single malformed intent.
+ */
+function isStaleGenerationResponse(response: {
+  results: ReadonlyArray<{ outcome: string; message: string | null }>;
+}): boolean {
+  return (
+    response.results.length > 0 &&
+    response.results.every(
+      (result) => result.outcome === "rejected" && result.message === "stale_data_generation",
+    )
+  );
+}
+
 function pushFailureOf(cause: unknown): PushFailure {
   if (cause instanceof ServerError) {
     return { kind: "status", status: cause.status, detail: cause.message };
@@ -927,11 +996,36 @@ async function pushLooseScope(
 
   if (queue.length > 0) {
     try {
+      const held = await readWorkScope(db);
       const response = await pushWorkCommands({
         tenantSlug: scope.tenantSlug,
         projectSlug: scope.projectSlug,
         commands: queue.map((row) => row.command),
+        /*
+         * The base this device knows, when it knows one (TD-166). A loose interview belongs to no
+         * assignment and can outlive the pack, so this is frequently `null` here — and `null` is
+         * omitted rather than sent, because a server reads absence as *this device cannot tell*.
+         */
+        dataGeneration: held?.generation ?? null,
       });
+
+      /*
+       * Refused whole: these interviews belong to a base that is gone, and **nothing was written**.
+       *
+       * They are not settled as failures and not retried. A loose capture is somebody's day of
+       * interviews, it belongs to no assignment, and nothing in this application deletes one — the
+       * reconciliation that follows the next pack sets the queue aside in `local_quarantined_work`,
+       * where it stays until a person reads it.
+       */
+      if (isStaleGenerationResponse(response)) {
+        await recordSyncError(
+          db,
+          "push",
+          "el servidor dice que estas órdenes pertenecen a otra base de datos; se apartan sin borrarse",
+        );
+        return { ...nothing, error: "stale_data_generation" };
+      }
+
       pushed = queue.length;
       const byId = new Map(response.results.map((result) => [result.commandId, result]));
       for (const row of queue) {

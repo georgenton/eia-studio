@@ -2891,6 +2891,8 @@ export const messages = {
       "{count} fotografía(s) no pueden enviarse hasta que se inicie la visita de su predio.",
     syncNeedsAttention:
       "{count} orden(es) que el servidor rechazó. Avisa a la coordinación: no se resuelven esperando.",
+    syncStaleGeneration:
+      "El servidor dice que este trabajo pertenece a otra base de datos del proyecto. No se envió nada y no se borró nada: queda guardado aparte en este teléfono. Avisa a la coordinación antes de seguir capturando.",
     offlineWindowValid: "vigente",
     offlineWindowExpiring: "por vencer",
     offlineWindowExpired: "vencido",

@@ -2841,6 +2841,8 @@ export const messages: Messages = {
     syncHeldForVisit: "{count} photograph(s) cannot be sent until their parcel's visit is started.",
     syncNeedsAttention:
       "{count} order(s) the server refused. Tell the coordinator: waiting will not clear them.",
+    syncStaleGeneration:
+      "The server says this work belongs to another database of the project. Nothing was sent and nothing was deleted: it is kept aside on this phone. Tell the coordinator before capturing anything else.",
     offlineWindowValid: "valid",
     offlineWindowExpiring: "expiring",
     offlineWindowExpired: "expired",

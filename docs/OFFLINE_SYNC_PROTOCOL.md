@@ -219,3 +219,87 @@ misma regla de compatibilidad que `surveyWorks`.
 Sigue funcionando, con su ficha, sus borradores, su bandeja de salida y sus fotografías intactos. Ve
 una sola ficha hasta instalar una versión que declare `supports.multiInstrument` — el APK del 10 de
 diciembre de 2026 en adelante.
+
+## 12. De qué base es esta cola (12 de diciembre de 2026)
+
+Cierra TD-166. La pregunta que el protocolo no sabía responder es **cuál de dos bases** son las
+filas que un teléfono tiene: un aparato distinguía una base de otra por los identificadores que
+acuña el servidor —el tenant, el proyecto, el técnico— y esos identificadores **sobreviven a un
+vaciado**. Después de borrar y re-crear las filas operativas vuelven a existir el mismo correo, el
+mismo *slug* de proyecto y el mismo código de predio sobre filas distintas, así que una cola acuñada
+contra la base anterior se reenviaba contra la nueva y todas las comparaciones decían «la misma».
+
+### 12.1 Un testigo opaco, no una versión
+
+`app.project.data_generation` (migración 0076) es un uuid que **sólo se compara por igualdad**. No
+es marca de tiempo ni contador: nadie puede deducir de dos valores cuál es más nuevo, y eso es
+deliberado. Un valor que invitara a ordenarse se leería como una versión del estudio, y un teléfono
+empezaría a decidir cuál de dos bases es «la correcta» —una decisión que nada en un aparato está en
+condiciones de tomar—.
+
+El valor por omisión es uno nuevo por fila, así que un proyecto **re-creado** trae otra generación
+sin que nadie intervenga. Una base **restaurada o reimportada** bajo una fila de proyecto que
+sobrevive no la cambia: eso es un acto de una persona y tiene su propia operación,
+`rotateProjectDataGeneration`, que exige `project.configure` y se audita **con el motivo y nunca con
+el testigo** —una línea de bitácora que lo llevara entregaría a quien la lea el único valor con el
+que un aparato decide si su jornada pertenece a esta base—.
+
+### 12.2 Dónde viaja, y por qué no dentro de `project`
+
+En el **nivel superior** del paquete y `nullish`, y sólo a un cliente que lo pide
+(`supports.dataGeneration`). `packProjectSchema` es `.strict()` y una compilación ya instalada lo
+analiza, así que una clave dentro de `project` dejaría a ese aparato **sin poder descargar trabajo**
+—exactamente lo contrario de lo que una corrección busca—. Es la misma regla que ya siguen
+`catalogues`, `surveyWorks` y `looseWork`.
+
+**El orden de despliegue no es opcional.** Las rutas `/pack` y `/pull` analizan `supports` con un
+objeto `.strict()`, de modo que un servidor anterior a la clave **rechaza la petición con 400** en
+vez de ignorarla. Primero el servidor, después la aplicación. Un entorno está listo cuando su propio
+`/api/field/v4/pack` responde 401 y no 400 a un cuerpo que lleve `supports: { dataGeneration: true }`.
+
+Medido, no recordado. El 12 de diciembre de 2026, con staging sirviendo `cd8a749`:
+
+| cuerpo | respuesta |
+|---|---|
+| `{"tenantSlug":"x","projectSlug":"y"}` | 401 |
+| `… ,"supports":{"dataGeneration":true}` | **400** |
+
+Es decir: una aplicación compilada con esta versión **no habría podido descargar trabajo** del
+staging de ese día. La regla no es una precaución teórica.
+
+### 12.3 El empuje lo lleva, y por eso la negativa llega a tiempo
+
+`v4SyncPushRequest` lleva `dataGeneration` **opcional**, que es seguro en esa dirección porque el
+esquema lo analiza el servidor: una compilación que ya está en el bolsillo de alguien no envía nada y
+se la sigue entendiendo. **La ausencia se lee como *este aparato no puede saberlo*, jamás como *la
+base coincide***: un servidor que leyera el silencio como conformidad estaría respondiendo la
+pregunta con una suposición.
+
+Va en el empuje y no sólo en el pull por el orden en que un aparato sincroniza —**envía antes de
+traer**—, así que un teléfono que todavía no sabe que la base se re-creó entregaría la jornada y se
+enteraría después. Con el testigo aquí, `processWorkSyncCommands` lee la generación vigente **antes
+del bucle** y, si no coincide, responde **el lote entero** con `rejected` y la razón cerrada
+`stale_data_generation` **sin escribir nada**. Ahí está la propiedad que importa: un lote rechazado a
+medias dejaría una visita abierta en una base a la que el resto de la jornada no pertenece.
+
+No hay una sexta salida. La negativa viaja en las cinco que ya existen, con una razón cerrada que el
+aparato compara por igualdad.
+
+### 12.4 Qué le pasa al trabajo
+
+Se **aparta; no se borra y no se reintenta**. Reintentar sería golpear a un servidor que va a seguir
+diciendo que no; liquidar cada orden como un fallo propio enterraría el motivo en nueve filas de
+vocabulario prestado. El teléfono anota el error de sincronización, deja la cola intacta, y la
+reconciliación del siguiente paquete la copia a `local_quarantined_work` —privada, legible, con las
+respuestas— donde se queda hasta que una persona la lea.
+
+El centro de sincronización lo dice en una frase, por encima de todas las cuentas, porque es la única
+línea de esa pantalla que cambia lo que las cuentas significan: no se envió nada, no se perdió nada,
+y esperar no lo arregla.
+
+### 12.5 Qué necesita un APK anterior
+
+Nada, y sigue entregando. No pide el testigo, no lo recibe y no lo envía; el servidor lee su silencio
+como desconocimiento y procesa su jornada igual que ayer. Lo que ese aparato no gana es la
+protección: su cola se sigue distinguiendo sólo por identificadores, que es el hueco que esta versión
+cierra para quien instale la siguiente.

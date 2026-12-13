@@ -141,6 +141,16 @@ export function SyncCenterScreen({ onBack }: { onBack: () => void }) {
               tone="warn"
             />
           ) : null}
+          {/*
+            **The server refused the whole queue because it names another base** (TD-166).
+            First on this screen, above every count, because it is the only line here that changes
+            what the counts mean: nothing was sent, nothing was lost, and waiting will not help.
+            It says so in those words and tells the technician to speak to the coordination rather
+            than to clear anything.
+          */}
+          {lastOutcome?.staleGeneration === true ? (
+            <Notice text={t("mobile.syncStaleGeneration")} tone="crit" />
+          ) : null}
           {pendingWork.outboxFailed > 0 ? (
             <Notice
               text={t("mobile.syncNeedsAttention", { count: pendingWork.outboxFailed })}
