@@ -2728,6 +2728,17 @@ export const messages = {
     },
   },
   mobile: {
+    /*
+     * ¿Tiene el servidor esta ficha? Uno de los tres ejes de ADR-050 §5, y el único que un
+     * técnico no puede comprobar por sí mismo: por eso lo dice la pantalla en lugar de dejarlo
+     * implícito en «Enviada».
+     */
+    looseCaptureSync: {
+      HELD_ON_DEVICE: "Solo en este teléfono",
+      BACKED_UP: "Respaldada en servidor",
+    },
+    loosePhotosPending:
+      "{count} fotografía(s) de esta ficha siguen en el teléfono. Las respuestas ya están a salvo; las fotos se suben cuando haya conexión.",
     /* ---- El calendario, y lo que no hace ---- */
     date: {
       choose: "Elegir fecha",

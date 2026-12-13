@@ -35,6 +35,8 @@ import {
   withdrawLooseCaptureLink,
   listLooseCaptures,
   listLooseLinkChoices,
+  loadFieldOverview,
+  loadFieldProgress,
   loadLooseCaptureDetail,
   loadParcelMedia,
   processWorkSyncCommands,
@@ -385,6 +387,41 @@ describe("a coordinator records a destination", () => {
     expect(row.visit_id).toBeNull();
     expect(row.assignment_id).toBeNull();
     expect(row.answers).toBe(2);
+  });
+
+  it("credits no coverage: what a screen reports as field progress does not move", async () => {
+    /*
+     * The fourth clause of the rule, and the only one a reader would never notice being broken:
+     * *«La vinculación por sí sola no crea una visita, no envía respuestas, no consume una
+     * asignación y no acredita cobertura»* (order of 12 December 2026, block 4D). The first three
+     * are asserted above by rows that must not exist. This one is a **number**, and a number that
+     * quietly grew by one would read as a household covered that nobody was assigned — the most
+     * expensive thing this product could get wrong about field progress.
+     *
+     * It is asserted through the **read models a screen calls**, not over the tables: the counters
+     * are SECURITY DEFINER functions that `eia_policy` owns, and the question is not what the
+     * tables hold but what *Trabajo de campo* and a parcel's ficha would tell a coordinator after
+     * five interviews, two of them answered, were placed on this project's road and parcels.
+     *
+     * It holds structurally — `app.field_parcel_progress` joins `survey_instance` to
+     * `field_assignment` on `si.assignment_id` (migration 0062) and a loose capture's instance has
+     * none, so there is no row to count — and *structurally* is a property of today's SQL. The
+     * next hand that widens that join fails a test rather than a study.
+     */
+    const ctx = await contextFor(coordinator);
+
+    const overview = await loadFieldOverview(db.runtime, ctx);
+    for (const campaign of overview.campaigns) {
+      expect(campaign.submittedCount, campaign.name).toBe(0);
+      expect(campaign.progress.total, campaign.name).toBe(0);
+      expect(campaign.progress.completed, campaign.name).toBe(0);
+    }
+
+    const progress = await loadFieldProgress(db.runtime, ctx);
+    // Null when there is no campaign to report on; zero when there is one and nothing is covered.
+    // Either is the right answer here, and neither is "one household".
+    expect(progress?.submittedCount ?? 0).toBe(0);
+    expect(progress?.progress.completed ?? 0).toBe(0);
   });
 
   it("audits the folio and the kind, and never the reason or the place", async () => {

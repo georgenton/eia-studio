@@ -115,6 +115,15 @@ conocerse no se finge: la bandeja muestra el eje territorial que ya mostraba y, 
 que distingue un borrador de una entrevista terminada, porque ubicar borradores los trae a esa cola.
 Los cuatro rótulos completos son del teléfono, que es quien sabe lo que todavía tiene encima.
 
+> **Addendum del 12 de diciembre de 2026 (bloque 4D de la orden).** Lo escrito arriba describe la
+> decisión; durante la prueba en staging se comprobó que la **tarjeta del teléfono no la aplicaba**:
+> mostraba un chip de estado y, al lado, un «Sin predio asignado todavía» escrito a mano, y
+> `readLooseCaptureStanding` no se llamaba desde ninguna pantalla. Los tres ejes se leen ahora en
+> `readStandingOfCapture` (`apps/field/src/db/loose-repo.ts`) de `server_id`, de la vinculación viva
+> y de `server_media_id is null`, y la tarjeta los muestra por separado con las fotografías contadas
+> aparte. La cuarta cláusula —*no acredita cobertura*— quedó además comprobada a través de los
+> modelos de lectura que llama una pantalla, y no sólo por la forma de la unión en SQL.
+
 ### 6. Dos comandos nuevos y ninguna versión de protocolo nueva
 
 `loose.link` y `loose.link.withdraw` se suman a los cuatro de v4 **sin** tocar

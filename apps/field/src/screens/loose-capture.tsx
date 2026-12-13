@@ -1,5 +1,9 @@
 import type { PackQuestion, WireAnswer } from "@eia/field-sync-contract";
-import { isApplicable, type ReviewableQuestion } from "@eia/domain/mobile";
+import {
+  isApplicable,
+  type LooseCaptureStanding,
+  type ReviewableQuestion,
+} from "@eia/domain/mobile";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -24,6 +28,7 @@ import {
   listLooseMedia,
   readLooseAnswers,
   readLooseCapture,
+  readStandingOfCapture,
   type LooseCaptureRow,
   type LooseMediaRow,
 } from "../db/loose-repo";
@@ -68,6 +73,13 @@ export function LooseCaptureScreen({
   const [answers, setAnswers] = useState<Record<string, WireAnswer>>({});
   const [raw, setRaw] = useState<Record<string, string>>({});
   const [media, setMedia] = useState<ReadonlyArray<LooseMediaRow>>([]);
+  /*
+   * The three axes, read rather than inferred (ADR-050 §5). They are separate state from `capture`
+   * because one of them — whether the server has it — is not a column of the capture: it is the
+   * live placement and the unacknowledged photographs read beside it, and the whole point of the
+   * separation is that *«Respaldado en servidor»* must not be a restatement of «I pressed send».
+   */
+  const [standing, setStanding] = useState<LooseCaptureStanding | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -91,6 +103,7 @@ export function LooseCaptureScreen({
       // warning beside such a question reappears and the correction has something to correct.
       setRaw(stored.editTexts);
       setMedia(await listLooseMedia(db, captureId));
+      if (row !== null) setStanding(await readStandingOfCapture(db, row));
     })();
   }, [db, captureId]);
 
@@ -225,7 +238,9 @@ export function LooseCaptureScreen({
     // button a technician presses again — which is how the count used to go up.
     setMessage(result.kind === "queued" ? copy.draftSaved : copy.nothingToSave);
     await refresh();
-    setCapture(await readLooseCapture(db, captureId));
+    const reloaded = await readLooseCapture(db, captureId);
+    setCapture(reloaded);
+    if (reloaded !== null) setStanding(await readStandingOfCapture(db, reloaded));
   };
 
   const submit = async () => {
@@ -251,7 +266,9 @@ export function LooseCaptureScreen({
     await submitLooseCapture(db, captureId);
     setMessage(copy.submittedOnDevice);
     await refresh();
-    setCapture(await readLooseCapture(db, captureId));
+    const reloaded = await readLooseCapture(db, captureId);
+    setCapture(reloaded);
+    if (reloaded !== null) setStanding(await readStandingOfCapture(db, reloaded));
   };
 
   /**
@@ -340,12 +357,46 @@ export function LooseCaptureScreen({
         <Label>{survey.instrumentName}</Label>
         <Title>{capture.folio}</Title>
         <Body muted>{capture.context.placeReference ?? copy.noReference}</Body>
+        {/*
+         * Three questions, three chips (ADR-050 §5). Has the interview finished, does the server
+         * have it, and does anybody know where it belongs — read in that order because that is
+         * the order a technician asks them, and never collapsed into one word.
+         */}
         <View style={styles.chips}>
           <Chip text={copy[`state${capture.state}`]} tone={editable ? "warn" : "ok"} />
+          <Chip
+            text={t(`mobile.looseCaptureSync.${standing?.sync ?? "HELD_ON_DEVICE"}`)}
+            tone={standing?.sync === "BACKED_UP" ? "ok" : "warn"}
+          />
+          <Chip
+            text={t(`vocabulary.looseLinkState.${standing?.territorial ?? "UNLINKED"}`)}
+            tone={standing?.territorial === "UNLINKED" ? "warn" : "ok"}
+          />
           <Chip text={copy.declaredRegime} tone="warn" />
-          {/* There is no predio yet, and the screen says so rather than leaving a blank. */}
-          <Chip text={copy.noDestinationYet} tone="warn" />
         </View>
+        {standing !== null && capture.conflictReason === null ? (
+          /*
+            Withheld while there is a conflict. A capture the server rejected can carry a
+            `server_id` from an earlier acknowledgement, so the headline would read *«Entrevista
+            terminada y recibida por el servidor»* directly above a red notice saying it needs
+            review — true, reassuring and exactly the wrong thing to read first.
+          */
+          <Notice
+            text={t(`vocabulary.looseCaptureStandingNote.${standing.headline}`)}
+            tone={standing.headline === "HELD_ON_DEVICE" ? "warn" : "ok"}
+          />
+        ) : null}
+        {standing !== null && standing.photosPending > 0 ? (
+          /*
+            A capture whose answers arrived and whose photographs did not is **not** backed up in
+            the sense a technician means when they ask whether they can go home, so the count is
+            its own line and never folded into the sync chip.
+          */
+          <Notice
+            text={t("mobile.loosePhotosPending", { count: standing.photosPending })}
+            tone="warn"
+          />
+        ) : null}
 
         {!editable ? <Notice text={copy.readOnly} tone="warn" /> : null}
         {capture.conflictReason !== null ? (

@@ -2673,6 +2673,12 @@ export const messages: Messages = {
     },
   },
   mobile: {
+    looseCaptureSync: {
+      HELD_ON_DEVICE: "On this phone only",
+      BACKED_UP: "Backed up on the server",
+    },
+    loosePhotosPending:
+      "{count} photograph(s) of this sheet are still on the phone. The answers are already safe; the photographs upload when there is a connection.",
     /* ---- The calendar, and what it does not do ---- */
     date: {
       choose: "Choose a date",
