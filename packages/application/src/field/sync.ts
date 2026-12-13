@@ -6,6 +6,7 @@ import {
   DomainError,
   FieldMediaDeclaredWithOtherBytes,
   invitationStatusAfter,
+  isStaleDataGeneration,
   NotFound,
   PermissionDenied,
   SurveyAlreadySubmittedElsewhere,
@@ -35,6 +36,7 @@ import {
 import { and, desc, eq, sql } from "drizzle-orm";
 
 import { withFieldContext } from "./context";
+import { readProjectDataGeneration } from "./data-generation";
 import { linkLooseCapture, withdrawLooseCaptureLink } from "./loose-capture-links";
 import { declareLooseMedia } from "./media";
 import { createLooseCapture, saveLooseSurveyDraft, submitLooseSurvey } from "./use-cases";
@@ -82,6 +84,17 @@ import { completeVisit, saveSurveyDraft, startVisit, submitSurveyInstance } from
  */
 export interface ProcessSyncOptions {
   readonly now?: Date;
+}
+
+export interface ProcessV4SyncOptions extends ProcessSyncOptions {
+  /**
+   * The base this batch was minted against, as the device declared it (TD-166).
+   *
+   * Absent means *this build cannot tell*, never *the base matches*: an application already in
+   * somebody's pocket sends nothing, and refusing it would stop a day's work from arriving over a
+   * field the device has no way to fill in.
+   */
+  readonly dataGeneration?: string | undefined;
 }
 
 export async function processSyncCommands(
@@ -707,12 +720,42 @@ export async function processWorkSyncCommands(
   db: Database,
   ctx: RequestContext,
   commands: ReadonlyArray<unknown>,
-  options: ProcessSyncOptions = {},
+  options: ProcessV4SyncOptions = {},
 ): Promise<V4SyncPushResponse> {
   requireCapability(ctx, "field.surveys");
   requirePermission(ctx, "field.capture");
   if (ctx.projectId === null) throw new Error("processWorkSyncCommands requires a project");
   const now = options.now ?? new Date();
+
+  /*
+   * **A queue from a base that is gone is refused before anything is written** (TD-166).
+   *
+   * Checked here, once, ahead of the loop, because the property that matters is *nothing was
+   * written*: a batch refused halfway would leave a visit started in a base the rest of the day's
+   * work does not belong to, which is worse than either outcome on its own.
+   *
+   * Every command is answered `rejected` with the same closed reason, which is the shape the five
+   * outcomes already have — the device then sets the batch aside as `REFUSED_SCOPE`, **keeps every
+   * answer and every photograph**, and says so on the synchronisation screen. Nothing here deletes
+   * anything, and nothing here tells a phone to.
+   *
+   * It is the **push** that carries the token rather than only the pull, because a device sends
+   * before it fetches: without this a phone that had not yet heard of the new base would deliver
+   * into it and learn afterwards.
+   */
+  const currentGeneration = await readProjectDataGeneration(db, ctx);
+  if (isStaleDataGeneration(options.dataGeneration, currentGeneration)) {
+    return {
+      protocolVersion: FIELD_SYNC_PROTOCOL_VERSION_V4,
+      results: commands.map((raw) => ({
+        ...EMPTY_V4,
+        commandId: commandIdOf(raw),
+        outcome: "rejected" as const,
+        message: "stale_data_generation",
+      })),
+      cursor: encodeCursor(now),
+    };
+  }
 
   const results: V4CommandResult[] = [];
   for (const raw of commands) {
@@ -739,6 +782,20 @@ const EMPTY_V4: Omit<V4CommandResult, "commandId" | "outcome"> = {
 /** A v3 result is a v4 result with two more nulls. Widened here rather than cast. */
 function widen(result: CommandResult): V4CommandResult {
   return { ...EMPTY_V4, ...result };
+}
+
+/**
+ * The identifier a device put on an intent, read out of a command nobody has validated yet.
+ *
+ * Needed by the refusal above, which answers a whole batch without parsing any of it: a device
+ * settles its outbox by `commandId`, so a refusal that invented one would leave the row retrying
+ * for ever against a base that has already said no. A command with no readable id gets a fresh one,
+ * which is the same thing the unrecognised-shape branch below does and for the same reason.
+ */
+function commandIdOf(raw: unknown): string {
+  return typeof (raw as { commandId?: unknown })?.commandId === "string"
+    ? (raw as { commandId: string }).commandId
+    : randomUUID();
 }
 
 async function processOneV4(

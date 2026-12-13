@@ -5,6 +5,7 @@ export * from "./survey";
 export * from "./answers";
 export * from "./review";
 export * from "./civil-date";
+export * from "./data-generation";
 export * from "./territory";
 export * from "./workflow";
 export * from "./media";

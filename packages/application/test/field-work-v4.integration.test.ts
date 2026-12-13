@@ -38,6 +38,8 @@ import {
   generateInvitations,
   processWorkSyncCommands,
   pullWorkChanges,
+  readProjectDataGeneration,
+  rotateProjectDataGeneration,
   reassignInvitation,
   resolveFieldScope,
   resolveFieldWorkScope,
@@ -502,6 +504,158 @@ describe("socialization.delivery.record", () => {
 /* =============================================================================================
  * Pull
  * ========================================================================================== */
+
+/**
+ * **Which base is this?** — the token the server stamps, and the batch it refuses (TD-166).
+ *
+ * Until this existed a phone told one base from another by identifiers, and identifiers survive a
+ * reload: after operational rows are cleared and re-created, the same e-mail, the same project slug
+ * and the same parcel code come back over different rows, so a queue minted against the old base
+ * was replayed into the new one and every comparison said *the same*.
+ */
+describe("the generation of a project's operational rows", () => {
+  function anyCommand(commandId = randomUUID()) {
+    return {
+      commandId,
+      protocolVersion: FIELD_SYNC_PROTOCOL_VERSION_V4,
+      deviceRevision: 1,
+      occurredAt: new Date().toISOString(),
+      appVersion: "0.2.0",
+      packSchemaVersion: FIELD_PACK_SCHEMA_VERSION_V4,
+      type: "visit.start",
+      payload: {
+        assignmentId: randomUUID(),
+        visitId: randomUUID(),
+        startedAt: new Date().toISOString(),
+        location: null,
+        locationOutcome: "unavailable",
+      },
+    };
+  }
+
+  it("is sent only to a client that says it can read it", async () => {
+    const ctx = await contextFor(technician);
+    const silent = await buildWorkPack(db.runtime, ctx, PACK_OPTIONS);
+    if (silent.kind !== "pack") throw new Error("expected a pack");
+    // A build that does not ask gets exactly the object it parsed yesterday: its schemas are
+    // `.strict()`, so an unknown key would stop it downloading work at all.
+    expect(silent.pack.dataGeneration ?? null).toBeNull();
+
+    const asking = await buildWorkPack(db.runtime, ctx, {
+      ...PACK_OPTIONS,
+      supports: { dataGeneration: true },
+    });
+    if (asking.kind !== "pack") throw new Error("expected a pack");
+    expect(asking.pack.dataGeneration).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
+  });
+
+  it("is not inside the project object, so an installed build still parses that", async () => {
+    const ctx = await contextFor(technician);
+    const pack = await buildWorkPack(db.runtime, ctx, {
+      ...PACK_OPTIONS,
+      supports: { dataGeneration: true },
+    });
+    if (pack.kind !== "pack") throw new Error("expected a pack");
+    expect(Object.keys(pack.pack.project)).not.toContain("dataGeneration");
+  });
+
+  it("lets a batch through when the device names this base", async () => {
+    const ctx = await contextFor(technician);
+    const pack = await buildWorkPack(db.runtime, ctx, {
+      ...PACK_OPTIONS,
+      supports: { dataGeneration: true },
+    });
+    if (pack.kind !== "pack") throw new Error("expected a pack");
+
+    const response = await processWorkSyncCommands(db.runtime, ctx, [anyCommand()], {
+      dataGeneration: pack.pack.dataGeneration ?? undefined,
+    });
+    /*
+     * The assignment is invented, so the command itself fails — which is the point: it was
+     * *processed*. A stale batch is refused with one closed reason instead.
+     */
+    expect(response.results[0]!.message).not.toBe("stale_data_generation");
+  });
+
+  it("lets a batch through when the device could not say", async () => {
+    const ctx = await contextFor(technician);
+    const response = await processWorkSyncCommands(db.runtime, ctx, [anyCommand()]);
+    expect(response.results[0]!.message).not.toBe("stale_data_generation");
+  });
+
+  it("refuses the whole batch when it names another base, and writes nothing", async () => {
+    const ctx = await contextFor(technician);
+    const before = await db.runtime.execute(sql`select count(*)::int as n from app.field_visit`);
+    const response = await processWorkSyncCommands(
+      db.runtime,
+      ctx,
+      [anyCommand(), anyCommand(), anyCommand()],
+      { dataGeneration: randomUUID() },
+    );
+
+    expect(response.results).toHaveLength(3);
+    for (const result of response.results) {
+      expect(result.outcome).toBe("rejected");
+      expect(result.message).toBe("stale_data_generation");
+    }
+    // Nothing was written — the refusal happens ahead of the loop, so a batch cannot be half
+    // applied into a base the rest of it does not belong to.
+    const after = await db.runtime.execute(sql`select count(*)::int as n from app.field_visit`);
+    expect((after.rows[0] as { n: number }).n).toBe((before.rows[0] as { n: number }).n);
+  });
+
+  it("answers each command with its own id, so the device can settle its outbox", async () => {
+    const ctx = await contextFor(technician);
+    const ids = [randomUUID(), randomUUID()];
+    const response = await processWorkSyncCommands(
+      db.runtime,
+      ctx,
+      ids.map((id) => anyCommand(id)),
+      { dataGeneration: randomUUID() },
+    );
+    expect(response.results.map((result) => result.commandId).sort()).toEqual([...ids].sort());
+  });
+
+  it("changes when a person declares the data is a different generation", async () => {
+    /*
+     * A **coordinator**, not the specialist: declaring that a project's data is a different
+     * generation is configuring the project, and `project.configure` is the write side of the
+     * capability resolver (TENANCY.md §3.5). A social specialist does not hold it.
+     */
+    const coordinator = await makePerson("v4-coordinator-gen", "COORDINATOR", w.projectX.id);
+    const ctx = await contextFor(coordinator);
+    const first = await readProjectDataGeneration(db.runtime, ctx);
+    const rotated = await rotateProjectDataGeneration(db.runtime, ctx, {
+      reason: "la base del proyecto se restauró desde una copia del 11 dic 2026",
+    });
+    expect(rotated.dataGeneration).not.toBe(first);
+    expect(await readProjectDataGeneration(db.runtime, ctx)).toBe(rotated.dataGeneration);
+
+    // And the batch a device had already minted against the old base is now refused.
+    const technicianCtx = await contextFor(technician);
+    const response = await processWorkSyncCommands(db.runtime, technicianCtx, [anyCommand()], {
+      dataGeneration: first,
+    });
+    expect(response.results[0]!.message).toBe("stale_data_generation");
+  });
+
+  it("audits the rotation with the reason and never with the token", async () => {
+    const coordinator = await makePerson("v4-coordinator-audit", "COORDINATOR", w.projectX.id);
+    const ctx = await contextFor(coordinator);
+    const rotated = await rotateProjectDataGeneration(db.runtime, ctx, {
+      reason: "reimportación de las filas operativas del corredor",
+    });
+    const rows = await db.migrator.execute(
+      sql`select details::text as details from audit.log
+          where action = 'field.data_generation.rotated' order by occurred_at desc limit 1`,
+    );
+    const details = (rows.rows[0] as { details: string }).details;
+    expect(details).toContain("reimportación");
+    expect(details).not.toContain(rotated.dataGeneration);
+  });
+});
 
 describe("pull", () => {
   it("names what is no longer this device's, without touching what it captured", async () => {

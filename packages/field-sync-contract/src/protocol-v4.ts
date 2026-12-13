@@ -244,6 +244,26 @@ export const workPackSchema = z
      * withheld the definitions, the catalogues and the validity window together.
      */
     looseWork: packLooseWorkSchema.nullish(),
+    /**
+     * **Which base these rows came from** — an opaque token the server mints per project (TD-166).
+     *
+     * The question it answers is the one a device cannot otherwise answer: *are the rows I am
+     * holding from the base I downloaded them from?* Until now a phone compared identifiers, and
+     * identifiers survive a reload — the same e-mail, the same project slug and the same parcel
+     * code come back over different rows, so a queue minted against the old base was replayed
+     * against the new one and the verdict was *same*.
+     *
+     * It sits at the **top level and not inside `project`**, because `packProjectSchema` is
+     * `.strict()` and an installed build parses it: a key inside it would stop that build
+     * downloading work at all. Nullish and sent only to a client that asks
+     * (`supports.dataGeneration`), which is the rule `catalogues`, `surveyWorks` and `looseWork`
+     * already follow.
+     *
+     * **It is not a timestamp and not a counter.** A reader cannot tell from it how old a base is
+     * or which of two is newer, and that is deliberate: the only question is equality, and a value
+     * that invited ordering would be read as a version of the study.
+     */
+    dataGeneration: uuid.nullish(),
     validity: packValiditySchema,
     cursor: z.string().min(1).max(200),
   })
@@ -310,6 +330,14 @@ export const workPullRequestSchema = z
         multiInstrument: z.boolean().optional(),
         /** Whether this build understands a questionnaire with no assignment behind it (0066). */
         looseCapture: z.boolean().optional(),
+        /**
+         * Whether this build can read the base's generation token and act on it (TD-166).
+         *
+         * Asked for rather than assumed, for the reason every other flag here is: the pack's
+         * objects are `.strict()`, so a key an installed build does not know would stop it
+         * downloading work altogether.
+         */
+        dataGeneration: z.boolean().optional(),
       })
       .strict()
       .optional(),
@@ -482,6 +510,20 @@ export const v4SyncPushRequestSchema = z
      * schema. One `z.unknown()` here beats a second copy of five payload definitions.
      */
     commands: z.array(z.unknown()).min(1).max(V4_SYNC_PUSH_LIMIT),
+    /**
+     * The base this batch was minted against (TD-166).
+     *
+     * **Optional, and this is the one direction where that is safe**: this schema is parsed by the
+     * server, so a build already in somebody's pocket that sends nothing keeps being understood.
+     * Absent therefore means *this device cannot tell*, never *the base matches* — a server that
+     * read silence as agreement would be answering the question with an assumption.
+     *
+     * It travels on the **push** rather than only on the pull because of the order a device
+     * synchronises in: it sends before it fetches, so a phone that does not yet know the base was
+     * re-created would otherwise deliver a day's work into it and only then be told. With the
+     * token here the refusal happens at the end that knows, before anything is written.
+     */
+    dataGeneration: uuid.optional(),
   })
   .strict();
 export type V4SyncPushRequest = z.infer<typeof v4SyncPushRequestSchema>;

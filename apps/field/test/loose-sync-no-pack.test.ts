@@ -167,6 +167,61 @@ describe("synchronising a device that holds loose work and no pack", () => {
     expect(outcome.pendingAfter).toBeGreaterThan(0);
   });
 
+  /**
+   * **The server says this queue belongs to another base** (TD-166).
+   *
+   * The refusal arrives inside the ordinary response — every command `rejected` with one closed
+   * reason — because nothing was written and the five outcomes already have the shape for it. What
+   * this asserts is the part that matters to a technician: the interview is **still here**.
+   */
+  it("keeps a refused interview and does not retry it for ever", async () => {
+    pushWorkCommands.mockResolvedValue({
+      results: [
+        {
+          commandId: "aaaaaaaa-aaaa-7aaa-8aaa-aaaaaaaaaaaa",
+          outcome: "rejected",
+          conflictReason: null,
+          message: "stale_data_generation",
+          visitId: null,
+          instanceId: null,
+          instanceStatus: null,
+          assignmentStatus: null,
+          attemptId: null,
+          invitationStatus: null,
+        },
+      ],
+      cursor: "c",
+      protocolVersion: 4,
+    });
+
+    const outcome = await synchronise(database.db, TECHNICIAN);
+
+    // Nothing was counted as delivered, and the reason is named rather than borrowed.
+    expect(outcome.pushed).toBe(0);
+    expect(outcome.error).toBe("stale_data_generation");
+
+    // The interview is where it was: not deleted, not marked as sent, not re-attributed.
+    const row = await readLooseCapture(database.db, CAPTURE);
+    expect(row?.folio).toBe(deriveFolio(CAPTURE));
+    expect(row?.state).toBe("DRAFT");
+
+    // And the command is still in the queue rather than settled as a failure of its own: the
+    // reconciliation that follows the next pack is what sets it aside, intact.
+    expect(await pendingCommands(database.db, 50)).toHaveLength(1);
+  });
+
+  it("sends the base it knows, and omits it when it knows none", async () => {
+    pushWorkCommands.mockResolvedValue({ results: [], cursor: "c", protocolVersion: 4 });
+    await synchronise(database.db, TECHNICIAN);
+    const sent = pushWorkCommands.mock.calls[0]?.[0] as { dataGeneration?: string | null };
+    /*
+     * This device holds loose work and **no pack**, so it has no scope row and no token. `null`
+     * rather than a value, and `pushWorkCommands` drops it on the wire: a server reads absence as
+     * *this device cannot tell*, never as agreement.
+     */
+    expect(sent.dataGeneration ?? null).toBeNull();
+  });
+
   it("does not loop over a draft that is only waiting to be linked", async () => {
     // A capture whose commands have all settled has nothing to retry: `retryableNow` counts the
     // outbox, photographs and deliveries, and an unsubmitted draft is in none of them — which is

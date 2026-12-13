@@ -33,6 +33,8 @@ const requestSchema = z
         multiInstrument: z.boolean().optional(),
         /** This client can answer a questionnaire with no assignment behind it (0066). */
         looseCapture: z.boolean().optional(),
+        /** This client can read which base these rows came from, and act on it (TD-166). */
+        dataGeneration: z.boolean().optional(),
       })
       .strict()
       .optional(),

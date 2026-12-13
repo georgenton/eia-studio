@@ -128,6 +128,13 @@ export const AUDIT_ACTIONS = [
   "field.temporary_parcel.declared",
   "field.temporary_parcel.decided",
   /*
+   * Somebody declared that this project's operational rows are a different generation from now on
+   * (TD-166): a base restored or re-imported under a project row that survived. The row carries
+   * the reason and **never the token** — a reader of the log would otherwise hold the one value a
+   * device uses to decide whether the day's work it is carrying belongs to this base.
+   */
+  "field.data_generation.rotated",
+  /*
    * Somebody was handed one photograph of a visit (ADR-034). A presigned GET over an object
    * that may show a house, a vehicle or a face is exactly the issuance SECURITY.md §9 requires
    * to be recorded. The row carries the visit and the kind; never the filename, the key, the

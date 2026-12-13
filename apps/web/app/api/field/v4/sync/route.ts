@@ -35,7 +35,15 @@ export async function POST(request: Request) {
   if (auth.kind === "denied") return DENIED;
 
   try {
-    const result = await processWorkSyncCommands(getDb(), auth.ctx, parsed.data.commands);
+    const result = await processWorkSyncCommands(getDb(), auth.ctx, parsed.data.commands, {
+      /*
+       * Which base this batch was minted against (TD-166). Absent from an installed build, and
+       * absence means *this device cannot tell* — never that the base matches.
+       */
+      ...(parsed.data.dataGeneration === undefined
+        ? {}
+        : { dataGeneration: parsed.data.dataGeneration }),
+    });
     return NextResponse.json(result, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     if (error instanceof FeatureDisabled || error instanceof NotFound) return DENIED;

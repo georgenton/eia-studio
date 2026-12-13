@@ -98,7 +98,16 @@ async function writeWorkPackSnapshot(
    * after an environment's operational data is zeroed and re-created, the email, the slug and the
    * parcel codes all come back identical over different rows (`core/work-scope.ts`).
    */
-  const verdict = await reconcileWorkScope(db, scopeOfPack(pack));
+  const verdict = await reconcileWorkScope(
+    db,
+    /*
+     * And **which generation of that project's rows** — the one fact the identifiers cannot carry
+     * (TD-166). The server stamps it per project and this build asks for it (`sync/api.ts`); a
+     * server that does not send it leaves `null`, which `compareWorkScope` reads as *unknown* and
+     * never as *the same*, so nothing here concludes a base matches because nobody said.
+     */
+    scopeOfPack(pack, pack.dataGeneration ?? null),
+  );
   await insertWorkPackRow(db, pack, origin);
 
   /*

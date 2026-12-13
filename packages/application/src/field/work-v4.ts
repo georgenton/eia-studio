@@ -27,6 +27,7 @@ import { sql } from "drizzle-orm";
 
 import { listUserTenants } from "../tenancy/request-context";
 import { withFieldContext } from "./context";
+import { readProjectDataGeneration } from "./data-generation";
 import { buildSurveyWorks, packQuestions } from "./field-pack";
 import { loadSurveyQuestions } from "./read-models";
 import { pullWorkSurveyChanges } from "./sync";
@@ -220,6 +221,13 @@ export interface WorkPackOptions {
          * downloading anything at all.
          */
         readonly looseCapture?: boolean | undefined;
+        /**
+         * This client can read `dataGeneration` — which base these rows came from (TD-166).
+         *
+         * Absent means a build that compares identifiers only, and it receives no such key, for
+         * the reason every flag here exists: the pack's objects are `.strict()`.
+         */
+        readonly dataGeneration?: boolean | undefined;
       }
     | undefined;
 }
@@ -297,6 +305,15 @@ export async function buildWorkPack(
         ? { territory: packedTerritory() }
         : null,
     ...(wantsLoose ? { looseWork: { surveys: looseSurveys } } : {}),
+    /*
+     * Which base these rows came from, sent only to a client that can read it (TD-166).
+     *
+     * It is **not** inside `project`: that object is `.strict()` and an installed build parses it,
+     * so a key there would stop that build downloading work at all.
+     */
+    ...(options.supports?.dataGeneration === true
+      ? { dataGeneration: await readProjectDataGeneration(db, ctx) }
+      : {}),
     validity: {
       issuedAt: window.issuedAt.toISOString(),
       expiresAt: window.expiresAt.toISOString(),

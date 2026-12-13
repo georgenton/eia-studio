@@ -224,7 +224,25 @@ export async function downloadWorkPack(input: {
  * so every ordinary update after the first download answered about one campaign only and a device
  * holding three stopped hearing about two of them. One object, two call sites, no drift.
  */
-const SUPPORTS = { controls: true, multiInstrument: true, looseCapture: true } as const;
+const SUPPORTS = {
+  controls: true,
+  multiInstrument: true,
+  looseCapture: true,
+  dataGeneration: true,
+} as const;
+
+/**
+ * ## The ordering `dataGeneration` creates, which is not optional
+ *
+ * The pack and pull routes parse `supports` with a `.strict()` object, so a server that predates
+ * the key **rejects the request with 400** rather than ignoring it — the same trap
+ * `acceptsSchemaVersion` sprang on `fetchFieldMap`, and the same correction: a build carrying this
+ * constant cannot download work from an older server at all.
+ *
+ * So: **deploy the server, then distribute the application.** An environment is ready for this
+ * build when its own `/api/field/v4/pack` answers 401 rather than 400 to a body carrying
+ * `supports: { dataGeneration: true }` — one command, not a memory.
+ */
 
 export async function pullWork(input: WorkPullRequest): Promise<WorkPullResponse> {
   // Parsed on the way **out** as well, against the same schema the route parses it with: a
@@ -299,9 +317,26 @@ export async function pushWorkCommands(input: {
   tenantSlug: string;
   projectSlug: string;
   commands: ReadonlyArray<unknown>;
+  /**
+   * The base this batch was minted against (TD-166), when this device knows it.
+   *
+   * Sent on the **push** and not only asked for on the pull, because of the order a device
+   * synchronises in: it sends before it fetches, so a phone that has not yet heard the base was
+   * re-created would otherwise deliver a day's work into it and be told afterwards. With the token
+   * here the server refuses the batch before writing anything, and the queue is set aside intact.
+   *
+   * Omitted entirely when unknown — a server reads absence as *this device cannot tell*, and
+   * sending `null` would be a different claim as well as a parse error.
+   */
+  dataGeneration?: string | null;
 }): Promise<V4SyncPushResponse> {
+  const { dataGeneration, ...rest } = input;
   return v4SyncPushResponseSchema.parse(
-    await post("/api/field/v4/sync", { ...input, commands: [...input.commands] }),
+    await post("/api/field/v4/sync", {
+      ...rest,
+      commands: [...input.commands],
+      ...(dataGeneration === null || dataGeneration === undefined ? {} : { dataGeneration }),
+    }),
   );
 }
 

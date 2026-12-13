@@ -116,6 +116,24 @@ export const project = app.table(
      */
     officialTitle: text("official_title"),
     programmeReference: text("programme_reference"),
+    /**
+     * **Which generation of this project's operational rows these are** (migración 0076, TD-166).
+     *
+     * An opaque token a device compares for equality and nothing else. It exists because a phone
+     * could not otherwise tell a re-created base from the one it downloaded from: the same e-mail,
+     * the same project slug and the same parcel code come back over different rows, so a queue
+     * minted against the old base was replayed against the new one and every check said *same*.
+     *
+     * A fresh value per row, so a project **re-created** carries a new generation with no action
+     * from anybody. A base **restored or re-imported** under a surviving project row does not —
+     * that is a deliberate act and `rotateProjectDataGeneration` is the deliberate answer to it.
+     *
+     * Not a timestamp and not a counter: a reader cannot tell which of two is newer, and that is
+     * the point. The only question is whether they are the same.
+     */
+    dataGeneration: uuid("data_generation")
+      .notNull()
+      .default(sql`gen_random_uuid()`),
     createdAt: createdAt(),
   },
   (t) => [
