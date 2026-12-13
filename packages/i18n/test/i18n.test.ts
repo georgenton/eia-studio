@@ -1,5 +1,7 @@
 import {
   AFFECTATION_CATEGORIES,
+  PROJECT_PERMISSIONS,
+  TENANT_PERMISSIONS,
   CAPABILITY_KEYS,
   CAPABILITY_CATALOG,
   ASSIGNMENT_STATUSES,
@@ -286,6 +288,27 @@ const RENDERED_VALUES: ReadonlyArray<[string, ReadonlyArray<string>]> = [
   // safe and will upload*, which is the sentence a technician with no signal needs.
   ["looseCaptureStanding", looseCaptureHeadlines],
   ["looseCaptureStandingNote", looseCaptureHeadlines],
+  /*
+   * What a denial says a role does not include. Every permission the catalogue holds, plus the two
+   * values the context builder throws when there is no membership at all.
+   *
+   * This is the assertion that stops the defect from coming back: `requirePermission` throws with
+   * the key it checked, so **any** permission without a word here is one that can reach a screen
+   * as `field.responses.read`. One did — «Tu rol Equipo no incluye project», staging,
+   * 12 December 2026 — and a key with no word now fails the build instead of a reader.
+   */
+  [
+    "permission",
+    // `project.members.manage` is both a tenant and a project permission, so the two lists overlap
+    // by one key and the set is what the catalogue can hold.
+    [
+      ...new Set(
+        [...TENANT_PERMISSIONS, ...PROJECT_PERMISSIONS, "tenant", "project"].map((key) =>
+          key.replaceAll(".", "_"),
+        ),
+      ),
+    ],
+  ],
 ];
 
 describe("the words for stored values", () => {

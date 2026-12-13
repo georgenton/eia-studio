@@ -1,6 +1,7 @@
 import { SystemState } from "@eia/ui";
 import { ButtonLink } from "@/components/navigation";
 import { getTranslator } from "@/lib/locale";
+import { restrictedLabel } from "@/lib/restricted-label";
 import { roleLabel } from "@/lib/role-label";
 
 /**
@@ -28,7 +29,7 @@ export async function PermissionDeniedState({
       <p>
         {t("systemState.permissionDeniedBody", {
           role: roleLabel(t, role),
-          restricted: restrictedData,
+          restricted: restrictedLabel(t, restrictedData),
         })}{" "}
         {t("systemState.permissionDeniedBody2")}
       </p>
