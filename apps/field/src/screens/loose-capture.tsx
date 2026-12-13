@@ -74,7 +74,7 @@ export function LooseCaptureScreen({
   const [raw, setRaw] = useState<Record<string, string>>({});
   const [media, setMedia] = useState<ReadonlyArray<LooseMediaRow>>([]);
   /*
-   * The three axes, read rather than inferred (ADR-044 §4). They are separate state from `capture`
+   * The three axes, read rather than inferred (ADR-050 §5). They are separate state from `capture`
    * because one of them — whether the server has it — is not a column of the capture: it is the
    * live placement and the unacknowledged photographs read beside it, and the whole point of the
    * separation is that *«Respaldado en servidor»* must not be a restatement of «I pressed send».
@@ -358,7 +358,7 @@ export function LooseCaptureScreen({
         <Title>{capture.folio}</Title>
         <Body muted>{capture.context.placeReference ?? copy.noReference}</Body>
         {/*
-         * Three questions, three chips (ADR-044 §4). Has the interview finished, does the server
+         * Three questions, three chips (ADR-050 §5). Has the interview finished, does the server
          * have it, and does anybody know where it belongs — read in that order because that is
          * the order a technician asks them, and never collapsed into one word.
          */}

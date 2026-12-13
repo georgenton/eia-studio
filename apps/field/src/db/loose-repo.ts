@@ -750,7 +750,7 @@ export async function releaseLooseMediaFile(
 /* ------------------------------------------------------------- where one capture stands, read */
 
 /**
- * The three axes of one capture, read from this device's own rows (ADR-044 §4).
+ * The three axes of one capture, read from this device's own rows (ADR-050 §5).
  *
  * `readLooseCaptureStanding` has existed since the placement work and **nothing rendered it**: the
  * screen showed one `state` chip and a hardcoded *«Sin predio asignado»* beside it, which is the

@@ -2729,7 +2729,7 @@ export const messages = {
   },
   mobile: {
     /*
-     * ¿Tiene el servidor esta ficha? Uno de los tres ejes de ADR-044 §4, y el único que un
+     * ¿Tiene el servidor esta ficha? Uno de los tres ejes de ADR-050 §5, y el único que un
      * técnico no puede comprobar por sí mismo: por eso lo dice la pantalla en lugar de dejarlo
      * implícito en «Enviada».
      */
