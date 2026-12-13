@@ -257,6 +257,16 @@ objeto `.strict()`, de modo que un servidor anterior a la clave **rechaza la pet
 vez de ignorarla. Primero el servidor, después la aplicación. Un entorno está listo cuando su propio
 `/api/field/v4/pack` responde 401 y no 400 a un cuerpo que lleve `supports: { dataGeneration: true }`.
 
+Medido, no recordado. El 12 de diciembre de 2026, con staging sirviendo `cd8a749`:
+
+| cuerpo | respuesta |
+|---|---|
+| `{"tenantSlug":"x","projectSlug":"y"}` | 401 |
+| `… ,"supports":{"dataGeneration":true}` | **400** |
+
+Es decir: una aplicación compilada con esta versión **no habría podido descargar trabajo** del
+staging de ese día. La regla no es una precaución teórica.
+
 ### 12.3 El empuje lo lleva, y por eso la negativa llega a tiempo
 
 `v4SyncPushRequest` lleva `dataGeneration` **opcional**, que es seguro en esa dirección porque el
