@@ -106,6 +106,7 @@ export const messages = {
   systemState: {
     permissionDeniedTitle: "No tienes acceso a esta sección",
     permissionDeniedBody: "Tu rol {role} no incluye {restricted}.",
+    restrictedFallback: "esta sección",
     permissionDeniedBody2: "Solicita acceso al coordinador del proyecto.",
     currentRole: "actual",
     notImplementedTitle: "Módulo todavía no disponible",
@@ -2268,6 +2269,81 @@ export const messages = {
      * The capability key is mapped to this shape at the call site, exactly as `mobile.commandType`
      * does for the sync protocol's own wire names.
      */
+    /*
+     * Lo que una negativa dice que un rol **no incluye**, en palabras.
+     *
+     * `PermissionDenied` lleva la clave que el dominio comprueba —`field.responses.read`,
+     * `project.configure`— y hasta ahora esa clave llegaba tal cual a la pantalla: «Tu rol Equipo
+     * no incluye **project**», observado en staging el 12 de diciembre de 2026 con una cuenta sin
+     * asignación en el proyecto. Es la mitad que faltaba de la corrección de `roleLabel`, y el
+     * mismo límite de ADR-025: *un valor almacenado no se muestra; se muestra una etiqueta suya*.
+     *
+     * Las claves van sin puntos, como en `capability`: la búsqueda recorre la ruta por puntos, así
+     * que `field.responses.read` sería inalcanzable. La conversión ocurre en `restrictedLabel`.
+     *
+     * Dos valores no son permisos y tienen su propia entrada: `tenant` y `project`, que es lo que
+     * lanza el constructor del contexto cuando no hay membresía —el caso de esa observación—.
+     */
+    permission: {
+      tenant: "esta organización",
+      project: "este proyecto",
+      portal_profile_manage: "la presentación pública de la organización",
+      tenant_transfer: "la transferencia de la organización",
+      tenant_delete: "la eliminación de la organización",
+      billing_manage: "la facturación",
+      members_manage: "la administración de personas de la organización",
+      roles_assign: "la asignación de roles",
+      modules_manage: "la activación de módulos",
+      templates_manage: "las plantillas de la organización",
+      security_manage: "la configuración de seguridad",
+      integrations_manage: "las integraciones",
+      projects_create: "la creación de proyectos",
+      projects_archive: "el archivado de proyectos",
+      project_members_manage: "la administración del equipo del proyecto",
+      audit_read: "el registro de auditoría",
+      portfolio_read: "la cartera de proyectos",
+      profile_self: "el perfil propio",
+      project_configure: "la configuración del proyecto",
+      project_intake_read: "la preparación del proyecto",
+      project_intake_write: "la edición de la preparación del proyecto",
+      parcels_read: "los predios del proyecto",
+      parcels_write: "la edición de los predios",
+      geometry_import: "la carga de cartografía",
+      field_read: "el trabajo de campo del proyecto",
+      field_campaigns_manage: "la administración de campañas de campo",
+      field_assignments_manage: "la asignación de trabajo de campo",
+      field_assignments_read_own: "las asignaciones propias",
+      field_capture: "el levantamiento de fichas en campo",
+      field_capture_authorized: "el levantamiento autorizado de fichas propias",
+      field_responses_read: "las respuestas individuales de campo",
+      field_validate: "la validación de lo levantado en campo",
+      field_write: "la edición del trabajo de campo",
+      field_instruments_author: "la redacción de formularios",
+      field_instruments_publish: "la publicación de formularios",
+      field_corrections_request: "la solicitud de correcciones de fichas",
+      field_temporary_parcels_review: "la revisión de predios temporales",
+      field_socializations_manage: "la administración de socializaciones",
+      media_upload: "la carga de fotografías",
+      documents_read: "los documentos del expediente",
+      documents_write: "la carga de documentos al expediente",
+      social_read: "el análisis social",
+      social_write: "la codificación del análisis social",
+      social_ai_run: "las corridas de codificación asistida",
+      social_coding_review: "la validación de codificaciones",
+      taxonomy_approve: "la aprobación de la taxonomía",
+      quality_read: "el control de consistencia",
+      quality_write: "la ejecución del control de consistencia",
+      quality_review: "la resolución de hallazgos",
+      reports_write: "la generación de informes",
+      reports_review: "la revisión de informes",
+      deliverables_approve: "la aprobación de entregables",
+      portal_preview: "la vista previa del portal del cliente",
+      portal_publish: "las publicaciones al portal del cliente",
+      portal_editorial_write: "la edición de la presentación pública",
+      pii_read: "los datos personales identificados",
+      pii_export: "la exportación de datos personales",
+      provenance_read: "el origen de los datos",
+    },
     capability: {
       core_projects: "Proyectos y planificación",
       core_documents: "Documentos del expediente",
