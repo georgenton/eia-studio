@@ -986,6 +986,24 @@ function toLooseMedia(row: RawLooseMediaRow): LooseCaptureMedia {
  * nothing supersedes. Reading `is_primary` alone would show a corrected destination as still
  * standing, beside the correction.
  */
+/**
+ * What a placement is called on screen, by kind.
+ *
+ * Three kinds, three sources, and no fall-through: a kind whose own column is null prints nothing
+ * rather than borrowing another kind's column, because a destination drawn from the wrong column
+ * is a destination somebody will act on.
+ */
+function labelOf(row: {
+  readonly link_kind: LooseCaptureLinkKind;
+  readonly parcel_code: string | null;
+  readonly road_label: string | null;
+  readonly temporary_folio: string | null;
+}): string {
+  if (row.link_kind === "PARCEL") return row.parcel_code ?? "";
+  if (row.link_kind === "TEMPORARY_PARCEL") return row.temporary_folio ?? "";
+  return row.road_label ?? "";
+}
+
 async function readLinks(
   tx: DbTx,
   ctx: RequestContext,
@@ -999,6 +1017,7 @@ async function readLinks(
     parcel_id: string | null;
     parcel_code: string | null;
     road_label: string | null;
+    temporary_folio: string | null;
     is_primary: boolean;
     reason: string;
     linked_at: Date | string;
@@ -1012,6 +1031,7 @@ async function readLinks(
            l.parcel_id,
            p.parcel_code,
            l.road_label,
+           tp.folio as temporary_folio,
            l.is_primary,
            l.reason,
            l.linked_at,
@@ -1022,6 +1042,8 @@ async function readLinks(
              limit 1) as superseded_by_link_id
       from app.field_loose_capture_link l
       left join app.parcel p on p.tenant_id = l.tenant_id and p.id = l.parcel_id
+      left join app.field_temporary_parcel tp
+        on tp.tenant_id = l.tenant_id and tp.id = l.temporary_parcel_id
       left join app."user" u on u.id = l.linked_by_user_id
      where l.tenant_id = ${ctx.tenantId} and l.project_id = ${projectId}
        ${captureId === null ? sql`` : sql`and l.loose_capture_id = ${captureId}`}
@@ -1033,9 +1055,14 @@ async function readLinks(
     const entry: LooseLinkEntry = {
       linkId: row.id,
       kind: row.link_kind,
-      // A parcel is named by its code — an identifier a reader uses, never its uuid. A road is
-      // named by the words that were recorded for it.
-      label: row.link_kind === "PARCEL" ? (row.parcel_code ?? "") : (row.road_label ?? ""),
+      /*
+       * A parcel is named by its code — an identifier a reader uses, never its uuid. A road is
+       * named by the words that were recorded for it. And a placeholder is named by its folio:
+       * until this join existed the third kind fell through to `road_label`, which a
+       * `TEMPORARY_PARCEL` link never carries, so the destination of a placed interview was drawn
+       * as an empty string. The screen showed a placement with nowhere in it.
+       */
+      label: labelOf(row),
       parcelId: row.parcel_id,
       isPrimary: row.is_primary,
       reason: row.reason,
@@ -1113,4 +1140,99 @@ const ONE_PRIMARY_INDEX = "field_loose_capture_one_primary_idx";
 function requireProject(ctx: RequestContext): string {
   if (ctx.projectId === null) throw new NotFound("this action needs a project context");
   return ctx.projectId;
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * A settled placeholder carries its interviews to the parcel
+ * ------------------------------------------------------------------------------------------ */
+
+export interface TemporaryParcelRelinkResult {
+  /** How many interviews moved from the placeholder to the parcel. */
+  readonly relinked: number;
+  /** Their captures, so the caller can say which, and a test can assert on them. */
+  readonly captureIds: ReadonlyArray<string>;
+}
+
+/**
+ * Move every interview placed on a placeholder to the parcel Cartography said it is.
+ *
+ * ## Why this exists
+ *
+ * Until now `decideTemporaryParcel` wrote a decision and stopped. The folio was settled, the
+ * screen said *corresponde al predio 118*, and the three interviews stayed pointing at a
+ * placeholder — so the parcel's own page showed nothing, and the only way to finish the journey
+ * was to place each capture again by hand, inventing a reason for a decision somebody had already
+ * taken and recorded. The December order names the gap: *entrega un recorrido claro que termine
+ * con las tres encuestas vinculadas al predio definitivo.*
+ *
+ * ## What it does and does not do
+ *
+ * It writes a **new primary link** per interview, superseding the placeholder link. Nothing is
+ * rewritten: the previous row keeps its author, its date and its reason, and the lineage says
+ * which decision replaced it — the same shape a correction already had (ADR-051 §5).
+ *
+ * It does **not** touch the interview. No `survey_instance` row changes status, no visit is
+ * created, no assignment appears and no parcel's coverage moves: a loose capture linked to a
+ * parcel is still a loose capture, and a link is a statement about where it belongs rather than a
+ * record that somebody was sent there. A test asserts each of those absences, because the
+ * tempting version of this function is the one that "completes" the parcel.
+ *
+ * It is called **inside the decision's transaction**, so a decision that is recorded and
+ * interviews that moved are one fact or neither.
+ */
+export async function relinkCapturesOfSettledTemporaryParcel(
+  tx: DbTx,
+  ctx: RequestContext,
+  projectId: string,
+  input: {
+    readonly temporaryParcelId: string;
+    readonly parcelId: string;
+    /** The decision's own justification. The full text stays on the decision row. */
+    readonly justification: string;
+  },
+): Promise<TemporaryParcelRelinkResult> {
+  const live = await tx.execute<{ link_id: string; capture_id: string }>(sql`
+    select l.id as link_id, l.loose_capture_id as capture_id
+      from app.field_loose_capture_link l
+     where l.tenant_id = ${ctx.tenantId} and l.project_id = ${projectId}
+       and l.temporary_parcel_id = ${input.temporaryParcelId}
+       and l.link_kind = 'TEMPORARY_PARCEL'
+       and l.is_primary
+       and not exists (select 1 from app.field_loose_capture_link s
+                        where s.tenant_id = l.tenant_id and s.supersedes_link_id = l.id)
+     order by l.linked_at, l.id
+  `);
+  if (live.rows.length === 0) return { relinked: 0, captureIds: [] };
+
+  /*
+   * The reason recorded on the link is the reason the decision gave, because it is a reason about
+   * exactly this. A link's reason is bounded at 500 characters and a justification at 1000, so a
+   * long one is cut here and marked as cut — the whole text is on the decision row, under the same
+   * RLS, and inventing a shorter sentence would put words in the decider's mouth.
+   */
+  const reason =
+    input.justification.length > 500
+      ? `${input.justification.slice(0, 497)}…`
+      : input.justification;
+
+  const captureIds: string[] = [];
+  for (const row of live.rows) {
+    await tx.insert(fieldSchema.fieldLooseCaptureLink).values({
+      id: randomUUID(),
+      tenantId: ctx.tenantId,
+      projectId,
+      looseCaptureId: row.capture_id,
+      linkKind: "PARCEL",
+      parcelId: input.parcelId,
+      roadLabel: null,
+      temporaryParcelId: null,
+      isPrimary: true,
+      supersedesLinkId: row.link_id,
+      linkedByUserId: ctx.userId,
+      reason,
+    });
+    captureIds.push(row.capture_id);
+  }
+
+  return { relinked: captureIds.length, captureIds };
 }

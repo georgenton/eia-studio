@@ -40,8 +40,14 @@ export function withFieldContext<T>(
        * política abre es exactamente lo que la vinculación necesita: el folio, su ficha, su estado
        * y sus fotografías. `app.survey_answer` no se abre por aquí, y por eso el recuento de
        * respuestas se entrega como *no incluido* en vez de como cero.
+       *
+       * `field.temporary_parcels.review` está aquí por la otra mitad del recorrido: resolver un
+       * folio temporal arrastra sus entrevistas al predio definitivo, en la misma transacción, y
+       * quien decide debe poder ver los vínculos que mueve. Abrir la fila no abre la bandeja: esa
+       * la sigue guardando `assertMayReadLooseInbox`, que admite dos llaves y no esta.
        */
-      looseLinkAccess: can(ctx, "field.corrections.request"),
+      looseLinkAccess:
+        can(ctx, "field.corrections.request") || can(ctx, "field.temporary_parcels.review"),
     },
     fn,
   );

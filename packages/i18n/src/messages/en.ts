@@ -729,6 +729,7 @@ export const messages: Messages = {
       decide: "Record decision",
       deciding: "Recording…",
       decided: "Decision recorded.",
+      decidedAndRelinked: "Decision recorded. {count} interview(s) now belong to the parcel.",
       historyTitle: "Decisions",
       historyEmpty: "Nobody has settled this temporary parcel yet.",
       decidedBy: "Settled by {name}",

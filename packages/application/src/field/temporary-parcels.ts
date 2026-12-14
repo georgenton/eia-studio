@@ -22,6 +22,7 @@ import { z } from "zod";
 
 import { recordAudit } from "../audit/record";
 import { withFieldContext } from "./context";
+import { relinkCapturesOfSettledTemporaryParcel } from "./loose-capture-links";
 import { lockProjectForOperationChange } from "./project-operation-lock";
 
 /**
@@ -306,7 +307,16 @@ export const decideTemporaryParcelInputSchema = z
 export type DecideTemporaryParcelInput = z.infer<typeof decideTemporaryParcelInputSchema>;
 
 export type TemporaryParcelDecisionOutcome =
-  | { readonly ok: true; readonly decisionId: string; readonly state: TemporaryParcelState }
+  | {
+      readonly ok: true;
+      readonly decisionId: string;
+      readonly state: TemporaryParcelState;
+      /**
+       * How many interviews moved from the placeholder to the parcel in the same transaction.
+       * Zero for every decision that names no parcel, and for a match whose folio carried none.
+       */
+      readonly relinkedCaptures: number;
+    }
   | { readonly ok: false; readonly refusal: TemporaryParcelDecisionRefusal };
 
 /**
@@ -382,6 +392,24 @@ export async function decideTemporaryParcel(
       decidedByUserId: ctx.userId,
     });
 
+    /*
+     * **A decision that names a parcel carries the folio's interviews to it**, here and not in a
+     * second action somebody has to remember. Writing the decision and leaving three interviews
+     * pointing at a placeholder is what this use-case did until 14 December 2026: the folio read
+     * *corresponde al predio 118* and the predio's own page showed nothing.
+     *
+     * Append-only, like everything else in this path: each placeholder link is superseded rather
+     * than rewritten, and nothing about the interviews themselves changes.
+     */
+    const relinked =
+      input.decision === "MATCHES_EXISTING_PARCEL" && input.parcelId !== null
+        ? await relinkCapturesOfSettledTemporaryParcel(tx, ctx, projectId, {
+            temporaryParcelId: input.temporaryParcelId,
+            parcelId: input.parcelId,
+            justification: input.justification,
+          })
+        : { relinked: 0, captureIds: [] as ReadonlyArray<string> };
+
     await recordAudit(
       tx,
       { tenantId: ctx.tenantId, projectId },
@@ -402,12 +430,19 @@ export async function decideTemporaryParcel(
           temporaryParcelId: input.temporaryParcelId,
           decision: input.decision,
           parcelId: input.parcelId,
+          /* How many interviews the decision carried with it. A count, never a folio of theirs. */
+          relinkedCaptures: relinked.relinked,
         },
       },
     );
 
     const decisions = await readDecisions(tx, ctx, projectId, input.temporaryParcelId);
-    return { ok: true as const, decisionId, state: readTemporaryParcelState(decisions) };
+    return {
+      ok: true as const,
+      decisionId,
+      state: readTemporaryParcelState(decisions),
+      relinkedCaptures: relinked.relinked,
+    };
   });
 }
 

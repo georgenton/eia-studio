@@ -748,6 +748,14 @@ export const messages = {
       decide: "Registrar decisión",
       deciding: "Registrando…",
       decided: "Decisión registrada.",
+      /*
+       * Una decisión que nombra un predio **arrastra las entrevistas del folio a ese predio**, en
+       * la misma transacción (ADR-051 §5). Decirlo aquí, y con la cuenta, es lo que convierte el
+       * recorrido en uno que termina: antes la pantalla decía «Decisión registrada» y las tres
+       * encuestas seguían colgadas de un marcador.
+       */
+      decidedAndRelinked:
+        "Decisión registrada. {count} entrevista(s) quedaron vinculadas al predio.",
       historyTitle: "Decisiones",
       historyEmpty: "Todavía nadie ha resuelto este predio temporal.",
       decidedBy: "Resuelto por {name}",
