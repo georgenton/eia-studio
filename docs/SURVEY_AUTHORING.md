@@ -412,3 +412,34 @@ cosas la movía.
 La escritura de las tres fichas es además **una transacción o ninguna**: cada caso de uso de
 `authoring.ts` existe ahora como `xInTx(tx, …)` —el trabajo dentro de una transacción ajena, con sus
 permisos, su validación y su fila de auditoría— y `x(db, …)`, que abre una y lo llama.
+
+## 15. Aclaraciones de captura y descarga para revisión
+
+La revisión del 14 de diciembre de 2026 incorpora las cuatro aclaraciones de Alexis en una
+**nueva definición**: cuatro preguntas de uso con selección única, los lados ABS I/ABS F de
+Afectaciones y Precio comercial, el detalle de cambios deshabilitado al responder No y la
+alternativa exclusiva Ninguna en impactos. Son diez campos; el total sigue siendo 79/38/57.
+
+El importador usa la tabla `CONFIRMED_FIELD_CLARIFICATIONS`. Para una versión ya publicada,
+**Nueva versión → Ajustes de captura → Aplicar ajustes a este borrador → Guardar → Publicar**
+usa la misma tabla a través de `planOfficialSurveyClarifications`. La previsualización es pura;
+guardar y publicar conservan las guardas existentes. Un campo ausente, duplicado, incompatible
+o traducido sin revisar rechaza toda la propuesta. Publicar queda deshabilitado mientras haya
+ediciones locales sin guardar.
+
+Las respuestas, los borradores de campo y las campañas anteriores conservan su versión.
+Publicar otra ficha no sustituye la versión fijada a una campaña; hay que configurar el trabajo
+nuevo por el flujo existente. No se borra el texto de ¿Cuáles? al responder No: queda visible e
+inactivo, no se exige ni cuenta como respuesta aplicable, y puede recuperarse al volver a Sí.
+
+**Descargar preguntas en Excel** está en Preparar proyecto → Formularios. El endpoint autenticado
+`GET /t/[tenant]/p/[project]/intake/surveys.xlsx` exige `field.surveys` y `project.intake.read`.
+Genera un índice y una hoja por versión publicada, con preguntas, opciones, condiciones,
+validaciones y una columna vacía de observaciones. Incluye las campañas que usan cada versión,
+sin elegir una versión de forma implícita. No lee ni exporta respuestas de entrevistas.
+
+El archivo es una ayuda para revisión; editarlo no altera la aplicación. La descarga es privada,
+sin caché; las celdas son texto y no ejecutan expresiones que comiencen con signos de fórmula.
+El rol de coordinación de campo y cartografía puede descargarlo sin recibir permisos para
+leer respuestas ni publicar fichas. Véase `REVISION-ALEXIS-2026-12-14.md` para la entrega y sus
+pasos de publicación.

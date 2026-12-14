@@ -1,6 +1,7 @@
 "use client";
 
 import type { SurveyAuthoringView } from "@eia/application";
+import { planOfficialSurveyClarifications } from "@eia/application/survey-clarifications";
 import {
   acceptsOptions,
   CANONICAL_SURVEY_LOCALE,
@@ -75,6 +76,20 @@ export function SurveyAuthoring({
         <PanelHeader label={t("authoring.title")} />
         <PanelBody>
           <p className={styles.note}>{t("authoring.lead")}</p>
+          {view.templates.some((template) =>
+            template.versions.some((version) => version.status === "PUBLISHED"),
+          ) ? (
+            <>
+              <div className={styles.actions}>
+                <a className={styles.primary} download href={`${basePath}/surveys.xlsx`}>
+                  {t("authoring.downloadExcel")}
+                </a>
+              </div>
+              <p className={styles.subtle}>{t("authoring.downloadExcelHint")}</p>
+            </>
+          ) : (
+            <p className={styles.subtle}>{t("authoring.downloadExcelEmpty")}</p>
+          )}
           {!view.canAuthor ? <p className={styles.empty}>{t("authoring.readOnly")}</p> : null}
           {view.canAuthor && !view.canPublish ? (
             <p className={styles.subtle}>{t("authoring.cannotPublish")}</p>
@@ -164,6 +179,10 @@ export function SurveyAuthoring({
           canPublish={view.canPublish}
           project={project}
           selected={view.selected}
+          templateKey={
+            view.templates.find((template) => template.id === view.selected?.templateId)?.key ??
+            null
+          }
           tenant={tenant}
         />
       ) : null}
@@ -318,12 +337,14 @@ function emptyQuestion(ordinal: number): AuthoredQuestion {
 
 function VersionEditor({
   selected,
+  templateKey,
   tenant,
   project,
   canAuthor,
   canPublish,
 }: {
   selected: NonNullable<SurveyAuthoringView["selected"]>;
+  templateKey: string | null;
   tenant: string;
   project: string;
   canAuthor: boolean;
@@ -332,6 +353,7 @@ function VersionEditor({
   const { t } = useI18n();
   const editable = canAuthor && selected.status === "DRAFT";
   const [draft, setDraft] = useState<Draft>({ questions: [...selected.definition.questions] });
+  const [savedDefinition, setSavedDefinition] = useState(() => JSON.stringify(selected.definition));
   const [message, setMessage] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [previewLocale, setPreviewLocale] = useState<string>(CANONICAL_SURVEY_LOCALE);
@@ -357,6 +379,12 @@ function VersionEditor({
   const renumbered = (questions: AuthoredQuestion[]): AuthoredQuestion[] =>
     questions.map((question, index) => ({ ...question, ordinal: index }));
 
+  const currentDefinition = { questions: renumbered(draft.questions) };
+  const hasUnsavedChanges = JSON.stringify(currentDefinition) !== savedDefinition;
+  const clarification = editable
+    ? planOfficialSurveyClarifications(templateKey ?? "", currentDefinition)
+    : null;
+
   return (
     <Panel>
       {/* A published version is not a draft, and a header that said so would be the one line on
@@ -376,6 +404,48 @@ function VersionEditor({
 
         {draft.questions.length === 0 ? (
           <p className={styles.empty}>{t("authoring.noQuestions")}</p>
+        ) : null}
+
+        {clarification && clarification.status !== "unsupported_template" ? (
+          <section aria-label={t("authoring.captureReviewTitle")} className={styles.stack}>
+            <h3>{t("authoring.captureReviewTitle")}</h3>
+            <p className={styles.note}>{t("authoring.captureReviewHint")}</p>
+            {clarification.status === "ready" ? (
+              <>
+                <ul>
+                  {clarification.changes.map((change) => (
+                    <li key={`${change.questionCode}-${change.kind}`}>
+                      {clarification.definition.questions.find(
+                        (question) => question.code === change.questionCode,
+                      )?.prompt ?? change.questionCode}
+                    </li>
+                  ))}
+                </ul>
+                <div className={styles.actions}>
+                  <button
+                    className={styles.primary}
+                    disabled={pending}
+                    onClick={() => {
+                      setDraft({ questions: [...clarification.definition.questions] });
+                      setFailed(false);
+                      setMessage(t("authoring.captureReviewApplied"));
+                    }}
+                    type="button"
+                  >
+                    {t("authoring.captureReviewApply")}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className={styles.note}>
+                {t(
+                  clarification.status === "already_applied"
+                    ? "authoring.captureReviewCurrent"
+                    : "authoring.captureReviewRefused",
+                )}
+              </p>
+            )}
+          </section>
         ) : null}
 
         {draft.questions.map((question, index) => (
@@ -417,12 +487,14 @@ function VersionEditor({
               disabled={pending}
               onClick={() =>
                 start(async () => {
+                  const definition = { questions: renumbered(draft.questions) };
                   const result = await saveSurveyDefinitionAction({
                     tenant,
                     project,
                     versionId: selected.versionId,
-                    definition: { questions: renumbered(draft.questions) },
+                    definition,
                   });
+                  if (result.ok) setSavedDefinition(JSON.stringify(definition));
                   setFailed(!result.ok);
                   setMessage(result.ok ? result.message : result.error);
                 })
@@ -437,9 +509,12 @@ function VersionEditor({
         {editable && canPublish ? (
           <div style={{ marginTop: 12 }}>
             <p className={styles.note}>{t("authoring.publishWarning")}</p>
+            {hasUnsavedChanges ? (
+              <p className={styles.note}>{t("authoring.saveBeforePublish")}</p>
+            ) : null}
             <button
               className={styles.primary}
-              disabled={pending}
+              disabled={pending || hasUnsavedChanges}
               onClick={() =>
                 start(async () => {
                   const result = await publishSurveyVersionAction({

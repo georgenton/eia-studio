@@ -1,4 +1,4 @@
-import { PermissionDenied, type SessionUser } from "@eia/domain";
+import { authoredDefinitionSchema, PermissionDenied, type SessionUser } from "@eia/domain";
 import {
   createProject,
   createProjectMembership,
@@ -19,12 +19,17 @@ import {
   createSurveyTemplate,
   createSurveyDraft,
   loadSurveyAuthoring,
+  planOfficialSurveyClarifications,
   planOfficialSurveyImport,
   publishSurveyVersion,
   saveSurveyDefinition,
   type OfficialSurveyImportResult,
 } from "../src/index";
-import { syntheticOfficialDelivery } from "./fixtures/synthetic-official-delivery";
+import { buildOfficialSurveyDefinition } from "../src/field/official-survey-definition";
+import {
+  syntheticOfficialDelivery,
+  syntheticOfficialDocument,
+} from "./fixtures/synthetic-official-delivery";
 
 /**
  * Loading the three delivered sheets, against a real database (ADR-048).
@@ -185,6 +190,83 @@ beforeAll(async () => {
 });
 
 afterAll(() => db.close());
+
+describe("confirmed corrections are published as a new version", () => {
+  it("copies, corrects and publishes the draft while the published source stays byte-for-byte unchanged", async () => {
+    const project = await freshProject("official-confirmed-corrections");
+    const ctx = await contextFor(coordinator, project);
+    const current = buildOfficialSurveyDefinition(syntheticOfficialDocument("ecosystem_services"));
+    // The previous contract, spelled out here: uses admitted both choices, the detail had no
+    // automatic condition, and impacts offered only positive/negative. There are no responses.
+    const previous = authoredDefinitionSchema.parse({
+      questions: current.questions.map((question) => {
+        if (/^eco_provision_[1-4]_4$/.test(question.code))
+          return { ...question, type: "MULTI_CHOICE", helpText: null };
+        if (question.code === "eco_changes_detail")
+          return { ...question, appliesWhen: null, helpText: null };
+        if (question.code === "eco_impacts") {
+          const constraints = { ...question.constraints };
+          delete constraints["exclusiveOptionCodes"];
+          return {
+            ...question,
+            constraints,
+            helpText: null,
+            options: question.options.filter((option) => option.code !== "ninguna"),
+          };
+        }
+        return question;
+      }),
+    });
+    const created = await createSurveyTemplate(db.runtime, ctx, {
+      key: KEY_SERVICIOS,
+      name: "Servicios — ensayo de revisión",
+      description: null,
+    });
+    await saveSurveyDefinition(db.runtime, ctx, {
+      versionId: created.versionId,
+      definition: previous,
+    });
+    await publishSurveyVersion(db.runtime, ctx, { versionId: created.versionId });
+
+    const frozenSource = async () => {
+      const result = await db.migrator.execute(sql`
+        select jsonb_build_object(
+          'version', (select to_jsonb(v) from app.survey_version v where v.id = ${created.versionId}),
+          'questions', (select jsonb_agg(to_jsonb(q) order by q.ordinal)
+            from app.survey_question q where q.version_id = ${created.versionId}),
+          'options', (select jsonb_agg(to_jsonb(o) order by q.ordinal, o.ordinal)
+            from app.survey_option o join app.survey_question q on q.id = o.question_id
+            where q.version_id = ${created.versionId})
+        ) as snapshot
+      `);
+      return JSON.stringify(result.rows[0]);
+    };
+    const before = await frozenSource();
+    const draft = await createSurveyDraft(db.runtime, ctx, {
+      templateId: created.templateId,
+      copyFromVersionId: created.versionId,
+    });
+    const copied = await loadSurveyAuthoring(db.runtime, ctx, draft.versionId);
+    expect(copied.selected?.status).toBe("DRAFT");
+    const plan = planOfficialSurveyClarifications(KEY_SERVICIOS, copied.selected!.definition);
+    expect(plan.status).toBe("ready");
+    expect(plan.changes).toHaveLength(6);
+    await saveSurveyDefinition(db.runtime, ctx, {
+      versionId: draft.versionId,
+      definition: authoredDefinitionSchema.parse(plan.definition),
+    });
+    await publishSurveyVersion(db.runtime, ctx, { versionId: draft.versionId });
+
+    expect(await frozenSource()).toBe(before);
+    const published = await loadSurveyAuthoring(db.runtime, ctx, draft.versionId);
+    expect(published.selected?.status).toBe("PUBLISHED");
+    expect(published.selected?.definition.questions).toHaveLength(57);
+    expect(
+      planOfficialSurveyClarifications(KEY_SERVICIOS, published.selected!.definition).status,
+    ).toBe("already_applied");
+    expect(await selectorOf(project)).toBe(`${KEY_SERVICIOS}:v1/PUBLISHED,v2/PUBLISHED`);
+  });
+});
 
 /* ---------------------------------------------------------------------------------------------
  * the path an operator actually takes

@@ -196,6 +196,14 @@ export type {
   SaveSurveyDefinitionInput,
   SurveyAuthoringView,
 } from "./field/authoring";
+export { loadQuestionnaireExport } from "./field/questionnaire-export";
+export type { ExportedQuestionnaire, QuestionnaireExport } from "./field/questionnaire-export";
+export { renderQuestionnaireWorkbook } from "./field/questionnaire-xlsx";
+export type {
+  QuestionnaireWorkbookMessage,
+  QuestionnaireWorkbookTranslator,
+  RenderedQuestionnaireWorkbook,
+} from "./field/questionnaire-xlsx";
 // Las tres fichas entregadas, cargadas desde el producto (ADR-048): el CLI es un caller más.
 export {
   applyOfficialSurveyImport,
@@ -227,6 +235,11 @@ export {
   OFFICIAL_SURVEYS,
   TEMPLATE_KEYS,
 } from "./field/official-survey-definition";
+export { planOfficialSurveyClarifications } from "./field/official-survey-clarifications";
+export type {
+  OfficialClarificationFindingReason,
+  OfficialSurveyClarificationPlan,
+} from "./field/official-survey-clarifications";
 export {
   cancelSurveyCorrection,
   loadCorrectionLineage,

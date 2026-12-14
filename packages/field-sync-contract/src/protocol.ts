@@ -102,6 +102,7 @@ export const packQuestionConstraintsSchema = z
     maxDateIsToday: z.boolean(),
     format: z.enum(["plain", "identifier", "phone", "chainage"]),
     unit: z.string().min(1).max(20).nullable(),
+    exclusiveOptionCodes: z.array(z.string().min(1).max(40)).max(30).optional(),
   })
   .strict();
 
@@ -109,6 +110,7 @@ export const packQuestionApplicabilitySchema = z
   .object({
     whenQuestionCode: z.string().min(1).max(40),
     anyOfOptionCodes: z.array(z.string().min(1).max(40)).min(1).max(30),
+    disableWhenNotApplicable: z.boolean().optional(),
   })
   .strict();
 

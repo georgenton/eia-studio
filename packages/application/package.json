@@ -5,7 +5,8 @@
   "description": "Application layer: orchestrates persistence and transactions for the pure domain rules",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./survey-clarifications": "./src/field/official-survey-clarifications.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

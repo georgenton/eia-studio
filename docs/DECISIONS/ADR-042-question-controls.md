@@ -154,3 +154,33 @@ y su condición de *zona en estudio*, y la cascada se rompe **hacia abajo**: cam
 nombra el cantón y, si la parroquia queda colgando de él, también la parroquia, en una sola pasada.
 El alcance del catálogo —cabeceras cantonales sí, parroquias urbanas no— está en
 `docs/TERRITORY_CATALOGUE.md` §4.
+
+---
+
+## Enmienda del 14 de diciembre de 2026 — aclaraciones de las fichas de campo
+
+**Requisito confirmado por Jorge a partir de las cuatro capturas remitidas por Alexis por
+WhatsApp.** La adaptación se aplica a nuevas versiones de los cuestionarios. Las versiones
+publicadas, las respuestas existentes y los borradores que las referencian conservan su definición.
+
+- «Uso individual o comunitario» admite una sola opción: Individual o Colectivo.
+- Los dos campos de lado distinguen la abscisa inicial (ABS I) y final (ABS F), conservando sus
+  dos identidades y sus dos respuestas.
+- «¿Cuáles?» se deshabilita al contestar No en la pregunta de cambios ambientales. Si ya tenía
+  texto, se conserva visible y vuelve a estar disponible al responder Sí. Su condición determina
+  que no se exige ni cuenta como respuesta aplicable mientras sea No. No se borra trabajo del
+  técnico por cambiar otra respuesta.
+- «Ninguna» es una opción exclusiva en impactos. Positivos y Negativos pueden elegirse juntos.
+
+Dos propiedades opcionales expresan estas reglas sin identificar una ficha dentro de los clientes:
+`constraints.exclusiveOptionCodes` y `appliesWhen.disableWhenNotApplicable`. La exclusividad se
+comprueba también en el servidor. Las condiciones anteriores mantienen su comportamiento editable
+cuando no declaran la propiedad nueva.
+
+Los clientes anuncian `supports.questionRules`. Un cliente anterior sigue recibiendo las versiones
+que ya comprende y puede sincronizar sus borradores anteriores. Si intenta descargar una versión
+que exige las reglas nuevas, recibe un aviso de actualización mediante HTTP 426; no recibe una
+definición debilitada. La descarga fallida conserva el paquete y el trabajo local anteriores.
+Se despliega primero el servidor que admite la capacidad y después se distribuye el APK. Las
+versiones con reglas nuevas deben probarse con ese APK antes de abrir una campaña de campo.
+Las columnas JSON de controles ya existen: no hay migración SQL ni reescritura de datos publicados.

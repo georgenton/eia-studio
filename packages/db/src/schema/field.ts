@@ -247,11 +247,13 @@ export interface QuestionConstraintsJson {
   readonly maxDateIsToday: boolean;
   readonly format: "plain" | "identifier" | "phone" | "chainage";
   readonly unit: string | null;
+  readonly exclusiveOptionCodes?: ReadonlyArray<string> | undefined;
 }
 
 export interface QuestionApplicabilityJson {
   readonly whenQuestionCode: string;
   readonly anyOfOptionCodes: ReadonlyArray<string>;
+  readonly disableWhenNotApplicable?: boolean | undefined;
 }
 
 export interface QuestionCatalogJson {

@@ -106,9 +106,12 @@ const ECOSYSTEM_FIELDS: ReadonlyArray<Field> = [
   text("eco_provision_1_1"),
   text("eco_regulation_1_1"),
   text("eco_cultural_1_1"),
-  text("eco_changes"),
+  choice("eco_changes", ["Sí", "No"]),
   text("eco_changes_detail"),
-  text("eco_impacts"),
+  {
+    ...choice("eco_impacts", ["Positivos", "Negativos"]),
+    source_response_kind: "checkbox_options_unspecified_cardinality",
+  },
   text("eco_impacts_detail"),
   text("eco_measures"),
 ];

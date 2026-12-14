@@ -303,3 +303,22 @@ Nada, y sigue entregando. No pide el testigo, no lo recibe y no lo envía; el se
 como desconocimiento y procesa su jornada igual que ayer. Lo que ese aparato no gana es la
 protección: su cola se sigue distinguiendo sólo por identificadores, que es el hueco que esta versión
 cierra para quien instale la siguiente.
+
+## 13. Reglas de preguntas negociadas por el cliente
+
+`supports.questionRules` declara que la aplicación entiende las alternativas exclusivas
+(`constraints.exclusiveOptionCodes`) y los campos condicionales bloqueados
+(`appliesWhen.disableWhenNotApplicable`). Ambas propiedades son opcionales; las versiones
+anteriores conservan su definición. No cambia la versión del protocolo ni requiere SQL nuevo.
+
+Un paquete que contiene reglas activas exige tanto `controls` como `questionRules`. Si el cliente
+no las declara, `/api/field/pack` y `/api/field/v4/pack` responden 426 con una indicación legible
+de actualizar. No se elimina una regla para satisfacer un parser estricto antiguo. Las nuevas
+propiedades vacías o falsas se omiten para esos parsers. El fallo de descarga conserva el paquete
+local y los borradores; el envío de trabajo de versiones anteriores mantiene su contrato.
+
+Primero se despliega el servidor compatible; después se distribuye el APK; por último se publican
+las nuevas fichas y se usan en trabajo nuevo. El APK anuncia la propiedad tanto al descargar como
+al consultar cambios, y un servidor anterior con `supports` estricto rechazaría la petición.
+`pull` devuelve identificadores y estados; las definiciones se negocian en `pack` antes de su
+persistencia local. Esta secuencia debe verificarse en staging antes de distribuir en producción.

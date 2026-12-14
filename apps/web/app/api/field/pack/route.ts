@@ -1,5 +1,12 @@
 import { buildFieldPack } from "@eia/application";
-import { DomainError, FeatureDisabled, NotFound, PermissionDenied } from "@eia/domain";
+import {
+  DomainError,
+  FeatureDisabled,
+  NotFound,
+  PermissionDenied,
+  QuestionRulesUpdateRequired,
+} from "@eia/domain";
+import { createTranslator } from "@eia/i18n";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -50,6 +57,12 @@ export async function POST(request: Request) {
       headers: { "cache-control": "no-store" },
     });
   } catch (error) {
+    if (error instanceof QuestionRulesUpdateRequired) {
+      return new NextResponse(createTranslator("es-EC")("mobile.questionRulesUpdateRequired"), {
+        status: 426,
+        headers: { "cache-control": "no-store", "content-type": "text/plain; charset=utf-8" },
+      });
+    }
     // A capability this project does not have, and a project the caller cannot see, answer the
     // same way: the surface does not confirm what exists.
     if (error instanceof FeatureDisabled || error instanceof NotFound) return DENIED;

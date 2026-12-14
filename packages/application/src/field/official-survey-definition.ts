@@ -434,6 +434,9 @@ export function buildOfficialSurveyDefinition(document: Json): Built {
               maxDateIsToday: added.constraints.maxDateIsToday ?? false,
               format: added.constraints.format ?? ("plain" as const),
               unit: added.constraints.unit ?? null,
+              ...(added.constraints.exclusiveOptionCodes === undefined
+                ? {}
+                : { exclusiveOptionCodes: added.constraints.exclusiveOptionCodes }),
             },
       appliesWhen: added.appliesWhen ?? null,
       catalog: added.catalog ?? null,
@@ -583,14 +586,26 @@ export function buildOfficialSurveyDefinition(document: Json): Built {
             maxDateIsToday: declared.constraints.maxDateIsToday ?? false,
             format: declared.constraints.format ?? ("plain" as const),
             unit: declared.constraints.unit ?? null,
+            ...(declared.constraints.exclusiveOptionCodes === undefined
+              ? {}
+              : { exclusiveOptionCodes: declared.constraints.exclusiveOptionCodes }),
           };
+
+    for (const addition of declared?.additionalOptions ?? []) {
+      if (options.some((option) => option.code === addition.code)) {
+        throw new Error(
+          `confirmed option collides with a printed option: ${field.id}.${addition.code}`,
+        );
+      }
+      options.push({ ...addition, ordinal: options.length, translations: {} });
+    }
 
     questions.push({
       code: field.id,
       ordinal: questions.length,
       type,
-      prompt,
-      helpText,
+      prompt: declared?.prompt ?? prompt,
+      helpText: declared?.helpText === undefined ? helpText : declared.helpText,
       constraints,
       appliesWhen: declared?.appliesWhen ?? null,
       catalog: declared?.catalog ?? null,

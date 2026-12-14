@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { InvalidInput } from "../core/errors";
 import {
   isChoiceQuestion,
   questionTypeSchema,
@@ -78,6 +79,8 @@ export const questionConstraintsSchema = z
     format: answerFormatSchema.default("plain"),
     /** The unit the sheet prints beside the blank, shown with the control. Never invented. */
     unit: z.string().trim().min(1).max(20).nullable().default(null),
+    /** These alternatives may be chosen alone, never alongside another alternative. */
+    exclusiveOptionCodes: z.array(surveyOptionCodeSchema).max(30).optional(),
   })
   .strict();
 export type QuestionConstraints = z.infer<typeof questionConstraintsSchema>;
@@ -110,6 +113,8 @@ export const questionApplicabilitySchema = z
   .object({
     whenQuestionCode: surveyQuestionCodeSchema,
     anyOfOptionCodes: z.array(surveyOptionCodeSchema).min(1).max(30),
+    /** Keep an existing answer visible, but stop editing it while its condition is false. */
+    disableWhenNotApplicable: z.boolean().optional(),
   })
   .strict();
 export type QuestionApplicability = z.infer<typeof questionApplicabilitySchema>;
@@ -198,6 +203,7 @@ export const ANSWER_ISSUE_CODES = [
   "catalog_parent_mismatch",
   "unknown_question",
   "evaluation_answer_missing",
+  "exclusive_option",
 ] as const;
 export const answerIssueCodeSchema = z.enum(ANSWER_ISSUE_CODES);
 export type AnswerIssueCode = z.infer<typeof answerIssueCodeSchema>;
@@ -258,6 +264,42 @@ export function isApplicable(
   if (isBlankAnswer(controlling)) return true;
   const chosen = chosenOptionCodes(controlling);
   return chosen.some((code) => condition.anyOfOptionCodes.includes(code));
+}
+
+/** New definitions can lock an inactive field without changing older questionnaires. */
+export function isInactiveQuestionLocked(
+  question: Pick<ReviewableQuestion, "appliesWhen">,
+  applicable: boolean,
+): boolean {
+  return !applicable && question.appliesWhen?.disableWhenNotApplicable === true;
+}
+
+/** A device must understand an enforced rule before it downloads a new definition using it. */
+export function requiresQuestionRules(
+  question: Pick<ReviewableQuestion, "constraints" | "appliesWhen">,
+): boolean {
+  return (
+    (question.constraints?.exclusiveOptionCodes?.length ?? 0) > 0 ||
+    question.appliesWhen?.disableWhenNotApplicable === true
+  );
+}
+
+export class QuestionRulesUpdateRequired extends InvalidInput {
+  constructor() {
+    super("field_application_update_required: question rules are not supported by this client");
+    this.name = "QuestionRulesUpdateRequired";
+  }
+}
+
+/** The same choice gesture on the browser and phone, including exclusive alternatives. */
+export function toggleMultiChoiceOption(
+  selected: ReadonlyArray<string>,
+  optionCode: string,
+  exclusiveOptionCodes: ReadonlyArray<string> = [],
+): string[] {
+  if (selected.includes(optionCode)) return selected.filter((code) => code !== optionCode);
+  if (exclusiveOptionCodes.includes(optionCode)) return [optionCode];
+  return [...selected.filter((code) => !exclusiveOptionCodes.includes(code)), optionCode];
 }
 
 /**
@@ -592,6 +634,17 @@ export function reviewSubmission(
             });
           }
           seen.add(optionCode);
+        }
+        const exclusive = (constraints.exclusiveOptionCodes ?? []).find((code) => seen.has(code));
+        if (exclusive !== undefined && seen.size > 1) {
+          issues.push({
+            questionCode: question.code,
+            code: "exclusive_option",
+            params: {
+              option:
+                question.options.find((option) => option.code === exclusive)?.label ?? exclusive,
+            },
+          });
         }
         break;
       }

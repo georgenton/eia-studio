@@ -1,5 +1,12 @@
 import { buildWorkPack } from "@eia/application";
-import { DomainError, FeatureDisabled, NotFound, PermissionDenied } from "@eia/domain";
+import {
+  DomainError,
+  FeatureDisabled,
+  NotFound,
+  PermissionDenied,
+  QuestionRulesUpdateRequired,
+} from "@eia/domain";
+import { createTranslator } from "@eia/i18n";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -29,6 +36,8 @@ const requestSchema = z
     supports: z
       .object({
         controls: z.boolean().optional(),
+        /** This client enforces exclusive choices and locks inactive fields when declared. */
+        questionRules: z.boolean().optional(),
         /** This client can read more than one current instrument (migration 0065). */
         multiInstrument: z.boolean().optional(),
         /** This client can answer a questionnaire with no assignment behind it (0066). */
@@ -67,6 +76,14 @@ export async function POST(request: Request) {
     });
     return NextResponse.json(result, { headers: { "cache-control": "no-store" } });
   } catch (error) {
+    if (error instanceof QuestionRulesUpdateRequired) {
+      // Old clients already display a non-2xx response body. No new success-response shape is
+      // introduced, and a refused download cannot replace the pack or pending work on the phone.
+      return new NextResponse(createTranslator("es-EC")("mobile.questionRulesUpdateRequired"), {
+        status: 426,
+        headers: { "cache-control": "no-store", "content-type": "text/plain; charset=utf-8" },
+      });
+    }
     if (error instanceof FeatureDisabled || error instanceof NotFound) return DENIED;
     if (error instanceof PermissionDenied) return DENIED;
     if (error instanceof DomainError) {

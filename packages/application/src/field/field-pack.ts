@@ -2,8 +2,10 @@ import { appSchema, type Database, type DbTx } from "@eia/db";
 import {
   deriveOfflineWindow,
   formatChainage,
+  QuestionRulesUpdateRequired,
   requireCapability,
   requirePermission,
+  requiresQuestionRules,
   type AssignmentStatus,
   type InstanceStatus,
   type ParcelSide,
@@ -60,7 +62,9 @@ export interface FieldPackOptions {
    * here is a technician who cannot download work at all. It therefore receives exactly the pack
    * it parsed yesterday, and a client that asks receives the controls as well.
    */
-  readonly supports?: { readonly controls?: boolean | undefined } | undefined;
+  readonly supports?:
+    | { readonly controls?: boolean | undefined; readonly questionRules?: boolean | undefined }
+    | undefined;
 }
 
 export async function buildFieldPack(
@@ -192,7 +196,7 @@ export async function readActiveSurveyWorks(
   tx: DbTx,
   ctx: RequestContext,
   projectId: string,
-  options: { readonly supports?: { readonly controls?: boolean | undefined } | undefined },
+  options: Pick<FieldPackOptions, "supports">,
 ): Promise<{
   /** Every instrument this technician has work in, **in the delivery's order** (migration 0071). */
   readonly works: ReadonlyArray<PackSurveyWork>;
@@ -255,7 +259,11 @@ export async function readActiveSurveyWorks(
           versionLabel: campaign.version_label,
           templateName: campaign.template_name,
           status: "PUBLISHED",
-          questions: packQuestions(questions, options.supports?.controls === true),
+          questions: packQuestions(
+            questions,
+            options.supports?.controls === true,
+            options.supports?.questionRules === true,
+          ),
         },
       },
       assignments: [...assignments],
@@ -298,7 +306,13 @@ export async function readActiveSurveyWorks(
 export function packQuestions(
   questions: Awaited<ReturnType<typeof loadSurveyQuestions>>,
   wantsControls: boolean,
+  wantsQuestionRules = false,
 ) {
+  // Never send a weaker definition just to make an old strict parser accept it. The failed
+  // download leaves the existing pack and its drafts intact; sync of old versions is unchanged.
+  if ((!wantsControls || !wantsQuestionRules) && questions.some(requiresQuestionRules)) {
+    throw new QuestionRulesUpdateRequired();
+  }
   return questions.map((question) => ({
     code: question.code,
     ordinal: question.ordinal,
@@ -335,13 +349,33 @@ export function packQuestions(
      */
     ...(wantsControls
       ? {
-          constraints: question.constraints,
-          appliesWhen: question.appliesWhen,
+          constraints: compatibleConstraints(question.constraints, wantsQuestionRules),
+          appliesWhen: compatibleApplicability(question.appliesWhen, wantsQuestionRules),
           catalog: question.catalog,
           countsAsEvaluation: question.countsAsEvaluation,
         }
       : {}),
   }));
+}
+
+function compatibleConstraints(
+  value: Awaited<ReturnType<typeof loadSurveyQuestions>>[number]["constraints"],
+  wantsQuestionRules: boolean,
+) {
+  if (value === null || wantsQuestionRules) return value;
+  const legacy = { ...value };
+  delete legacy.exclusiveOptionCodes;
+  return legacy;
+}
+
+function compatibleApplicability(
+  value: Awaited<ReturnType<typeof loadSurveyQuestions>>[number]["appliesWhen"],
+  wantsQuestionRules: boolean,
+) {
+  if (value === null || wantsQuestionRules) return value;
+  const legacy = { ...value };
+  delete legacy.disableWhenNotApplicable;
+  return legacy;
 }
 
 async function readProject(

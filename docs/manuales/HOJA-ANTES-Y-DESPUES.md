@@ -1,6 +1,8 @@
 ---
 title: "EIA Field — hoja de bolsillo"
 subtitle: "Antes de salir · Al volver"
+author: "SyntaVera"
+date: "14 de diciembre de 2026"
 lang: es-EC
 ---
 
@@ -8,16 +10,17 @@ lang: es-EC
 
 1. **Abre la aplicación.** Arriba debe decir el nombre de la vía. Si dice otra, pulsa
    **Cambiar de vía** y elige la tuya.
-2. **Pulsa Actualizar trabajo asignado.** Sin esto, sales con el trabajo de ayer.
+2. **Pulsa Actualizar trabajo asignado.** Descarga los predios y fichas que te corresponden hoy.
 3. **Mira Mi trabajo.** Debes ver los predios que te tocan y, en cada uno, sus tres fichas.
 4. **Entra a Ajustes › Diagnóstico** y lee **Trabajo descargado**. Esa fecha es hasta cuándo
    puedes trabajar sin señal. Si está vencida o vence hoy, vuelve a entrar con señal antes de
    salir.
-5. **Comprueba que no quedó nada de ayer:** abajo, **Sincronizar ahora** no debería traer número.
-   Si trae uno, sincroniza antes de salir.
+5. **Comprueba el respaldo de ayer:** pulsa **Sincronizar ahora** y revisa **Órdenes pendientes**.
+   Espera la confirmación **Nada pendiente. Todo lo capturado está en el servidor**. Puede quedar
+   un contador de fichas sin terminar aunque sus borradores ya estén respaldados.
 
-> La contraseña se pide cuando vence la sesión. **No** es cierto que no se vuelva a pedir nunca.
-> Por eso el paso 4 importa: mientras el trabajo descargado esté vigente, trabajas sin señal.
+> La sesión y el trabajo descargado tienen una vigencia. Comprueba esa fecha con señal antes de
+> salir. Si la aplicación pide tu contraseña, vuelve a entrar mientras aún tengas conexión.
 
 ---
 
@@ -30,8 +33,7 @@ lang: es-EC
   **Declarar predio temporal**. Anota en el papel la referencia `TMP-XXXXXX` que te dé.
 - **La entrevista de esa casa:** Mi trabajo › **Nueva encuesta sin predio**. Cuando esté abierta,
   baja hasta el final y pulsa **Asociar a temporal**; escribe por qué pertenece ahí.
-- **Nunca borres fotos del teléfono a mano.** La aplicación las suelta sola cuando el servidor
-  confirma que llegaron.
+- **Conserva las fotografías en el teléfono** hasta que la aplicación confirme que llegaron.
 
 ---
 
@@ -59,4 +61,5 @@ lang: es-EC
 | **Trabajo descargado** aparece vencido   | Entra con señal; vuelve a descargar          |
 | La fotografía dice _Pendiente de subida_ | Es normal sin señal. Se envía al sincronizar |
 
-**Nunca cierres sesión con trabajo sin sincronizar.** La aplicación no te dejará, y es a propósito.
+**Conserva la sesión mientras haya trabajo pendiente.** Pide ayuda antes de desinstalar la
+aplicación o borrar sus datos.

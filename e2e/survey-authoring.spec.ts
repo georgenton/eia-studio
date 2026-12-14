@@ -62,8 +62,14 @@ test.describe("A questionnaire written in the product", () => {
     await main.getByLabel("Inglés · Enunciado").fill("Do you have any concern?");
     await main.getByLabel("Inglés · Encabezado").fill("Perception");
 
+    // Publishing must use the definition the author is looking at. An unsaved edit cannot
+    // publish the older definition still stored in the database.
+    await expect(main.getByRole("button", { name: "Publicar esta versión" })).toBeDisabled();
+    await expect(main).toContainText("Guarda los cambios del borrador antes de publicar");
+
     await main.getByRole("button", { name: "Guardar", exact: true }).click();
     await expect(main).toContainText("Cambios guardados.");
+    await expect(main.getByRole("button", { name: "Publicar esta versión" })).toBeEnabled();
 
     // The preview reads the form the way the phone groups it: a heading, then its run of questions.
     await expect(main).toContainText("Percepción");

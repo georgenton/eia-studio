@@ -226,6 +226,7 @@ export async function downloadWorkPack(input: {
  */
 const SUPPORTS = {
   controls: true,
+  questionRules: true,
   multiInstrument: true,
   looseCapture: true,
   dataGeneration: true,
@@ -239,9 +240,12 @@ const SUPPORTS = {
  * `acceptsSchemaVersion` sprang on `fetchFieldMap`, and the same correction: a build carrying this
  * constant cannot download work from an older server at all.
  *
+ * `questionRules` follows the same ordering: exclusive choices and locked inactive questions must
+ * never be silently discarded to satisfy an older client's parser.
+ *
  * So: **deploy the server, then distribute the application.** An environment is ready for this
  * build when its own `/api/field/v4/pack` answers 401 rather than 400 to a body carrying
- * `supports: { dataGeneration: true }` — one command, not a memory.
+ * `supports: { dataGeneration: true, questionRules: true }` — one command, not a memory.
  */
 
 export async function pullWork(input: WorkPullRequest): Promise<WorkPullResponse> {

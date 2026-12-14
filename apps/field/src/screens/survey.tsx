@@ -3,6 +3,8 @@ import {
   DEFAULT_MAX_LENGTH,
   incompatibleTerritorialAnswers,
   isApplicable,
+  isInactiveQuestionLocked,
+  toggleMultiChoiceOption,
   type ReviewableQuestion,
   type TerritoryIndex,
 } from "@eia/domain/mobile";
@@ -556,17 +558,9 @@ export function QuestionField({
           localized,
           answer,
           raw,
-          /*
-           * A question that does not apply stays **editable**, as it is in the browser (matrix
-           * defect D18, and the other half of D10).
-           *
-           * The copy beside it promises that what was typed is kept, and the review no longer
-           * measures it; disabling the control on top of that left the only person who could
-           * remove a stale answer unable to touch it. A technician who answered «¿hay
-           * construcción? Sí», filled in the area and then corrected the first answer can now
-           * clear the second. Marked, not locked.
-           */
-          editable,
+          // Existing definitions stay editable. Only a new, explicit rule locks the control;
+          // its stored answer remains visible and becomes editable again when it applies.
+          editable: editable && !isInactiveQuestionLocked(question, applicable),
           locale,
           territory,
           territoryParent,
@@ -705,9 +699,11 @@ function renderControl({
                 onPress={() =>
                   onChange({
                     kind: "options",
-                    optionCodes: selected
-                      ? chosen.filter((code) => code !== option.code)
-                      : [...chosen, option.code],
+                    optionCodes: toggleMultiChoiceOption(
+                      chosen,
+                      option.code,
+                      question.constraints?.exclusiveOptionCodes,
+                    ),
                   })
                 }
                 style={[styles.option, selected ? styles.optionSelected : null]}
