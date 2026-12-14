@@ -201,10 +201,16 @@ describe("the native build identity", () => {
      * through again would let a second, different artefact carry a code EAS has already seen,
      * which is the one thing this assertion exists to stop. Production's floor follows its
      * committed number for the same reason. Demo does not move: it is not part of this delivery.
+     *
+     * 14 December 2026: staging moves to **18** and production to **6**. The 17 was distributed
+     * and is installed on real handsets, so the floor rises above it rather than to it: a second
+     * artefact carrying 17 would not replace the first on a phone, and a technician would be told
+     * there is nothing to update while holding a different application. The 5 was built and never
+     * distributed, and its number is not reused either, for the reason the paragraph above gives.
      */
-    expect(staging.android?.versionCode).toBeGreaterThanOrEqual(17);
+    expect(staging.android?.versionCode).toBeGreaterThanOrEqual(18);
     expect(demo.android?.versionCode).toBeGreaterThanOrEqual(4);
-    expect(production.android?.versionCode).toBeGreaterThanOrEqual(5);
+    expect(production.android?.versionCode).toBeGreaterThanOrEqual(6);
   });
 
   /* Three builds of one application, not three applications. Everything below is identical. */

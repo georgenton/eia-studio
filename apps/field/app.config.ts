@@ -118,16 +118,23 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // entrevista suelta con otras respuestas se rechaza en lugar de darse por enviada. Sube
     // además por la migración local 12. Todo eso cambia lo que el teléfono guarda y devuelve, no
     // sólo lo que dibuja (12 dic 2026).
-    versionCode: 17,
+    // 18: la primera que lleva la migración local 14 y el recuento honesto de lo que el teléfono
+    // todavía tiene. La 17 que se repartió el 13 de diciembre se quedó en el esquema local 13, así
+    // que ésta no es la misma aplicación con otro número: una instalación anterior migra al
+    // abrirse. El Centro de sincronización ya no dice «Nada pendiente» al lado de un elemento sin
+    // confirmar; ahora nombra lo que queda —en cola, en borrador o esperando a una persona— que es
+    // lo que el aparato realmente guarda (14 dic 2026).
+    versionCode: 18,
   },
   production: {
     applicationId: "ec.eiastudio.field.prod",
     name: "EIA Field",
     scheme: "eiafieldprod",
-    // 5: la contraparte de producción de la 17 de pruebas — mismo contenido, su propio paquete,
-    // su propio certificado y su propio contador. La 4 se publicó el 27 nov 2026 y es anterior a
-    // todo lo que enumera la nota de arriba.
-    versionCode: 5,
+    // 6: la contraparte de producción de la 18 de pruebas — mismo contenido, su propio paquete,
+    // su propio certificado y su propio contador. La 5 se compiló el 12 dic 2026 y no llegó a
+    // repartirse a nadie; aun así su número no se reutiliza, porque lo que se entrega ahora no es
+    // lo que se compiló entonces.
+    versionCode: 6,
   },
 };
 
