@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { getStagingDatabase, rollbackProbe } from "../../src/staging-fixture";
-import { loadStagingFixture, type StagingFixtureIds } from "./fixture";
+import { DEMO_FIXTURE, loadStagingFixture, type StagingFixtureIds } from "./fixture";
 
 /**
  * The report layer on the persistent environment (Slice 7).
@@ -30,7 +30,9 @@ const REPORT_TABLES = [
 const APPEND_ONLY = ["report_version", "report_section", "report_section_source"] as const;
 
 beforeAll(async () => {
-  f = await loadStagingFixture(db.migrator);
+  // Sólo si este entorno es la demostración. Cuando no lo es, las suites que la nombran se
+  // declaran no aplicables más abajo y se informan como omitidas, con su motivo.
+  if (DEMO_FIXTURE.present) f = await loadStagingFixture(db.migrator);
 });
 afterAll(() => db.close());
 
@@ -125,56 +127,61 @@ describe("staging · report tables and their guarantees", () => {
   });
 });
 
-describe("staging · nobody has generated a chapter, and that is the expected state", () => {
-  it("the environment holds no report version: a chapter is produced, never seeded", async () => {
-    // If this ever fails it is information, not a defect — someone generated one through the
-    // surface. The assertion exists so that a *fixture* quietly acquiring one would be noticed.
-    expect(
-      await count(sql`
+describe.skipIf(!DEMO_FIXTURE.present)(
+  "staging · nobody has generated a chapter, and that is the expected state",
+  () => {
+    it("the environment holds no report version: a chapter is produced, never seeded", async () => {
+      // If this ever fails it is information, not a defect — someone generated one through the
+      // surface. The assertion exists so that a *fixture* quietly acquiring one would be noticed.
+      expect(
+        await count(sql`
         select count(*)::int as n from app.report_version
          where tenant_id = ${f.tenantId} and project_id = ${f.projectId}
       `),
-    ).toBe(0);
-  });
+      ).toBe(0);
+    });
 
-  it("the inputs a chapter would read are present", async () => {
-    // A generated version is only as honest as what it reads. These are the four sources the
-    // snapshot draws on, and their presence is what makes the surface demonstrable on staging.
-    expect(
-      await count(sql`
+    it("the inputs a chapter would read are present", async () => {
+      // A generated version is only as honest as what it reads. These are the four sources the
+      // snapshot draws on, and their presence is what makes the surface demonstrable on staging.
+      expect(
+        await count(sql`
         select count(*)::int as n from app.survey_instance
          where tenant_id = ${f.tenantId} and project_id = ${f.projectId} and status = 'SUBMITTED'
       `),
-    ).toBeGreaterThan(0);
-    expect(
-      await count(sql`
+      ).toBeGreaterThan(0);
+      expect(
+        await count(sql`
         select count(*)::int as n from app.document_version
          where tenant_id = ${f.tenantId} and project_id = ${f.projectId}
       `),
-    ).toBeGreaterThan(0);
-    expect(
-      await count(sql`
+      ).toBeGreaterThan(0);
+      expect(
+        await count(sql`
         select count(*)::int as n from app.taxonomy_version
          where tenant_id = ${f.tenantId} and project_id = ${f.projectId} and status = 'PUBLISHED'
       `),
-    ).toBeGreaterThan(0);
-  });
-});
+      ).toBeGreaterThan(0);
+    });
+  },
+);
 
-describe("staging · the guarantees, probed inside a transaction that always rolls back", () => {
-  /**
-   * A chapter exists here only for the length of this transaction. It is created by the owning
-   * role, amended, and rolled back — so the environment is byte-identical afterwards and the
-   * trigger is asserted against a real row rather than against a statement that matches none.
-   */
-  async function withVersion(
-    amend: (ids: { report: string; version: string }) => ReturnType<typeof sql>,
-  ) {
-    return rollbackProbe(db.migrator, async (tx) => {
-      const provenance = crypto.randomUUID();
-      const report = crypto.randomUUID();
-      const version = crypto.randomUUID();
-      await tx.execute(sql`
+describe.skipIf(!DEMO_FIXTURE.present)(
+  "staging · the guarantees, probed inside a transaction that always rolls back",
+  () => {
+    /**
+     * A chapter exists here only for the length of this transaction. It is created by the owning
+     * role, amended, and rolled back — so the environment is byte-identical afterwards and the
+     * trigger is asserted against a real row rather than against a statement that matches none.
+     */
+    async function withVersion(
+      amend: (ids: { report: string; version: string }) => ReturnType<typeof sql>,
+    ) {
+      return rollbackProbe(db.migrator, async (tx) => {
+        const provenance = crypto.randomUUID();
+        const report = crypto.randomUUID();
+        const version = crypto.randomUUID();
+        await tx.execute(sql`
         insert into app.provenance_record
           (id, tenant_id, project_id, regime, origin, transformations, granularity, title, note,
            method, validation_state, captured_at)
@@ -182,11 +189,11 @@ describe("staging · the guarantees, probed inside a transaction that always rol
                 ARRAY['DERIVED']::app.provenance_transformation[], 'AGGREGATE',
                 'Sonda de verificación', 'Transacción revertida.', 'Sonda.', 'PENDING', now())
       `);
-      await tx.execute(sql`
+        await tx.execute(sql`
         insert into app.generated_report (id, tenant_id, project_id, kind, title)
         values (${report}, ${f.tenantId}, ${f.projectId}, 'social_chapter', 'Sonda')
       `);
-      await tx.execute(sql`
+        await tx.execute(sql`
         insert into app.report_version
           (id, tenant_id, project_id, report_id, version_label, snapshot, snapshot_digest,
            survey_version_label, generated_by_user_id, provenance_id)
@@ -194,29 +201,30 @@ describe("staging · the guarantees, probed inside a transaction that always rol
                 ${JSON.stringify({ kind: "probe" })}::jsonb, 'probe', 'v1',
                 ${f.coordinatorUserId}, ${provenance})
       `);
-      await tx.execute(amend({ report, version }));
+        await tx.execute(amend({ report, version }));
+      });
+    }
+
+    it("refuses to amend a stored version, even for the owning role", async () => {
+      const probe = await withVersion(
+        ({ version }) =>
+          sql`update app.report_version set version_label = 'v0' where id = ${version}`,
+      );
+      expect(probe.error).toMatch(/report_version_immutable/);
     });
-  }
 
-  it("refuses to amend a stored version, even for the owning role", async () => {
-    const probe = await withVersion(
-      ({ version }) =>
-        sql`update app.report_version set version_label = 'v0' where id = ${version}`,
-    );
-    expect(probe.error).toMatch(/report_version_immutable/);
-  });
+    it("refuses to delete one, so a chapter cannot quietly stop having been produced", async () => {
+      const probe = await withVersion(
+        ({ version }) => sql`delete from app.report_version where id = ${version}`,
+      );
+      expect(probe.error).toMatch(/report_version_immutable/);
+    });
 
-  it("refuses to delete one, so a chapter cannot quietly stop having been produced", async () => {
-    const probe = await withVersion(
-      ({ version }) => sql`delete from app.report_version where id = ${version}`,
-    );
-    expect(probe.error).toMatch(/report_version_immutable/);
-  });
-
-  it("but the cascade from its report is allowed, which is the one legitimate route", async () => {
-    const probe = await withVersion(
-      ({ report }) => sql`delete from app.generated_report where id = ${report}`,
-    );
-    expect(probe.error).toBeNull();
-  });
-});
+    it("but the cascade from its report is allowed, which is the one legitimate route", async () => {
+      const probe = await withVersion(
+        ({ report }) => sql`delete from app.generated_report where id = ${report}`,
+      );
+      expect(probe.error).toBeNull();
+    });
+  },
+);

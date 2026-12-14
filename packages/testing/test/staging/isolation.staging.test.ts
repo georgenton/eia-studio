@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { asContext, countVisible } from "../../src/attack-harness";
 import { getStagingDatabase } from "../../src/staging-fixture";
-import { FIELD_TABLES, loadStagingFixture, type StagingFixtureIds } from "./fixture";
+import { DEMO_FIXTURE, FIELD_TABLES, loadStagingFixture, type StagingFixtureIds } from "./fixture";
 
 /**
  * Isolation, on the real provider, through the runtime role, with the synthetic identities that
@@ -22,7 +22,9 @@ const db = getStagingDatabase();
 let f: StagingFixtureIds;
 
 beforeAll(async () => {
-  f = await loadStagingFixture(db.migrator);
+  // Sólo si este entorno es la demostración. Cuando no lo es, las suites que la nombran se
+  // declaran no aplicables más abajo y se informan como omitidas, con su motivo.
+  if (DEMO_FIXTURE.present) f = await loadStagingFixture(db.migrator);
 });
 afterAll(() => db.close());
 
@@ -39,7 +41,7 @@ const coordinator = () => ({
   fieldResponsesAccess: true,
 });
 
-describe("staging · a request without context reads nothing", () => {
+describe.skipIf(!DEMO_FIXTURE.present)("staging · a request without context reads nothing", () => {
   it("every field table is empty with no tenant, project or user set", async () => {
     for (const table of FIELD_TABLES) {
       expect(
@@ -67,7 +69,7 @@ describe("staging · a request without context reads nothing", () => {
   });
 });
 
-describe("staging · forged identifiers widen nothing", () => {
+describe.skipIf(!DEMO_FIXTURE.present)("staging · forged identifiers widen nothing", () => {
   const FORGED = "00000000-0000-4000-8000-0000000000ff";
 
   it("a forged tenant id sees no row", async () => {
@@ -106,7 +108,7 @@ describe("staging · forged identifiers widen nothing", () => {
   });
 });
 
-describe("staging · technician ownership", () => {
+describe.skipIf(!DEMO_FIXTURE.present)("staging · technician ownership", () => {
   it("a technician sees their own assignment", async () => {
     const rows = await asContext(db.runtime, technician(), (tx) =>
       tx.execute(sql`select id from app.field_assignment where id = ${f.technicianAssignmentId}`),
@@ -174,34 +176,41 @@ describe("staging · technician ownership", () => {
   });
 });
 
-describe("staging · field.responses.read is what separates the two", () => {
-  it("a caller holding it reads the project's responses", async () => {
-    expect(await countVisible(db.runtime, coordinator(), "app.survey_instance")).toBeGreaterThan(0);
-    expect(await countVisible(db.runtime, coordinator(), "app.survey_answer")).toBeGreaterThan(0);
-    const assignees = await asContext(db.runtime, coordinator(), (tx) =>
-      tx.execute(sql`select count(distinct assignee_user_id)::int as n from app.field_assignment`),
-    );
-    expect((assignees.rows[0] as { n: number }).n).toBe(2);
-  });
+describe.skipIf(!DEMO_FIXTURE.present)(
+  "staging · field.responses.read is what separates the two",
+  () => {
+    it("a caller holding it reads the project's responses", async () => {
+      expect(await countVisible(db.runtime, coordinator(), "app.survey_instance")).toBeGreaterThan(
+        0,
+      );
+      expect(await countVisible(db.runtime, coordinator(), "app.survey_answer")).toBeGreaterThan(0);
+      const assignees = await asContext(db.runtime, coordinator(), (tx) =>
+        tx.execute(
+          sql`select count(distinct assignee_user_id)::int as n from app.field_assignment`,
+        ),
+      );
+      expect((assignees.rows[0] as { n: number }).n).toBe(2);
+    });
 
-  it("the same caller without it reads none of them", async () => {
-    const withoutPermission = { ...coordinator(), fieldResponsesAccess: false };
-    expect(await countVisible(db.runtime, withoutPermission, "app.survey_instance")).toBe(0);
-    expect(await countVisible(db.runtime, withoutPermission, "app.survey_answer")).toBe(0);
-    expect(await countVisible(db.runtime, withoutPermission, "app.field_visit")).toBe(0);
-    // …while the operational workflow stays visible: a campaign is not an individual's data.
-    //
-    // Asserted against what the *permitted* caller sees rather than against a literal, because a
-    // project accumulates campaigns — one current, the rest closed history (ADR-026) — and the
-    // property under test is that `field.responses.read` changes nothing about campaign
-    // visibility. The exact size of the current operation is the fixture contract's business.
-    expect(await countVisible(db.runtime, withoutPermission, "app.survey_campaign")).toBe(
-      await countVisible(db.runtime, coordinator(), "app.survey_campaign"),
-    );
-  });
-});
+    it("the same caller without it reads none of them", async () => {
+      const withoutPermission = { ...coordinator(), fieldResponsesAccess: false };
+      expect(await countVisible(db.runtime, withoutPermission, "app.survey_instance")).toBe(0);
+      expect(await countVisible(db.runtime, withoutPermission, "app.survey_answer")).toBe(0);
+      expect(await countVisible(db.runtime, withoutPermission, "app.field_visit")).toBe(0);
+      // …while the operational workflow stays visible: a campaign is not an individual's data.
+      //
+      // Asserted against what the *permitted* caller sees rather than against a literal, because a
+      // project accumulates campaigns — one current, the rest closed history (ADR-026) — and the
+      // property under test is that `field.responses.read` changes nothing about campaign
+      // visibility. The exact size of the current operation is the fixture contract's business.
+      expect(await countVisible(db.runtime, withoutPermission, "app.survey_campaign")).toBe(
+        await countVisible(db.runtime, coordinator(), "app.survey_campaign"),
+      );
+    });
+  },
+);
 
-describe("staging · cross-project access", () => {
+describe.skipIf(!DEMO_FIXTURE.present)("staging · cross-project access", () => {
   it("a project id the caller is not a member of yields nothing", async () => {
     const otherProjects = await db.migrator.execute(sql`
       select id from app.project where tenant_id = ${f.tenantId} and id <> ${f.projectId} limit 1

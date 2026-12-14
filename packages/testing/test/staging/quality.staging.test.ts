@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { getStagingDatabase, rollbackProbe } from "../../src/staging-fixture";
-import { loadStagingFixture, type StagingFixtureIds } from "./fixture";
+import { DEMO_FIXTURE, loadStagingFixture, type StagingFixtureIds } from "./fixture";
 
 /**
  * The Quality Gate on the persistent environment (Slice 5).
@@ -26,7 +26,9 @@ const QUALITY_TABLES = [
 ] as const;
 
 beforeAll(async () => {
-  f = await loadStagingFixture(db.migrator);
+  // Sólo si este entorno es la demostración. Cuando no lo es, las suites que la nombran se
+  // declaran no aplicables más abajo y se informan como omitidas, con su motivo.
+  if (DEMO_FIXTURE.present) f = await loadStagingFixture(db.migrator);
 });
 afterAll(() => db.close());
 
@@ -129,7 +131,7 @@ describe("staging · Quality Gate tables and their guarantees", () => {
   });
 });
 
-describe("staging · the reconstructed corpus", () => {
+describe.skipIf(!DEMO_FIXTURE.present)("staging · the reconstructed corpus", () => {
   it("holds the fixture's assertions, all reconstructed and none citing a page", async () => {
     const rows = await db.migrator.execute(sql`
       select key, source_kind::text as source_kind, source_ref
@@ -176,17 +178,19 @@ describe("staging · the reconstructed corpus", () => {
   });
 });
 
-describe("staging · findings, if any, are the output of a run", () => {
-  it("no finding exists without a run and without exactly two sources", async () => {
-    expect(
-      await count(sql`
+describe.skipIf(!DEMO_FIXTURE.present)(
+  "staging · findings, if any, are the output of a run",
+  () => {
+    it("no finding exists without a run and without exactly two sources", async () => {
+      expect(
+        await count(sql`
         select count(*)::int as n from app.quality_finding f
          where not exists (select 1 from app.quality_run r
                             where r.tenant_id = f.tenant_id and r.id = f.first_run_id)
       `),
-    ).toBe(0);
-    expect(
-      await count(sql`
+      ).toBe(0);
+      expect(
+        await count(sql`
         select count(*)::int as n from app.quality_finding f
          where (select count(*) from app.finding_evidence e
                  where e.tenant_id = f.tenant_id and e.finding_id = f.id
@@ -195,37 +199,45 @@ describe("staging · findings, if any, are the output of a run", () => {
                  where e.tenant_id = f.tenant_id and e.finding_id = f.id
                    and e.role = 'SOURCE_B') <> 1
       `),
-    ).toBe(0);
-  });
+      ).toBe(0);
+    });
 
-  it("every decision carries a justification and an author", async () => {
-    expect(
-      await count(sql`
+    it("every decision carries a justification and an author", async () => {
+      expect(
+        await count(sql`
         select count(*)::int as n from app.specialist_review
          where length(btrim(justification)) < 12 or reviewer_user_id is null
       `),
-    ).toBe(0);
-  });
+      ).toBe(0);
+    });
 
-  it("no finding's copy declares compliance", async () => {
-    // Invariant 11, asserted against whatever is actually stored rather than against the templates.
-    const rows = await db.migrator.execute(sql`
+    it("no finding's copy declares compliance", async () => {
+      // Invariant 11, asserted against whatever is actually stored rather than against the templates.
+      const rows = await db.migrator.execute(sql`
       select lower(title || ' ' || explanation || ' ' || why_flagged || ' ' || suggested_action)
              as text
         from app.quality_finding
     `);
-    for (const row of rows.rows as Array<{ text: string }>) {
-      for (const forbidden of ["incumplimiento", "infracción", "error detectado", "no conforme"]) {
-        expect(row.text, forbidden).not.toContain(forbidden);
+      for (const row of rows.rows as Array<{ text: string }>) {
+        for (const forbidden of [
+          "incumplimiento",
+          "infracción",
+          "error detectado",
+          "no conforme",
+        ]) {
+          expect(row.text, forbidden).not.toContain(forbidden);
+        }
       }
-    }
-  });
-});
+    });
+  },
+);
 
-describe("staging · the guarantees, probed inside a transaction that always rolls back", () => {
-  it("refuses an assertion holding two values", async () => {
-    const probe = await rollbackProbe(db.migrator, (tx) =>
-      tx.execute(sql`
+describe.skipIf(!DEMO_FIXTURE.present)(
+  "staging · the guarantees, probed inside a transaction that always rolls back",
+  () => {
+    it("refuses an assertion holding two values", async () => {
+      const probe = await rollbackProbe(db.migrator, (tx) =>
+        tx.execute(sql`
         insert into app.document_assertion
           (id, tenant_id, project_id, key, source_kind, source_ref, value_number, value_text,
            provenance_id)
@@ -234,13 +246,13 @@ describe("staging · the guarantees, probed inside a transaction that always rol
           from app.document_assertion a
          where a.tenant_id = ${f.tenantId} and a.project_id = ${f.projectId} limit 1
       `),
-    );
-    expect(probe.error).toMatch(/document_assertion_single_value/);
-  });
+      );
+      expect(probe.error).toMatch(/document_assertion_single_value/);
+    });
 
-  it("refuses an assertion claiming to come from a document it does not name", async () => {
-    const probe = await rollbackProbe(db.migrator, (tx) =>
-      tx.execute(sql`
+    it("refuses an assertion claiming to come from a document it does not name", async () => {
+      const probe = await rollbackProbe(db.migrator, (tx) =>
+        tx.execute(sql`
         insert into app.document_assertion
           (id, tenant_id, project_id, key, source_kind, source_ref, value_number, provenance_id)
         select gen_random_uuid(), ${f.tenantId}, ${f.projectId}, 'probe.fake_citation',
@@ -248,13 +260,13 @@ describe("staging · the guarantees, probed inside a transaction that always rol
           from app.document_assertion a
          where a.tenant_id = ${f.tenantId} and a.project_id = ${f.projectId} limit 1
       `),
-    );
-    expect(probe.error).toMatch(/document_assertion_citation_is_real/);
-  });
+      );
+      expect(probe.error).toMatch(/document_assertion_citation_is_real/);
+    });
 
-  it("refuses a half citation: a passage named without its version", async () => {
-    const probe = await rollbackProbe(db.migrator, (tx) =>
-      tx.execute(sql`
+    it("refuses a half citation: a passage named without its version", async () => {
+      const probe = await rollbackProbe(db.migrator, (tx) =>
+        tx.execute(sql`
         insert into app.document_assertion
           (id, tenant_id, project_id, key, source_kind, source_ref, value_number, chunk_id,
            provenance_id)
@@ -265,7 +277,8 @@ describe("staging · the guarantees, probed inside a transaction that always rol
             on c.tenant_id = a.tenant_id and c.project_id = a.project_id
          where a.tenant_id = ${f.tenantId} and a.project_id = ${f.projectId} limit 1
       `),
-    );
-    expect(probe.error).toMatch(/document_assertion_citation_is_real/);
-  });
-});
+      );
+      expect(probe.error).toMatch(/document_assertion_citation_is_real/);
+    });
+  },
+);

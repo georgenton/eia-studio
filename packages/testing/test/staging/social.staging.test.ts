@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { getStagingDatabase, rollbackProbe } from "../../src/staging-fixture";
-import { loadStagingFixture, type StagingFixtureIds } from "./fixture";
+import { DEMO_FIXTURE, loadStagingFixture, type StagingFixtureIds } from "./fixture";
 
 /**
  * Social Intelligence on the persistent environment (Slice 4 §54).
@@ -29,7 +29,9 @@ const SOCIAL_TABLES = [
 ] as const;
 
 beforeAll(async () => {
-  f = await loadStagingFixture(db.migrator);
+  // Sólo si este entorno es la demostración. Cuando no lo es, las suites que la nombran se
+  // declaran no aplicables más abajo y se informan como omitidas, con su motivo.
+  if (DEMO_FIXTURE.present) f = await loadStagingFixture(db.migrator);
 });
 afterAll(() => db.close());
 
@@ -115,7 +117,7 @@ describe("staging · Social tables and their guarantees", () => {
   });
 });
 
-describe("staging · the demo coding scheme", () => {
+describe.skipIf(!DEMO_FIXTURE.present)("staging · the demo coding scheme", () => {
   it("is published, reconstructed, and says so", async () => {
     const rows = await db.migrator.execute(sql`
       select v.version_label, v.status::text as status, v.source_note, v.definition_hash,
@@ -177,7 +179,7 @@ describe("staging · the demo coding scheme", () => {
   });
 });
 
-describe("staging · no coding was fabricated", () => {
+describe.skipIf(!DEMO_FIXTURE.present)("staging · no coding was fabricated", () => {
   it("every classification on this environment came from a run with a recorded model", async () => {
     // The seeder never writes proposals; anything here was produced by a model call, and must be
     // traceable to the model that made it.
@@ -216,53 +218,56 @@ describe("staging · no coding was fabricated", () => {
   });
 });
 
-describe("staging · the installed contracts, probed and rolled back", () => {
-  it("a published taxonomy version refuses an edit", async () => {
-    const probe = await rollbackProbe(db.migrator, (tx) =>
-      tx.execute(sql`
+describe.skipIf(!DEMO_FIXTURE.present)(
+  "staging · the installed contracts, probed and rolled back",
+  () => {
+    it("a published taxonomy version refuses an edit", async () => {
+      const probe = await rollbackProbe(db.migrator, (tx) =>
+        tx.execute(sql`
         update app.taxonomy_version set version_label = version_label || '-probe'
          where tenant_id = ${f.tenantId}
       `),
-    );
-    expect(probe.error).toMatch(/taxonomy_version_immutable/i);
-  });
+      );
+      expect(probe.error).toMatch(/taxonomy_version_immutable/i);
+    });
 
-  it("its categories refuse a change", async () => {
-    const probe = await rollbackProbe(db.migrator, (tx) =>
-      tx.execute(sql`
+    it("its categories refuse a change", async () => {
+      const probe = await rollbackProbe(db.migrator, (tx) =>
+        tx.execute(sql`
         update app.taxonomy_category set description = description || ' (probe)'
          where tenant_id = ${f.tenantId}
       `),
-    );
-    expect(probe.error).toMatch(/taxonomy_categories_frozen/i);
-  });
+      );
+      expect(probe.error).toMatch(/taxonomy_categories_frozen/i);
+    });
 
-  it("a run cannot be created against an unpublished scheme", async () => {
-    const probe = await rollbackProbe(db.migrator, (tx) =>
-      tx.execute(sql`
+    it("a run cannot be created against an unpublished scheme", async () => {
+      const probe = await rollbackProbe(db.migrator, (tx) =>
+        tx.execute(sql`
         insert into app.taxonomy_version
           (id, tenant_id, project_id, taxonomy_id, version_label, status, provenance_id)
         select gen_random_uuid(), v.tenant_id, v.project_id, v.taxonomy_id, 'probe-draft',
                'DRAFT', v.provenance_id
           from app.taxonomy_version v where v.tenant_id = ${f.tenantId} limit 1
       `),
-    );
-    // Creating a draft is allowed; what must not be possible is coding against it. The draft is
-    // rolled back either way, so this probe asserts the insert itself is clean.
-    expect(probe.error).toBeNull();
-  });
+      );
+      // Creating a draft is allowed; what must not be possible is coding against it. The draft is
+      // rolled back either way, so this probe asserts the insert itself is clean.
+      expect(probe.error).toBeNull();
+    });
 
-  it("leaves the scheme exactly as it found it", async () => {
-    const rows = await db.migrator.execute(sql`
+    it("leaves the scheme exactly as it found it", async () => {
+      const rows = await db.migrator.execute(sql`
       select version_label, definition_hash from app.taxonomy_version where tenant_id = ${f.tenantId}
     `);
-    const version = rows.rows[0] as { version_label: string; definition_hash: string };
-    expect(version.version_label).not.toContain("probe");
+      const version = rows.rows[0] as { version_label: string; definition_hash: string };
+      expect(version.version_label).not.toContain("probe");
 
-    const descriptions = await count(sql`
+      const descriptions = await count(sql`
       select count(*)::int as n from app.taxonomy_category
        where tenant_id = ${f.tenantId} and description like '%(probe)%'
     `);
-    expect(descriptions).toBe(0);
-  });
-});
+      expect(descriptions).toBe(0);
+    });
+  },
+);
