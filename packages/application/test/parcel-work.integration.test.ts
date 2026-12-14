@@ -31,7 +31,7 @@ import {
   releaseParcelResponsible,
 } from "../src/field/parcel-work";
 import { withFieldContext } from "../src/field/context";
-import { saveSurveyDraft, startVisit } from "../src/field/use-cases";
+import { saveSurveyDraft, startVisit, submitSurveyInstance } from "../src/field/use-cases";
 import { buildWorkPack } from "../src/field/work-v4";
 
 /**
@@ -1500,5 +1500,94 @@ describe("the role that hands out work, and does not read answers", () => {
           .rows[0]!.n,
     );
     expect(byCoordinator).toBeGreaterThan(0);
+  });
+
+  /*
+   * Terminar una ficha no termina el predio.
+   *
+   * Las tres fichas de un predio se reparten juntas y se levantan por separado: un técnico puede
+   * cerrar la de levantamiento en una visita y volver otro día por las otras dos. Lo que esto fija
+   * es que enviar una **no toca** a sus hermanas — ni su estado, ni su visita, ni sus respuestas —
+   * y que el predio sigue teniendo trabajo pendiente mientras quede alguna.
+   */
+  it("submits one of three and leaves the other two exactly as they were", async () => {
+    await campaignsOpened();
+    const [parcelId] = await synthParcels(1);
+    const tech = await technician();
+    const assigned = await assignParcelToTechnician(db.runtime, cartography(), {
+      parcelIds: [parcelId!],
+      assigneeMembershipId: tech.membershipId,
+      note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
+    });
+    if (assigned.kind !== "assigned") throw new Error(`expected assigned, got ${assigned.kind}`);
+    expect(assigned.accesses).toHaveLength(3);
+
+    const techCtx = ctxFor("FIELD_TECHNICIAN", tech.userId);
+    const [primera, ...restantes] = assigned.accesses;
+    const visit = await startVisit(
+      db.runtime,
+      techCtx,
+      { assignmentId: primera!.assignmentId, location: null, locationOutcome: "not_attempted" },
+      "EIA_FIELD_MOBILE",
+    );
+    const enviada = await submitSurveyInstance(
+      db.runtime,
+      techCtx,
+      {
+        assignmentId: primera!.assignmentId,
+        visitId: visit.visitId,
+        answers: { fence_present: { kind: "boolean" as const, value: true } },
+      },
+      "EIA_FIELD_MOBILE",
+    );
+    expect(enviada.status).toBe("SUBMITTED");
+
+    const estado = await withFieldContext(db.runtime, coordinator(), async (tx) => ({
+      /* Una sola respuesta existe en todo el predio: la que se envió. */
+      instancias: (
+        await tx.execute<{ n: number }>(
+          sql`select count(*)::int as n from app.survey_instance i
+                join app.field_assignment a on a.id = i.assignment_id
+               where a.parcel_id = ${parcelId}`,
+        )
+      ).rows[0]!.n,
+      /* Y una sola visita: abrir una ficha no abre las demás. */
+      visitas: (
+        await tx.execute<{ n: number }>(
+          sql`select count(*)::int as n from app.field_visit v
+                join app.field_assignment a on a.id = v.assignment_id
+               where a.parcel_id = ${parcelId}`,
+        )
+      ).rows[0]!.n,
+      /* Las otras dos asignaciones siguen pendientes, con su propia campaña. */
+      pendientes: (
+        await tx.execute<{ n: number }>(
+          sql`select count(*)::int as n from app.field_assignment
+               where parcel_id = ${parcelId} and status = 'PENDING'`,
+        )
+      ).rows[0]!.n,
+    }));
+
+    expect(estado.instancias).toBe(1);
+    expect(estado.visitas).toBe(1);
+    expect(estado.pendientes).toBe(restantes.length);
+
+    /*
+     * Y el teléfono sigue viendo el predio con sus tres fichas: una enviada y las otras dos sin
+     * empezar. Que la enviada siga en el paquete es deliberado — el teléfono tiene que poder
+     * decir «ésta ya está» (#120) — y lo que importa es que ninguna de las otras dos se arrastró
+     * a ese estado.
+     */
+    const pack = await buildWorkPack(db.runtime, techCtx, PACK_OPTIONS);
+    if (pack.kind !== "pack") throw new Error(`expected a pack, got ${pack.kind}`);
+    const fichas = (pack.pack.surveyWorks ?? []).flatMap((w) =>
+      w.assignments.filter((a) => a.parcel.parcelId === parcelId),
+    );
+    expect(fichas).toHaveLength(3);
+    expect(fichas.filter((a) => a.instanceStatus === "SUBMITTED")).toHaveLength(1);
+    expect(fichas.filter((a) => a.instanceStatus === null && a.openVisitId === null)).toHaveLength(
+      restantes.length,
+    );
   });
 });
