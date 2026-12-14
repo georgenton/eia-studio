@@ -1,156 +1,291 @@
-# EIA Field — manual del técnico de campo
+---
+title: "EIA Field — manual del técnico de campo"
+subtitle: "Aprender a usar la aplicación paso a paso"
+lang: es-EC
+---
 
-> **Versión del manual**: 14 de diciembre de 2026
-> **Aplicación probada**: EIA Field Pruebas 1.1.0 · código 17 · paquete `ec.eiastudio.field`
-> **Entorno**: STAGING · Entorno de pruebas
-> **Probado en**: Android 17, emulador `EIA_Aislado`, 14 dic 2026
->
-> Los nombres de los botones de este manual son los que aparecen en esa versión. Si tu teléfono
-> muestra otros, avisa antes de salir: estás con otra versión.
+> **Aplicación de estas imágenes:** EIA Field **Pruebas**, versión 1.1.0, código **18**.
+> **Manual del 14 de diciembre de 2026.**
+> Todas las pantallas de este manual son fotos reales de la aplicación, con datos de ensayo.
+> Ningún nombre, cédula, teléfono ni dirección de este manual pertenece a una persona real.
 
 ---
 
-## Antes de salir — con señal, y sin prisa
+# Cómo se lee este manual
 
-Esto se hace **una vez al día, antes de irte**, y en un sitio con señal. Lo que no descargues aquí
-no lo vas a tener allá.
+Cada paso tiene tres partes:
 
-1. **Abre EIA Field.** Arriba dice el entorno: `STAGING · Entorno de pruebas` o el de producción.
-   Si dice otra cosa de la que te indicaron, para y pregunta.
-2. **Entra con tu correo institucional y tu contraseña.** Sólo hace falta una vez: después el
-   teléfono te recuerda.
-3. Toca **Actualizar trabajo asignado**.
-4. Si tienes trabajo en más de una vía, aparece **Elegir vía**. Toca la que te toca hoy y luego
-   **Trabajar en esta vía**.
-5. Mira la pantalla **Mi trabajo**. Debe decir **Con conexión** y listar tus predios. En cada
-   predio verás algo como **3 disponibles** y, debajo, sus fichas numeradas.
-6. Entra en **Ajustes** y comprueba dos líneas:
-   - **Pendientes de sincronizar: 0**
-   - **Trabajo descargado: …· vigente** — esa fecha es **hasta cuándo** puedes trabajar sin señal.
-     Si queda menos de un día, la aplicación te avisa: vuelve a conectarte antes de salir.
+**Qué hacer** · una acción corta.
+**La pantalla** · la foto de lo que vas a ver.
+**Qué debe pasar** · cómo saber que salió bien.
 
-> **Si no descargas el trabajo, no hay trabajo.** El teléfono no adivina los predios.
+Si una pantalla tuya no se parece a la del manual, **no sigas adivinando**: avisa antes de salir
+a campo.
 
 ---
 
-## Durante el día — sin señal
+# Parte 1 · Antes de salir, con señal
 
-Todo esto funciona con el teléfono en modo avión, sin datos y sin wifi. Está probado así.
+Esto se hace **una vez al día, donde haya señal**. Lo que no descargues aquí, no lo tendrás allá.
 
-### Abrir la aplicación sin señal
+## Paso 1 · Abre la aplicación y mira de cuál se trata
 
-Ábrela normal. Arriba dirá **Sin conexión** en vez de **Con conexión**, y tu trabajo estará ahí.
-**No te va a pedir la contraseña otra vez**, ni aunque cierres la aplicación o apagues y enciendas
-el teléfono.
+**Qué hacer:** busca en el teléfono el icono **EIA Field Pruebas** y ábrelo.
 
-Si alguna vez te pide entrar estando sin señal, **no escribas la contraseña a ciegas**: anótalo y
-avisa. Eso sería un defecto, no algo normal.
+![La pantalla de entrada](capturas/tecnico/01-entrar.jpg){width=50%}
 
-### Levantar una ficha de un predio
+**Qué debe pasar:** abajo del todo aparece una franja que dice **STAGING · Entorno de pruebas**.
 
-1. En **Mi trabajo**, toca el predio.
-2. Toca **Ocultar fichas / Ver fichas** para desplegar las tres fichas del predio.
-3. En la ficha que toque, toca **Iniciar**.
-4. Lee la cabecera: el título de la ficha tal como lo entregó la consultoría, su versión y cuántas
-   preguntas tiene.
-5. Toca **Iniciar visita**. La primera vez el teléfono te pedirá permiso de ubicación: elige
-   **Mientras se usa la aplicación**. Si no hay GPS no pasa nada — se registra que no lo hubo, y
-   nunca se inventa una posición.
-6. Responde. Avanzas con **Apartado siguiente** y vuelves con **Apartado anterior**.
-7. **Guardar borrador** cada tanto. Sale _Borrador guardado en el dispositivo._
-8. Cuando la ficha esté completa, **Enviar en el dispositivo**. Eso la cierra aquí; se manda cuando
-   haya señal.
+- Si dice **Entorno de pruebas**, estás en la aplicación de práctica. Lo que hagas aquí es ensayo.
+- La aplicación de trabajo real se llama sólo **EIA Field**, sin la palabra Pruebas, y no muestra
+  esa franja.
 
-> Una ficha enviada **no se edita**. Si después aparece un error, la coordinación pide una
-> revisita: te llegará como trabajo nuevo, con el motivo escrito y **sin** las respuestas de antes.
+> **La aplicación no tiene una pantalla para elegir entorno.** Se sabe por el nombre del icono y
+> por esa franja. Si abriste la que no era, cierra y abre la otra.
 
-### Fotografías
+## Paso 2 · Entra con tu correo y tu contraseña
 
-- Se toman **con la cámara de la aplicación**, no desde la galería.
-- Se guardan en el teléfono al tomarlas y se envían cuando hay señal.
-- **El archivo local no se borra hasta que el servidor confirma esa fotografía.** Si te quedas sin
-  señal tres días, las fotos siguen ahí.
-- Tipos: **Predio**, **Afectación**, **Acceso**. No hay un tipo para documentos ni para firmas, y
-  es a propósito: **no fotografíes cédulas, firmas ni documentos de identidad.**
+**Qué hacer:** escribe tu **correo institucional**, escribe tu **contraseña** y pulsa **Entrar**.
 
-### Una casa que no está en la cartografía
+**Qué debe pasar:** la aplicación se abre en **Mi trabajo**. Arriba de los campos ya lo dice:
+_inicia sesión con conexión una vez; después podrás trabajar sin señal hasta que venza el trabajo
+descargado_.
 
-Pasa, y tiene solución. **No inventes un número de predio.**
+> **Cuánto dura.** No es para siempre. El teléfono te deja trabajar sin señal mientras el trabajo
+> descargado siga **vigente** (Paso 5). Cuando se acerque el vencimiento, conéctate: con señal se
+> renueva solo al actualizar el trabajo.
 
-1. En la ficha o en **Mi trabajo**, toca **Ubicar predio**.
-2. Declara un **predio temporal**: queda con un folio propio (algo como `TMP-…`) y lo que sepas del
-   sitio.
-3. Levanta la entrevista contra ese folio.
+## Paso 3 · Elige la vía del día
 
-Cartografía decide después a qué predio corresponde, y **cuando lo decida tus entrevistas pasan
-solas a ese predio**. Tú no tienes que volver a ubicarlas.
+**Qué hacer:** si es tu primer día, o si trabajas en más de una vía, baja hasta el final de
+**Mi trabajo** y pulsa **Cambiar de vía**. Luego pulsa **Trabajar en esta vía**.
 
-### Una entrevista antes de que exista el predio
+![Elegir vía](capturas/tecnico/04-elegir-via.jpg){width=50%}
 
-1. En **Mi trabajo**, baja hasta **ENCUESTAS SUELTAS**.
-2. Toca **Nueva encuesta sin predio**.
-3. Elige una de las tres fichas publicadas.
-4. Escribe lo que sepas en **LUGAR DE REFERENCIA**, **COMUNIDAD CONVOCADA**, **VÍA QUE ALGUIEN
-   INDICÓ** y **OBSERVACIONES**. Todo es opcional.
-5. Toca **Abrir la entrevista**.
+**Qué debe pasar:** la aplicación descarga el trabajo de esa vía y vuelve a **Mi trabajo**.
 
-Queda con un folio propio (algo como `E-HHCFEKQB`) y la marca **Sin predio asignado todavía**.
-Escribir el nombre de una vía ahí **no crea la vía**: es una anotación para quien la vincule luego.
+> **Cambiar de vía necesita señal.** Hazlo antes de salir.
 
----
+## Paso 4 · Comprueba que tu trabajo está ahí
 
-## Al recuperar señal
+**Qué hacer:** mira la lista de **Mi trabajo**.
 
-1. Toca **Sincronizar ahora**. El número entre paréntesis es lo que falta por mandar.
-2. Espera a que el contador baje. Si algo falla, la pantalla lo dice en palabras; **nada se
-   pierde**.
-3. Abre el **Centro de sincronización** para ver las dos cuentas:
-   - lo que **este teléfono** todavía tiene sin cerrar — en cola, en borrador o esperando a una
-     persona;
-   - lo que el **servidor** confirmó haber recibido.
+![Mi trabajo con un predio y sus fichas](capturas/tecnico/05-mi-trabajo.jpg){width=50%}
 
-   Son dos cuentas distintas y no se mezclan. Un **borrador** cuenta como «sin cerrar» aunque el
-   servidor ya lo tenga: está guardado, pero todavía no lo has enviado.
+**Qué debe pasar:** arriba, el nombre de la vía y la etiqueta **Con conexión**. Debajo, tus
+predios. En cada predio verás cuántas fichas tiene — por ejemplo **3 disponibles** — y, al pulsar
+**Mostrar fichas**, las tres numeradas.
 
-> **Si en el servidor se borra algo, tu teléfono no se borra solo.** Lo que capturaste sigue aquí.
+## Paso 5 · Mira hasta cuándo puedes trabajar sin señal
 
-### Cerrar sesión
+**Qué hacer:** pulsa **Ajustes** (abajo a la derecha) y lee el bloque **Diagnóstico**.
 
-**No cierres sesión con trabajo pendiente.** La aplicación te lo impide y te dice cuántos elementos
-faltan: al cerrar sesión se borra lo guardado en el teléfono. Sincroniza primero.
+![Ajustes · Diagnóstico](capturas/tecnico/06-ajustes.jpg){width=50%}
+
+**Qué debe pasar:** cuatro líneas que te interesan:
+
+| Línea                                     | Qué significa                                  |
+| ----------------------------------------- | ---------------------------------------------- |
+| **Entorno: STAGING · Entorno de pruebas** | en cuál de las dos aplicaciones estás          |
+| **Pendientes de sincronizar: 0**          | no te queda nada por mandar                    |
+| **Trabajo descargado: … · vigente**       | **hasta cuándo** puedes trabajar sin señal     |
+| **Última sincronización**                 | cuándo hablaste con el servidor por última vez |
+
+> **Esa fecha es tu límite.** Mientras diga **vigente**, el teléfono trabaja sin señal. Si dice
+> que está por vencer o vencido, conéctate y pulsa **Actualizar trabajo asignado**.
 
 ---
 
-## Hoja de salida y regreso
+# Parte 2 · Durante el día, sin señal
 
-Recórtala o fotografíala.
+Todo lo de esta parte funciona en **modo avión**, sin datos y sin wifi. Está probado así.
 
-**Antes de salir (con señal)**
+## Paso 6 · Abre el predio y empieza la ficha
 
-- [ ] Entorno correcto en la pantalla de entrada
-- [ ] **Actualizar trabajo asignado** hecho
-- [ ] Vía correcta elegida
-- [ ] Predios del día visibles en **Mi trabajo**
-- [ ] Ajustes: **Pendientes de sincronizar: 0**
-- [ ] Ajustes: **Trabajo descargado … vigente** con más de un día por delante
-- [ ] Batería y cargador
+**Qué hacer:** en **Mi trabajo**, pulsa el predio; luego pulsa **Iniciar** en la ficha que toca.
 
-**Al regresar (con señal)**
+![La ficha antes de empezar](capturas/tecnico/07-ficha.jpg){width=50%}
 
-- [ ] **Sincronizar ahora** hasta que el contador llegue a 0
-- [ ] Centro de sincronización sin órdenes pendientes
-- [ ] Fotografías enviadas (si queda alguna, **no borres nada**: avisa)
-- [ ] Borradores sin enviar: decidir si se envían hoy
-- [ ] Predios temporales y encuestas sueltas levantadas: avisar a coordinación
+**Qué debe pasar:** una pantalla con el título completo de la ficha tal como lo entregó la
+consultoría, su versión y cuántas preguntas tiene. Pulsa **Iniciar visita**.
+
+> La primera vez el teléfono pide permiso de **ubicación**. Es la tuya, la del momento de la
+> visita, no la de la casa de nadie. Pulsa **Mientras se usa la aplicación**.
+
+## Paso 7 · Responde
+
+**Qué hacer:** responde lo que corresponda y avanza con **Apartado siguiente**.
+
+![Un apartado de la ficha](capturas/tecnico/08-apartado.jpg){width=50%}
+
+**Qué debe pasar:** arriba verás **APARTADO 1 DE 24** y el nombre del apartado. Las preguntas
+obligatorias llevan un **asterisco**.
+
+Hay tres formas de responder, y con ver una de cada una ya sabes todas:
+
+- **Escribir** · texto o números: pulsa el campo y escribe.
+- **Elegir una fecha** · pulsa **Elegir fecha** y toca el día en el calendario.
+- **Elegir una opción** · pulsa la opción. Queda marcada.
+
+![Pregunta de opción única](capturas/tecnico/10-opcion-unica.jpg){width=50%}
+
+> **«NO» y un cero también son respuestas.** Dejar en blanco no es lo mismo que responder que no.
+
+## Paso 8 · Si falta algo, la aplicación te lo dice
+
+**Qué hacer:** pulsa **Enviar en el dispositivo** cuando creas que terminaste.
+
+![Campos por revisar](capturas/tecnico/09-campos-por-revisar.jpg){width=50%}
+
+**Qué debe pasar:** si falta algo obligatorio, aparece **Hay N campos por revisar** y debajo la
+lista. **No se pierde nada**: la pantalla misma lo dice — _la ficha y todas sus respuestas se
+conservan_. Pulsa cualquiera de los puntos y te lleva a esa pregunta.
+
+## Paso 9 · Guarda el borrador y sigue después
+
+**Qué hacer:** pulsa **Guardar borrador** cuando quieras parar. Luego **Mi trabajo**.
+
+![El predio con una ficha en borrador](capturas/tecnico/11-borrador.jpg){width=50%}
+
+**Qué debe pasar:** el predio pasa a decir **1 en borrador · 2 disponibles**, y la ficha queda
+marcada **Borrador**. Para seguirla, púlsala y luego **Continuar ficha**. Las respuestas están
+donde las dejaste.
+
+## Paso 10 · Toma una fotografía
+
+**Qué hacer:** dentro de la ficha, en el bloque **Fotografías**, pulsa el tipo que corresponda:
+**Predio**, **Afectación** o **Acceso**. Se abre la cámara. Toma la foto y acéptala.
+
+![Una fotografía pendiente de subida](capturas/tecnico/12-foto-pendiente.jpg){width=50%}
+
+**Qué debe pasar:** aparece una línea como **Predio · Pendiente de subida**.
+
+> **Pendiente de subida es normal sin señal.** La propia pantalla lo explica: _el archivo local no
+> se borra hasta que el servidor confirma que la fotografía quedó registrada_. No borres fotos del
+> teléfono a mano.
+
+## Paso 11 · Una entrevista en un predio que no está en el mapa
+
+A veces hay una casa que la cartografía entregada no trae. Se levanta igual, hoy.
+
+### 11a · Declara el predio temporal
+
+**Qué hacer:** en **Mi trabajo**, baja hasta **PREDIOS TEMPORALES** y pulsa
+**Declarar predio temporal**.
+
+![Declarar predio temporal](capturas/tecnico/16-declarar-temporal.jpg){width=50%}
+
+Escribe lo que sepas: **lugar de referencia**, comunidad, vía que alguien indicó, vecino,
+observación. Pulsa **Declarar**.
+
+![El temporal declarado](capturas/tecnico/17-temporal-declarado.jpg){width=50%}
+
+**Qué debe pasar:** la aplicación te da una **referencia provisional** con el formato
+`TMP-XXXXXX`. **Anótala en el papel.** Es la misma que verá la oficina.
+
+> Esto **no crea un predio ni le asigna número**. Es una referencia para que la entrevista de hoy
+> no se pierda mientras Cartografía decide a qué predio corresponde.
+
+### 11b · Levanta la encuesta sin predio
+
+**Qué hacer:** en **Mi trabajo**, pulsa **Nueva encuesta sin predio**.
+
+![Nueva encuesta sin predio](capturas/tecnico/15-nueva-suelta.jpg){width=50%}
+
+Elige la ficha, escribe el lugar de referencia si lo sabes y pulsa **Abrir la entrevista**.
+
+**Qué debe pasar:** se abre la entrevista con un código propio, del tipo `E-XXXXXXXX`, y la
+etiqueta **Sin vincular**.
+
+### 11c · Asocia la encuesta al temporal
+
+**Qué hacer:** dentro de la encuesta suelta, baja hasta los botones y pulsa
+**Asociar a temporal**.
+
+![El botón Asociar a temporal](capturas/tecnico/18-asociar-boton.jpg){width=50%}
+
+Pulsa la **Referencia provisional** que corresponde, escribe en
+**POR QUÉ PERTENECE AQUÍ** una frase corta (mínimo cuatro letras) y pulsa **Asociar a temporal**.
+
+![La pantalla de asociar](capturas/tecnico/19-asociar-pantalla.jpg){width=50%}
+
+**Qué debe pasar:** aparece **Asociación pendiente de envío** y el aviso de que se guardó en el
+teléfono.
+
+![Asociación guardada](capturas/tecnico/20-asociacion-guardada.jpg){width=50%}
+
+> **Asociar no envía la encuesta ni consume una asignación.** Sólo dice a qué predio pertenece.
+> Puedes seguir editando el borrador.
+
+### 11d · Repite para las otras fichas del mismo sitio
+
+Si al mismo sitio le corresponden las tres fichas, repite 11b y 11c **una vez por ficha**,
+eligiendo siempre la misma referencia `TMP-…`.
+
+![Tres encuestas en un mismo temporal](capturas/tecnico/21-tres-encuestas.jpg){width=50%}
+
+**Qué debe pasar:** en **PREDIOS TEMPORALES**, la tarjeta dice **3 encuesta(s) asociada(s)**.
+Cada encuesta conserva su propio código `E-…`.
+
+> **Si no sabes el número del predio definitivo, no lo inventes.** Para eso existe el temporal:
+> escribe la referencia que te dieron y deja que la oficina resuelva el número.
+
+## Paso 12 · Cierra y abre la aplicación sin miedo
+
+**Qué hacer:** ciérrala, apaga el teléfono, vuelve a abrirla. Sin señal.
+
+![Mi trabajo sin conexión](capturas/tecnico/13-sin-conexion.jpg){width=50%}
+
+**Qué debe pasar:** arriba dice **Sin conexión** y tu trabajo sigue ahí: los predios, los
+borradores, las fotos y los temporales.
 
 ---
 
-## Qué hacer si…
+# Parte 3 · Al recuperar señal
 
-| Pasa esto                                       | Haz esto                                                      |
-| ----------------------------------------------- | ------------------------------------------------------------- |
-| La aplicación pide contraseña estando sin señal | No la escribas. Anota la hora y avisa.                        |
-| Dice que el trabajo descargado venció           | Conéctate y toca **Actualizar trabajo asignado**.             |
-| Una ficha dice _requiere revisión_              | Tus respuestas están ahí. Avisa a coordinación; no la borres. |
-| No sincroniza y da un error                     | Léelo: lo que dice es lo que pasa. Nada se pierde esperando.  |
-| Se te acabó la batería a media ficha            | El borrador se guarda en el teléfono. Al encender sigue ahí.  |
+## Paso 13 · Sincroniza
+
+**Qué hacer:** pulsa **Sincronizar ahora**.
+
+![Centro de sincronización](capturas/tecnico/14-sincronizacion.jpg){width=50%}
+
+**Qué debe pasar:** la pantalla separa dos cosas, y conviene no confundirlas:
+
+| Lo que dice                                                                    | Qué significa                                                                       |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| **Órdenes pendientes: Nada pendiente. Todo lo capturado está en el servidor.** | **Todo lo que levantaste ya llegó.** Esta es la línea que importa.                  |
+| **N por sincronizar** / **N ficha(s) sin enviar**                              | Te quedan N fichas **a medio llenar**. Es trabajo por terminar, no trabajo perdido. |
+
+> **No hace falta dejar el contador en cero.** Un borrador puede estar respaldado en el servidor y
+> seguir abierto para que lo termines mañana. **No envíes ni borres una ficha sólo para que baje
+> un número.**
+
+## Paso 14 · Comprueba que las fotos llegaron
+
+**Qué hacer:** entra en la ficha y mira el bloque **Fotografías**.
+
+**Qué debe pasar:** la línea deja de decir **Pendiente de subida**. Hasta entonces, el archivo
+sigue guardado en el teléfono: no se borra solo.
+
+## Paso 15 · Si pierdes el acceso
+
+- **Te pide la contraseña otra vez:** vuelve a entrar con señal, como en el Paso 2. Tu trabajo
+  guardado sigue en el teléfono.
+- **Dice que el trabajo descargado venció:** conéctate y pulsa **Actualizar trabajo asignado**.
+  Puedes seguir enviando lo capturado, pero no empezar fichas nuevas hasta renovar.
+- **Una ficha aparece marcada para revisar:** significa que la oficina cambió algo — por ejemplo,
+  el predio se asignó a otra persona. **Tus respuestas no se borran.** Avisa a la oficina y no
+  vuelvas a levantarla por tu cuenta.
+
+> **Nunca cierres sesión con trabajo sin enviar.** La aplicación te lo impide, y hace bien.
+
+---
+
+# Lo que esta versión todavía no hace
+
+- No se puede **corregir una ficha ya enviada** desde el teléfono. La corrección la pide la
+  oficina y te llega como una revisita.
+- No hay **sincronización en segundo plano**: la sincronización ocurre cuando pulsas
+  **Sincronizar ahora**.
+- Las fotografías son sólo de **predio, afectación y acceso**. No hay foto de documento ni de
+  firma, y es a propósito.
