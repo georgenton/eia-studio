@@ -381,9 +381,14 @@ export const messages = {
       confirmAssignment: "Asignar las encuestas",
       openMap: "Ver el predio en el mapa",
       openFichas: "Ver las fichas",
-      assignedOk: "{parcels} predios · {accesses} encuestas habilitadas para {person}.",
+      /*
+       * `predio(s)` y `encuesta(s)`, como el resto del catálogo: asignar un predio decía
+       * «1 predios · 3 encuestas habilitadas», que es la primera frase que ve quien acaba de
+       * repartir el trabajo del día.
+       */
+      assignedOk: "{parcels} predio(s) · {accesses} encuesta(s) habilitada(s) para {person}.",
       assignedReused: "{reused} ya estaban habilitadas y no se tocaron.",
-      activatedCampaigns: "{count} campañas quedaron en campo.",
+      activatedCampaigns: "{count} campaña(s) quedaron en campo.",
       awaitingActivation:
         "{count} campañas quedaron en borrador: hasta que una coordinadora las active, ningún teléfono las descarga.",
       heldTitle: "Este predio ya tiene responsable",
@@ -748,6 +753,14 @@ export const messages = {
       decide: "Registrar decisión",
       deciding: "Registrando…",
       decided: "Decisión registrada.",
+      /*
+       * Una decisión que nombra un predio **arrastra las entrevistas del folio a ese predio**, en
+       * la misma transacción (ADR-051 §5). Decirlo aquí, y con la cuenta, es lo que convierte el
+       * recorrido en uno que termina: antes la pantalla decía «Decisión registrada» y las tres
+       * encuestas seguían colgadas de un marcador.
+       */
+      decidedAndRelinked:
+        "Decisión registrada. {count} entrevista(s) quedaron vinculadas al predio.",
       historyTitle: "Decisiones",
       historyEmpty: "Todavía nadie ha resuelto este predio temporal.",
       decidedBy: "Resuelto por {name}",
@@ -1157,7 +1170,7 @@ export const messages = {
         "El archivo es demasiado grande para esta pantalla. Una entrega de ese tamaño se carga con la herramienta del operador, que lee el archivo del disco.",
       fileUnreadable: "No se pudo leer el archivo como GeoJSON.",
       importDenied:
-        "Tu rol puede consultar la cartografía pero no cargarla. Cargar cartografía es «geometry.import», que tienen el Gestor de información y Cartografía; un Coordinador tiene «parcels.write» y no este permiso.",
+        "Tu rol puede consultar la cartografía pero no cargarla. Cargar cartografía es «geometry.import», que tienen el Gestor de información, Cartografía y Coordinación de campo y cartografía; un Coordinador tiene «parcels.write» y no este permiso.",
       operatorScript:
         "Las entregas grandes se cargan con la herramienta del operador; esta pantalla sirve para revisar una entrega y para las que caben en una petición.",
       /*

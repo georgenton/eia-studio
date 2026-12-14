@@ -1161,6 +1161,68 @@ describe("an interview placed on a temporary parcel", () => {
     });
   });
 
+  it("carries its interviews to the parcel when Cartography settles the folio", async () => {
+    /*
+     * The journey the December order asks for, end to end: a technician places an interview on a
+     * placeholder, Cartography says which parcel it is, and the interview ends up on **that
+     * parcel** — without anybody placing it a second time and inventing a reason for a decision
+     * already taken.
+     */
+    const before = await loadLooseCaptureDetail(
+      db.runtime,
+      await contextFor(coordinator),
+      DRAFT_CAPTURE,
+    );
+    expect(before.capture.linkState).toBe("LINKED_TO_TEMPORARY_PARCEL");
+    // And the destination is named by its folio, not by an empty string (the third kind used to
+    // fall through to `road_label`, which a placeholder link never carries).
+    expect(before.capture.destination?.label).toMatch(/\S/);
+
+    const outcome = await decideTemporaryParcel(db.runtime, await contextFor(coordinator), {
+      temporaryParcelId: PLACEHOLDER,
+      decision: "MATCHES_EXISTING_PARCEL",
+      parcelId: parcelX,
+      justification: "La cartografía corregida sí contiene este predio: es el PRED-X-001.",
+    });
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    expect(outcome.relinkedCaptures).toBe(1);
+
+    const after = await loadLooseCaptureDetail(
+      db.runtime,
+      await contextFor(coordinator),
+      DRAFT_CAPTURE,
+    );
+    expect(after.capture.linkState).toBe("LINKED_TO_PARCEL");
+    expect(after.capture.destination?.parcelId).toBe(parcelX);
+
+    // Append-only: the placeholder link is still there, with its own author, date and reason, and
+    // the new one says which link it corrected.
+    const live = after.links.filter((link) => link.live);
+    expect(live.length).toBe(1);
+    const superseded = after.links.find((link) => link.kind === "TEMPORARY_PARCEL");
+    expect(superseded).toBeDefined();
+    expect(superseded?.live).toBe(false);
+    expect(superseded?.reason).toBe(before.links.find((l) => l.live)?.reason);
+    expect(live[0]?.supersedesLinkId).toBe(superseded?.linkId);
+  });
+
+  it("completes nothing it was not asked to complete", async () => {
+    /*
+     * The tempting version of the previous test's code is the one that "finishes" the parcel:
+     * an instance submitted, a visit created, coverage moved. A link says where an interview
+     * belongs. It says nothing about anybody having been sent there.
+     */
+    const instances = await db.migrator.execute(sql`
+      select status::text as status from app.survey_instance
+       where tenant_id = ${w.tenantA.id} and loose_capture_id = ${DRAFT_CAPTURE}
+    `);
+    expect(instances.rows.length).toBe(0);
+    expect(await count("app.field_visit")).toBe(0);
+    expect(await count("app.field_assignment")).toBe(0);
+    expect(await count("app.parcel")).toBe(parcelsBefore);
+  });
+
   it("leaves a receipt of its own kind", async () => {
     const receipts = await db.migrator.execute<{ command_type: string }>(
       sql`select command_type::text as command_type from app.field_sync_receipt

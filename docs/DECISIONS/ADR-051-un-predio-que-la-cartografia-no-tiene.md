@@ -106,6 +106,36 @@ y «ok» no es ese motivo.
 Un CHECK adicional dice que **solo** la decisión «corresponde a un predio existente» puede nombrar un
 predio. Lo contrario abriría una relación que nadie declaró, llegando por la puerta de atrás.
 
+## 5 bis. Una decisión que nombra un predio arrastra las entrevistas (14 de diciembre de 2026)
+
+La versión original de `decideTemporaryParcel` escribía la decisión y paraba. El folio quedaba
+resuelto, la pantalla decía *corresponde al predio 118* y las tres entrevistas seguían colgadas del
+marcador: el predio no las mostraba, y la única forma de terminar el recorrido era volver a ubicar
+cada encuesta a mano, inventando una razón para una decisión que alguien ya había tomado y escrito.
+
+Desde hoy, `MATCHES_EXISTING_PARCEL` con un predio escribe, **en la misma transacción**, un vínculo
+primario nuevo por cada entrevista que colgaba del folio, que supersede al anterior. La decisión y
+el traslado son un hecho o ninguno.
+
+Tres cosas que no cambian, y una prueba por cada una:
+
+- **Nada se reescribe.** El vínculo del marcador conserva su autor, su fecha y su razón, y el nuevo
+  dice a cuál corrigió. Es la misma forma que ya tenía una corrección.
+- **La entrevista no se toca.** Ninguna `survey_instance` cambia de estado, no nace una visita, no
+  aparece una asignación y ninguna cobertura se mueve. Una encuesta suelta vinculada a un predio
+  sigue siendo una encuesta suelta: el vínculo dice dónde pertenece, no que alguien fue enviado.
+- **No se crea ningún predio**, que es la regla que organiza todo este ADR.
+
+La razón que se guarda en el vínculo es la justificación de la decisión, porque es una razón sobre
+exactamente eso. Si pasa de 500 caracteres se corta y se marca el corte; el texto completo vive en
+la fila de la decisión, bajo la misma RLS. Componer una frase más corta habría sido poner palabras
+en boca de quien decidió.
+
+La etiqueta del destino temporal se corrigió en el mismo cambio: el tercer tipo de vínculo caía en
+`road_label`, que un `TEMPORARY_PARCEL` nunca lleva, así que la pantalla dibujaba una entrevista
+ubicada **sin su folio**. Ahora cada tipo se nombra desde su propia columna y ninguno hereda la de
+otro.
+
 ## 6. `AWAITS_NEW_CARTOGRAPHY` no crea el predio 171
 
 Es la decisión que más va a tentar a quien lea el código después, así que queda escrita aquí: decir

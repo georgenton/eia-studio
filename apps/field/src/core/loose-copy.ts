@@ -273,7 +273,18 @@ const ES: LooseCopy = {
   deviceVsServerBody:
     "Son dos cuentas distintas y no se mezclan: lo que este teléfono todavía tiene, y lo que el " +
     "servidor confirmó haber recibido.",
-  deviceStillHas: "elemento(s) que este teléfono todavía tiene sin confirmación del servidor",
+  /*
+   * **Lo que este teléfono todavía tiene sin cerrar**, que no es lo mismo que *lo que el servidor
+   * no ha recibido*. La cuenta incluye un borrador guardado — y un borrador se sincroniza: el
+   * servidor lo tiene como `IN_PROGRESS` en cuanto hay señal. Decir de él «sin confirmación del
+   * servidor» era falso, y lo decía justo encima de *Nada pendiente. Todo lo capturado está en el
+   * servidor*: dos frases que se contradicen en la misma pantalla, al final de una jornada, a
+   * quien necesita saber si puede irse. Observado el 14 de diciembre de 2026 en el ensayo del
+   * APK 17.
+   */
+  deviceStillHas:
+    "elemento(s) que este teléfono todavía tiene sin cerrar: en cola, en borrador o esperando a " +
+    "una persona",
   serverClearingNote:
     "Si en el servidor se borran datos, este teléfono no se borra solo. Lo capturado aquí sigue " +
     "aquí hasta que el teléfono se conecte y una persona decida qué hacer con ello.",
@@ -429,7 +440,8 @@ const EN: LooseCopy = {
   deviceVsServerBody:
     "Two different counts, never merged: what this phone still holds, and what the server " +
     "confirmed it received.",
-  deviceStillHas: "item(s) this phone still holds with no confirmation from the server",
+  deviceStillHas:
+    "item(s) this phone still holds unfinished: queued, in draft, or waiting for a person",
   serverClearingNote:
     "If data is cleared on the server, this phone does not clear itself. What was captured here " +
     "stays here until the phone connects and a person decides what to do with it.",

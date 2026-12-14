@@ -53,7 +53,13 @@ export async function decideTemporaryParcelAction(
     if (!outcome.ok) return { ok: false, error: temporaryParcelRefusalLabel(t, outcome.refusal) };
 
     revalidatePath(`/t/${input.tenant}/p/${input.project}`, "layout");
-    return { ok: true, message: t("field.temporaryParcels.decided") };
+    return {
+      ok: true,
+      message:
+        outcome.relinkedCaptures > 0
+          ? t("field.temporaryParcels.decidedAndRelinked", { count: outcome.relinkedCaptures })
+          : t("field.temporaryParcels.decided"),
+    };
   } catch (error) {
     if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     // A placeholder this caller cannot see is indistinguishable from one that does not exist

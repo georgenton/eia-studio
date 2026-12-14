@@ -363,9 +363,9 @@ export const messages: Messages = {
       confirmAssignment: "Assign the surveys",
       openMap: "See the parcel on the map",
       openFichas: "See the sheets",
-      assignedOk: "{parcels} parcels · {accesses} surveys made available to {person}.",
+      assignedOk: "{parcels} parcel(s) · {accesses} survey(s) made available to {person}.",
       assignedReused: "{reused} were already available and were left untouched.",
-      activatedCampaigns: "{count} campaigns are now in the field.",
+      activatedCampaigns: "{count} campaign(s) are now in the field.",
       awaitingActivation:
         "{count} campaigns remain drafts: until a coordinator activates them, no phone downloads anything.",
       heldTitle: "This parcel already has a responsible person",
@@ -729,6 +729,7 @@ export const messages: Messages = {
       decide: "Record decision",
       deciding: "Recording…",
       decided: "Decision recorded.",
+      decidedAndRelinked: "Decision recorded. {count} interview(s) now belong to the parcel.",
       historyTitle: "Decisions",
       historyEmpty: "Nobody has settled this temporary parcel yet.",
       decidedBy: "Settled by {name}",
@@ -1130,7 +1131,7 @@ export const messages: Messages = {
         "The file is too large for this screen. A delivery that size is loaded with the operator tool, which reads the file from disk.",
       fileUnreadable: "The file could not be read as GeoJSON.",
       importDenied:
-        "Your role can read the cartography but not load it. Loading cartography is «geometry.import», held by the data manager and by cartography; a coordinator holds «parcels.write» and not this permission.",
+        "Your role can read the cartography but not load it. Loading cartography is «geometry.import», held by the data manager, by cartography and by field & mapping coordination; a coordinator holds «parcels.write» and not this permission.",
       operatorScript:
         "Large deliveries are loaded with the operator tool; this screen is for reviewing a delivery and for the ones that fit in a request.",
       boundaryReview: "Cartographic review pending",
