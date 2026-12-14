@@ -48,6 +48,16 @@ export function withFieldContext<T>(
        */
       looseLinkAccess:
         can(ctx, "field.corrections.request") || can(ctx, "field.temporary_parcels.review"),
+      /*
+       * Repartir trabajo, sin leer lo que un hogar contestó (migración 0079).
+       *
+       * `field_assignment` resolvía «¿es mía esta fila, o leo respuestas?» con la llave de las
+       * respuestas, y mientras sólo repartían COORDINATOR y SOCIAL_SPECIALIST las dos preguntas
+       * coincidían. `FIELD_GIS_COORDINATOR` las separa: reparte y no lee. Sin esta bandera,
+       * asignar terminaba en una negativa de RLS y el tablero mostraba *Sin responsable
+       * asignado* en predios que sí lo tenían.
+       */
+      assignmentsManage: can(ctx, "field.assignments.manage"),
     },
     fn,
   );

@@ -59,6 +59,17 @@ export interface DbContext {
    * Default `false`.
    */
   readonly looseLinkAccess?: boolean;
+  /**
+   * Whether this unit of work may see and write **assignments** that are not its own, without
+   * reading what any household answered (migración 0079).
+   *
+   * Set from `field.assignments.manage`. Until `FIELD_GIS_COORDINATOR` existed, everybody who
+   * handed out work also held `field.responses.read`, so one flag answered two questions. It does
+   * not any more: repartir trabajo es decir qué predio le toca a quién, y eso no es el dato de
+   * nadie. It admits exactly `app.field_assignment`, and deliberately not `field_visit`,
+   * `survey_instance`, `survey_answer` or `field_media`. Default `false`.
+   */
+  readonly assignmentsManage?: boolean;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -82,6 +93,7 @@ export async function withDbContext<T>(
   const fieldWorkflow = ctx.fieldWorkflowAccess === true ? "on" : "off";
   const temporaryParcels = ctx.temporaryParcelsReview === true ? "on" : "off";
   const looseLinks = ctx.looseLinkAccess === true ? "on" : "off";
+  const assignments = ctx.assignmentsManage === true ? "on" : "off";
   return db.transaction(async (tx) => {
     await tx.execute(
       sql`select set_config('app.user_id', ${userId}, true),
@@ -91,7 +103,8 @@ export async function withDbContext<T>(
                  set_config('app.field_responses_access', ${fieldResponses}, true),
                  set_config('app.field_read_access', ${fieldWorkflow}, true),
                  set_config('app.temporary_parcels_review', ${temporaryParcels}, true),
-                 set_config('app.loose_link_access', ${looseLinks}, true)`,
+                 set_config('app.loose_link_access', ${looseLinks}, true),
+                 set_config('app.field_assignments_manage', ${assignments}, true)`,
     );
     return fn(tx);
   });
