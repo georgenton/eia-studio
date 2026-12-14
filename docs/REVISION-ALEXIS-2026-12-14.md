@@ -36,7 +36,8 @@ producción que no se haya ejecutado.
 
 ## Orden para llevarlo al campo
 
-1. Integrar con los controles de CI aprobados. Este cambio no añade migraciones SQL.
+1. Integrar con los controles de CI aprobados y aplicar la migración que amplía los controles de
+   forma de los metadatos de preguntas. Mantiene los datos existentes y las claves permitidas.
 2. Desplegar por digest la imagen compatible en staging y verificar su revisión en `/health`.
 3. Compilar y firmar APKs nuevos por entorno, con códigos superiores a los ya distribuidos;
    verificar origen, firma y actualización conservando la base y cola. No reutilizar un código
@@ -54,6 +55,12 @@ La sesión de desarrollo de esta revisión no dispone de Coolify, la credencial 
 EAS/Android. No cambia credenciales, no limpia entornos y no declara un despliegue inexistente.
 Las restricciones de datos personales (TD-137) y de sustitución de cartografía siguen vigentes;
 este cambio no las levanta.
+
+La primera ejecución de integración de esta PR detectó que los CHECK de la migración 0063
+rechazaban las nuevas propiedades JSON. La comprobación de deriva de Drizzle no detectaba ese
+contrato escrito en SQL. Se corrigió mediante una migración posterior, sin modificar 0063 ni
+eliminar las guardas, y se añadieron casos de formas válidas e inválidas. La PR debe acreditar
+una ejecución de integración aprobada que incluya esa corrección antes de fusionarse.
 
 ## Manuales y marca
 

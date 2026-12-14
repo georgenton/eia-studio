@@ -309,7 +309,9 @@ cierra para quien instale la siguiente.
 `supports.questionRules` declara que la aplicación entiende las alternativas exclusivas
 (`constraints.exclusiveOptionCodes`) y los campos condicionales bloqueados
 (`appliesWhen.disableWhenNotApplicable`). Ambas propiedades son opcionales; las versiones
-anteriores conservan su definición. No cambia la versión del protocolo ni requiere SQL nuevo.
+anteriores conservan su definición. No cambia la versión del protocolo. Una migración amplía los
+CHECK de forma del JSON: la restricción anterior rechazaba las dos propiedades nuevas aunque las
+columnas ya existieran. Debe aplicarse antes de publicar las fichas corregidas.
 
 Un paquete que contiene reglas activas exige tanto `controls` como `questionRules`. Si el cliente
 no las declara, `/api/field/pack` y `/api/field/v4/pack` responden 426 con una indicación legible

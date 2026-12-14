@@ -183,4 +183,7 @@ que exige las reglas nuevas, recibe un aviso de actualización mediante HTTP 426
 definición debilitada. La descarga fallida conserva el paquete y el trabajo local anteriores.
 Se despliega primero el servidor que admite la capacidad y después se distribuye el APK. Las
 versiones con reglas nuevas deben probarse con ese APK antes de abrir una campaña de campo.
-Las columnas JSON de controles ya existen: no hay migración SQL ni reescritura de datos publicados.
+Las columnas JSON de controles ya existen, pero sus CHECK de 0063 admitían sólo las claves
+anteriores. La migración 0080 amplía esas dos formas, conserva las claves conocidas y valida los
+tipos de las propiedades nuevas. No reescribe datos publicados. La primera ejecución de CI detectó
+el contrato SQL faltante; la prueba de PostgreSQL cubre ahora formas anteriores, nuevas e inválidas.

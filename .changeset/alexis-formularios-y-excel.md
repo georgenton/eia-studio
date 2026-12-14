@@ -3,6 +3,7 @@
 "@eia/field": patch
 "@eia/application": minor
 "@eia/domain": patch
+"@eia/db": patch
 "@eia/field-sync-contract": patch
 "@eia/i18n": patch
 ---
@@ -17,3 +18,6 @@ Añade la descarga de preguntas en Excel desde Preparar proyecto, con una hoja p
 publicada y sin respuestas de entrevistas. Actualiza los manuales ilustrados con la identidad
 de SyntaVera. La publicación de nuevas fichas y su uso en campañas siguen siendo acciones
 explícitas; este cambio no modifica respuestas ni versiones publicadas.
+
+Amplía mediante una migración los controles de forma del JSON de preguntas para admitir las
+nuevas propiedades opcionales, conservando el rechazo de claves desconocidas y valores inválidos.
