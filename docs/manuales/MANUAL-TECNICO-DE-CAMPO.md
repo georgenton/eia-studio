@@ -76,6 +76,10 @@ descargado_.
 predios. En cada predio verás cuántas fichas tiene — por ejemplo **3 disponibles** — y, al pulsar
 **Mostrar fichas**, las tres numeradas.
 
+> **Si falta un predio que te tocaba**, baja hasta el final de **Mi trabajo** y pulsa **Actualizar
+> trabajo asignado**. Arriba aparece _Trabajo actualizado_ y el predio nuevo entra en la lista con
+> sus tres fichas. **Necesita señal**: hazlo antes de salir.
+
 ## Paso 5 · Mira hasta cuándo puedes trabajar sin señal
 
 **Qué hacer:** pulsa **Ajustes** (abajo a la derecha) y lee el bloque **Diagnóstico**.

@@ -1,155 +1,227 @@
-# EIA Studio — manual de cartografía y coordinación de campo
+---
+title: "EIA Studio — manual de coordinación de campo y cartografía"
+subtitle: "Repartir el trabajo, revisar lo que llega y ubicar lo que no estaba en el mapa"
+lang: es-EC
+---
 
-> **Versión del manual**: 14 de diciembre de 2026
-> **Probado contra**: staging (`eia-staging.syntavera.dev`), navegador de escritorio
-> **Rol**: _Coordinación de campo y cartografía_ (`FIELD_GIS_COORDINATOR`)
->
-> Los nombres de los botones son los de esa versión. Si la pantalla dice otra cosa, avisa antes de
-> usarla con datos reales.
+> **De estas imágenes:** EIA Studio, entorno de **pruebas**, 14 de diciembre de 2026.
+> Todas las pantallas son fotos reales del sistema, con datos de ensayo.
+> Ningún nombre, cédula, teléfono ni dirección de este manual pertenece a una persona real.
 
 ---
 
-## Qué puede y qué no puede este rol
+# Cómo se lee este manual
 
-| Puede                                      | No puede                          |
-| ------------------------------------------ | --------------------------------- |
-| Cargar y corregir la cartografía entregada | Leer las respuestas de un hogar   |
-| Repartir predios y cambiar de responsable  | Ver datos personales              |
-| Resolver predios temporales                | Publicar al portal del cliente    |
-| Vincular encuestas sueltas a su destino    | Decidir hallazgos de consistencia |
-| Pedir que una ficha se vuelva a levantar   | Cambiar módulos del proyecto      |
+Cada paso tiene tres partes:
 
-Esa lista no es una descripción: es exactamente lo que el servidor permite. Si intentas algo que
-no está aquí, la pantalla dice en palabras qué permiso falta y quién lo tiene.
+**Qué hacer** · una acción corta.
+**La pantalla** · la foto de lo que vas a ver.
+**Qué debe pasar** · cómo saber que salió bien.
 
-**Lo que no se ve, y es a propósito.** En _Encuestas por vincular_ leerás **Respuestas: no
-incluidas en tu rol**. No es un error ni un cero: la base de datos no te las entrega. Ubicar una
-entrevista no exige leerla.
+Lo que este manual **no** hace es decidir por ti. El sistema calcula y ordena; quién es
+responsable de un predio, a qué predio corresponde una casa que no estaba en el mapa y por qué,
+lo escribe una persona y queda con su nombre.
 
 ---
 
-## 1. Entrar y elegir el proyecto
+# Parte 1 · Entrar y encontrar el proyecto
 
-1. Abre `https://eia-staging.syntavera.dev` (o la dirección de producción que te den).
-2. Entra con tu correo institucional.
-3. En **Portafolio**, abre el proyecto.
-4. La barra izquierda tiene, en el orden en que se trabaja: **Centro de control · Cartografía y
-   predios · Trabajo de campo · Análisis social · Control de consistencia · Documentos · Plan de
-   Manejo · Informes**.
+## Paso 1 · Inicia sesión
 
----
+**Qué hacer:** abre la dirección del sistema en el navegador del computador. Escribe tu correo y
+tu contraseña.
 
-## 2. Cargar la cartografía entregada
+![La pantalla de inicio de sesión](capturas/coordinacion/01-iniciar-sesion.jpg){width=58%}
 
-La cartografía entra **por etapas** y nada se sobrescribe sin que lo veas antes.
+**Qué debe pasar:** entras a la **Cartera de proyectos**.
 
-1. **Cartografía y predios**.
-2. Elige el archivo de la entrega (GeoJSON).
-3. Lee la **vista previa antes de aplicar**. Clasifica cada predio en:
-   - **se mantiene** — igual que en la entrega anterior;
-   - **cambió la geometría** — el mismo predio, otro polígono;
-   - **cambió el código** — el mismo terreno con otro número;
-   - **nuevo** — no estaba antes;
-   - **ambiguo** — el producto **no decide**: lo señala para que lo mires.
-4. Si algo sale ambiguo, resuélvelo tú. **Ni el parecido geométrico ni la igualdad de códigos
-   deciden por sí solos** a qué predio corresponde cada cosa.
-5. Aplica. La carga es **atómica**: entra entera o no entra.
-6. Repetir la misma entrega **no duplica nada**.
+> Si la pantalla dice **Entorno de pruebas**, estás en el entorno de ensayo: lo que hagas aquí no
+> es el estudio real. El entorno real no lleva ese aviso.
 
-**Archivos grandes.** Si la pantalla dice que el archivo es demasiado grande, se carga con la
-herramienta del operador. Avisa; no trocees el archivo por tu cuenta.
+## Paso 2 · Elige el proyecto
 
-**El trabajo ya hecho se conserva.** Volver a cargar la cartografía no borra asignaciones, ni
-visitas, ni fotografías, ni borradores.
+**Qué hacer:** en la **Cartera de proyectos**, pulsa el nombre del proyecto.
+
+![La cartera de proyectos](capturas/coordinacion/02-cartera.jpg){width=82%}
+
+**Qué debe pasar:** se abre el **Centro de control** del proyecto, y arriba, en el camino de
+migas, lees la organización y el proyecto en el que estás trabajando.
+
+![El centro de control](capturas/coordinacion/03-centro-de-control.jpg){width=100%}
+
+> A la izquierda está el menú del proyecto. Lo que aparece ahí depende del proyecto; lo que puedes
+> **hacer** en cada sección depende de tu rol. Si entras a una sección que no te toca, el sistema
+> lo dice con todas sus letras en vez de mostrarte datos a medias.
 
 ---
 
-## 3. Repartir el trabajo del día
+# Parte 2 · El mapa y los predios
 
-Se reparte **por predio**, no por ficha: una persona se lleva el predio con sus tres fichas.
+## Paso 3 · Abre Cartografía y predios
 
-1. **Trabajo de campo** → **Predios y fichas**.
-2. Busca el predio (por código, sector o abscisa).
-3. **Asignar técnico** → **Elegir técnico** → revisa **Fichas que se habilitarán** →
-   **Asignar las encuestas**.
-4. La confirmación dice cuántos predios y cuántas encuestas quedaron habilitados y para quién.
+**Qué hacer:** en el menú de la izquierda, pulsa **Cartografía y predios**.
 
-**Si el predio ya tiene responsable**, la pantalla lo dice y **no cambia nada**: cambiar de
-responsable es una decisión aparte.
+![Cartografía y predios](capturas/coordinacion/04-cartografia.jpg){width=100%}
 
-- **Cambiar de responsable** — mueve el predio completo a otra persona.
-- **Dejar sin responsable** — lo devuelve a la bolsa común.
+**Qué debe pasar:** ves el mapa, la lista de predios y, arriba, cuántos predios tiene el proyecto
+y cuántos se están viendo ahora.
 
-**Un predio con trabajo ya capturado no se reasigna en silencio**: la pantalla explica por qué se
-niega. Eso es correcto — mover un predio con respuestas dentro dejaría trabajo huérfano.
+> **No memorices esa cantidad.** Cambia cuando filtras, cuando buscas y cuando llega una entrega
+> nueva de cartografía. El número que vale es el que esa línea muestre en ese momento.
 
----
+## Paso 4 · Busca un predio
 
-## 4. Predios temporales: la casa que no está en el plano
+**Qué hacer:** escribe el número del predio en el buscador de la lista.
 
-Cuando un técnico encuentra una casa que la cartografía no tiene, declara un **predio temporal**
-con un folio propio. **Eso no crea un predio** y no cambia el total de predios oficiales.
+![Buscar un predio](capturas/coordinacion/05-buscar-predio.jpg){width=100%}
 
-1. **Trabajo de campo** → **Predios temporales por revisar**.
-2. Abre el folio. Verás lo que el técnico anotó: **Lugar referido**, **Comunidad**, **Vía anotada
-   en campo**, **Referencia de vecindad**, **Nota de campo**, **Posición del técnico** (o _Sin
-   posición registrada_) y **Encuestas asociadas**.
-3. **Resolver este predio temporal**:
-   - **Corresponde a un predio existente** → elige el predio en **Predio al que corresponde**;
-   - **Llegará en la próxima cartografía**;
-   - **No procede**.
-4. Escribe **Por qué** (mínimo 12 caracteres). Queda en el historial con tu nombre, para siempre.
-5. **Registrar decisión**.
-
-**Lo que pasa al resolverlo con un predio:** las entrevistas que colgaban del folio **quedan
-vinculadas a ese predio en el mismo momento**, y la pantalla te dice cuántas. No hay que volver a
-ubicarlas una por una.
-
-Cambiar de opinión es **otra decisión**, no una corrección de la anterior: las dos quedan.
+**Qué debe pasar:** la línea de arriba pasa a decir cuántos predios quedan **en vista**, y la
+lista se reduce a ésos. Al pulsar una fila, el predio se marca también en el mapa.
 
 ---
 
-## 5. Encuestas levantadas sin predio
+# Parte 3 · Repartir el trabajo del día
 
-1. **Trabajo de campo** → **Encuestas por vincular**.
-2. Las no vinculadas salen primero. De cada una verás **Folio**, **Ficha**, **Levantada por**,
-   **Día de la entrevista**, **Lugar referido**, **Comunidad convocada** y **Vía anotada en campo**.
-3. **Abrir** → elige el destino: una **vía**, un **predio** o un **predio temporal**.
-4. Escribe la razón. Queda con tu nombre.
+Un técnico sólo ve en su teléfono los predios que alguien le asignó. Repartir es esta pantalla.
 
-**Deshacer este destino** escribe una fila nueva; la anterior conserva su autor, su fecha y su
-razón. Nada se reescribe nunca.
+## Paso 5 · Abre la asignación de predios
 
-Vincular **no** entrega la entrevista, **no** crea una visita y **no** cuenta como un domicilio
-visitado. Dice dónde pertenece, nada más.
+**Qué hacer:** en el menú entra a **Trabajo de campo** y abre **Asignación de predios**.
+
+![La lista de predios, ordenada por abscisa](capturas/coordinacion/11-reparto.jpg){width=100%}
+
+**Qué debe pasar:** ves la lista de predios del eje, ordenada por abscisa. Cada línea dice quién
+es el responsable, o **Sin responsable asignado** si todavía no lo tiene.
+
+> **No anotes cuántos quedan libres.** El número cambia cada vez que alguien asigna uno. Si
+> necesitas saberlo ahora, cuenta las líneas que dicen _Sin responsable asignado_ en esta misma
+> pantalla.
+
+## Paso 6 · Abre el predio que quieres repartir
+
+**Qué hacer:** pulsa el **número del predio**.
+
+![Las tres fichas del predio, sin asignar](capturas/coordinacion/12-tarjeta-abierta.jpg){width=100%}
+
+**Qué debe pasar:** la fila se abre y muestra las **tres fichas** que se levantan en cada predio,
+cada una con **Sin asignar** a la derecha, y abajo el campo **Técnico**.
+
+## Paso 7 · Elige a la persona y asigna
+
+**Qué hacer:** abre el campo **Técnico**, elige a la persona y pulsa **Asignar técnico**.
+
+![Elegir al técnico](capturas/coordinacion/13-tecnico-elegido.jpg){width=100%}
+
+**Qué debe pasar:** debajo aparece _«se habilitarán 3 encuestas para la persona seleccionada»_.
+Las tres fichas se asignan **a la vez**: no se reparten de una en una.
+
+![El predio, con responsable](capturas/coordinacion/14-asignado.jpg){width=100%}
+
+**Qué debe pasar:** la fila del predio pasa a nombrar al responsable, el botón **Asignar técnico**
+se apaga y aparecen dos botones nuevos: **Cambiar de responsable** y **Dejar sin responsable**.
+
+| Si necesitas…               | Pulsa                      | Qué ocurre                                                     |
+| --------------------------- | -------------------------- | -------------------------------------------------------------- |
+| que lo levante otra persona | **Cambiar de responsable** | elige a la nueva persona y confirma; el predio pasa a su lista |
+| que vuelva a quedar libre   | **Dejar sin responsable**  | el predio vuelve a la lista como _Sin responsable asignado_    |
+
+> **Lo ya levantado no se pierde.** Cambiar de responsable o dejar un predio libre no borra
+> ninguna ficha enviada ni ninguna fotografía. Si el teléfono de la persona anterior tenía un
+> borrador abierto, al sincronizar le aparecerá marcado para revisar, con sus respuestas intactas.
+
+> **Para que el técnico lo vea en su teléfono** tiene que estar con señal y pulsar _Actualizar
+> trabajo asignado_. Si ya salió a campo sin señal, lo recibirá cuando vuelva a conectarse.
+
+> **Las campañas se abren una sola vez.** Si la lista de técnicos sale vacía o el botón no se
+> habilita, las campañas del proyecto todavía no están activas: avisa al equipo técnico antes de
+> seguir. No es algo que se arregle desde esta pantalla.
 
 ---
 
-## 6. Pedir que una ficha se vuelva a levantar
+# Parte 4 · Lo que llega del campo
 
-Una ficha enviada **no se edita**. Si está mal:
+## Paso 8 · Mira las encuestas que llegaron sin predio
 
-1. Abre la ficha desde **Trabajo de campo**.
-2. Pide la corrección con el motivo.
-3. Al técnico le llega una **revisita** con el motivo y **sin** las respuestas anteriores.
+**Qué hacer:** en el menú, entra a **Trabajo de campo** y abre **Encuestas por vincular**.
 
-El historial guarda las dos capturas; los conteos del estudio cuentan una sola.
+![Encuestas por vincular](capturas/coordinacion/06-encuestas-por-vincular.jpg){width=100%}
 
----
+**Qué debe pasar:** ves las entrevistas que un técnico levantó **antes de que existiera su
+destino**: cada una con su propio código `E-XXXXXXXX`, quién la registró, el lugar que anotó y a
+dónde está vinculada hoy.
 
-## 7. Qué mirar antes de que salga la brigada
-
-- [ ] Cartografía de la etapa correcta cargada y sin ambigüedades pendientes
-- [ ] Cada técnico con sus predios asignados
-- [ ] Ningún predio del día **Sin responsable asignado**
-- [ ] Predios temporales de ayer resueltos
-- [ ] Encuestas sueltas de ayer vinculadas
-- [ ] Cada técnico ha hecho **Actualizar trabajo asignado** con señal
+> Donde esperarías ver las respuestas, dice **Respuestas: no incluidas en tu rol**. Es a propósito:
+> para ubicar una entrevista no hace falta leer lo que contestó un hogar, y el sistema no te lo
+> muestra «por si acaso».
 
 ---
 
-## Si algo se niega
+# Parte 5 · Predios temporales
 
-La pantalla dice **qué** permiso falta y **quién** lo tiene. Un ejemplo real: si tu rol no pudiera
-cargar cartografía, el texto nombra «geometry.import» y dice quién sí lo tiene. No es un fallo:
-es el producto diciendo dónde está el límite.
+Un **predio temporal** es una casa que el técnico encontró en campo y que la cartografía entregada
+no trae. El técnico la declara desde el teléfono y recibe una **referencia provisional** con el
+formato `TMP-XXXXXX`. Eso no es un predio: no tiene código catastral, no tiene geometría y no
+cuenta para la cobertura. Decidir qué es, es tu trabajo.
+
+## Paso 9 · Abre los temporales por revisar
+
+**Qué hacer:** en **Cartografía y predios**, pulsa el aviso **Predios temporales por revisar**.
+
+![Predios temporales por revisar](capturas/coordinacion/07-temporales-por-revisar.jpg){width=100%}
+
+**Qué debe pasar:** ves cada temporal con quién lo declaró, cuándo, el lugar que anotó, la
+referencia de vecindad y **cuántas encuestas tiene asociadas**.
+
+> Si hay una posición del técnico, dice **dónde estaba quien declaró, no dónde está el domicilio**.
+> Es una referencia. La cercanía no decide a qué predio corresponde un temporal.
+
+## Paso 10 · Resuelve el temporal
+
+**Qué hacer:** elige una de las tres salidas:
+
+| Si…                                                                                            | Elige                                                   |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| el predio ya existe en la cartografía, con otro nombre o sin que lo reconocieran en el momento | **Corresponde a un predio que ya existe** y escoge cuál |
+| el predio existe de verdad y falta en la cartografía                                           | **Debe llegar en la próxima entrega cartográfica**      |
+| no era un predio del estudio                                                                   | **No procede**                                          |
+
+Luego escribe en **Por qué** la razón, con tus palabras. Pulsa **Registrar decisión**.
+
+![La decisión, lista para registrar](capturas/coordinacion/08-decision-lista.jpg){width=100%}
+
+**Qué debe pasar:** la decisión queda **con tu nombre, su fecha y su justificación, y no se puede
+editar**. Cambiar de criterio es una decisión nueva que deja la anterior a la vista.
+
+![La decisión registrada](capturas/coordinacion/09-decision-registrada.jpg){width=100%}
+
+> Después de resolver, el temporal pasa a decir **ENCUESTAS ASOCIADAS 0**. No se perdió nada: las
+> entrevistas se movieron al predio, y el paso 8 es precisamente para comprobarlo.
+
+> Registrar **Debe llegar en la próxima entrega cartográfica** no crea el predio. El predio entra
+> cuando llegue la entrega, con su archivo, su geometría y su responsable.
+
+## Paso 11 · Comprueba que las encuestas quedaron en el predio
+
+**Qué hacer:** vuelve a **Trabajo de campo › Encuestas por vincular**.
+
+![Las encuestas, ya en el predio](capturas/coordinacion/10-encuestas-en-el-predio.jpg){width=100%}
+
+**Qué debe pasar:** las entrevistas que estaban en el temporal ahora dicen **Vinculada a un
+predio** y nombran el predio que elegiste. **Cada una conserva su propio código** y ninguna
+respuesta cambió.
+
+> Esto es lo único que hay que comprobar después de resolver un temporal: que las entrevistas
+> llegaron al predio definitivo. Si alguna sigue en el temporal, avisa antes de seguir.
+
+---
+
+# Lo que esta versión todavía no hace
+
+- **Corregir o recargar la cartografía desde esta pantalla no está terminado.** Hay una pantalla
+  de **Carga de cartografía**, pero el recorrido completo de corrección y sustitución de una
+  entrega sigue pendiente. Mientras tanto, una entrega nueva se carga con acompañamiento del
+  equipo técnico. No hay ninguna instrucción en este manual para hacerlo sola.
+- **Un temporal no se convierte en predio dentro del sistema.** Siempre entra por una entrega de
+  cartografía.
+- **Ninguna pantalla declara cumplimiento.** El sistema señala diferencias entre documentos y
+  deja que una persona las revise; no dice quién tiene la razón.
