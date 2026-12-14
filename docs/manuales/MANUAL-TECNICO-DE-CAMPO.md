@@ -23,7 +23,7 @@ no lo vas a tener allá.
 4. Si tienes trabajo en más de una vía, aparece **Elegir vía**. Toca la que te toca hoy y luego
    **Trabajar en esta vía**.
 5. Mira la pantalla **Mi trabajo**. Debe decir **Con conexión** y listar tus predios. En cada
-   predio verás algo como **○ 3 disponibles** y, debajo, sus fichas numeradas.
+   predio verás algo como **3 disponibles** y, debajo, sus fichas numeradas.
 6. Entra en **Ajustes** y comprueba dos líneas:
    - **Pendientes de sincronizar: 0**
    - **Trabajo descargado: …· vigente** — esa fecha es **hasta cuándo** puedes trabajar sin señal.
@@ -50,7 +50,7 @@ avisa. Eso sería un defecto, no algo normal.
 
 1. En **Mi trabajo**, toca el predio.
 2. Toca **Ocultar fichas / Ver fichas** para desplegar las tres fichas del predio.
-3. En la ficha que toque, toca **▶ Iniciar**.
+3. En la ficha que toque, toca **Iniciar**.
 4. Lee la cabecera: el título de la ficha tal como lo entregó la consultoría, su versión y cuántas
    preguntas tiene.
 5. Toca **Iniciar visita**. La primera vez el teléfono te pedirá permiso de ubicación: elige
