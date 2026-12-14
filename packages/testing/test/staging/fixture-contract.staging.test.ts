@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { getStagingDatabase, rollbackProbe } from "../../src/staging-fixture";
-import { DEMO_BASELINE, loadStagingFixture, type StagingFixtureIds } from "./fixture";
+import { DEMO_BASELINE, DEMO_FIXTURE, loadStagingFixture, type StagingFixtureIds } from "./fixture";
 
 /**
  * The persistent demo fixture, and the contracts that are installed around it.
@@ -22,7 +22,9 @@ const db = getStagingDatabase();
 let f: StagingFixtureIds;
 
 beforeAll(async () => {
-  f = await loadStagingFixture(db.migrator);
+  // Sólo si este entorno es la demostración. Cuando no lo es, las suites que la nombran se
+  // declaran no aplicables más abajo y se informan como omitidas, con su motivo.
+  if (DEMO_FIXTURE.present) f = await loadStagingFixture(db.migrator);
 });
 afterAll(() => db.close());
 
@@ -46,7 +48,7 @@ async function count(query: ReturnType<typeof sql>): Promise<number> {
  * fixture number and is never asserted as one. What is asserted is that history stays coherent:
  * closed, named as history, and never mixed into the current operation.
  */
-describe("staging · the demo field baseline", () => {
+describe.skipIf(!DEMO_FIXTURE.present)("staging · the demo field baseline", () => {
   it("has exactly one current operation, on one published survey version", async () => {
     expect(
       await count(sql`
@@ -162,31 +164,33 @@ describe("staging · the demo field baseline", () => {
   });
 });
 
-describe("staging · demo simulation stays separate from the concluded study", () => {
-  it("every captured response is labelled DEMO_SIMULATION", async () => {
-    const notDemo = await count(sql`
+describe.skipIf(!DEMO_FIXTURE.present)(
+  "staging · demo simulation stays separate from the concluded study",
+  () => {
+    it("every captured response is labelled DEMO_SIMULATION", async () => {
+      const notDemo = await count(sql`
       select count(*)::int as n from app.survey_instance i
       join app.provenance_record p on p.tenant_id = i.tenant_id and p.id = i.provenance_id
       where i.tenant_id = ${f.tenantId} and p.regime <> 'DEMO_SIMULATION'
     `);
-    expect(notDemo).toBe(0);
-  });
+      expect(notDemo).toBe(0);
+    });
 
-  it("the historical socioeconomic aggregate is still HISTORICAL_OBSERVED and separate", async () => {
-    const historical = await db.migrator.execute(sql`
+    it("the historical socioeconomic aggregate is still HISTORICAL_OBSERVED and separate", async () => {
+      const historical = await db.migrator.execute(sql`
       select m.key, p.regime
       from app.metric_snapshot m
       join app.provenance_record p on p.tenant_id = m.tenant_id and p.id = m.provenance_id
       where m.tenant_id = ${f.tenantId} and m.key = 'surveys_complete'
     `);
-    const row = historical.rows[0] as { regime: string } | undefined;
-    expect(row?.regime).toBe("HISTORICAL_OBSERVED");
-  });
+      const row = historical.rows[0] as { regime: string } | undefined;
+      expect(row?.regime).toBe("HISTORICAL_OBSERVED");
+    });
 
-  it("no demo answer was merged into the historical aggregate", async () => {
-    // The two live in different tables and different regimes; the assertion that matters is that
-    // the historical figure is not derived from the captured responses.
-    const derived = await count(sql`
+    it("no demo answer was merged into the historical aggregate", async () => {
+      // The two live in different tables and different regimes; the assertion that matters is that
+      // the historical figure is not derived from the captured responses.
+      const derived = await count(sql`
       select count(*)::int as n
       from app.provenance_input pi
       join app.provenance_record source on source.tenant_id = pi.tenant_id
@@ -196,83 +200,89 @@ describe("staging · demo simulation stays separate from the concluded study", (
       where pi.tenant_id = ${f.tenantId}
         and source.regime = 'DEMO_SIMULATION' and target.regime = 'HISTORICAL_OBSERVED'
     `);
-    expect(derived).toBe(0);
-  });
-});
+      expect(derived).toBe(0);
+    });
+  },
+);
 
-describe("staging · the questionnaire collects no personal data", () => {
-  it("no question on the published version is marked as personal", async () => {
-    const personal = await db.migrator.execute(sql`
+describe.skipIf(!DEMO_FIXTURE.present)(
+  "staging · the questionnaire collects no personal data",
+  () => {
+    it("no question on the published version is marked as personal", async () => {
+      const personal = await db.migrator.execute(sql`
       select code, sensitivity from app.survey_question
       where version_id = ${f.surveyVersionId} and sensitivity <> 'NON_PERSONAL'
     `);
-    expect(personal.rows).toEqual([]);
-  });
+      expect(personal.rows).toEqual([]);
+    });
 
-  it("no answer text looks like an identifier, a phone number or an email address", async () => {
-    const suspicious = await count(sql`
+    it("no answer text looks like an identifier, a phone number or an email address", async () => {
+      const suspicious = await count(sql`
       select count(*)::int as n from app.survey_answer
       where tenant_id = ${f.tenantId} and text_value is not null
         and (text_value ~ '[0-9]{9,}' or text_value ~ '@' or text_value ~* '(cedula|c[ée]dula|tel[ée]fono)')
     `);
-    expect(suspicious).toBe(0);
-  });
-});
+      expect(suspicious).toBe(0);
+    });
+  },
+);
 
-describe("staging · the installed contracts, probed and rolled back", () => {
-  it("a published survey version refuses an edit", async () => {
-    const probe = await rollbackProbe(db.migrator, (tx) =>
-      tx.execute(sql`
+describe.skipIf(!DEMO_FIXTURE.present)(
+  "staging · the installed contracts, probed and rolled back",
+  () => {
+    it("a published survey version refuses an edit", async () => {
+      const probe = await rollbackProbe(db.migrator, (tx) =>
+        tx.execute(sql`
         update app.survey_version set version_label = version_label || '-probe'
         where id = ${f.surveyVersionId}
       `),
-    );
-    expect(probe.error).toMatch(/survey_version_immutable/i);
-  });
+      );
+      expect(probe.error).toMatch(/survey_version_immutable/i);
+    });
 
-  it("a published version refuses a deletion", async () => {
-    const probe = await rollbackProbe(db.migrator, (tx) =>
-      tx.execute(sql`delete from app.survey_version where id = ${f.surveyVersionId}`),
-    );
-    expect(probe.error).toMatch(/survey_version_immutable/i);
-  });
+    it("a published version refuses a deletion", async () => {
+      const probe = await rollbackProbe(db.migrator, (tx) =>
+        tx.execute(sql`delete from app.survey_version where id = ${f.surveyVersionId}`),
+      );
+      expect(probe.error).toMatch(/survey_version_immutable/i);
+    });
 
-  it("a published version's questions refuse a change", async () => {
-    const probe = await rollbackProbe(db.migrator, (tx) =>
-      tx.execute(sql`
+    it("a published version's questions refuse a change", async () => {
+      const probe = await rollbackProbe(db.migrator, (tx) =>
+        tx.execute(sql`
         update app.survey_question set prompt = prompt || ' (probe)'
         where version_id = ${f.surveyVersionId}
       `),
-    );
-    expect(probe.error).toMatch(/survey_definition_frozen/i);
-  });
+      );
+      expect(probe.error).toMatch(/survey_definition_frozen/i);
+    });
 
-  it("a submitted response refuses a new answer", async () => {
-    const probe = await rollbackProbe(db.migrator, (tx) =>
-      tx.execute(sql`
+    it("a submitted response refuses a new answer", async () => {
+      const probe = await rollbackProbe(db.migrator, (tx) =>
+        tx.execute(sql`
         insert into app.survey_answer (id, tenant_id, project_id, instance_id, question_id, text_value)
         select gen_random_uuid(), ${f.tenantId}, ${f.projectId}, ${f.technicianInstanceId}, q.id, 'probe'
         from app.survey_question q where q.version_id = ${f.surveyVersionId} limit 1
       `),
-    );
-    expect(probe.error).toMatch(/survey_answer_frozen/i);
-  });
+      );
+      expect(probe.error).toMatch(/survey_answer_frozen/i);
+    });
 
-  it("a submitted response refuses being moved to another survey version", async () => {
-    const probe = await rollbackProbe(db.migrator, (tx) =>
-      tx.execute(sql`
+    it("a submitted response refuses being moved to another survey version", async () => {
+      const probe = await rollbackProbe(db.migrator, (tx) =>
+        tx.execute(sql`
         update app.survey_instance set survey_version_id = ${f.surveyVersionId}, status = 'IN_PROGRESS'
         where id = ${f.technicianInstanceId}
       `),
-    );
-    expect(probe.error).toMatch(/survey_instance_submitted/i);
-  });
+      );
+      expect(probe.error).toMatch(/survey_instance_submitted/i);
+    });
 
-  it("the fixture's own answers each fill exactly one typed column", async () => {
-    // …except a multi-choice answer, which fills none: its selections are rows in
-    // `survey_answer_option`, so that the Social slice tabulates with a GROUP BY rather than by
-    // parsing a string. The trigger enforces both halves, and this asserts the data obeys them.
-    const malformed = await count(sql`
+    it("the fixture's own answers each fill exactly one typed column", async () => {
+      // …except a multi-choice answer, which fills none: its selections are rows in
+      // `survey_answer_option`, so that the Social slice tabulates with a GROUP BY rather than by
+      // parsing a string. The trigger enforces both halves, and this asserts the data obeys them.
+      const malformed = await count(sql`
       select count(*)::int as n
       from app.survey_answer a
       join app.survey_question q on q.tenant_id = a.tenant_id and q.id = a.question_id
@@ -287,11 +297,11 @@ describe("staging · the installed contracts, probed and rolled back", () => {
                                 a.option_id) <> 1
             end
     `);
-    expect(malformed).toBe(0);
-  });
+      expect(malformed).toBe(0);
+    });
 
-  it("every multi-choice selection belongs to the question its answer answers", async () => {
-    const foreign = await count(sql`
+    it("every multi-choice selection belongs to the question its answer answers", async () => {
+      const foreign = await count(sql`
       select count(*)::int as n
       from app.survey_answer_option o
       join app.survey_answer a on a.tenant_id = o.tenant_id and a.id = o.answer_id
@@ -300,44 +310,45 @@ describe("staging · the installed contracts, probed and rolled back", () => {
                         where so.tenant_id = o.tenant_id and so.id = o.option_id
                           and so.question_id = a.question_id)
     `);
-    expect(foreign).toBe(0);
-  });
+      expect(foreign).toBe(0);
+    });
 
-  it("every chosen option belongs to the question it answers", async () => {
-    const foreign = await count(sql`
+    it("every chosen option belongs to the question it answers", async () => {
+      const foreign = await count(sql`
       select count(*)::int as n from app.survey_answer a
       where a.tenant_id = ${f.tenantId} and a.option_id is not null
         and not exists (select 1 from app.survey_option o
                         where o.tenant_id = a.tenant_id and o.id = a.option_id
                           and o.question_id = a.question_id)
     `);
-    expect(foreign).toBe(0);
-  });
+      expect(foreign).toBe(0);
+    });
 
-  it("leaves the baseline exactly as it found it", async () => {
-    // The probes above each ran inside a transaction that was rolled back; this re-reads the
-    // counts the suite opened with, so a probe that somehow committed would fail here rather than
-    // in a reviewer's browser tomorrow.
-    expect(
-      await count(sql`
+    it("leaves the baseline exactly as it found it", async () => {
+      // The probes above each ran inside a transaction that was rolled back; this re-reads the
+      // counts the suite opened with, so a probe that somehow committed would fail here rather than
+      // in a reviewer's browser tomorrow.
+      expect(
+        await count(sql`
         select count(*)::int as n from app.field_assignment
          where ${scope()} and campaign_id = ${f.campaignId}
       `),
-    ).toBe(DEMO_BASELINE.assignments);
-    expect(
-      await count(sql`
+      ).toBe(DEMO_BASELINE.assignments);
+      expect(
+        await count(sql`
         select count(*)::int as n from app.survey_instance i
           join app.field_assignment a on a.tenant_id = i.tenant_id and a.id = i.assignment_id
          where i.tenant_id = ${f.tenantId} and i.project_id = ${f.projectId}
            and a.campaign_id = ${f.campaignId} and i.status = 'SUBMITTED'
       `),
-    ).toBe(DEMO_BASELINE.submittedResponses);
-    expect(
-      await count(sql`select count(*)::int as n from app.survey_version where ${scope()}`),
-    ).toBe(DEMO_BASELINE.surveyVersions);
-    const version = await db.migrator.execute(sql`
+      ).toBe(DEMO_BASELINE.submittedResponses);
+      expect(
+        await count(sql`select count(*)::int as n from app.survey_version where ${scope()}`),
+      ).toBe(DEMO_BASELINE.surveyVersions);
+      const version = await db.migrator.execute(sql`
       select version_label from app.survey_version where id = ${f.surveyVersionId}
     `);
-    expect((version.rows[0] as { version_label: string }).version_label).not.toContain("probe");
-  });
-});
+      expect((version.rows[0] as { version_label: string }).version_label).not.toContain("probe");
+    });
+  },
+);

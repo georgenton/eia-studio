@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { getStagingDatabase, rollbackProbe } from "../../src/staging-fixture";
-import { loadStagingFixture, type StagingFixtureIds } from "./fixture";
+import { DEMO_FIXTURE, loadStagingFixture, type StagingFixtureIds } from "./fixture";
 
 /**
  * The document layer on the persistent environment (Slice 6).
@@ -17,7 +17,9 @@ let f: StagingFixtureIds;
 const DOCUMENT_TABLES = ["document_chunk", "document_version", "source_document"] as const;
 
 beforeAll(async () => {
-  f = await loadStagingFixture(db.migrator);
+  // Sólo si este entorno es la demostración. Cuando no lo es, las suites que la nombran se
+  // declaran no aplicables más abajo y se informan como omitidas, con su motivo.
+  if (DEMO_FIXTURE.present) f = await loadStagingFixture(db.migrator);
 });
 afterAll(() => db.close());
 
@@ -112,7 +114,7 @@ describe("staging · document tables and their guarantees", () => {
   });
 });
 
-describe("staging · the ingested corpus", () => {
+describe.skipIf(!DEMO_FIXTURE.present)("staging · the ingested corpus", () => {
   it("holds the fixture's excerpts, every one labelled a reconstruction", async () => {
     const rows = await db.migrator.execute(sql`
       select d.code, v.version_label, v.text_source::text as text_source, v.chunk_count,
@@ -187,24 +189,27 @@ describe("staging · the ingested corpus", () => {
   });
 });
 
-describe("staging · the guarantees, probed inside a transaction that always rolls back", () => {
-  it("refuses to change a passage a citation may point at", async () => {
-    const probe = await rollbackProbe(db.migrator, (tx) =>
-      tx.execute(sql`
+describe.skipIf(!DEMO_FIXTURE.present)(
+  "staging · the guarantees, probed inside a transaction that always rolls back",
+  () => {
+    it("refuses to change a passage a citation may point at", async () => {
+      const probe = await rollbackProbe(db.migrator, (tx) =>
+        tx.execute(sql`
         update app.document_chunk set text = 'reescrito'
          where tenant_id = ${f.tenantId} and project_id = ${f.projectId}
       `),
-    );
-    expect(probe.error).toMatch(/document_chunk_immutable/);
-  });
+      );
+      expect(probe.error).toMatch(/document_chunk_immutable/);
+    });
 
-  it("refuses to delete one out from under a citation", async () => {
-    const probe = await rollbackProbe(db.migrator, (tx) =>
-      tx.execute(sql`
+    it("refuses to delete one out from under a citation", async () => {
+      const probe = await rollbackProbe(db.migrator, (tx) =>
+        tx.execute(sql`
         delete from app.document_chunk
          where tenant_id = ${f.tenantId} and project_id = ${f.projectId}
       `),
-    );
-    expect(probe.error).toMatch(/document_chunk_immutable/);
-  });
-});
+      );
+      expect(probe.error).toMatch(/document_chunk_immutable/);
+    });
+  },
+);

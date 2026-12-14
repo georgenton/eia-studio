@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import type { Database } from "@eia/db";
 import { sql } from "drizzle-orm";
 
+import { getStagingDatabase } from "../../src/staging-fixture";
+
 /** The eleven tables Slice 3 added, by name in the `app` schema. */
 export const FIELD_TABLES = [
   "project_configuration",
@@ -102,6 +104,48 @@ export const DEMO_BASELINE = {
     (_unused, index) => index,
   ).filter((index) => index % 3 !== 2).length,
 } as const;
+
+/**
+ * Whether the environment under test is the one the demo fixture describes.
+ *
+ * Read from the environment, never from a flag somebody can set to make red go away. The manifest
+ * says which project the demo fixture is; this asks the database whether that project is there.
+ * Two outcomes, and they are different facts:
+ *
+ * - **the project is absent** → this environment is not that demonstration, so a suite asserting
+ *   on its codings, findings and campaigns has nothing to verify here. Not a failure: a named
+ *   result, reported as a skip with its reason, and listed by `applicability.staging.test.ts`.
+ * - **the project is present but a piece inside it is missing** → the fixture is broken, which is
+ *   what `MissingStagingFixture` has always said. Still a failure, and still refuses to repair it.
+ *
+ * Nothing here writes, and the query runs once per process because the module is shared.
+ */
+async function resolveDemoFixturePresence(): Promise<{
+  readonly present: boolean;
+  readonly expectedProjectSlug: string;
+  readonly projectsInEnvironment: readonly string[];
+}> {
+  const db = getStagingDatabase();
+  const result = await db.migrator.execute(sql`select slug from app.project order by slug`);
+  const slugs = (result.rows as Array<{ slug: string }>).map((row) => row.slug);
+  return {
+    present: slugs.includes(DEMO_BASELINE.projectSlug),
+    expectedProjectSlug: DEMO_BASELINE.projectSlug,
+    projectsInEnvironment: slugs,
+  };
+}
+
+export const DEMO_FIXTURE = await resolveDemoFixturePresence();
+
+/** The suites whose subject is the demonstration, by file name, for the applicability report. */
+export const DEMO_DEPENDENT_SUITES = [
+  "documents.staging.test.ts",
+  "fixture-contract.staging.test.ts",
+  "isolation.staging.test.ts",
+  "quality.staging.test.ts",
+  "reports.staging.test.ts",
+  "social.staging.test.ts",
+] as const;
 
 export interface StagingFixtureIds {
   readonly tenantId: string;
