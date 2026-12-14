@@ -75,8 +75,16 @@ function intakeInput(
 }
 
 export async function previewCorridorDeliveryAction(raw: unknown): Promise<GisIntakeActionResult> {
-  const input = deliverySchema.parse(raw);
   const t = await getTranslator();
+  /*
+   * `safeParse`, and before the translator rather than after. Until here the schema was applied
+   * outside the `try`, so a blank date or a blank SHA-256 — two required fields of a long form —
+   * left as an uncaught ZodError and the whole screen died with «A server error occurred». The same
+   * error inside the `try` already had its message; it only never got there.
+   */
+  const parsedDelivery = deliverySchema.safeParse(raw);
+  if (!parsedDelivery.success) return { ok: false, error: t("actions.checkPayload") };
+  const input = parsedDelivery.data;
   const access = await resolveSurfaceAccess(input.tenant, input.project, "gis");
   if (access.kind !== "ok") return { ok: false, error: t("actions.noSurfaceAccess") };
 
@@ -100,12 +108,14 @@ export async function previewCorridorDeliveryAction(raw: unknown): Promise<GisIn
 }
 
 export async function applyCorridorDeliveryAction(raw: unknown): Promise<GisIntakeActionResult> {
+  const t = await getTranslator();
+  // The same reason as above: a required field left blank is a reparo, not a crash.
   const parsed = deliverySchema
     .extend({ approvedPlanFingerprint: z.string().length(64) })
     .strict()
-    .parse(raw);
-  const { approvedPlanFingerprint, ...input } = parsed;
-  const t = await getTranslator();
+    .safeParse(raw);
+  if (!parsed.success) return { ok: false, error: t("actions.checkPayload") };
+  const { approvedPlanFingerprint, ...input } = parsed.data;
   const access = await resolveSurfaceAccess(input.tenant, input.project, "gis");
   if (access.kind !== "ok") return { ok: false, error: t("actions.noSurfaceAccess") };
 
