@@ -69,7 +69,14 @@ export default async function LooseCapturesPage({
     ),
   };
 
-  if (!can(ctx, "field.responses.read")) {
+  /*
+   * La misma regla que `assertMayReadLooseInbox` (ADR-052 §4), no una más estrecha. Hasta aquí la
+   * página exigía `field.responses.read` mientras la capa de aplicación ya admitía
+   * `field.corrections.request`, así que el rol que existe precisamente para ubicar estas
+   * entrevistas leía «no tienes acceso» en la única pantalla desde la que se ubican. Las respuestas
+   * siguen sin venir: las niega la base, no esta línea.
+   */
+  if (!can(ctx, "field.responses.read") && !can(ctx, "field.corrections.request")) {
     return (
       <WorkspaceShell {...shell}>
         <div style={{ padding: "8px 0" }}>
