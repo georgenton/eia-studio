@@ -27,6 +27,9 @@ import { createAuthOptions } from "../lib/auth-options";
  *     synthetic demo domain, so it can only ever create test identities;
  *   * the identity is created through Better Auth's own sign-up API (with sign-up re-enabled for
  *     this process only), so the credential account is hashed exactly as a real one;
+ *   * `--revoke-sessions` additionally ends every session already open for that identity,
+ *     through the identity layer's own `deleteUserSessions`, for the case this exists to serve:
+ *     a credential that leaked and must stop working everywhere, not only at the next sign-in;
  *   * the domain rows — `app.user`, `TenantMembership`, optional `ProjectMembership` — are
  *     written with the migrator connection, because authorization state is never derived from
  *     the identity provider (ADR-010).
@@ -45,6 +48,10 @@ const ALLOWED_EMAIL_DOMAINS = ["demo.invalid", "example.invalid", "factory.test"
 function arg(name: string): string | undefined {
   const index = process.argv.indexOf(`--${name}`);
   return index >= 0 ? process.argv[index + 1] : undefined;
+}
+
+function flag(name: string): boolean {
+  return process.argv.includes(`--${name}`);
 }
 
 const argsSchema = z
@@ -87,6 +94,7 @@ if (!ALLOWED_EMAIL_DOMAINS.includes(emailDomain)) {
   );
   process.exit(1);
 }
+const revokeSessions = flag("revoke-sessions");
 const password = process.env.DEMO_USER_PASSWORD;
 if (!password || password.length < 12) {
   console.error("provision:identity refused: set DEMO_USER_PASSWORD (at least 12 characters)");
@@ -170,6 +178,16 @@ try {
     const ctx = await identity.$context;
     await ctx.internalAdapter.updatePassword(userId, await ctx.password.hash(password));
     console.log("identity already exists; credential reconciled and memberships ensured");
+    if (revokeSessions) {
+      // Replacing the credential does not end the sessions opened with the previous one: Better
+      // Auth's `updatePassword` writes the hash and nothing else. An exposed password therefore
+      // leaves two things behind, and rotating the first without the second means whoever read it
+      // keeps whatever session they had. `deleteUserSessions` is the identity layer's own
+      // mechanism — no row of `auth.session` is touched by hand — and it is opt-in because an
+      // ordinary re-provision should not sign an operator out of the environment they are using.
+      await ctx.internalAdapter.deleteUserSessions(userId);
+      console.log("previous sessions of this identity revoked");
+    }
   } else {
     const created = await identity.api.signUpEmail({
       body: { email: args.email, password, name: args.name },
