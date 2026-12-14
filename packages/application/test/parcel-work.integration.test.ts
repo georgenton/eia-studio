@@ -30,6 +30,7 @@ import {
   reassignParcelResponsible,
   releaseParcelResponsible,
 } from "../src/field/parcel-work";
+import { withFieldContext } from "../src/field/context";
 import { saveSurveyDraft, startVisit } from "../src/field/use-cases";
 import { buildWorkPack } from "../src/field/work-v4";
 
@@ -1356,5 +1357,148 @@ describe("a release and a capture reaching the same parcel at once", () => {
     /* And once the coordinator is done, the capture goes through on the sheet nobody cancelled. */
     expect(visit.status).toBe("IN_PROGRESS");
     expect(await count("app.field_visit", sql`assignment_id = ${assignmentIds[0]!}`)).toBe(1);
+  });
+});
+
+/**
+ * Repartir trabajo no es leer lo que un hogar contestó (migración 0079).
+ *
+ * `field_assignment` resolvía «¿puedo ver o escribir una fila que no es mía?» con
+ * `field.responses.read`. Mientras los únicos que repartían eran COORDINATOR y SOCIAL_SPECIALIST
+ * —que sostienen esa llave— las dos preguntas daban la misma respuesta.
+ *
+ * `FIELD_GIS_COORDINATOR` las separa: reparte el trabajo y no lee respuestas individuales. Antes de
+ * la migración, asignar terminaba en `new row violates row-level security policy` y el tablero
+ * mostraba *Sin responsable asignado* en predios que sí tenían responsable.
+ */
+describe("the role that hands out work, and does not read answers", () => {
+  const cartography = () => ctxFor("FIELD_GIS_COORDINATOR");
+
+  /**
+   * Las campañas ya abiertas, que es como llega un proyecto preparado.
+   *
+   * Abrir y activar una campaña es `field.campaigns.manage`, que este rol deliberadamente no
+   * sostiene: reparte el trabajo de campañas que ya existen (ADR-053). Un primer reparto hecho por
+   * la coordinación las deja activas, igual que en un proyecto en marcha.
+   */
+  async function campaignsOpened(): Promise<void> {
+    await threeSheets();
+    const [warmUp] = await synthParcels(1);
+    const tech = await technician();
+    const outcome = await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [warmUp!],
+      assigneeMembershipId: tech.membershipId,
+      note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
+    });
+    if (outcome.kind !== "assigned") throw new Error(`warm-up: ${outcome.kind}`);
+  }
+
+  it("holds the key to hand out work and not the key to read a response", () => {
+    const keys = PROJECT_ROLE_PERMISSIONS.FIELD_GIS_COORDINATOR;
+    expect(keys.has("field.assignments.manage")).toBe(true);
+    expect(keys.has("field.responses.read")).toBe(false);
+    expect(keys.has("pii.read")).toBe(false);
+  });
+
+  it("assigns a parcel and produces its three sheets", async () => {
+    await campaignsOpened();
+    const [parcelId] = await synthParcels(1);
+    const tech = await technician();
+
+    const outcome = await assignParcelToTechnician(db.runtime, cartography(), {
+      parcelIds: [parcelId!],
+      assigneeMembershipId: tech.membershipId,
+      note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
+    });
+
+    expect(outcome.kind).toBe("assigned");
+    expect(await count("app.field_assignment", sql`parcel_id = ${parcelId}`)).toBe(3);
+  });
+
+  it("reads back who is responsible, instead of being shown nobody", async () => {
+    await campaignsOpened();
+    const [parcelId] = await synthParcels(1);
+    const tech = await technician();
+    await assignParcelToTechnician(db.runtime, cartography(), {
+      parcelIds: [parcelId!],
+      assigneeMembershipId: tech.membershipId,
+      note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
+    });
+
+    /*
+     * The board's own question. Under the previous policy this returned zero rows for this role —
+     * not a denial, a *plausible and false* «Sin responsable asignado», the shape of TD-045.
+     */
+    const visible = await withFieldContext(
+      db.runtime,
+      cartography(),
+      async (tx) =>
+        (
+          await tx.execute<{ n: number }>(
+            sql`select count(*)::int as n from app.field_assignment where parcel_id = ${parcelId}`,
+          )
+        ).rows[0]!.n,
+    );
+    expect(visible).toBe(3);
+  });
+
+  it("still cannot read a single answer, a response or a visit", async () => {
+    /* A real capture, through the use-cases a phone calls. */
+    await campaignsOpened();
+    const [parcelId] = await synthParcels(1);
+    const tech = await technician();
+    const assigned = await assignParcelToTechnician(db.runtime, cartography(), {
+      parcelIds: [parcelId!],
+      assigneeMembershipId: tech.membershipId,
+      note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
+    });
+    if (assigned.kind !== "assigned") throw new Error(`expected assigned, got ${assigned.kind}`);
+    const techCtx = ctxFor("FIELD_TECHNICIAN", tech.userId);
+    const first = assigned.accesses[0]!;
+    const visit = await startVisit(
+      db.runtime,
+      techCtx,
+      { assignmentId: first.assignmentId, location: null, locationOutcome: "not_attempted" },
+      "EIA_FIELD_MOBILE",
+    );
+    await saveSurveyDraft(
+      db.runtime,
+      techCtx,
+      {
+        assignmentId: first.assignmentId,
+        visitId: visit.visitId,
+        answers: { fence_present: { kind: "boolean" as const, value: true } },
+      },
+      "EIA_FIELD_MOBILE",
+    );
+
+    const seen = await withFieldContext(db.runtime, cartography(), async (tx) => ({
+      answers: (
+        await tx.execute<{ n: number }>(sql`select count(*)::int as n from app.survey_answer`)
+      ).rows[0]!.n,
+      instances: (
+        await tx.execute<{ n: number }>(sql`select count(*)::int as n from app.survey_instance`)
+      ).rows[0]!.n,
+      visits: (await tx.execute<{ n: number }>(sql`select count(*)::int as n from app.field_visit`))
+        .rows[0]!.n,
+    }));
+
+    /* The one row it may see is the assignment. What was answered is still closed. */
+    expect(seen.answers).toBe(0);
+    expect(seen.instances).toBe(0);
+    expect(seen.visits).toBe(0);
+    /* And the data really is there, read by somebody who holds the key. */
+    const byCoordinator = await withFieldContext(
+      db.runtime,
+      coordinator(),
+      async (tx) =>
+        (await tx.execute<{ n: number }>(sql`select count(*)::int as n from app.survey_answer`))
+          .rows[0]!.n,
+    );
+    expect(byCoordinator).toBeGreaterThan(0);
   });
 });
