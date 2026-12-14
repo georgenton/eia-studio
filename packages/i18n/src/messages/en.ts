@@ -569,6 +569,7 @@ export const messages: Messages = {
       suggestedRoadNote:
         "What somebody wrote down in the field. Writing a road's name does not make a road exist: until it is linked, it is not a reference of this project.",
       answers: "Answers",
+      answersNotIncluded: "Answers: not included in your role",
       fieldNote: "Field note",
       destination: "Destination",
       noDestination: "No destination yet",
@@ -607,6 +608,8 @@ export const messages: Messages = {
       answersTitle: "The interview's answers",
       answersNote: "As they were submitted. Linking changes no answer.",
       noAnswers: "This interview was opened and has no saved answers yet.",
+      answersWithheld:
+        "Your role lets you decide which road or parcel this interview belongs to, not read what was answered in it. They are neither shown here nor counted above: the database does not return them to this role. If you need to read them, ask the project coordination or the social specialist.",
       historyTitle: "Link history",
       historyNote:
         "Every link keeps its author, its date and its reason. Correcting a destination is a new link that supersedes the previous one; the previous one is kept intact.",
@@ -2217,6 +2220,7 @@ export const messages: Messages = {
     },
     projectRole: {
       COORDINATOR: "Project coordination",
+      FIELD_GIS_COORDINATOR: "Field & mapping coordination",
       PROJECT_DATA_MANAGER: "Project Data Manager",
       SOCIAL_SPECIALIST: "Social specialist",
       ENVIRONMENTAL_SPECIALIST: "Environmental specialist",

@@ -587,6 +587,7 @@ export const messages = {
       suggestedRoadNote:
         "Lo que alguien escribió en campo. Escribir el nombre de una vía no crea una vía: mientras no se vincule, no es una referencia del proyecto.",
       answers: "Respuestas",
+      answersNotIncluded: "Respuestas: no incluidas en tu rol",
       fieldNote: "Nota de campo",
       destination: "Destino",
       noDestination: "Todavía sin destino",
@@ -625,6 +626,8 @@ export const messages = {
       answersTitle: "Respuestas de la entrevista",
       answersNote: "Tal como se enviaron. Vincular no modifica ninguna respuesta.",
       noAnswers: "Esta entrevista se abrió y todavía no tiene respuestas guardadas.",
+      answersWithheld:
+        "Tu rol te permite decidir a qué vía o predio pertenece esta entrevista, y no leer lo que se contestó en ella. No se muestran aquí ni se cuentan arriba: la base de datos no las entrega a este rol. Si necesitas leerlas, pídelo a la coordinación del proyecto o a la especialista social.",
       historyTitle: "Historial de vínculos",
       historyNote:
         "Cada vínculo queda con su autor, su fecha y su motivo. Corregir un destino es un vínculo nuevo que sustituye al anterior; el anterior se conserva íntegro.",
@@ -2256,6 +2259,7 @@ export const messages = {
     },
     projectRole: {
       COORDINATOR: "Coordinación de proyecto",
+      FIELD_GIS_COORDINATOR: "Coordinación de campo y cartografía",
       PROJECT_DATA_MANAGER: "Gestor de información",
       SOCIAL_SPECIALIST: "Especialista social",
       ENVIRONMENTAL_SPECIALIST: "Especialista ambiental",

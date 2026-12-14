@@ -4,6 +4,7 @@ import type { ProjectPermission, TenantPermission } from "./permissions";
 export const TENANT_ROLES = ["OWNER", "ADMIN", "MEMBER"] as const;
 export const PROJECT_ROLES = [
   "COORDINATOR",
+  "FIELD_GIS_COORDINATOR",
   "PROJECT_DATA_MANAGER",
   "SOCIAL_SPECIALIST",
   "ENVIRONMENTAL_SPECIALIST",
@@ -91,6 +92,45 @@ export const PROJECT_ROLE_PERMISSIONS: Readonly<
     "portal.preview",
     "portal.publish",
     "pii.read",
+    "provenance.read",
+  ]),
+  /**
+   * *Coordinación de campo y cartografía* / Field & mapping coordination (ADR-052).
+   *
+   * One person does cartography **and** field coordination on this programme, and the catalogue had
+   * no row for that person. `GIS_SPECIALIST` imports geometry and settles a temporary parcel but
+   * cannot assign a parcel to anybody; `COORDINATOR` assigns and places an interview but holds no
+   * `geometry.import`; `PROJECT_DATA_MANAGER` imports and reads the workflow but assigns nothing and
+   * decides nothing. A project membership stores **one** role, so the combination did not exist.
+   *
+   * The alternative was to add `geometry.import` to `COORDINATOR`, and it was refused: that key
+   * would then be held by every coordinator of every project of every tenant, which is a silent
+   * widening of a write that replaces a study's territory. This role is the narrower change —
+   * additive, named, and granted to one membership at a time.
+   *
+   * What is **absent** is again the shape of it. No `pii.read` and no `pii.export`; no
+   * `field.responses.read`, so placing an interview never comes with permission to read what a
+   * household answered (the inbox it needs is metadata, and the detail withholds the answers);
+   * no `field.capture`, because coordinating is not capturing; no `field.instruments.publish`,
+   * `project.configure`, `portal.publish`, `reports.write`, `deliverables.approve`,
+   * `quality.review` or `social.*`; and nothing tenant-wide.
+   */
+  FIELD_GIS_COORDINATOR: new Set<ProjectPermission>([
+    // Cartography, which is this role's first half — the same four keys GIS_SPECIALIST holds.
+    "project.intake.read",
+    "parcels.read",
+    "parcels.write",
+    "geometry.import",
+    // Field coordination, which is the second half: who is responsible for a parcel, and the
+    // placement of an interview captured before the map existed.
+    "field.read",
+    "field.assignments.manage",
+    "field.temporary_parcels.review",
+    // Placing a loose capture and asking for a submitted response to be captured again are the
+    // same key (ADR-038, ADR-051 §6): a coordination decision *about* a response that is final.
+    "field.corrections.request",
+    "documents.read",
+    "quality.read",
     "provenance.read",
   ]),
   /**

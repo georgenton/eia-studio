@@ -540,6 +540,20 @@
       "when": 1797121456000,
       "tag": "0076_project_data_generation",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1797262173344,
+      "tag": "0077_field_gis_coordinator_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797262242460,
+      "tag": "0078_loose_link_review_access",
+      "breakpoints": true
     }
   ]
 }

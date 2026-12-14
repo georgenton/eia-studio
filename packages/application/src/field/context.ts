@@ -33,6 +33,15 @@ export function withFieldContext<T>(
       // The queue of parcels the cartography does not have (ADR-051). Resolved here with the other
       // two so a new read model cannot forget it and quietly show a technician the whole queue.
       temporaryParcelsReview: can(ctx, "field.temporary_parcels.review"),
+      /*
+       * Ubicar una entrevista suelta, sin leerla (ADR-052 §4).
+       *
+       * `field.corrections.request` es la misma llave con la que se vincula, así que lo que la
+       * política abre es exactamente lo que la vinculación necesita: el folio, su ficha, su estado
+       * y sus fotografías. `app.survey_answer` no se abre por aquí, y por eso el recuento de
+       * respuestas se entrega como *no incluido* en vez de como cero.
+       */
+      looseLinkAccess: can(ctx, "field.corrections.request"),
     },
     fn,
   );
