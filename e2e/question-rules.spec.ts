@@ -54,7 +54,7 @@ test("the four requested rules work and persist in the real mobile web form", as
   test.setTimeout(180_000);
   const { stdout } = await run(
     "pnpm",
-    ["--filter", "@eia/application", "exec", "tsx", "scripts/e2e-question-rules-fixture.ts"],
+    ["--filter", "@eia/application", "exec", "tsx", "test/fixtures/e2e-question-rules-fixture.ts"],
     { cwd: process.cwd(), env: process.env, timeout: 90_000 },
   );
   const fixture = JSON.parse(stdout.trim().split("\n").at(-1) ?? "null") as RulesFixture;

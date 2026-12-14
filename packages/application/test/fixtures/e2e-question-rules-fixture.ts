@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { createDatabase, createPool } from "@eia/db";
+import { ROAD_EIA_SOCIAL_PROFILE } from "@eia/domain";
 import { sql } from "drizzle-orm";
 
 import {
@@ -14,15 +15,15 @@ import {
   createTenantMembership,
   createUser,
   setTenantCapability,
-} from "../../testing/src/factories";
-import { assignParcelToTechnician } from "../src/field/parcel-work";
+} from "../../../testing/src/factories";
+import { assignParcelToTechnician } from "../../src/field/parcel-work";
 import {
   applyOfficialSurveyImport,
   planOfficialSurveyImport,
-} from "../src/field/official-survey-import";
-import { createProject } from "../src/tenancy/projects";
-import { buildRequestContext } from "../src/tenancy/request-context";
-import { syntheticOfficialDelivery } from "../test/fixtures/synthetic-official-delivery";
+} from "../../src/field/official-survey-import";
+import { createProject } from "../../src/tenancy/projects";
+import { buildRequestContext } from "../../src/tenancy/request-context";
+import { syntheticOfficialDelivery } from "./synthetic-official-delivery";
 
 /**
  * An isolated arrangement for the real web questionnaire journey.
@@ -36,7 +37,7 @@ import { syntheticOfficialDelivery } from "../test/fixtures/synthetic-official-d
  * barrel. It is not an application endpoint and refuses any non-local, non-test environment.
  */
 const run = promisify(execFile);
-const root = fileURLToPath(new URL("../../../", import.meta.url));
+const root = fileURLToPath(new URL("../../../../", import.meta.url));
 
 function localUrl(key: string, fallback?: string): string {
   const value = process.env[key] ?? fallback;
@@ -93,7 +94,7 @@ async function main() {
     const { projectId } = await createProject(runtime, tenantContext, {
       slug: projectSlug,
       name: "Prueba sintética de las cuatro correcciones",
-      profileKey: "road_eia_social",
+      profileKey: ROAD_EIA_SOCIAL_PROFILE.key,
     });
     const context = await buildRequestContext(runtime, {
       sessionUser,
