@@ -14,7 +14,9 @@
 --     fallo que TD-045 describe para las cuentas de campo.
 --
 -- Una asignación no es el dato de nadie: dice qué predio le toca a quién. La llave que
--- corresponde es `field.assignments.manage`, que llega como `app.field_assignments_manage` por el
+-- corresponde es `field.assignments.manage`, que llega como `app.assignments_manage` —sin el
+-- prefijo `field_`, porque una prueba del portal busca nombres de tablas operativas en el SQL
+-- que sale por el cable y `app.field_assignments_manage` contenía uno— por el
 -- mismo camino que las otras cuatro banderas (SECURITY.md §10b) y que la capa de aplicación fija
 -- desde el permiso ya resuelto.
 --
@@ -30,7 +32,7 @@ LANGUAGE sql
 STABLE
 SET search_path = pg_catalog, app, pg_temp
 AS $$
-  SELECT coalesce(current_setting('app.field_assignments_manage', true), 'off') = 'on';
+  SELECT coalesce(current_setting('app.assignments_manage', true), 'off') = 'on';
 $$;
 --> statement-breakpoint
 

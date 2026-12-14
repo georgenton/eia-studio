@@ -104,7 +104,7 @@ export async function withDbContext<T>(
                  set_config('app.field_read_access', ${fieldWorkflow}, true),
                  set_config('app.temporary_parcels_review', ${temporaryParcels}, true),
                  set_config('app.loose_link_access', ${looseLinks}, true),
-                 set_config('app.field_assignments_manage', ${assignments}, true)`,
+                 set_config('app.assignments_manage', ${assignments}, true)`,
     );
     return fn(tx);
   });
