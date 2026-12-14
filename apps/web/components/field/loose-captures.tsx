@@ -112,8 +112,14 @@ export function LooseCapturesSurface({
                       {capture.destination.label}
                     </span>
                   ) : null}
+                  {/*
+                    `null` is *this role does not read answers*, and it says so rather than
+                    printing the zero the query would produce for it (ADR-052 §4).
+                  */}
                   <span className={styles.muted}>
-                    {t("field.looseCaptures.answers")}: {fmt.count(capture.answerCount)}
+                    {capture.answerCount === null
+                      ? t("field.looseCaptures.answersNotIncluded")
+                      : `${t("field.looseCaptures.answers")}: ${fmt.count(capture.answerCount)}`}
                   </span>
                   {/*
                     A real count, from `field_media` by folio. Printed only when there is one: a

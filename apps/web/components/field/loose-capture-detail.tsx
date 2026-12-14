@@ -170,7 +170,14 @@ export function LooseCaptureDetailSurface({
           note={t("field.looseCaptures.answersNote")}
         />
         <PanelBody>
-          {Object.keys(detail.answers).length === 0 ? (
+          {/*
+            Two different silences, told apart (ADR-052 §4). An interview nobody has answered yet
+            and an interview this role does not read look identical in the data — an empty record
+            — and reading one as the other is the whole failure the notice prevents.
+          */}
+          {detail.answersWithheld ? (
+            <EmptyState title={t("field.looseCaptures.answersWithheld")} />
+          ) : Object.keys(detail.answers).length === 0 ? (
             <EmptyState title={t("field.looseCaptures.noAnswers")} />
           ) : (
             <dl className={styles.pairs}>

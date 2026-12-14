@@ -48,6 +48,17 @@ export interface DbContext {
    * technician sees their own placeholders without seeing the project's queue. Default `false`.
    */
   readonly temporaryParcelsReview?: boolean;
+  /**
+   * Whether this unit of work may read the **folio and destination** of an interview captured
+   * without a parcel, without reading what was answered in it (ADR-052 §4).
+   *
+   * Set from `field.corrections.request` by the application layer, in the same shape and for the
+   * same reason as the three above. It admits exactly three row sets — the loose capture, the
+   * `survey_instance` whose `loose_capture_id` is not null, and the `field_media` hanging from a
+   * folio — and deliberately not `app.survey_answer`, which stays behind `fieldResponsesAccess`.
+   * Default `false`.
+   */
+  readonly looseLinkAccess?: boolean;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -70,6 +81,7 @@ export async function withDbContext<T>(
   const fieldResponses = ctx.fieldResponsesAccess === true ? "on" : "off";
   const fieldWorkflow = ctx.fieldWorkflowAccess === true ? "on" : "off";
   const temporaryParcels = ctx.temporaryParcelsReview === true ? "on" : "off";
+  const looseLinks = ctx.looseLinkAccess === true ? "on" : "off";
   return db.transaction(async (tx) => {
     await tx.execute(
       sql`select set_config('app.user_id', ${userId}, true),
@@ -78,7 +90,8 @@ export async function withDbContext<T>(
                  set_config('app.surface', ${surface}, true),
                  set_config('app.field_responses_access', ${fieldResponses}, true),
                  set_config('app.field_read_access', ${fieldWorkflow}, true),
-                 set_config('app.temporary_parcels_review', ${temporaryParcels}, true)`,
+                 set_config('app.temporary_parcels_review', ${temporaryParcels}, true),
+                 set_config('app.loose_link_access', ${looseLinks}, true)`,
     );
     return fn(tx);
   });

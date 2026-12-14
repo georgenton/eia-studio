@@ -27,7 +27,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { recordAudit } from "../audit/record";
-import { withFieldContext } from "./context";
+import { readsAllFieldResponses, withFieldContext } from "./context";
 import { lockProjectForOperationChange } from "./project-operation-lock";
 import { loadInstanceAnswers, loadSurveyQuestions, type AnswerView } from "./read-models";
 
@@ -96,7 +96,15 @@ export interface LooseCaptureSummary {
   readonly suggestedRoadLabel: string | null;
   /** Null while no answer has been written at all: the interview was opened and nothing saved. */
   readonly responseStatus: InstanceStatus | null;
-  readonly answerCount: number;
+  /**
+   * How many answers the interview holds — or `null` when the caller may place a capture and may
+   * not read one (ADR-052 §4).
+   *
+   * `null` is *not included in your role*, and the surface says so in words. A zero would be the
+   * other outcome of the same query and would read as *this interview is empty*, which is the
+   * plausible, entirely false tabulation SECURITY.md §10b is about.
+   */
+  readonly answerCount: number | null;
   /**
    * How many photographs hang from this folio (migración 0066).
    *
@@ -134,7 +142,7 @@ export async function listLooseCaptures(
 ): Promise<ReadonlyArray<LooseCaptureSummary>> {
   requireCapability(ctx, "field.surveys");
   // Re-checked here and not only in the surface: a read model is an entry point (CLAUDE.md §6).
-  requirePermission(ctx, "field.responses.read");
+  assertMayReadLooseInbox(ctx);
   const projectId = requireProject(ctx);
 
   return withFieldContext(db, ctx, async (tx) => {
@@ -172,7 +180,8 @@ export async function listLooseCaptures(
     if (rows.rows.length === 0) return [];
 
     const links = await readLinks(tx, ctx, projectId, null);
-    const summaries = rows.rows.map((row) => toSummary(row, links.get(row.id) ?? []));
+    const readsAnswers = readsAllFieldResponses(ctx);
+    const summaries = rows.rows.map((row) => toSummary(row, links.get(row.id) ?? [], readsAnswers));
 
     /*
      * Unplaced first, because that is the only reason the screen exists. A capture placed on a
@@ -215,6 +224,11 @@ export interface LooseCaptureDetail {
   readonly questions: ReadonlyArray<Awaited<ReturnType<typeof loadSurveyQuestions>>[number]>;
   /** Answers keyed by question code; empty while the interview is an untouched draft. */
   readonly answers: Readonly<Record<string, AnswerView>>;
+  /**
+   * True when `answers` is empty because this role does not read them, rather than because nothing
+   * has been answered (ADR-052 §4). The surface says which; the two look identical otherwise.
+   */
+  readonly answersWithheld: boolean;
   /** Every link ever recorded, newest last, superseded ones included with actor and reason. */
   readonly links: ReadonlyArray<LooseLinkEntry>;
   /** The photographs of the interview, oldest first. Descriptions; the link is minted per file. */
@@ -262,7 +276,7 @@ export async function loadLooseCaptureDetail(
   captureId: string,
 ): Promise<LooseCaptureDetail> {
   requireCapability(ctx, "field.surveys");
-  requirePermission(ctx, "field.responses.read");
+  assertMayReadLooseInbox(ctx);
   const projectId = requireProject(ctx);
   if (!UUID_SHAPE.test(captureId)) throw new NotFound("loose capture");
 
@@ -317,13 +331,24 @@ export async function loadLooseCaptureDetail(
     `);
     const questions = await loadSurveyQuestions(tx, ctx, row.version_id);
     const instanceId = (row as { instance_id?: string | null }).instance_id ?? null;
-    const answers = instanceId ? await loadInstanceAnswers(tx, ctx, instanceId) : {};
+    /*
+     * The answers are read only for a caller who may read answers.
+     *
+     * Not a filter over a result: the query is not issued at all, and `app.survey_answer`'s policy
+     * would refuse it anyway (migración 0078 deliberately left that table alone). What the surface
+     * gets is an empty record *and* `answersWithheld`, so it can say which of the two it is —
+     * an interview nobody has answered yet, or an interview this role does not read.
+     */
+    const readsAnswers = readsAllFieldResponses(ctx);
+    const answers =
+      readsAnswers && instanceId ? await loadInstanceAnswers(tx, ctx, instanceId) : {};
 
     return {
-      capture: toSummary(row, links),
+      capture: toSummary(row, links, readsAnswers),
       notes: row.notes,
       questions,
       answers,
+      answersWithheld: !readsAnswers,
       links,
       media: media.rows.map(toLooseMedia),
     };
@@ -879,6 +904,26 @@ export async function withdrawLooseCaptureLink(
  * A caller with neither is denied before a row is read. The message names the coordination grant
  * because a reader without either is, in practice, somebody whose role does no field work at all.
  */
+/**
+ * Reading the **queue** — which interviews are waiting for a destination, and what each one is.
+ *
+ * Two keys, and deliberately not three (ADR-052 §4). `field.responses.read` admits it because a
+ * loose capture is a community's answers and that is the door those go behind.
+ * `field.corrections.request` admits it because it is the key the placement itself takes: a person
+ * who may decide where an interview belongs has to be able to see that it exists, and what they
+ * get is the folio and its destination — `app.survey_answer` is untouched by migración 0078, so
+ * the answers are refused by the database and not by this line.
+ *
+ * `field.capture` is **not** here, although it admits the placement. A technician places their own
+ * interview from the device, which reaches this module through the sync handler and not through
+ * the inbox; letting the key in would have turned "my own capture" into "the project's queue, as
+ * far as the row policies allow", which is a different statement about a different screen.
+ */
+function assertMayReadLooseInbox(ctx: RequestContext): void {
+  if (can(ctx, "field.responses.read")) return;
+  requirePermission(ctx, "field.corrections.request");
+}
+
 function assertMayPlaceSomeCapture(ctx: RequestContext): void {
   if (can(ctx, "field.corrections.request") || can(ctx, "field.capture")) return;
   throw new PermissionDenied({
@@ -1014,7 +1059,11 @@ function stateOf(links: ReadonlyArray<LooseLinkEntry>): LooseCaptureLinkState {
   );
 }
 
-function toSummary(row: RawCaptureRow, links: ReadonlyArray<LooseLinkEntry>): LooseCaptureSummary {
+function toSummary(
+  row: RawCaptureRow,
+  links: ReadonlyArray<LooseLinkEntry>,
+  readsAnswers: boolean,
+): LooseCaptureSummary {
   const live = links.find((link) => link.live) ?? null;
   return {
     captureId: row.id,
@@ -1029,7 +1078,10 @@ function toSummary(row: RawCaptureRow, links: ReadonlyArray<LooseLinkEntry>): Lo
     communityLabel: row.community_label,
     suggestedRoadLabel: row.suggested_road_label,
     responseStatus: (row.response_status as InstanceStatus | null) ?? null,
-    answerCount: Number(row.answer_count ?? 0),
+    // Not the query's zero. `app.survey_answer` stays behind `field.responses.read` (migración
+    // 0078), so for a caller without it the count the database can produce is 0 — and 0 means
+    // *empty interview*, which is false. `null` means *not included in your role*.
+    answerCount: readsAnswers ? Number(row.answer_count ?? 0) : null,
     photoCount: Number(row.photo_count ?? 0),
     linkState: stateOf(links),
     destination: live ? { kind: live.kind, label: live.label, parcelId: live.parcelId } : null,

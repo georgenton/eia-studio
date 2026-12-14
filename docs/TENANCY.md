@@ -63,6 +63,7 @@ Derived from the README role list and the prototype matrix (PRODUCT.md §3):
 | Role | Label (UI) | Permissions (project scope) |
 |---|---|---|
 | `COORDINATOR` | Coordinador de proyecto | project.configure, project.members.manage, project.intake.read, project.intake.write, parcels.write, field.write, field.validate, field.instruments.author, field.instruments.publish, field.corrections.request, social.read, quality.write, reports.write, deliverables.approve, portal.publish, pii.read (audited) |
+| `FIELD_GIS_COORDINATOR` | Coordinación de campo y cartografía | project.intake.read, parcels.read, parcels.write, geometry.import, field.read, field.assignments.manage, field.temporary_parcels.review, field.corrections.request, documents.read, quality.read, provenance.read |
 | `PROJECT_DATA_MANAGER` | Gestor de información | project.intake.read, project.intake.write, parcels.read, parcels.write, geometry.import, field.read, field.instruments.author, documents.read, documents.write, provenance.read |
 | `SOCIAL_SPECIALIST` | Especialista social | parcels.read, field.read, field.corrections.request, social.write (coding, taxonomy proposal decisions), quality.write, reports.write, pii.read, pii.export (audited) |
 | `ENVIRONMENTAL_SPECIALIST` | Especialista ambiental | parcels.read, field.read, documents.write, quality.write, reports.write |
@@ -296,6 +297,37 @@ else about the role moved: no `field.responses.read`, no `pii.read`, no `social.
 
 Neither key authorizes reading an answer. The questionnaire is the form, not anybody's responses,
 and §3.1's door is unchanged.
+
+### 3.8 Cartography and field coordination are one person (ADR-052)
+
+A project membership stores **one** role, and until 14 December 2026 no role held both halves of
+the work one person on this programme actually does. `GIS_SPECIALIST` imports geometry and settles
+a temporary parcel and cannot assign a parcel to anybody; `COORDINATOR` assigns and places an
+interview and holds no `geometry.import`; `PROJECT_DATA_MANAGER` imports and reads the workflow and
+assigns nothing.
+
+`FIELD_GIS_COORDINATOR` — *Coordinación de campo y cartografía* — is that combination as a role, and
+nothing wider. The alternative was one line: `geometry.import` on `COORDINATOR`. It was refused
+because that key is the write that **replaces a study's territory**, and it would then be held by
+every coordinator of every project of every tenant. A role is granted one membership at a time.
+
+What is absent is the shape of it: no `pii.read`, no `pii.export`, no `field.responses.read`, no
+`field.capture`, no `field.instruments.publish`, no `project.configure`, no `portal.publish`, no
+`reports.write`, no `deliverables.approve`, no `quality.review`, nothing `social.*`, and nothing
+tenant-wide. Each absence is asserted.
+
+**Reading the queue of interviews waiting for a destination** is the one place this role required a
+change below the use-cases. Until migration 0078 `app.field_loose_capture` admitted *this row is
+mine, or I hold `field.responses.read`*, so for a role that may place an interview and may not read
+one the inbox would have been **empty rather than denied** — the plausible, entirely false reading
+TD-045 is about. 0078 widens the folio and its destination (the capture, a `survey_instance` whose
+`loose_capture_id` is not null, and the `field_media` of a folio) behind a new transaction-local
+flag set from `field.corrections.request`, and leaves `app.survey_answer` alone. It also **hardens**
+that table: its policy's `EXISTS` used to inherit the ownership condition from the instance's
+policy, and now carries it itself.
+
+The answers are therefore refused by the database and not trimmed by a read model, and the count is
+rendered as *not included in your role* rather than as the zero the query would produce.
 
 ### 3.7 Asking for a response to be captured again (ADR-038)
 

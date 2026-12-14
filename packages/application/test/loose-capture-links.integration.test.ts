@@ -48,6 +48,8 @@ import {
  * instead of inventing a row.
  */
 import { declareLooseMedia } from "../src/field/media";
+/* The transaction helper the use-cases take, so the negative control runs under the same settings. */
+import { withFieldContext } from "../src/field/context";
 
 /**
  * Giving an interview a destination, and the six things that must not happen while doing it.
@@ -78,6 +80,8 @@ let technician: Person;
 /** A second technician, to assert that one's own capture is the whole of one's reach. */
 let secondTechnician: Person;
 let coordinator: Person;
+/** *Coordinación de campo y cartografía*: places an interview, reads no answer (ADR-052). */
+let cartography: Person;
 let reviewer: Person;
 let parcelX: string;
 let storage: ReturnType<typeof createS3Storage>;
@@ -274,6 +278,8 @@ beforeAll(async () => {
   technician = await member("tecnico-vinculos", "FIELD_TECHNICIAN");
   secondTechnician = await member("tecnico-ajeno-vinculos", "FIELD_TECHNICIAN");
   coordinator = await member("coordinacion-vinculos", "COORDINATOR");
+  // The role that places an interview and does not read it (ADR-052).
+  cartography = await member("cartografia-coordinacion-vinculos", "FIELD_GIS_COORDINATOR");
   reviewer = await member("revision-vinculos", "REVIEWER");
 
   for (const captureId of [ROAD_CAPTURE, PARCEL_CAPTURE, CORRECTED_CAPTURE, CONFLICT_CAPTURE]) {
@@ -296,7 +302,9 @@ describe("the inbox of interviews waiting for a destination", () => {
 
     expect(captures.length).toBe(5);
     expect(captures.every((capture) => capture.linkState === "UNLINKED")).toBe(true);
-    const road = captures.find((capture) => capture.folio.length > 0 && capture.answerCount > 0);
+    const road = captures.find(
+      (capture) => capture.folio.length > 0 && (capture.answerCount ?? 0) > 0,
+    );
     expect(road?.answerCount).toBe(2);
     // The context as captured, never a stand-in for it.
     expect(road?.communityLabel).toBe("Comunidad de ensayo");
@@ -1160,5 +1168,117 @@ describe("an interview placed on a temporary parcel", () => {
              and command_type::text = 'temporary.link'`,
     );
     expect(receipts.rows.length).toBe(1);
+  });
+});
+
+/**
+ * The role that decides **where** an interview belongs and may not read **what** it says
+ * (ADR-052 §4, migración 0078).
+ *
+ * The failure this guards against is not a denial: before 0078 the row policy on
+ * `app.field_loose_capture` admitted *mine, or `field.responses.read`*, so the inbox would have
+ * been **empty** for this role — a plausible, entirely false reading of a queue that is not empty.
+ * So the two halves are asserted together: the folios are visible, and the answers are refused by
+ * the database rather than trimmed by the read model.
+ */
+describe("coordinación de campo y cartografía places an interview without reading it", () => {
+  it("sees every folio in the queue", async () => {
+    const ctx = await contextFor(cartography);
+    const captures = await listLooseCaptures(db.runtime, ctx);
+    expect(captures.length).toBe(5);
+    expect(captures.map((capture) => capture.folio).every((folio) => folio.length > 0)).toBe(true);
+  });
+
+  it("is told the answers are not included, and never shown a zero instead", async () => {
+    const asCoordinator = await listLooseCaptures(db.runtime, await contextFor(coordinator));
+    const withAnswers = asCoordinator.find((capture) => (capture.answerCount ?? 0) > 0);
+    expect(withAnswers?.answerCount).toBe(2);
+
+    const asCartography = await listLooseCaptures(db.runtime, await contextFor(cartography));
+    const same = asCartography.find((capture) => capture.captureId === withAnswers?.captureId);
+    // Not 0. A zero would read as *this interview is empty*, which is false.
+    expect(same?.answerCount).toBeNull();
+    expect(asCartography.every((capture) => capture.answerCount === null)).toBe(true);
+  });
+
+  it("opens the detail with the folio, the history and no answers", async () => {
+    const detail = await loadLooseCaptureDetail(
+      db.runtime,
+      await contextFor(cartography),
+      ROAD_CAPTURE,
+    );
+    expect(detail.capture.folio.length).toBeGreaterThan(0);
+    expect(detail.answersWithheld).toBe(true);
+    expect(Object.keys(detail.answers)).toHaveLength(0);
+    // The questionnaire is the form, not anybody's answers, and stays readable (SECURITY §10b).
+    expect(detail.questions.length).toBeGreaterThan(0);
+
+    const asCoordinator = await loadLooseCaptureDetail(
+      db.runtime,
+      await contextFor(coordinator),
+      ROAD_CAPTURE,
+    );
+    expect(asCoordinator.answersWithheld).toBe(false);
+    expect(Object.keys(asCoordinator.answers).length).toBeGreaterThan(0);
+  });
+
+  /**
+   * The negative control, below the read model.
+   *
+   * `app.survey_answer` was deliberately left alone by 0078, so the restriction is the row policy
+   * and not a branch in TypeScript: the same transaction that can read the capture cannot read a
+   * single answer of it, whatever query is issued.
+   */
+  it("cannot read an answer even with the query written by hand", async () => {
+    const ctx = await contextFor(cartography);
+    const seen = await withFieldContext(db.runtime, ctx, async (tx) => {
+      const captures = await tx.execute<{ n: number }>(sql`
+        select count(*)::int as n from app.field_loose_capture
+      `);
+      const answers = await tx.execute<{ n: number }>(sql`
+        select count(*)::int as n from app.survey_answer
+      `);
+      return {
+        captures: Number(captures.rows[0]?.n ?? 0),
+        answers: Number(answers.rows[0]?.n ?? 0),
+      };
+    });
+    expect(seen.captures).toBe(5);
+    expect(seen.answers).toBe(0);
+
+    const asCoordinator = await withFieldContext(
+      db.runtime,
+      await contextFor(coordinator),
+      async (tx) => {
+        const answers = await tx.execute<{ n: number }>(sql`
+          select count(*)::int as n from app.survey_answer
+        `);
+        return Number(answers.rows[0]?.n ?? 0);
+      },
+    );
+    expect(asCoordinator).toBeGreaterThan(0);
+  });
+
+  it("places the interview it can see", async () => {
+    // Its own capture, so the assertion is about this role and not about what an earlier test in
+    // this file left placed.
+    const captureId = "018f5d3b-7c2e-7f44-9d15-6b7c8d9e0f09";
+    await submitCapture(captureId);
+    const outcome = await linkLooseCapture(db.runtime, await contextFor(cartography), {
+      captureId,
+      link: {
+        linkKind: "PARCEL",
+        parcelId: parcelX,
+        isPrimary: true,
+        reason: "La cartografía de la entrega sitúa esta entrevista en el predio PRED-X-001.",
+      },
+    });
+    expect(outcome.ok).toBe(true);
+  });
+
+  it("is refused the inbox when it holds neither key", async () => {
+    // A technician reaches their own capture through the device's sync handler, not through this
+    // screen: `field.capture` deliberately does not open the queue (ADR-052 §4).
+    await expect(listLooseCaptures(db.runtime, await contextFor(technician))).rejects.toThrow();
   });
 });
