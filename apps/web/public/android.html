@@ -460,7 +460,16 @@
         fotografía sólo libera el archivo del teléfono cuando el recibo del servidor coincide con el
         objeto, la visita y la huella del archivo: si no coinciden, el archivo se conserva y la
         fotografía sigue contando como no entregada. <br /><br />
-        <strong>El código 5 de producción es la misma aplicación</strong>, con su propio paquete, su
+        <strong>Qué trae el código 18.</strong> El teléfono puede declarar
+        <strong>un predio que la cartografía entregada no tiene</strong>: recibe una referencia
+        provisional <span class="mono">TMP-XXXXXX</span>, levanta la entrevista el mismo día y la
+        asocia a esa referencia. Cuando Cartografía resuelve a qué predio corresponde, las
+        entrevistas pasan al predio definitivo <strong>conservando cada una su folio</strong>, y el
+        vínculo anterior queda registrado como sustituido en vez de borrarse. Una entrevista
+        levantada antes de que exista su predio puede además ubicarse sin entregarse. Y una negativa
+        de acceso dice en palabras qué no incluye el rol, en lugar de una pantalla vacía.
+        <br /><br />
+        <strong>El código 6 de producción es la misma aplicación</strong>, con su propio paquete, su
         propia firma y su propio contador. Instalar una no toca la otra: pueden convivir en el mismo
         teléfono y ninguna sobrescribe la base de datos de la otra. <br /><br />
         La recomendación no cambia: <strong>sincronice antes de actualizar</strong> si puede, y
