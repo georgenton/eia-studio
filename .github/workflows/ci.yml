@@ -240,3 +240,17 @@ jobs:
           path: test-results/
           retention-days: 7
           if-no-files-found: ignore
+
+      # Screenshots from the real questionnaire controls, after their assertions pass. These
+      # isolated tests contain synthetic data only. Keep only the images, not auth storage or
+      # environment files. This is browser evidence; it is not an Android or deployed-site run.
+      - name: Upload the Alexis questionnaire evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alexis-questionnaire-web-evidence
+          path: |
+            test-results/**/alexis-*.png
+            test-results/**/alexis-metadata.json
+          retention-days: 7
+          if-no-files-found: ignore

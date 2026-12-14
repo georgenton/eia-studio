@@ -135,6 +135,51 @@ describe("the confirmed corrections on a copied questionnaire", () => {
     ).toBe("already_applied");
   });
 
+  it.each(["constraints", "appliesWhen"] as const)(
+    "recognises corrected questions after storage reorders %s object keys",
+    (property) => {
+      const applied = planOfficialSurveyClarifications("servicios_ecosistemicos", ecosystem());
+      const reloaded: AuthoredDefinition = {
+        questions: applied.definition.questions.map((entry) => {
+          const value = entry[property];
+          return value == null
+            ? entry
+            : { ...entry, [property]: Object.fromEntries(Object.entries(value).reverse()) };
+        }),
+      };
+      // JSONB does not preserve insertion order. Values and array order are still identical.
+      expect(reloaded).toEqual(applied.definition);
+      expect(JSON.stringify(reloaded)).not.toBe(JSON.stringify(applied.definition));
+      const plan = planOfficialSurveyClarifications("servicios_ecosistemicos", reloaded);
+      expect(plan.status).toBe("already_applied");
+      expect(plan.changes).toEqual([]);
+      expect(plan.definition).toBe(reloaded);
+    },
+  );
+
+  it("still detects a disabled conditional lock and an emptied exclusive-choice rule", () => {
+    const applied = planOfficialSurveyClarifications("servicios_ecosistemicos", ecosystem());
+    const changed: AuthoredDefinition = {
+      questions: applied.definition.questions.map((entry) => {
+        if (entry.code === "eco_changes_detail")
+          return {
+            ...entry,
+            appliesWhen: { ...entry.appliesWhen!, disableWhenNotApplicable: false },
+          };
+        if (entry.code === "eco_impacts")
+          return { ...entry, constraints: { ...entry.constraints!, exclusiveOptionCodes: [] } };
+        return entry;
+      }),
+    };
+    const plan = planOfficialSurveyClarifications("servicios_ecosistemicos", changed);
+    expect(plan.status).toBe("ready");
+    expect(plan.changes.map((entry) => entry.questionCode)).toEqual([
+      "eco_changes_detail",
+      "eco_impacts",
+    ]);
+    expect(plan.definition).toEqual(applied.definition);
+  });
+
   it.each([
     ["levantamiento_areas_afectadas", "a"],
     ["precio_comercial_predios", "c"],

@@ -100,7 +100,7 @@ export function planOfficialSurveyClarifications(
     }
 
     const next = correctedQuestion(question, rule);
-    if (JSON.stringify(next) !== JSON.stringify(question)) {
+    if (canonicalQuestion(next) !== canonicalQuestion(question)) {
       changes.push({ questionCode: code, kind: rule.kind });
       replacements.set(code, next);
     }
@@ -119,6 +119,24 @@ export function planOfficialSurveyClarifications(
     changes,
     findings: [],
   };
+}
+
+/**
+ * JSONB may return object keys in a different order from the rules above. Key order is not a
+ * questionnaire change; comparing insertion-order strings made an already-correct published
+ * version offer the same corrections again after being read from PostgreSQL. Canonicalisation
+ * is only for comparison: every value and array position is retained, and no input is rewritten.
+ */
+function canonicalQuestion(question: AuthoredQuestion): string {
+  return JSON.stringify(question, (_key, raw: unknown) =>
+    raw !== null && typeof raw === "object" && !Array.isArray(raw)
+      ? Object.fromEntries(
+          Object.entries(raw as Record<string, unknown>).sort(([a], [b]) =>
+            a < b ? -1 : a > b ? 1 : 0,
+          ),
+        )
+      : raw,
+  );
 }
 
 function recognisesPrompt(prompt: string, rule: ConfirmedFieldClarification): boolean {

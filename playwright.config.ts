@@ -257,6 +257,18 @@ export default defineConfig({
       },
     },
     {
+      // Own tenant, project and technician: the revised controls cannot change another spec's
+      // campaigns or questionnaire versions. Screenshots are mobile web evidence, never Android.
+      name: "question-rules",
+      testMatch: /(^|\/)question-rules\.spec\.ts$/,
+      use: {
+        ...devices["Pixel 7"],
+        viewport: { width: 430, height: 932 },
+        permissions: ["geolocation"],
+        geolocation: { longitude: -78.9412, latitude: -4.0761 },
+      },
+    },
+    {
       name: "technician-two",
       testMatch: /field-foreign\.spec\.ts/,
       dependencies: ["setup"],

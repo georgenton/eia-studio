@@ -28,6 +28,10 @@ todavía no acredita publicación en el proyecto.
 - `questionnaire-export.integration.test.ts` cubre permisos y aislamiento; el test XLSX verifica
   hojas, contenido y ausencia de fórmulas ejecutables.
 - `e2e/survey-authoring.spec.ts` comprueba que una edición sin guardar no se pueda publicar.
+- `e2e/question-rules.spec.ts` recorre los controles reales en la web móvil, guarda y relee los
+  borradores. Usa un proyecto aislado con tres cuestionarios sintéticos publicados y asignados
+  por los casos de uso normales. CI conserva cinco capturas y un resultado con su revisión; esas
+  imágenes no son evidencia de Android ni de un despliegue en staging o producción.
 
 Las pruebas locales unitarias, de tipos, estilo y deriva de migraciones se registran en la PR.
 Las integraciones con PostgreSQL y el recorrido E2E corresponden a los controles de CI. No se
@@ -44,8 +48,21 @@ producción que no se haya ejecutado.
    de versión ni presentar los APK 18/6 anteriores como contenedores de estos cambios.
 4. Con permisos de autoría, copiar cada ficha publicada a una nueva versión y aplicar los ajustes;
    guardar, revisar y publicar. Conservar versiones, respuestas y campañas anteriores.
-5. Preparar trabajo nuevo con esas versiones. Comprobar las cuatro reglas en web y en Android,
-   también sin conexión, en una encuesta asignada y una suelta; sincronizar sin duplicación.
+5. Inventariar las campañas y el trabajo pendiente antes de elegir el recorrido de prueba:
+   - En el proyecto existente, una campaña activa conserva su versión incluso para predios
+     asignados después. Publicar una revisión no actualiza esas asignaciones. Para probar la
+     revisión como encuesta suelta, pulsar **Actualizar trabajo asignado**, entrar en **Nueva
+     encuesta sin predio** y elegir expresamente la ficha y su nueva versión.
+   - Para probar una tarjeta de predio con las tres fichas corregidas sin afectar el trabajo
+     anterior, preparar un proyecto de ensayo separado, con una sola versión corregida publicada
+     por ficha y datos sintéticos. La asignación conjunta puede abrir las tres campañas allí.
+   - Si el proyecto operativo ya tiene campañas y borradores, la transición de versiones sigue
+     pendiente de diseñar y comprobar. No cerrar campañas con trabajo sin sincronizar ni cambiar
+     la versión de sus asignaciones. Si el proyecto aún no tiene campañas, preparar desde el
+     principio una única versión corregida por ficha.
+   Comprobar las cuatro reglas en web y en Android, también sin conexión, en una encuesta
+   asignada y una suelta; sincronizar sin duplicación. Una prueba suelta no acredita la tarjeta
+   asignada de tres fichas ni completa sus asignaciones anteriores.
 6. Descargar el Excel con el rol de Alexis y cotejar las versiones efectivamente publicadas.
 7. Actualizar las capturas posteriores y publicar los manuales desde los PDF regenerados.
 8. Concluir la migración/despliegue de producción por el canal de operador autorizado, con su
@@ -56,11 +73,35 @@ EAS/Android. No cambia credenciales, no limpia entornos y no declara un desplieg
 Las restricciones de datos personales (TD-137) y de sustitución de cartografía siguen vigentes;
 este cambio no las levanta.
 
+### Comprobaciones de operador para el despliegue
+
+El contrato de ejecución vigente está en `deploy/coolify/compose.yml`; la mecánica de la
+migración está en `deploy/coolify/README.md` y `STAGING_OPERATIONS.md §12.4`. Sus apartados
+históricos no sustituyen la inspección del destino actual. La imagen de esta revisión termina
+en `0080_survey_question_rules`: el diario contiene 81 entradas.
+
+Registrar el digest anterior, comprobar un respaldo y ensayar la cadena con la imagen candidata
+antes de migrar producción. `DATABASE_MIGRATOR_URL` pertenece al proceso de migración de una sola
+ejecución; el compose la excluye de web y worker. Mantener la red y la CA del destino y verificar
+TLS. No buscar ni imprimir credenciales. Sólo después de migrar se redespliegan web y worker con
+el digest aceptado. `/health` comprueba servicio y revisión, pero el acceso a base de datos y los
+permisos se verifican mediante los recorridos autenticados, incluida la descarga de Excel.
+
+TD-166 ya está implementada en la cadena anterior a esta revisión. Esa protección requiere un
+cliente que transmita la generación de datos; no acredita por sí sola que todos los APK instalados
+la envíen. Las encuestas sueltas y los temporales siguen limitados a `DEMO_SIMULATION`; no cambiar
+el régimen de una entrevista real para eludir esa limitación.
+
 La primera ejecución de integración de esta PR detectó que los CHECK de la migración 0063
 rechazaban las nuevas propiedades JSON. La comprobación de deriva de Drizzle no detectaba ese
 contrato escrito en SQL. Se corrigió mediante una migración posterior, sin modificar 0063 ni
 eliminar las guardas, y se añadieron casos de formas válidas e inválidas. La PR debe acreditar
 una ejecución de integración aprobada que incluya esa corrección antes de fusionarse.
+
+La segunda ejecución encontró una comparación por orden de claves JSON en la previsualización:
+la misma definición leída de PostgreSQL se ofrecía otra vez como corregible. La comparación debe
+ignorar el orden de propiedades de objetos, conservando todos los valores y el orden de arrays.
+La prueba de publicación conserva la exigencia de reconocer la revisión como ya corregida.
 
 ## Manuales y marca
 
