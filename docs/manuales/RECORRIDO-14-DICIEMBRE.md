@@ -52,14 +52,18 @@ Eso no es un olvido: es lo que el rol concede, y es el motivo por el que existe.
 **Trabajo de campo → Predios y fichas**. Cada tarjeta es **un predio**, con su responsable actual
 y las fichas que el proyecto levanta.
 
-Elegir un predio **sin responsable**, pulsar **Asignar técnico**, elegir al técnico de campo y
-confirmar con **Asignar las encuestas**. La respuesta dice, en una frase, cuántos predios y
-cuántas encuestas quedaron habilitadas y para quién.
+Abrir un predio **sin responsable**, elegir a la persona en **Técnico** y pulsar **Asignar
+técnico** — el botón está apagado hasta que haya alguien elegido. Debajo se lee de antemano
+«_Predio … · Se habilitarán 3 encuestas para la persona seleccionada_», y al confirmar la respuesta
+dice cuántas quedaron y para quién.
 
-Volver a pulsar lo mismo sobre el mismo predio: no duplica nada y lo dice.
+**Repetirlo es imposible, no sólo inofensivo.** Hecha la asignación, _Asignar técnico_ queda apagado
+y en su lugar aparecen **Cambiar de responsable** y **Dejar sin responsable**, cada uno con su frase:
+lo vivo se mueve o se devuelve entero, y **lo ya levantado no se mueve ni se devuelve — eso se
+corrige con una revisita**.
 
 > **Predio 2 ya está repartido y tiene trabajo encima.** No se toca: es el que se usa en el
-> paso 6.
+> paso 6. **El 154 también está tomado**, por la prueba de asignación del 14 dic. Quedan 168 libres.
 
 ## 4 · El teléfono se lleva el día (10 min) — técnico
 
