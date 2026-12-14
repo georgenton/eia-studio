@@ -86,6 +86,7 @@ Restoring these out of order produces a system that is running and wrong.
 | 1 | **Stop the worker.** Scale it to zero | It claims queued work — extractions, AI reviews — and a worker running against a half-restored database writes rows nobody asked for |
 | 2 | **Put the web application into maintenance**, or scale it to zero | A write accepted during a restore is a write the restore will not contain |
 | 3 | **Restore the database** to the chosen point in time | Everything else is keyed to what the database says exists |
+| 3b | **Re-issue the application role's membership**: `GRANT eia_app TO eia_app_<env>;` | A `pg_dumpall` writes it as `GRANTED BY eia_migrator` and a restore run as `postgres` refuses it. Without this the schema, the rows and the policies are all correct and the application reads nothing (§5b, rehearsed 14 Dec 2026) |
 | 4 | **Reconcile object storage against the database**, never the other way round | The database is the record of what should exist; §4a is how |
 | 5 | **Verify** (§5) before anything is served | A restore nobody checked is a restore nobody can stand behind |
 | 6 | **Start the web application** | People can read again |
@@ -134,6 +135,50 @@ A restore is verified when all of these answer, not when the process exits zero.
 | Storage agrees | §4a's list, sampled at minimum; fully for `field-media` |
 | The queues are sane | `select status, count(*) from app.document_review_run group by 1;` and the same for `document_version.processing_state`. A pile of `PROCESSING` rows means the stale-release must run before the worker starts |
 | Nothing was invented | a spot check that a known finding, a known coding and a known citation still say what they said |
+| **The application role inherits `eia_app`** | `select has_table_privilege('eia_app_<env>', 'app.project', 'select');` — **must be `t`**. See §5b: a `pg_dumpall` restored as `postgres` leaves this `f`, and everything above can pass while the web application cannot read a single row |
+
+## 5b. The one grant a restore drops, found by rehearsing it (14 December 2026)
+
+Today's **production** backup — `pg-dump-all-…`, 14 December 2026 07:00 UTC, 57 141 bytes, gzip
+verified — was restored into a throwaway container started from the same pinned PostgreSQL image
+digest the deployment runs, on the same host, and then destroyed. Nothing was written to any
+deployed database; the only thing read was the backup file.
+
+**What was recovered correctly:** 63 migrations, 80 tables in `app` / `pii` / `portal` / `audit`
+with **FORCE** row level security on every one of them, 157 policies, and
+`app.effective_survey_instance` back with `security_invoker=true` — the view every analytic depends
+on. (Production holds no project data at all today: zero projects, zero parcels, zero responses.
+The schema is what there is to recover.)
+
+**What was not.** The restore log carries five `ERROR` lines. Four are the benign *already exists*
+of a fresh cluster that already has `template_postgis`, `tiger`, `tiger_data` and `topology`. The
+fifth is not:
+
+```
+ERROR:  permission denied to grant privileges as role "eia_migrator"
+```
+
+It is this statement, and it is the only one of its kind in the dump:
+
+```sql
+GRANT eia_app TO eia_app_production WITH INHERIT TRUE GRANTED BY eia_migrator;
+```
+
+`pg_dumpall` writes `GRANTED BY`, and a restore performed as `postgres` is not a member of
+`eia_migrator`, so the grant is refused. Measured in the restored copy:
+`has_table_privilege('eia_app_production','app.project','select')` answered **`f`**. The schema is
+perfect, the rows are all there, the policies are all there — and the application cannot read its
+own database. Re-issuing the membership as the superuser:
+
+```sql
+GRANT eia_app TO eia_app_production;   -- then the same probe answers t
+```
+
+fixes it, which is why it is a **mandatory step of §4 and a row in §5's table**, not a footnote.
+The failure mode this prevents is the expensive one: a restore that reports success, passes a
+migration count and an RLS check, and then serves `permission denied` to everybody while somebody
+reads a log full of *already exists* looking for the line that mattered.
+
 
 ## 6. Field devices, and the outbox problem
 
