@@ -1,13 +1,17 @@
 ---
 title: "EIA Field — manual del técnico de campo"
 subtitle: "Aprender a usar la aplicación paso a paso"
+author: "SyntaVera"
+date: "14 de diciembre de 2026"
 lang: es-EC
 ---
 
-> **Aplicación de estas imágenes:** EIA Field **Pruebas**, versión 1.1.0, código **18**.
-> **Manual del 14 de diciembre de 2026.**
-> Todas las pantallas de este manual son fotos reales de la aplicación, con datos de ensayo.
-> Ningún nombre, cédula, teléfono ni dirección de este manual pertenece a una persona real.
+> **Para practicar:** las imágenes muestran EIA Field **Pruebas** en un emulador Android, con
+> datos ficticios. Usa la aplicación y la cuenta que te entregue coordinación. Antes de realizar
+> entrevistas reales, confirma con ella que el operativo está habilitado.
+>
+> **Edición para revisión:** incluye los ajustes de preguntas solicitados por Alexis. Su
+> publicación en la web y en los teléfonos debe confirmarse antes de usarlos en campo.
 
 ---
 
@@ -102,7 +106,8 @@ predios. En cada predio verás cuántas fichas tiene — por ejemplo **3 disponi
 
 # Parte 2 · Durante el día, sin señal
 
-Todo lo de esta parte funciona en **modo avión**, sin datos y sin wifi. Está probado así.
+Con el trabajo descargado y vigente, puedes responder, guardar borradores y tomar fotografías
+**sin datos ni wifi**.
 
 ## Paso 6 · Abre el predio y empieza la ficha
 
@@ -125,15 +130,31 @@ consultoría, su versión y cuántas preguntas tiene. Pulsa **Iniciar visita**.
 **Qué debe pasar:** arriba verás **APARTADO 1 DE 24** y el nombre del apartado. Las preguntas
 obligatorias llevan un **asterisco**.
 
-Hay tres formas de responder, y con ver una de cada una ya sabes todas:
+La pregunta te indica cómo responder:
 
 - **Escribir** · texto o números: pulsa el campo y escribe.
 - **Elegir una fecha** · pulsa **Elegir fecha** y toca el día en el calendario.
-- **Elegir una opción** · pulsa la opción. Queda marcada.
+- **Elegir una opción** · al pulsar otra, la anterior deja de estar marcada.
+- **Elegir varias opciones** · marca las que correspondan. Vuelve a pulsar una para quitarla.
 
 ![Pregunta de opción única](capturas/tecnico/10-opcion-unica.jpg){width=50%}
 
 > **«NO» y un cero también son respuestas.** Dejar en blanco no es lo mismo que responder que no.
+
+### Las cuatro preguntas que revisamos con Alexis
+
+Estas son las reglas de la edición actualizada. Si tu pantalla todavía muestra el comportamiento
+anterior, avisa a coordinación para comprobar qué versión de la ficha tienes descargada.
+
+- **Uso individual o comunitario:** elige **Individual** o **Colectivo**. Sólo puede quedar una
+  de las dos opciones marcada.
+- **Lado de la vía:** **ABS I** corresponde a la **abscisa inicial** y **ABS F** a la
+  **abscisa final**. Son dos campos distintos: elige **DER** o **IZQ** en cada uno.
+- **Cambios en el ambiente:** si respondes **No**, el campo **¿Cuáles?** queda desactivado.
+  Si respondes **Sí**, puedes escribir en él. Si habías escrito algo y cambias a **No**, el texto
+  se conserva para recuperarlo si vuelves a **Sí**.
+- **Impactos del proyecto vial:** puedes marcar **Positivos**, **Negativos** o ambos.
+  Si no identificas impactos, elige **Ninguna**. Esa opción deja sin marcar las otras dos.
 
 ## Paso 8 · Si falta algo, la aplicación te lo dice
 
@@ -170,7 +191,8 @@ donde las dejaste.
 
 ## Paso 11 · Una entrevista en un predio que no está en el mapa
 
-A veces hay una casa que la cartografía entregada no trae. Se levanta igual, hoy.
+A veces el lugar de la entrevista todavía no tiene un predio definitivo en el mapa. El recorrido
+de práctica permite registrarlo con una referencia provisional y asociarle sus encuestas.
 
 ### 11a · Declara el predio temporal
 
@@ -234,9 +256,10 @@ Cada encuesta conserva su propio código `E-…`.
 > **Si no sabes el número del predio definitivo, no lo inventes.** Para eso existe el temporal:
 > escribe la referencia que te dieron y deja que la oficina resuelva el número.
 
-## Paso 12 · Cierra y abre la aplicación sin miedo
+## Paso 12 · Vuelve a abrir la aplicación sin señal
 
-**Qué hacer:** ciérrala, apaga el teléfono, vuelve a abrirla. Sin señal.
+**Qué hacer:** cierra la aplicación y vuelve a abrirla sin señal. Cerrar la aplicación es
+distinto de pulsar **Cerrar sesión**: conserva tu sesión y el trabajo del teléfono.
 
 ![Mi trabajo sin conexión](capturas/tecnico/13-sin-conexion.jpg){width=50%}
 
@@ -281,7 +304,8 @@ sigue guardado en el teléfono: no se borra solo.
   el predio se asignó a otra persona. **Tus respuestas no se borran.** Avisa a la oficina y no
   vuelvas a levantarla por tu cuenta.
 
-> **Nunca cierres sesión con trabajo sin enviar.** La aplicación te lo impide, y hace bien.
+> **Con trabajo pendiente, conserva la sesión.** Si no puedes entrar o sincronizar, pide ayuda a
+> coordinación antes de cerrar sesión, desinstalar o borrar los datos de la aplicación.
 
 ---
 

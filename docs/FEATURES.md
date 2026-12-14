@@ -248,3 +248,9 @@ route prefix, action and job has a `requireCapability` call (a static check over
 | Route handlers / APIs | same wrapper |
 | Jobs | `JobContext` + `requireCapability` at handler start; enqueue also checks |
 | Domain objects | use-cases of a module refuse to create objects when its capability is not effective |
+
+Questionnaire review reuses `field.surveys`: the XLSX download under the intake surface additionally
+requires `project.intake.read`. Draft capture clarifications continue through the existing authoring
+and publishing permissions; neither capability nor project-role grants are expanded. The routes,
+versioning and client compatibility are described in SURVEY_AUTHORING.md §15 and
+OFFLINE_SYNC_PROTOCOL.md §13.

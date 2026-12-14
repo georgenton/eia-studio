@@ -206,6 +206,8 @@ export interface WorkPackOptions {
   readonly supports?:
     | {
         readonly controls?: boolean | undefined;
+        /** Exclusive choices and locked inactive questions (ADR-042). */
+        readonly questionRules?: boolean | undefined;
         /**
          * This client can read `surveyWorks` — every current instrument rather than one.
          *
@@ -266,7 +268,9 @@ export async function buildWorkPack(
   const surveyWorks = options.supports?.multiInstrument === true ? works : null;
 
   const invitations = await readInvitations(db, ctx, ctx.projectId);
-  const looseSurveys = wantsLoose ? await readLooseSurveys(db, ctx, ctx.projectId) : [];
+  const looseSurveys = wantsLoose
+    ? await readLooseSurveys(db, ctx, ctx.projectId, options.supports?.questionRules === true)
+    : [];
 
   if (surveyWork === null && invitations.length === 0 && looseSurveys.length === 0) {
     return {
@@ -357,6 +361,7 @@ async function readLooseSurveys(
   db: Database,
   ctx: RequestContext,
   projectId: string,
+  wantsQuestionRules: boolean,
 ): Promise<PackLooseSurvey[]> {
   return withFieldContext(db, ctx, async (tx) => {
     const rows = await tx.execute(sql`
@@ -385,7 +390,7 @@ async function readLooseSurveys(
           versionLabel: version.version_label,
           templateName: version.template_name,
           status: "PUBLISHED",
-          questions: packQuestions(questions, true),
+          questions: packQuestions(questions, true, wantsQuestionRules),
         },
       });
     }

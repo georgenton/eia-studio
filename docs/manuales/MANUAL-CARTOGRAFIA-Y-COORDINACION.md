@@ -1,12 +1,17 @@
 ---
 title: "EIA Studio — manual de coordinación de campo y cartografía"
 subtitle: "Repartir el trabajo, revisar lo que llega y ubicar lo que no estaba en el mapa"
+author: "SyntaVera"
+date: "14 de diciembre de 2026"
 lang: es-EC
 ---
 
 > **De estas imágenes:** EIA Studio, entorno de **pruebas**, 14 de diciembre de 2026.
 > Todas las pantallas son fotos reales del sistema, con datos de ensayo.
 > Ningún nombre, cédula, teléfono ni dirección de este manual pertenece a una persona real.
+>
+> **Edición para revisión:** el apartado de Excel y los ajustes de preguntas deben confirmarse en
+> la versión publicada antes de utilizarlos en el operativo.
 
 ---
 
@@ -29,14 +34,14 @@ lo escribe una persona y queda con su nombre.
 ## Paso 1 · Inicia sesión
 
 **Qué hacer:** abre la dirección del sistema en el navegador del computador. Escribe tu correo y
-tu contraseña.
+tu contraseña y pulsa **Entrar**.
 
-![La pantalla de inicio de sesión](capturas/coordinacion/01-iniciar-sesion.jpg){width=58%}
+![El formulario de inicio de sesión](capturas/coordinacion/01-iniciar-sesion.jpg){width=58% crop="0,0,440,440"}
 
 **Qué debe pasar:** entras a la **Cartera de proyectos**.
 
-> Si la pantalla dice **Entorno de pruebas**, estás en el entorno de ensayo: lo que hagas aquí no
-> es el estudio real. El entorno real no lleva ese aviso.
+> Para practicar, usa [el entorno de pruebas](https://eia-staging.syntavera.dev/).
+> Para el operativo real, abre el enlace de producción que te entregue coordinación.
 
 ## Paso 2 · Elige el proyecto
 
@@ -73,7 +78,7 @@ y cuántos se están viendo ahora.
 
 **Qué hacer:** escribe el número del predio en el buscador de la lista.
 
-![Buscar un predio](capturas/coordinacion/05-buscar-predio.jpg){width=100%}
+El campo **Buscar predio** está encima del mapa, como se ve en la imagen del paso anterior.
 
 **Qué debe pasar:** la línea de arriba pasa a decir cuántos predios quedan **en vista**, y la
 lista se reduce a ésos. Al pulsar una fila, el predio se marca también en el mapa.
@@ -132,9 +137,9 @@ se apaga y aparecen dos botones nuevos: **Cambiar de responsable** y **Dejar sin
 > **Para que el técnico lo vea en su teléfono** tiene que estar con señal y pulsar _Actualizar
 > trabajo asignado_. Si ya salió a campo sin señal, lo recibirá cuando vuelva a conectarse.
 
-> **Las campañas se abren una sola vez.** Si la lista de técnicos sale vacía o el botón no se
-> habilita, las campañas del proyecto todavía no están activas: avisa al equipo técnico antes de
-> seguir. No es algo que se arregle desde esta pantalla.
+> **Si no puedes asignar**, pide a coordinación que compruebe que las campañas están listas y
+> que las personas del equipo pertenecen al proyecto. Una lista vacía de técnicos no se resuelve
+> escribiendo el nombre de alguien que todavía no está incorporado.
 
 ---
 
@@ -158,10 +163,10 @@ dónde está vinculada hoy.
 
 # Parte 5 · Predios temporales
 
-Un **predio temporal** es una casa que el técnico encontró en campo y que la cartografía entregada
-no trae. El técnico la declara desde el teléfono y recibe una **referencia provisional** con el
-formato `TMP-XXXXXX`. Eso no es un predio: no tiene código catastral, no tiene geometría y no
-cuenta para la cobertura. Decidir qué es, es tu trabajo.
+Un **predio temporal** permite registrar un lugar que todavía no tiene un predio definitivo en
+el mapa. El técnico lo declara desde el teléfono y recibe una **referencia provisional** con el
+formato `TMP-XXXXXX`. Aún no tiene código catastral ni geometría definitiva, y no cuenta para la
+cobertura. Tu revisión determina a qué predio corresponde.
 
 ## Paso 9 · Abre los temporales por revisar
 
@@ -215,12 +220,42 @@ respuesta cambió.
 
 ---
 
+# Parte 6 · Revisar las preguntas en Excel
+
+## Paso 12 · Descarga los cuestionarios
+
+**Qué hacer:** entra a **Preparar proyecto › Formularios** y pulsa
+**Descargar preguntas en Excel**.
+
+**Qué debe pasar:** se descarga un archivo que puedes abrir en Excel. Contiene un **Índice** y
+una hoja por ficha y versión publicada. Incluye las preguntas en su orden, sus opciones, las
+reglas para responder y las campañas que utilizan cada versión.
+
+1. Abre el **Índice** y busca la ficha que quieres revisar.
+2. Comprueba la versión antes de anotar observaciones.
+3. En la hoja correspondiente, escribe tus comentarios en **Observaciones de revisión**.
+4. Comparte el archivo con coordinación para acordar las correcciones.
+
+> El archivo contiene **las preguntas**, no las respuestas de las personas entrevistadas.
+> Editar ese Excel **no cambia automáticamente la aplicación**. Sirve para revisar y comunicar
+> los ajustes que se necesitan.
+
+### Qué revisar en esta entrega
+
+- En **Uso individual o comunitario**, sólo se elige **Individual** o **Colectivo**.
+- Los dos campos **LADO: DER/IZQ** se distinguen con **ABS I** y **ABS F**.
+- Si se responde **No** a cambios en el ambiente, **¿Cuáles?** queda desactivado.
+- En impactos del proyecto vial aparece **Ninguna**, que no se combina con **Positivos** ni
+  **Negativos**. Sí se pueden combinar estos dos últimos.
+
+---
+
 # Lo que esta versión todavía no hace
 
 - **Corregir o recargar la cartografía desde esta pantalla no está terminado.** Hay una pantalla
   de **Carga de cartografía**, pero el recorrido completo de corrección y sustitución de una
   entrega sigue pendiente. Mientras tanto, una entrega nueva se carga con acompañamiento del
-  equipo técnico. No hay ninguna instrucción en este manual para hacerlo sola.
+  equipo técnico.
 - **Un temporal no se convierte en predio dentro del sistema.** Siempre entra por una entrega de
   cartografía.
 - **Ninguna pantalla declara cumplimiento.** El sistema señala diferencias entre documentos y

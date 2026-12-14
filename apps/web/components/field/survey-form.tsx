@@ -6,6 +6,8 @@ import {
   incompatibleTerritorialAnswers,
   isApplicable,
   isChoiceQuestion,
+  isInactiveQuestionLocked,
+  toggleMultiChoiceOption,
   type LocationOutcome,
   type TerritoryCatalogue,
 } from "@eia/domain";
@@ -623,7 +625,7 @@ function QuestionField({
       <QuestionControl
         answer={answer}
         describedBy={describedBy}
-        disabled={disabled}
+        disabled={disabled || isInactiveQuestionLocked(question, applicable)}
         id={id}
         invalid={issue !== undefined}
         locale={locale}
@@ -905,10 +907,12 @@ function QuestionControl({
               <input
                 checked={selected.includes(option.code)}
                 disabled={disabled}
-                onChange={(event) => {
-                  const next = event.target.checked
-                    ? [...selected, option.code]
-                    : selected.filter((code) => code !== option.code);
+                onChange={() => {
+                  const next = toggleMultiChoiceOption(
+                    selected,
+                    option.code,
+                    question.constraints?.exclusiveOptionCodes,
+                  );
                   onChange(question.code, { kind: "options", optionCodes: next });
                 }}
                 type="checkbox"

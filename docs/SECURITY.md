@@ -482,3 +482,17 @@ which is not a contract.
 Listed in TESTING_STRATEGY.md §5–§8: cross-tenant read/mutate, project id tampering, client
 viewer isolation, disabled capability invocation, job isolation, RAG isolation, PII exposure,
 escalation attempts, audit completeness.
+
+## 14. Questionnaire catalogue export
+
+The authenticated `GET /t/[tenant]/p/[project]/intake/surveys.xlsx` handler resolves the existing
+preparation context. Its application use-case requires `field.surveys` and `project.intake.read`,
+with tenant/project predicates and RLS on every query. It exports published definitions and their
+campaign names/statuses, never response rows, personal data, photographs or drafts. It therefore
+does not grant `field.responses.read` or publication rights to the cartography/field coordinator.
+
+The response uses private/no-store cache headers. The workbook contains text cells, with no
+formulas or external links: a label beginning with `=`, `+`, `-` or `@` remains literal text.
+Integration tests cover the intended role, a technician without preparation access, a disabled
+capability, a substituted project and a substituted tenant. This endpoint does not resolve TD-137
+or change the existing restrictions on identifiable operational capture.

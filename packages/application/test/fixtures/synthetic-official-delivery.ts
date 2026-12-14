@@ -54,6 +54,15 @@ const date = (id: string): Field => field(id, "date_blank");
 const amount = (id: string): Field => field(id, "amount_blank");
 const choice = (id: string, options: ReadonlyArray<string>): Field =>
   field(id, "single_choice_explicit", { source_options: options });
+const multiChoice = (id: string, label: string, options: ReadonlyArray<string>): Field =>
+  field(id, "checkbox_options_unspecified_cardinality", {
+    source_label: label,
+    source_options: options,
+  });
+const side = (id: string): Field => ({
+  ...choice(id, ["DER", "IZQ"]),
+  source_label: "LADO: DER/IZQ",
+});
 
 /** A filler field, named so nobody mistakes it for a transcription. */
 const filler = (n: number, personal = false): Field =>
@@ -77,6 +86,8 @@ const SHEETS: Record<string, ReadonlyArray<Section>> = {
         text("a_parcel_province"),
         text("a_parcel_canton"),
         text("a_parcel_parish"),
+        side("a_parcel_side_initial"),
+        side("a_parcel_side_final"),
         choice("a_tenure", ["Propietario posee escrituras", "Posesión sin escrituras"]),
         date("a_registry_date"),
         amount("a_registry_area"),
@@ -106,6 +117,8 @@ const SHEETS: Record<string, ReadonlyArray<Section>> = {
         text("c_parcel_province"),
         text("c_parcel_canton"),
         text("c_parcel_parish"),
+        side("c_parcel_side_initial"),
+        side("c_parcel_side_final"),
         amount("c_price_per_m2"),
         choice("c_value_source", ["Avalúo municipal", "Otro"]),
         text("c_value_source_other"),
@@ -141,9 +154,23 @@ const SHEETS: Record<string, ReadonlyArray<Section>> = {
         text("eco_provision_1_1"),
         text("eco_regulation_1_1"),
         text("eco_cultural_1_1"),
-        text("eco_changes"),
-        text("eco_changes_detail"),
-        text("eco_impacts"),
+        ...[1, 2, 3, 4].map((row) =>
+          multiChoice(`eco_provision_${row}_4`, "¿Uso individual o comunitario?", [
+            "Individual",
+            "Colectivo",
+          ]),
+        ),
+        {
+          ...choice("eco_changes", ["Sí", "No"]),
+          source_label:
+            "1. ¿Ha percibido cambios importantes en el ambiente natural en los últimos 10 años?",
+        },
+        text("eco_changes_detail", { source_label: "¿Cuáles?" }),
+        multiChoice(
+          "eco_impacts",
+          "2. ¿Qué impactos cree que puede generar el proyecto vial en estos servicios?",
+          ["Positivos", "Negativos"],
+        ),
         text("eco_impacts_detail"),
         text("eco_measures"),
       ],

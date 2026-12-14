@@ -37,8 +37,10 @@ export {
   DEFAULT_MAX_LENGTH,
   incompatibleTerritorialAnswers,
   isApplicable,
+  isInactiveQuestionLocked,
   isRealDate,
   reviewSubmission,
+  toggleMultiChoiceOption,
 } from "./field/review";
 export type {
   AnswerFormat,

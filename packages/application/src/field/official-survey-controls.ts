@@ -1,4 +1,9 @@
-import type { QuestionApplicability, QuestionCatalog, QuestionConstraints } from "@eia/domain";
+import type {
+  QuestionApplicability,
+  QuestionCatalog,
+  QuestionConstraints,
+  QuestionType,
+} from "@eia/domain";
 
 /**
  * What each printed field asks for beyond its type, and where that comes from.
@@ -47,7 +52,11 @@ export type ControlBasis = "printed" | "product" | "pending" | "operational";
 
 export interface FieldControls {
   /** Overrides the type the importer derives from the printed response kind. */
-  readonly type?: "SHORT_TEXT" | "LONG_TEXT" | "INTEGER" | "DECIMAL" | "DATE";
+  readonly type?: QuestionType;
+  /** Wording confirmed after the printed delivery, kept with its recorded basis. */
+  readonly prompt?: string;
+  readonly helpText?: string | null;
+  readonly additionalOptions?: ReadonlyArray<{ readonly code: string; readonly label: string }>;
   readonly constraints?: Partial<QuestionConstraints>;
   readonly appliesWhen?: QuestionApplicability;
   readonly catalog?: QuestionCatalog;
@@ -126,8 +135,97 @@ const onlyOtherValueSource: QuestionApplicability = {
   anyOfOptionCodes: ["otro"],
 };
 
+export type OfficialClarificationKind =
+  "single_choice" | "side_initial" | "side_final" | "conditional_detail" | "exclusive_none";
+
+export interface ConfirmedFieldClarification extends FieldControls {
+  readonly kind: OfficialClarificationKind;
+  readonly expectedPrompt: string;
+  readonly expectedType: QuestionType;
+  readonly expectedOptionCodes: ReadonlyArray<string>;
+}
+
+const CLARIFICATION_ORIGIN =
+  "Aclaración de Alexis en las capturas de WhatsApp del 11 de diciembre de 2026, confirmada " +
+  "por Jorge el 14 de diciembre de 2026. Se aplica en una nueva versión, sin alterar respuestas.";
+
+const sideClarification = (side: "initial" | "final"): ConfirmedFieldClarification => ({
+  kind: side === "initial" ? "side_initial" : "side_final",
+  expectedPrompt: "LADO: DER/IZQ",
+  expectedType: "SINGLE_CHOICE",
+  expectedOptionCodes: ["der", "izq"],
+  prompt: `LADO: DER/IZQ · ABS ${side === "initial" ? "I" : "F"}`,
+  helpText: `Lado de la vía en la abscisa ${side === "initial" ? "inicial" : "final"}.`,
+  basis: "operational",
+  because: CLARIFICATION_ORIGIN,
+});
+
+const individualOrCollective: ConfirmedFieldClarification = {
+  kind: "single_choice",
+  expectedPrompt: "¿Uso individual o comunitario?",
+  expectedType: "MULTI_CHOICE",
+  expectedOptionCodes: ["individual", "colectivo"],
+  type: "SINGLE_CHOICE",
+  helpText: "Selecciona una sola opción: Individual o Colectivo.",
+  basis: "operational",
+  because: CLARIFICATION_ORIGIN,
+};
+
+/**
+ * The exact identifiers in the neutral inventory delivered by the consultancy. The same table
+ * adapts a fresh import and plans a correction of a copied draft. No renderer recognises a pilot
+ * question by its words, and no published version is edited by this table.
+ */
+export const CONFIRMED_FIELD_CLARIFICATIONS: Readonly<
+  Record<string, Readonly<Record<string, ConfirmedFieldClarification>>>
+> = {
+  levantamiento_areas_afectadas: {
+    a_parcel_side_initial: sideClarification("initial"),
+    a_parcel_side_final: sideClarification("final"),
+  },
+  precio_comercial_predios: {
+    c_parcel_side_initial: sideClarification("initial"),
+    c_parcel_side_final: sideClarification("final"),
+  },
+  servicios_ecosistemicos: {
+    eco_provision_1_4: individualOrCollective,
+    eco_provision_2_4: individualOrCollective,
+    eco_provision_3_4: individualOrCollective,
+    eco_provision_4_4: individualOrCollective,
+    eco_changes_detail: {
+      kind: "conditional_detail",
+      expectedPrompt: "¿Cuáles?",
+      expectedType: "SHORT_TEXT",
+      expectedOptionCodes: [],
+      helpText:
+        "Responde sólo si percibiste cambios. Si eliges No, este campo queda deshabilitado.",
+      appliesWhen: {
+        whenQuestionCode: "eco_changes",
+        anyOfOptionCodes: ["si"],
+        disableWhenNotApplicable: true,
+      },
+      basis: "operational",
+      because: CLARIFICATION_ORIGIN,
+    },
+    eco_impacts: {
+      kind: "exclusive_none",
+      expectedPrompt:
+        "2. ¿Qué impactos cree que puede generar el proyecto vial en estos servicios?",
+      expectedType: "MULTI_CHOICE",
+      expectedOptionCodes: ["positivos", "negativos"],
+      helpText:
+        "Puedes seleccionar Positivos y Negativos. Si no esperas impactos, selecciona Ninguna.",
+      additionalOptions: [{ code: "ninguna", label: "Ninguna" }],
+      constraints: { exclusiveOptionCodes: ["ninguna"] },
+      basis: "operational",
+      because: CLARIFICATION_ORIGIN,
+    },
+  },
+};
+
 export const OFFICIAL_SURVEY_CONTROLS: Record<string, Record<string, FieldControls>> = {
   affected_areas_land_acquisition: {
+    ...CONFIRMED_FIELD_CLARIFICATIONS["levantamiento_areas_afectadas"],
     a_date: notInTheFuture,
 
     a_owner_id: identifier("«Conservar como texto, no como número; no perder ceros iniciales.»"),
@@ -209,6 +307,7 @@ export const OFFICIAL_SURVEY_CONTROLS: Record<string, Record<string, FieldContro
   },
 
   commercial_value_affected_parcels: {
+    ...CONFIRMED_FIELD_CLARIFICATIONS["precio_comercial_predios"],
     c_date: notInTheFuture,
     c_7_date: notInTheFuture,
     c_owner_id: identifier("La ficha pide C. I./RUC, que es un identificador con ceros iniciales."),
@@ -290,6 +389,7 @@ export const OFFICIAL_SURVEY_CONTROLS: Record<string, Record<string, FieldContro
   },
 
   ecosystem_services: {
+    ...CONFIRMED_FIELD_CLARIFICATIONS["servicios_ecosistemicos"],
     eco_date: notInTheFuture,
     eco_age: {
       type: "INTEGER",

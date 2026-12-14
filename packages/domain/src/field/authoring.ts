@@ -417,6 +417,24 @@ function assertControlsResolve(definition: AuthoredDefinition): void {
   const byCode = new Map(definition.questions.map((question) => [question.code, question]));
 
   for (const question of definition.questions) {
+    const exclusive = question.constraints?.exclusiveOptionCodes ?? [];
+    if (exclusive.length > 0) {
+      if (question.type !== "MULTI_CHOICE") {
+        throw new SurveyNotPublishable(
+          `question "${question.code}" declares exclusive alternatives but is not MULTI_CHOICE`,
+        );
+      }
+      if (new Set(exclusive).size !== exclusive.length) {
+        throw new SurveyNotPublishable(`question "${question.code}" repeats an exclusive option`);
+      }
+      for (const code of exclusive) {
+        if (!question.options.some((option) => option.code === code)) {
+          throw new SurveyNotPublishable(
+            `question "${question.code}" declares an exclusive option "${code}" it does not offer`,
+          );
+        }
+      }
+    }
     const condition = question.appliesWhen ?? null;
     if (condition !== null) {
       if (condition.whenQuestionCode === question.code) {

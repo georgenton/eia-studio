@@ -327,6 +327,8 @@ export const workPullRequestSchema = z
     supports: z
       .object({
         controls: z.boolean().optional(),
+        /** Exclusive choices and locked inactive questions (ADR-042, December 14 amendment). */
+        questionRules: z.boolean().optional(),
         multiInstrument: z.boolean().optional(),
         /** Whether this build understands a questionnaire with no assignment behind it (0066). */
         looseCapture: z.boolean().optional(),
