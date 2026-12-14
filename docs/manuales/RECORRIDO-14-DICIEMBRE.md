@@ -37,11 +37,15 @@ Lo que se enseña aquí: el producto no dibuja predios, los recibe, y dice de d�
 
 ## 2 · Alexis entra y ve su sitio (5 min) — Alexis
 
-Entrar con su cuenta. En el carril izquierdo tiene **Centro de control**, **Cartografía y
-predios**, **Trabajo de campo**, **Documentos** y **Control de calidad**.
+Entrar con su cuenta. El carril lista todos los módulos del proyecto — el carril habla de lo que
+el **proyecto** tiene activado, no de lo que **esta persona** puede hacer.
 
-No tiene **Análisis social** ni **Informes**, y en _Configuración de la organización_ no entra.
-Eso no es un olvido: es lo que el rol concede.
+Lo que decide el rol se ve al entrar. **Cartografía y predios**, **Trabajo de campo**, **Asignación
+de predios**, **Encuestas por vincular** y **Preparar proyecto** se abren. **Análisis social**,
+**Informes** y **Portal del cliente** contestan _No tienes acceso a esta sección_ y nombran el rol:
+«Tu rol Coordinación de campo y cartografía no incluye …».
+
+Eso no es un olvido: es lo que el rol concede, y es el motivo por el que existe.
 
 ## 3 · Repartir el trabajo del día (10 min) — Alexis
 
