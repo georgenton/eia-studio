@@ -80,9 +80,67 @@ lista se reduce a ésos. Al pulsar una fila, el predio se marca también en el m
 
 ---
 
-# Parte 3 · Lo que llega del campo
+# Parte 3 · Repartir el trabajo del día
 
-## Paso 5 · Mira las encuestas que llegaron sin predio
+Un técnico sólo ve en su teléfono los predios que alguien le asignó. Repartir es esta pantalla.
+
+## Paso 5 · Abre la asignación de predios
+
+**Qué hacer:** en el menú entra a **Trabajo de campo** y abre **Asignación de predios**.
+
+![La lista de predios, ordenada por abscisa](capturas/coordinacion/11-reparto.jpg){width=100%}
+
+**Qué debe pasar:** ves la lista de predios del eje, ordenada por abscisa. Cada línea dice quién
+es el responsable, o **Sin responsable asignado** si todavía no lo tiene.
+
+> **No anotes cuántos quedan libres.** El número cambia cada vez que alguien asigna uno. Si
+> necesitas saberlo ahora, cuenta las líneas que dicen _Sin responsable asignado_ en esta misma
+> pantalla.
+
+## Paso 6 · Abre el predio que quieres repartir
+
+**Qué hacer:** pulsa el **número del predio**.
+
+![Las tres fichas del predio, sin asignar](capturas/coordinacion/12-tarjeta-abierta.jpg){width=100%}
+
+**Qué debe pasar:** la fila se abre y muestra las **tres fichas** que se levantan en cada predio,
+cada una con **Sin asignar** a la derecha, y abajo el campo **Técnico**.
+
+## Paso 7 · Elige a la persona y asigna
+
+**Qué hacer:** abre el campo **Técnico**, elige a la persona y pulsa **Asignar técnico**.
+
+![Elegir al técnico](capturas/coordinacion/13-tecnico-elegido.jpg){width=100%}
+
+**Qué debe pasar:** debajo aparece _«se habilitarán 3 encuestas para la persona seleccionada»_.
+Las tres fichas se asignan **a la vez**: no se reparten de una en una.
+
+![El predio, con responsable](capturas/coordinacion/14-asignado.jpg){width=100%}
+
+**Qué debe pasar:** la fila del predio pasa a nombrar al responsable, el botón **Asignar técnico**
+se apaga y aparecen dos botones nuevos: **Cambiar de responsable** y **Dejar sin responsable**.
+
+| Si necesitas…               | Pulsa                      | Qué ocurre                                                     |
+| --------------------------- | -------------------------- | -------------------------------------------------------------- |
+| que lo levante otra persona | **Cambiar de responsable** | elige a la nueva persona y confirma; el predio pasa a su lista |
+| que vuelva a quedar libre   | **Dejar sin responsable**  | el predio vuelve a la lista como _Sin responsable asignado_    |
+
+> **Lo ya levantado no se pierde.** Cambiar de responsable o dejar un predio libre no borra
+> ninguna ficha enviada ni ninguna fotografía. Si el teléfono de la persona anterior tenía un
+> borrador abierto, al sincronizar le aparecerá marcado para revisar, con sus respuestas intactas.
+
+> **Para que el técnico lo vea en su teléfono** tiene que estar con señal y pulsar _Actualizar
+> trabajo asignado_. Si ya salió a campo sin señal, lo recibirá cuando vuelva a conectarse.
+
+> **Las campañas se abren una sola vez.** Si la lista de técnicos sale vacía o el botón no se
+> habilita, las campañas del proyecto todavía no están activas: avisa al equipo técnico antes de
+> seguir. No es algo que se arregle desde esta pantalla.
+
+---
+
+# Parte 4 · Lo que llega del campo
+
+## Paso 8 · Mira las encuestas que llegaron sin predio
 
 **Qué hacer:** en el menú, entra a **Trabajo de campo** y abre **Encuestas por vincular**.
 
@@ -98,14 +156,14 @@ dónde está vinculada hoy.
 
 ---
 
-# Parte 4 · Predios temporales
+# Parte 5 · Predios temporales
 
 Un **predio temporal** es una casa que el técnico encontró en campo y que la cartografía entregada
 no trae. El técnico la declara desde el teléfono y recibe una **referencia provisional** con el
 formato `TMP-XXXXXX`. Eso no es un predio: no tiene código catastral, no tiene geometría y no
 cuenta para la cobertura. Decidir qué es, es tu trabajo.
 
-## Paso 6 · Abre los temporales por revisar
+## Paso 9 · Abre los temporales por revisar
 
 **Qué hacer:** en **Cartografía y predios**, pulsa el aviso **Predios temporales por revisar**.
 
@@ -117,7 +175,7 @@ referencia de vecindad y **cuántas encuestas tiene asociadas**.
 > Si hay una posición del técnico, dice **dónde estaba quien declaró, no dónde está el domicilio**.
 > Es una referencia. La cercanía no decide a qué predio corresponde un temporal.
 
-## Paso 7 · Resuelve el temporal
+## Paso 10 · Resuelve el temporal
 
 **Qué hacer:** elige una de las tres salidas:
 
@@ -142,7 +200,7 @@ editar**. Cambiar de criterio es una decisión nueva que deja la anterior a la v
 > Registrar **Debe llegar en la próxima entrega cartográfica** no crea el predio. El predio entra
 > cuando llegue la entrega, con su archivo, su geometría y su responsable.
 
-## Paso 8 · Comprueba que las encuestas quedaron en el predio
+## Paso 11 · Comprueba que las encuestas quedaron en el predio
 
 **Qué hacer:** vuelve a **Trabajo de campo › Encuestas por vincular**.
 
