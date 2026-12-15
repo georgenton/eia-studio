@@ -143,7 +143,14 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // anterior. Ahora el conector se guarda en `db/open.ts` y tirarlo es un acto con nombre;
     // una cancelación no cierra nada. El fichero, la clave, los borradores, las fotografías y la
     // cola no se tocan en ninguno de los dos caminos (15 dic 2026).
-    versionCode: 21,
+    // 22: la 21 decía, en un teléfono que no había descargado nada, que «este proyecto no tiene
+    // encuestas asignadas» —afirmando algo sobre un proyecto que no existía en el aparato— y no
+    // ofrecía allí la acción que sí resuelve el caso. Ahora dice lo que sabe y lleva el botón
+    // «Elegir vía y descargar trabajo», que abre el mismo selector que «Actualizar trabajo
+    // asignado». El aviso de fotografías tampoco afirma ya que no se tomó ninguna cuando lo que
+    // pasa es que las entregadas se liberaron del teléfono. Ninguna de las dos toca la base, la
+    // clave, los borradores, las fotografías ni la cola (15 dic 2026).
+    versionCode: 22,
   },
   production: {
     applicationId: "ec.eiastudio.field.prod",
@@ -162,7 +169,10 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // El 8 estaba reservado en configuración y nunca se compiló: no es un número consumido, así
     // que es el siguiente disponible y es el que se compila ahora, con el mismo contenido que la
     // 21 de pruebas, su propio paquete y su propio certificado (15 dic 2026).
-    versionCode: 8,
+    // 9: la contraparte de producción de la 22 de pruebas — mismo contenido, su propio paquete, su
+    // propio certificado y su propio contador. La 8 se compiló y se publicó en la página el 15 de
+    // diciembre sin el estado vacío corregido (15 dic 2026).
+    versionCode: 9,
   },
 };
 

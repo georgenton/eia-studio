@@ -17,7 +17,7 @@ Este recorrido no repite el del 14 de diciembre. Supone que esa práctica ya se 
 
 **Entorno:** PRUEBAS — <https://eia-staging.syntavera.dev> · proyecto **Bramadora – La Alegría**
 (organización _Visión Ambiental_).
-**Aplicación:** EIA Field **Pruebas**, **código 21**, desde
+**Aplicación:** EIA Field **Pruebas**, **código 22**, desde
 <https://eia-staging.syntavera.dev/android.html>.
 **Duración prevista:** 45 minutos.
 
@@ -78,8 +78,13 @@ Guardar una captura de cada una, con la ficha y su versión visibles.
 > nueva, las cuatro correcciones dentro de las fichas, una ficha enviada, modo avión, cierre y
 > reapertura de la aplicación, y dos sincronizaciones seguidas **sin duplicar nada**. Lo que se
 > describe aquí es lo que se hizo, no lo que debería pasar.
+>
+> El **código 22**, que es el que esta hoja pide instalar, es ese mismo recorrido con el primer
+> ingreso corregido: un teléfono que no ha descargado nada ya no afirma nada sobre «este proyecto» y
+> ofrece ahí mismo **«Elegir vía y descargar trabajo»**. Se instaló encima del 21 conservando la
+> sesión, el predio, la ficha enviada, los dos borradores y los dos elementos por sincronizar.
 
-1. Instalar el **código 21 encima** del que haya. **No desinstalar**: desinstalar borra la base
+1. Instalar el **código 22 encima** del que haya. **No desinstalar**: desinstalar borra la base
    cifrada y con ella los borradores, las fotografías y la cola. Comprobado: tras instalar encima,
    la sesión, la vía y los pendientes seguían ahí.
 2. Iniciar sesión con su correo y su contraseña.
