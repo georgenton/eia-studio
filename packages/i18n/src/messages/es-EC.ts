@@ -3098,7 +3098,14 @@ export const messages = {
     parcelUnavailable: "Predio no disponible",
     storageFailedTitle: "No se pudo abrir el almacenamiento local",
     storageFailedBody:
-      "EIA Field guarda el trabajo de campo cifrado en el dispositivo. Si no puede cifrarlo, no lo guarda: pide una compilación de desarrollo (no Expo Go) o reinstala la aplicación.",
+      "EIA Field guarda el trabajo de campo cifrado en el dispositivo, y no lo abre si no puede cifrarlo. Lo que ya capturaste sigue guardado: esto es la apertura, no tus datos.",
+    /** Lo que hay que hacer cuando el fallo es pasajero. Nunca «reinstala». */
+    storageFailedRetryBody:
+      "Suele pasar al volver a abrir la aplicación justo después de cerrarla. Pulsa Reintentar; si sigue sin abrir, cierra la aplicación del todo —no la desinstales— y vuelve a entrar.",
+    storageFailedRetry: "Reintentar",
+    /** Lo que hay que hacer cuando no lo es. */
+    storageFailedNotEncryptedBody:
+      "Esta instalación no sabe cifrar la base local, así que la aplicación no guarda nada en ella. Avisa a la coordinación: hace falta la aplicación instalada desde el archivo de instalación, no una vista previa.",
     noContext: "Sin contexto adicional",
     questions: "{count} preguntas",
     photo: "Fotografía",
