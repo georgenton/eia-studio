@@ -137,7 +137,13 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // fotografías y la cola—. Ahora el intento cierra el conector que abrió, dos aperturas
     // simultáneas son una, hay cuatro reintentos con espera acotada y después un botón; una base
     // que se abre sin cifrar sigue siendo una negativa y no se reintenta (ADR-054, 15 dic 2026).
-    versionCode: 20,
+    // 21: la 20 se repartió el 15 de diciembre y su recuperación tenía dos agujeros en el reparto
+    // del conector, no en la apertura: un efecto cancelado cerraba el conector que el efecto
+    // vigente acababa de guardar, y un fallo posterior a la apertura reintentaba sin cerrar el
+    // anterior. Ahora el conector se guarda en `db/open.ts` y tirarlo es un acto con nombre;
+    // una cancelación no cierra nada. El fichero, la clave, los borradores, las fotografías y la
+    // cola no se tocan en ninguno de los dos caminos (15 dic 2026).
+    versionCode: 21,
   },
   production: {
     applicationId: "ec.eiastudio.field.prod",
@@ -153,6 +159,9 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // 8: la contraparte de producción de la 20 de pruebas — mismo contenido, su propio paquete, su
     // propio certificado y su propio contador. La 7 se repartió el 15 de diciembre sin la
     // recuperación del almacenamiento (15 dic 2026).
+    // El 8 estaba reservado en configuración y nunca se compiló: no es un número consumido, así
+    // que es el siguiente disponible y es el que se compila ahora, con el mismo contenido que la
+    // 21 de pruebas, su propio paquete y su propio certificado (15 dic 2026).
     versionCode: 8,
   },
 };

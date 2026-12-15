@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   isNotEncrypted,
@@ -77,99 +77,13 @@ describe("planning the next attempt", () => {
  * same name met a half-built one. This is that path, with the real call order and a fake that
  * records whether the handle was closed.
  */
-describe("a failed attempt closes what it opened", () => {
-  interface FakeHandle {
-    closed: number;
-    execAsync: (sql: string) => Promise<void>;
-    closeAsync: () => Promise<void>;
-  }
-
-  function handle(failOn: string): FakeHandle {
-    const h: FakeHandle = {
-      closed: 0,
-      async execAsync(sql: string) {
-        if (sql.includes(failOn)) throw TRANSIENT;
-      },
-      async closeAsync() {
-        h.closed += 1;
-      },
-    };
-    return h;
-  }
-
-  /** The shape of `attemptOpen`, with the three steps that can throw after the handle exists. */
-  async function attemptOpen(h: FakeHandle): Promise<FakeHandle> {
-    try {
-      await h.execAsync("pragma key = \"x'00'\"");
-      await h.execAsync("pragma journal_mode = WAL; pragma foreign_keys = ON;");
-      return h;
-    } catch (error: unknown) {
-      try {
-        await h.closeAsync();
-      } catch {
-        /* the open already failed */
-      }
-      throw error;
-    }
-  }
-
-  it("closes the connector when the key statement fails", async () => {
-    const h = handle("pragma key");
-    await expect(attemptOpen(h)).rejects.toThrow(/NativeDatabase/);
-    expect(h.closed).toBe(1);
-  });
-
-  it("closes the connector when a later statement fails", async () => {
-    const h = handle("journal_mode");
-    await expect(attemptOpen(h)).rejects.toThrow(/NativeDatabase/);
-    expect(h.closed).toBe(1);
-  });
-
-  it("leaves it open when the attempt succeeds", async () => {
-    const h = handle("never");
-    await expect(attemptOpen(h)).resolves.toBe(h);
-    expect(h.closed).toBe(0);
-  });
-});
-
-/**
- * Two opens at once are one open and one orphaned connector.
+/*
+ * The two blocks that used to follow — *a failed attempt closes what it opened* and *concurrent
+ * opens* — exercised **local copies** of `attemptOpen` and of the shared-open memoisation, written
+ * inside this file. They described the intended shape and could not fail if the shipped functions
+ * stopped having it, which is the one thing a regression test is for.
  *
- * A React effect that remounts — strict mode in development, a fast remount in production —
- * can call this twice before the first settles. Both would open the same file and one of the two
- * handles would be lost, which is the other half of the same failure.
+ * They are replaced by `storage-open-lifecycle.test.ts`, which runs `openLocalDatabase` and
+ * `discardLocalDatabase` themselves with only the native boundary replaced — and which, with the
+ * productive fix reverted, fails.
  */
-describe("concurrent opens", () => {
-  function serialised<T>(work: () => Promise<T>): () => Promise<T> {
-    let inFlight: Promise<T> | null = null;
-    return () => {
-      inFlight ??= work().finally(() => {
-        inFlight = null;
-      });
-      return inFlight;
-    };
-  }
-
-  it("two callers share one attempt", async () => {
-    const work = vi.fn(async () => {
-      await new Promise((r) => setTimeout(r, 5));
-      return "handle";
-    });
-    const open = serialised(work);
-    const [a, b] = await Promise.all([open(), open()]);
-    expect(work).toHaveBeenCalledTimes(1);
-    expect(a).toBe(b);
-  });
-
-  it("a later retry starts a fresh attempt rather than replaying the failure", async () => {
-    let calls = 0;
-    const open = serialised(async () => {
-      calls += 1;
-      if (calls === 1) throw TRANSIENT;
-      return "handle";
-    });
-    await expect(open()).rejects.toThrow(/NativeDatabase/);
-    await expect(open()).resolves.toBe("handle");
-    expect(calls).toBe(2);
-  });
-});
