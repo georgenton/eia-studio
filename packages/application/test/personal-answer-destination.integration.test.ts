@@ -394,10 +394,23 @@ describe("who may read the value", () => {
     );
     // The ordinary answer is there…
     expect(answers["fence_present"]).toEqual({ kind: "boolean", value: true });
-    // …and the three personal ones are not.
-    expect(answers["interviewee_name"]).toBeUndefined();
-    expect(answers["interviewee_id"]).toBeUndefined();
-    expect(answers["interviewee_phone"]).toBeUndefined();
+    /*
+     * …and the three personal ones are **reserved**, not absent (TD-183, resuelta el 15 dic 2026).
+     *
+     * Hasta ese día esta aserción era `toBeUndefined()`, y era la que describía el defecto: el
+     * cascarón de la respuesta vive en `app.survey_answer` y el valor en `pii.survey_answer_value`,
+     * así que cuando el `left join` no encuentra nada lo que se sabe es *hay respuesta y no la
+     * puedes leer*. Devolver nada hacía que la ficha se leyera como si al hogar no le hubieran
+     * preguntado el nombre, que es la tabulación plausible y enteramente falsa de SECURITY.md §10b.
+     *
+     * El aislamiento no cambió: el valor sigue siendo ilegible, la política es la misma y esto no
+     * es un filtro en TypeScript. Lo único que cambió es que la ausencia tiene nombre.
+     */
+    expect(answers["interviewee_name"]).toEqual({ kind: "reserved" });
+    expect(answers["interviewee_id"]).toEqual({ kind: "reserved" });
+    expect(answers["interviewee_phone"]).toEqual({ kind: "reserved" });
+    // Y lo que importa de verdad: ningún valor viajó con la marca.
+    expect(JSON.stringify(answers)).not.toMatch(/Rosa|0801|09\d{8}/);
   });
 
   it("a GIS specialist, who reads no response at all, gets nothing", async () => {
