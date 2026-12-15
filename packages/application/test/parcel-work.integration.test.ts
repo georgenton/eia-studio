@@ -1591,3 +1591,75 @@ describe("the role that hands out work, and does not read answers", () => {
     );
   });
 });
+
+/* -------------------------------------------------------------------------------------------
+ * TD-137 · el reparto de predios no es una puerta trasera
+ * ---------------------------------------------------------------------------------------- */
+
+describe("TD-137 · una ficha identificable tampoco se activa repartiendo un predio", () => {
+  /** La misma ficha, con una primera pregunta que pide un nombre. */
+  async function personalSheet(key: string): Promise<void> {
+    const ctx = coordinator();
+    const created = await createSurveyTemplate(db.runtime, ctx, {
+      key,
+      name: `Ficha ${key}`,
+      description: null,
+    });
+    await saveSurveyDefinition(db.runtime, ctx, {
+      versionId: created.versionId,
+      definition: {
+        ...DEFINITION,
+        questions: [
+          {
+            code: "respondent_name",
+            ordinal: 0,
+            type: "SHORT_TEXT" as const,
+            prompt: "Nombre del informante",
+            helpText: null,
+            required: true,
+            sensitivity: "PERSONAL" as const,
+            section: null,
+            options: [],
+            translations: {},
+          },
+          ...DEFINITION.questions.map((q) => ({ ...q, ordinal: q.ordinal + 1 })),
+        ],
+      },
+    });
+    await publishSurveyVersion(db.runtime, ctx, { versionId: created.versionId });
+  }
+
+  it("se niega en régimen operativo y no deja campaña, asignación ni acceso", async () => {
+    await personalSheet("afectaciones");
+    const [parcelId] = await synthParcels(1);
+    const tech = await technician();
+
+    await expect(
+      assignParcelToTechnician(db.runtime, coordinator(), {
+        parcelIds: [parcelId!],
+        assigneeMembershipId: tech.membershipId,
+        note: null,
+        declaredRegime: "LIVE_OPERATIONAL" as const,
+      }),
+    ).rejects.toThrow(/personal_capture_not_authorized/);
+
+    // La transacción es una sola: si la activación se niega, no queda nada a medias.
+    expect(await count("app.survey_campaign")).toBe(0);
+    expect(await count("app.field_assignment")).toBe(0);
+    expect(await count("app.survey_instance")).toBe(0);
+  });
+
+  it("la misma ficha, declarada simulación, sí reparte el predio", async () => {
+    await personalSheet("afectaciones");
+    const [parcelId] = await synthParcels(1);
+    const tech = await technician();
+
+    const outcome = await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [parcelId!],
+      assigneeMembershipId: tech.membershipId,
+      note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
+    });
+    expect(outcome.kind).toBe("assigned");
+  });
+});

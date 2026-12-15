@@ -5,6 +5,7 @@ import {
   assertAssignmentReassignable,
   assertAssignmentReleasable,
   assertCampaignActivatable,
+  assertPersonalCaptureAllowed,
   can,
   CAPTURE_REGIMES,
   InvalidInput,
@@ -957,6 +958,8 @@ async function activateHere(
     template_id: string;
     assignment_count: number;
     offline_mode: string | null;
+    regime: string;
+    personal_question_count: number;
   }>(sql`
     select c.status::text          as status,
            c.capture_channel::text as capture_channel,
@@ -967,14 +970,30 @@ async function activateHere(
                and fa.status <> 'CANCELLED') as assignment_count,
            (select cfg.value from app.project_configuration cfg
              where cfg.tenant_id = c.tenant_id and cfg.project_id = c.project_id
-               and cfg.key = 'field.surveys.offline_mode') as offline_mode
+               and cfg.key = 'field.surveys.offline_mode') as offline_mode,
+           pr.regime::text         as regime,
+           (select count(*)::int from app.survey_question q
+             where q.tenant_id = c.tenant_id and q.version_id = c.survey_version_id
+               and q.sensitivity <> 'NON_PERSONAL') as personal_question_count
       from app.survey_campaign c
       join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+      join app.provenance_record pr on pr.tenant_id = c.tenant_id and pr.id = c.provenance_id
      where c.tenant_id = ${ctx.tenantId} and c.project_id = ${projectId} and c.id = ${campaignId}
      limit 1
   `);
   const row = rows.rows[0];
   if (!row) throw new NotFound("survey campaign");
+
+  /*
+   * La misma puerta que `activateCampaign`, y está repetida aquí por la misma razón por la que lo
+   * está la regla de la campaña única: esta operación no puede abrir una segunda transacción. Lo
+   * que no puede pasar es que exista un camino a ACTIVE que no pase por ella — una guarda con una
+   * puerta trasera no es una guarda, y ésta es la de TD-137.
+   */
+  assertPersonalCaptureAllowed({
+    regime: row.regime,
+    personalQuestionCount: row.personal_question_count,
+  });
 
   // One ACTIVE campaign per sheet (migración 0065). The trigger says it again at commit; this
   // read turns the violation into a sentence naming the campaign that holds the slot.

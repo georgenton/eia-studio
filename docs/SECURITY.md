@@ -253,6 +253,24 @@ what was answered there.
 | Correction | a submitted response is never edited; correcting one is a **new capture** whose relation to the original is a row (ADR-038). Asking for one is `field.corrections.request`, held by the two roles that already read a response; reading the lineage is `field.responses.read`, because it is a statement about a household's answers. The **device is told the reason and no previous answer**, so a phone that would otherwise never hold another visit's responses does not start holding them because a figure was wrong |
 | Handing out work | **repartir no es leer** (migración 0079). `field_assignment` resolvía *¿es mía esta fila, o leo respuestas?* con `field.responses.read`, y mientras sólo repartían COORDINATOR y SOCIAL_SPECIALIST las dos preguntas coincidían. `FIELD_GIS_COORDINATOR` las separa: reparte y no lee. La política admite ahora `app.can_manage_field_assignments()`, que llega desde `field.assignments.manage` por el mismo camino que las otras cuatro banderas. Antes de separarlas, asignar terminaba en `new row violates row-level security policy` y el tablero mostraba *Sin responsable asignado* en predios que sí lo tenían — un recuento plausible y falso, la misma forma que TD-045. `field_visit`, `survey_instance`, `survey_answer` y `field_media` no cambian, y una prueba lo afirma tabla por tabla |
 
+### A campaign that would collect identified answers does not start (ADR-055)
+
+§10 above says answers to questions flagged personal live in the `pii` schema and never in
+`app.answer`. That is written and **not implemented** (TD-137): the official import flags
+`sensitivity = PERSONAL` and the product writes the answer to `app.survey_answer` like any other, so
+today the flag is a label and not a destination.
+
+Until the destination exists, the honest control is to **not let real capture begin**. A campaign
+whose questionnaire carries at least one `PERSONAL` or `SENSITIVE` question activates **only** under
+`DEMO_SIMULATION`, checked in the domain by `assertPersonalCaptureAllowed`, in **both** code paths
+that reach `ACTIVE` — `activateCampaign` and the parcel hand-out that activates inside its own
+transaction. It is a check on the *datum*, not on the caller: a coordinator with every permission
+cannot, and neither can an owner. And it refuses rather than filters — capturing a sheet without the
+respondent's name is not the consultancy's sheet.
+
+A questionnaire with no personal questions activates in any regime. This is the door to a
+household's data, not a brake on the operation.
+
 `app.field_responses_access` is transaction-local and set only after `requirePermission` has
 passed; forging it would still leave every other conjunct in each policy — tenant, project,
 membership — in force, and a caller able to set session settings arbitrarily already holds the
