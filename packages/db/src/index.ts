@@ -18,6 +18,7 @@ export {
   reviewSchema,
   templatesSchema,
   pgasSchema,
+  piiSchema,
   portalSchema,
   reportsSchema,
   storageSchema,

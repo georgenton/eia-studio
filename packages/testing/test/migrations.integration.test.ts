@@ -47,7 +47,7 @@ describe("migrations and database foundation", () => {
       select n.nspname as schema, c.relname as table, c.relrowsecurity as enabled, c.relforcerowsecurity as forced,
              (select count(*) from pg_policy p where p.polrelid = c.oid)::int as policies
       from pg_class c join pg_namespace n on n.oid = c.relnamespace
-      where c.relkind = 'r' and n.nspname in ('app', 'audit', 'portal')
+      where c.relkind = 'r' and n.nspname in ('app', 'audit', 'portal', 'pii')
       order by 1, 2
     `);
     const rows = result.rows as Array<{

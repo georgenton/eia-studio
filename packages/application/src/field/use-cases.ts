@@ -1,10 +1,11 @@
-import { appSchema, fieldSchema, type Database, type DbTx } from "@eia/db";
+import { appSchema, fieldSchema, piiSchema, type Database, type DbTx } from "@eia/db";
 import {
   answerInputSchema,
   AnswerTypeMismatch,
   assertAssignmentTransition,
   assertCampaignActivatable,
   assertPersonalCaptureAllowed,
+  PersonalAnswerHasNoDestination,
   assertCampaignClosable,
   assertInstanceEditable,
   assertLooseCaptureRegimeAllowed,
@@ -855,12 +856,36 @@ async function writeAnswers(
     if (!questionId) continue;
     const answerId = randomUUID();
 
-    await tx.insert(fieldSchema.surveyAnswer).values({
-      id: answerId,
-      tenantId: ctx.tenantId,
-      projectId: ctx.projectId!,
-      instanceId: input.instanceId,
-      questionId,
+    /*
+     * **Where this value goes is decided by the question, not by the caller** (TD-137, ADR-056).
+     *
+     * The three official sheets ask for a name, a C. I. or RUC, a telephone number and a home
+     * address, and the importer marks those questions `PERSONAL`. Until this routing existed the
+     * mark was a label: the product wrote them into `app.survey_answer` like any other answer, and
+     * SECURITY.md §10's statement that they live in `pii` was written and not implemented.
+     *
+     * An answer is **split**. The shell row below keeps the id, the question and the instance with
+     * every value column NULL — so *this household answered question 7* stays an ordinary fact a
+     * coordinator counts and a denominator rests on — and the value goes to
+     * `pii.survey_answer_value`, behind `app.pii_access`. The database refuses the other
+     * arrangement by trigger, so this routing cannot be forgotten by a future write path.
+     */
+    const personal = question.sensitivity !== "NON_PERSONAL";
+
+    /*
+     * A personal question with several selections has no protected destination.
+     *
+     * `app.survey_answer_option` holds what a MULTI_CHOICE answer chose, and there is no `pii`
+     * counterpart: no personal question of that kind exists — the thirteen in the official sheets
+     * are all short text — and building a second protected table for something nobody could test
+     * against a real sheet would be inventing a destination rather than providing one. Refusing is
+     * the honest outcome, and the database refuses it too.
+     */
+    if (personal && answer.kind === "options") {
+      throw new PersonalAnswerHasNoDestination(code);
+    }
+
+    const stored = {
       textValue: answer.kind === "text" ? answer.value : null,
       numberValue: answer.kind === "number" ? String(answer.value) : null,
       booleanValue: answer.kind === "boolean" ? answer.value : null,
@@ -869,7 +894,31 @@ async function writeAnswers(
         answer.kind === "option"
           ? (input.optionIdByCode.get(`${code}:${answer.optionCode}`) ?? null)
           : null,
+    };
+
+    await tx.insert(fieldSchema.surveyAnswer).values({
+      id: answerId,
+      tenantId: ctx.tenantId,
+      projectId: ctx.projectId!,
+      instanceId: input.instanceId,
+      questionId,
+      textValue: personal ? null : stored.textValue,
+      numberValue: personal ? null : stored.numberValue,
+      booleanValue: personal ? null : stored.booleanValue,
+      dateValue: personal ? null : stored.dateValue,
+      optionId: personal ? null : stored.optionId,
     });
+
+    if (personal) {
+      await tx.insert(piiSchema.surveyAnswerPersonalValue).values({
+        answerId,
+        tenantId: ctx.tenantId,
+        projectId: ctx.projectId!,
+        instanceId: input.instanceId,
+        questionId,
+        ...stored,
+      });
+    }
 
     if (answer.kind === "options") {
       for (const optionCode of answer.optionCodes) {

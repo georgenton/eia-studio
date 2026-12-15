@@ -4,12 +4,15 @@ import { InvalidInput } from "../core/errors";
  * La puerta que impide que una entrevista identificable empiece antes de que exista dónde guardarla.
  *
  * `docs/SECURITY.md` §10 dice que las respuestas a preguntas marcadas como personales viven en el
- * esquema `pii` y **nunca** en `app.answer`. Eso está escrito y no implementado (TD-137): el
- * importador marca `sensitivity = PERSONAL` y el producto escribe la respuesta en
- * `app.survey_answer` como cualquier otra, así que hoy la marca es una etiqueta y no un destino.
+ * esquema `pii` y **nunca** en `app.answer`. **Desde ADR-056 eso está implementado**: el valor de
+ * una respuesta a una pregunta personal se escribe en `pii.survey_answer_value`, detrás de
+ * `app.pii_access`, y un disparador impide que la tabla general vuelva a contenerlo.
  *
- * Mientras eso siga así, lo único que esta comprobación puede hacer honestamente es **no dejar que
- * la captura real empiece**. Es una comprobación sobre el *dato*, no sobre la persona, igual que
+ * Lo que esta puerta sigue guardando, por tanto, **ya no es el destino**. Es la revisión de
+ * privacidad, legal y de encargados de §10a, que es una decisión de personas y no una pieza de
+ * código: el destino es condición necesaria y no suficiente. Hasta que esa revisión autorice datos
+ * reales, una campaña sobre un cuestionario con preguntas personales sólo se activa como
+ * simulación. Es una comprobación sobre el *dato*, no sobre la persona, igual que
  * `assertAiProcessingAllowed`: un coordinador con todos los permisos no puede activar una campaña
  * identificable, porque la pregunta no es «¿puede esta persona actuar?» sino «¿tiene este dato
  * dónde ir?».
@@ -46,8 +49,33 @@ export function assertPersonalCaptureAllowed(check: PersonalCaptureCheck): void 
   if (check.regime === "DEMO_SIMULATION") return;
   throw new PersonalCaptureNotAuthorized(
     `this questionnaire carries ${check.personalQuestionCount} question(s) marked as personal and ` +
-      `the campaign's regime is ${check.regime}. Until answers to personal questions have a ` +
-      `destination of their own (SECURITY.md §10, TD-137) and the privacy review of §10a ` +
-      `authorises real data, such a campaign may only be activated as DEMO_SIMULATION`,
+      `the campaign's regime is ${check.regime}. Answers to personal questions now have a ` +
+      `destination of their own (pii.survey_answer_value, ADR-056), which is necessary and not ` +
+      `sufficient: until the privacy, legal and processor review of SECURITY.md §10a authorises ` +
+      `real data, such a campaign may only be activated as DEMO_SIMULATION`,
   );
+}
+
+/**
+ * Una pregunta personal de opción múltiple no tiene dónde guardar sus selecciones.
+ *
+ * `app.survey_answer_option` guarda lo que eligió una respuesta `MULTI_CHOICE`, y no hay una
+ * contraparte en `pii`: no existe ninguna pregunta personal de ese tipo —las trece de las tres
+ * fichas oficiales son texto corto— y construir una segunda tabla protegida para algo que nadie
+ * podría probar contra una ficha real sería inventar un destino en lugar de darlo.
+ *
+ * Así que se niega, y la base de datos lo niega también. Capturar una pregunta así falla en el
+ * momento en que se intenta, en vez de escribir las selecciones de una pregunta personal en la
+ * tabla general mientras el camino de valor único parece protegido.
+ */
+export class PersonalAnswerHasNoDestination extends InvalidInput {
+  override readonly name = "PersonalAnswerHasNoDestination";
+  constructor(questionCode: string) {
+    super(
+      `personal_answer_has_no_destination: question ${questionCode} is marked as personal and ` +
+        `admits several selections; app.survey_answer_option has no protected counterpart and ` +
+        `this product will not write a personal question's selections into the general table ` +
+        `(TD-137, ADR-056)`,
+    );
+  }
 }

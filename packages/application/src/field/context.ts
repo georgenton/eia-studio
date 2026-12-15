@@ -58,9 +58,28 @@ export function withFieldContext<T>(
        * asignado* en predios que sí lo tenían.
        */
       assignmentsManage: can(ctx, "field.assignments.manage"),
+      /*
+       * Leer *qué* contestó un hogar y leer *quién* es son dos permisos (TD-137, ADR-056).
+       *
+       * El valor de una respuesta a una pregunta declarada personal vive en
+       * `pii.survey_answer_value`, y su política pide las dos cosas: que la ficha sea visible
+       * —que ya significa «mía, o leo las respuestas de este proyecto»— y después, o que la
+       * captura sea del propio técnico, o esta llave. Un coordinador lee la ficha entera y no el
+       * nombre; el técnico que hizo la entrevista relee su propio borrador, porque lo escribió él.
+       *
+       * Resuelto aquí con las demás para que un modelo de lectura nuevo no pueda olvidarlo y
+       * mostrar un nombre a quien no debe, ni pasarlo en `true` porque así la consulta devolvía
+       * algo.
+       */
+      personalAnswersAccess: can(ctx, "pii.read"),
     },
     fn,
   );
+}
+
+/** Whether this caller may read the values of answers to personal questions (ADR-056). */
+export function readsPersonalAnswers(ctx: RequestContext): boolean {
+  return can(ctx, "pii.read");
 }
 
 /** Whether this caller reads the project's responses, or only their own. */

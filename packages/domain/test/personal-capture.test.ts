@@ -45,8 +45,30 @@ describe("una campaña identificable no se activa", () => {
       const message = (error as Error).message;
       expect(message).toContain("8 question(s)");
       expect(message).toContain("LIVE_OPERATIONAL");
-      expect(message).toContain("TD-137");
       expect(message).toContain("DEMO_SIMULATION");
+    }
+  });
+
+  /**
+   * La razón cambió, y la negativa no.
+   *
+   * Hasta ADR-056 el motivo era que no había destino. Ahora lo hay —
+   * `pii.survey_answer_value` — y lo que sigue faltando es la revisión de privacidad, legal y de
+   * encargados de §10a, que es una decisión de personas. Esta prueba existe porque un mensaje que
+   * siguiera diciendo «no hay dónde guardarlo» mandaría a quien lo lea a construir algo que ya
+   * está, en vez de a pedir la revisión que falta.
+   */
+  it("dice que el destino existe y que lo que falta es la revisión de §10a", () => {
+    try {
+      assertPersonalCaptureAllowed({ regime: "LIVE_OPERATIONAL", personalQuestionCount: 13 });
+      expect.unreachable();
+    } catch (error) {
+      const message = (error as Error).message;
+      expect(message).toContain("pii.survey_answer_value");
+      expect(message).toContain("§10a");
+      expect(message).toContain("necessary and not");
+      // Y ya no manda a nadie a construir el destino.
+      expect(message).not.toContain("TD-137");
     }
   });
 });

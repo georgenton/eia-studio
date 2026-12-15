@@ -731,25 +731,46 @@ export async function loadInstanceAnswers(
   ctx: RequestContext,
   instanceId: string,
 ): Promise<Record<string, AnswerView>> {
+  /*
+   * The value of an answer to a personal question is **not in `app.survey_answer`** (TD-137,
+   * ADR-056): that row keeps the shell — the id, the question, the instance — with every value
+   * column NULL, and the value itself is a row in `pii.survey_answer_value`.
+   *
+   * So the two are coalesced here, and the `left join` is the authorization. It is a plain join on
+   * a table under row level security: when the caller may read personal values — their own
+   * capture, or `pii.read` — the row is there and the value resolves; when they may not, the join
+   * finds nothing and the answer is simply absent from the map. Nothing is filtered in TypeScript,
+   * nothing is blanked after the fact, and a read model that forgot to check a permission is not a
+   * read model that leaked a name.
+   *
+   * `coalesce` rather than a branch on `sensitivity`, because the trigger guarantees at most one of
+   * the two is ever non-NULL for a given column: a personal answer has no value in `app`, and a
+   * non-personal one has no row in `pii`.
+   */
   const rows = await tx.execute(sql`
     select q.code,
            q.type,
-           a.text_value,
-           a.number_value,
-           a.boolean_value,
-           a.date_value,
-           o.code as option_code,
+           coalesce(a.text_value, p.text_value) as text_value,
+           coalesce(a.number_value, p.number_value) as number_value,
+           coalesce(a.boolean_value, p.boolean_value) as boolean_value,
+           coalesce(a.date_value, p.date_value) as date_value,
+           coalesce(o.code, po.code) as option_code,
            coalesce(
              json_agg(mo.code order by mo.ordinal) filter (where mo.code is not null), '[]'
            ) as option_codes
     from app.survey_answer a
     join app.survey_question q on q.tenant_id = a.tenant_id and q.id = a.question_id
+    left join pii.survey_answer_value p on p.tenant_id = a.tenant_id and p.answer_id = a.id
     left join app.survey_option o on o.tenant_id = a.tenant_id and o.id = a.option_id
+    left join app.survey_option po on po.tenant_id = a.tenant_id and po.id = p.option_id
     left join app.survey_answer_option sao
       on sao.tenant_id = a.tenant_id and sao.answer_id = a.id
     left join app.survey_option mo on mo.tenant_id = a.tenant_id and mo.id = sao.option_id
     where a.tenant_id = ${ctx.tenantId} and a.instance_id = ${instanceId}
-    group by q.code, q.type, a.text_value, a.number_value, a.boolean_value, a.date_value, o.code
+    group by q.code, q.type, coalesce(a.text_value, p.text_value),
+             coalesce(a.number_value, p.number_value),
+             coalesce(a.boolean_value, p.boolean_value),
+             coalesce(a.date_value, p.date_value), coalesce(o.code, po.code)
   `);
 
   const answers: Record<string, AnswerView> = {};

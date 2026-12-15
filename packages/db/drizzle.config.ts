@@ -18,6 +18,7 @@ export default defineConfig({
     "./src/schema/reports.ts",
     "./src/schema/pgas.ts",
     "./src/schema/portal.ts",
+    "./src/schema/pii.ts",
     "./src/schema/storage.ts",
     "./src/schema/socializations.ts",
     "./src/schema/capture-authorization.ts",
