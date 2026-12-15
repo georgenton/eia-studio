@@ -130,7 +130,14 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // dos sin impedir que Positivos y Negativos convivan. Los controles viajan en la definición
     // de cada pregunta, así que el teléfono declara `questionRules` y una instalación anterior no
     // los entiende: por eso este número y no el 18 repartido esa mañana (14 dic 2026).
-    versionCode: 19,
+    // 20: la primera en la que un fallo al abrir el almacenamiento local deja de ser un callejón
+    // sin salida. La 19 repartida el 14 de diciembre mostraba «No se pudo abrir el almacenamiento
+    // local» tras un cierre forzado y una reapertura inmediata, y el único camino que ofrecía su
+    // propio texto era reinstalar —que borra la base cifrada, la clave, los borradores, las
+    // fotografías y la cola—. Ahora el intento cierra el conector que abrió, dos aperturas
+    // simultáneas son una, hay cuatro reintentos con espera acotada y después un botón; una base
+    // que se abre sin cifrar sigue siendo una negativa y no se reintenta (ADR-054, 15 dic 2026).
+    versionCode: 20,
   },
   production: {
     applicationId: "ec.eiastudio.field.prod",
@@ -143,7 +150,10 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // 7: la contraparte de producción de la 19 de pruebas — mismo contenido, su propio paquete,
     // su propio certificado y su propio contador. La 6 se repartió el 14 de diciembre sin la
     // revisión de preguntas (14 dic 2026).
-    versionCode: 7,
+    // 8: la contraparte de producción de la 20 de pruebas — mismo contenido, su propio paquete, su
+    // propio certificado y su propio contador. La 7 se repartió el 15 de diciembre sin la
+    // recuperación del almacenamiento (15 dic 2026).
+    versionCode: 8,
   },
 };
 
