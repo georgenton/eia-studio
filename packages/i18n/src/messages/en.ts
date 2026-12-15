@@ -2790,7 +2790,8 @@ export const messages: Messages = {
     surveys: "Surveys",
     noInvitations: "You have no invitations to deliver.",
     noInvitationsBody: "When coordination generates invitations for you, they appear here.",
-    noSurveyWork: "This project has no surveys assigned to you right now.",
+    noSurveyWork: "You have not downloaded any road's work on this phone yet.",
+    noSurveyWorkAction: "Choose a road and download the work",
     invitationEvent: "Convocation",
     invitationWhen: "Date and time",
     invitationWhere: "Place",
@@ -2912,7 +2913,8 @@ export const messages: Messages = {
     photographs: "Photographs",
     photographsNote:
       "They are saved on the phone the moment you take them and sent when there is signal. The local file is not deleted until the server confirms the photograph was recorded.",
-    noPhotographs: "You have not taken any photographs on this visit yet.",
+    noPhotographs:
+      "No photographs are pending on this phone. Any already delivered are in the study.",
     photographsNeedVisit:
       "Some photographs cannot be sent because this parcel's visit has not been started. They " +
       "are kept on the phone. Tap “Start visit” and they go out on the next synchronisation.",

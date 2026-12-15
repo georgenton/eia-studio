@@ -19,7 +19,7 @@ Este recorrido no repite el del 14 de diciembre. Supone que esa práctica ya se 
 (organización _Visión Ambiental_).
 **Aplicación:** EIA Field **Pruebas**, **código 21**, desde
 <https://eia-staging.syntavera.dev/android.html>.
-**Duración prevista:** 40 minutos.
+**Duración prevista:** 45 minutos.
 
 > **Datos ficticios.** Todo lo que se escriba aquí es inventado. Este entorno **no está autorizado
 > para entrevistas reales**: no se escriben nombres, cédulas, teléfonos, direcciones ni
@@ -71,30 +71,50 @@ teléfono:
 
 Guardar una captura de cada una, con la ficha y su versión visibles.
 
-## 4 · El teléfono (10 min) — técnico
+## 4 · El teléfono (15 min) — técnico
 
-> **Léase antes de empezar.** Este paso **no está acreditado** por SyntaVera. En las pruebas del 15
-> de diciembre el servidor entregaba correctamente las tres fichas nuevas —comprobado contra el
-> propio paquete que descarga la aplicación— y **ningún emulador consiguió descargarlas**: uno
-> conservaba la versión anterior y otro, recién instalado, decía no tener encuestas asignadas. Está
-> registrado como defecto abierto (TD-184 y TD-185) y es lo primero que se mira. Si en el teléfono
-> real ocurre lo mismo, **es el defecto conocido y no un error de quien prueba**: anótelo y siga con
-> la parte web.
+> **Comprobado el 15 de diciembre** en un emulador con el **código 21 instalado encima** del
+> anterior. El recorrido completo funciona: descarga del trabajo, las tres fichas en su versión
+> nueva, las cuatro correcciones dentro de las fichas, una ficha enviada, modo avión, cierre y
+> reapertura de la aplicación, y dos sincronizaciones seguidas **sin duplicar nada**. Lo que se
+> describe aquí es lo que se hizo, no lo que debería pasar.
 
 1. Instalar el **código 21 encima** del que haya. **No desinstalar**: desinstalar borra la base
-   cifrada y con ella los borradores, las fotografías y la cola.
-2. Iniciar sesión. Si el aparato ya tenía trabajo con la versión anterior, **cerrar sesión y volver
-   a entrar** para pedir el paquete nuevo — hoy un relevo de ficha no llega solo a un teléfono cuyo
-   paquete sigue vigente.
-3. Abrir el predio. Debe mostrar sus **tres fichas** y, al abrir una, la **versión nueva**.
-4. Enviar **una** ficha y dejar las otras dos pendientes.
-5. Poner **modo avión**, reabrir una ficha pendiente, escribir algo, guardar.
-6. Quitar el modo avión y sincronizar **dos veces seguidas**. La segunda no debe duplicar nada.
+   cifrada y con ella los borradores, las fotografías y la cola. Comprobado: tras instalar encima,
+   la sesión, la vía y los pendientes seguían ahí.
+2. Iniciar sesión con su correo y su contraseña.
+3. En **Mi trabajo**, pulsar **«Actualizar trabajo asignado»**.
+   - Si el teléfono **todavía no tiene ninguna vía descargada**, ese botón abre el selector de vías.
+     También se llega con **«Elegir vía y descargar trabajo»**, en el propio aviso de que no hay
+     trabajo descargado.
+   - En el selector, elegir **Bramadora – La Alegría** y pulsar **«Trabajar en esta vía»**.
+   - Si el teléfono ya tenía otra vía, el mismo botón **«Cambiar de vía»** lleva al selector.
+4. Abrir el predio. Debe mostrar sus **tres fichas** y, al abrir cada una, **Versión v2** con 79, 38
+   y 57 preguntas.
+5. Enviar **una** ficha completa con respuestas de ensayo y dejar las otras dos pendientes. Al
+   enviar dice _«Enviada en el dispositivo. Queda pendiente de sincronización hasta que haya
+   señal.»_ y la tarjeta del predio pasa a **✓ 1 enviada · ○ 2 disponibles**.
+6. Poner **modo avión**, reabrir una ficha pendiente, escribir algo y **Guardar borrador**.
+7. Cerrar la aplicación por completo y volver a abrirla **sin señal**. La sesión sigue abierta y el
+   borrador está intacto.
+8. Quitar el modo avión y **Sincronizar ahora dos veces seguidas**. La segunda dice _«Nada
+   pendiente»_ y **no duplica** visita, respuesta, fotografía ni recibo.
+
+**No hace falta cerrar sesión para recibir un relevo de ficha.** La receta anterior de este manual
+decía que sí; es incorrecta y se retira. El botón **«Actualizar trabajo asignado»** es el camino, y
+cerrar sesión además **borra el almacenamiento local** del teléfono cuando no quedan pendientes —
+por eso la aplicación lo **bloquea** mientras haya trabajo sin sincronizar. No lo fuerce y no
+desinstale para aprobar una prueba.
 
 Una ficha que estaba empezada con la versión anterior aparecerá marcada **«Requiere atención ·
 Empezada en otro dispositivo»**. Eso es lo previsto: el cuestionario se movió y la aplicación
 **conserva todas las respuestas** en lugar de descartarlas. Se resuelve capturando de nuevo sobre la
 versión vigente, no borrando.
+
+**Un detalle conocido sobre las fotografías.** Cuando una fotografía ya se entregó al servidor, el
+teléfono **libera el fichero** y la ficha deja de listarla. El aviso dice que no hay fotografías
+_pendientes en este teléfono_, no que no se tomara ninguna: la fotografía **está en el estudio** y
+se ve desde la web. No la vuelva a tomar (TD-186).
 
 ## 5 · El Excel de preguntas (5 min) — Alexys
 

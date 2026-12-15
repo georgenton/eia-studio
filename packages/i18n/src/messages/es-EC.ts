@@ -2863,7 +2863,8 @@ export const messages = {
     surveys: "Encuestas",
     noInvitations: "No tienes invitaciones por entregar.",
     noInvitationsBody: "Cuando la coordinación genere invitaciones para ti, aparecerán aquí.",
-    noSurveyWork: "Este proyecto no tiene encuestas asignadas a ti ahora mismo.",
+    noSurveyWork: "Todavía no has descargado el trabajo de ninguna vía en este teléfono.",
+    noSurveyWorkAction: "Elegir vía y descargar trabajo",
     invitationEvent: "Convocatoria",
     invitationWhen: "Fecha y hora",
     invitationWhere: "Lugar",
@@ -2984,7 +2985,8 @@ export const messages = {
     photographs: "Fotografías",
     photographsNote:
       "Se guardan en el teléfono al momento de tomarlas y se envían cuando hay señal. El archivo local no se borra hasta que el servidor confirma que la fotografía quedó registrada.",
-    noPhotographs: "Todavía no has tomado fotografías en esta visita.",
+    noPhotographs:
+      "No hay fotografías pendientes en este teléfono. Las que ya se entregaron están en el estudio.",
     photographsNeedVisit:
       "Hay fotografías que no pueden enviarse porque todavía no se inicia la visita de este " +
       "predio. Están guardadas en el teléfono. Pulsa «Iniciar visita» y se entregarán en la " +
