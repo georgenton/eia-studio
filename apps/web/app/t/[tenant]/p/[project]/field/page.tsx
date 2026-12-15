@@ -130,6 +130,17 @@ export default async function FieldPage({
            * corridor is work that outlives the survey (ADR-041).
            */}
           <nav className={fieldWork.subSurfaces} data-testid="field-sub-surfaces">
+            {/*
+             * *Mi trabajo*, for somebody who holds both keys. The inbox below is the project's
+             * campaigns; this is the caller's own parcels, and until ADR-053 nobody could hold
+             * `field.read` and `field.assignments.read_own` at once, so the second view had no
+             * way to be reached from here. A coordinator does not hold `read_own` and sees no
+             * link; a technician holds only `read_own` and already lands on that view at
+             * `/field`, so the link is for exactly the person who needs it.
+             */}
+            {can(ctx, "field.assignments.read_own") ? (
+              <Link href={`${basePath}/my-work`}>{t("field.myWorkTitle")}</Link>
+            ) : null}
             {can(ctx, "field.assignments.manage") ? (
               <Link href={`${basePath}/assignments`}>{t("field.assignments.title")}</Link>
             ) : null}
