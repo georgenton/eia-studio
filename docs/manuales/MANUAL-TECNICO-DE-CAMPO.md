@@ -266,6 +266,19 @@ distinto de pulsar **Cerrar sesión**: conserva tu sesión y el trabajo del tel�
 **Qué debe pasar:** arriba dice **Sin conexión** y tu trabajo sigue ahí: los predios, los
 borradores, las fotos y los temporales.
 
+### Si al abrir dice «No se pudo abrir el almacenamiento local»
+
+Puede pasar si cierras la aplicación de golpe y la vuelves a abrir en el mismo segundo: el teléfono
+todavía no ha soltado el fichero. **No desinstales la aplicación.** Desinstalarla borra la base
+cifrada, los borradores, las fotografías y la cola, y eso no se recupera.
+
+La aplicación lo reintenta sola unas cuantas veces, con una espera cada vez más larga. Si después de
+eso sigue sin abrir, muestra un botón **Reintentar**: espera unos segundos y púlsalo. Si tampoco así
+abre, avisa al coordinador **antes de tocar nada más**; tu trabajo sigue en el teléfono.
+
+Hay un caso en el que la aplicación **no** reintenta y es a propósito: si la base no está cifrada,
+se niega a abrirla. Ahí el botón no aparece, y el aviso es para el coordinador.
+
 ---
 
 # Parte 3 · Al recuperar señal
