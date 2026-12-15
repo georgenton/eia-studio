@@ -2291,6 +2291,9 @@ export const messages: Messages = {
       FIELD_TECHNICIAN: "Field technician",
       REVIEWER: "Review",
       VIEWER: "Read-only",
+      COORDINATOR_GIS: "Project coordination & mapping",
+      COORDINATOR_REVIEWER: "Coordination & review",
+      SOCIAL_FIELD_SPECIALIST: "Social specialist & field technician",
     },
     /*
      * Keys carry no dots: a lookup walks the dotted path, so `core.projects` would be unreachable.

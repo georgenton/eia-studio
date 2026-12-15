@@ -31,6 +31,7 @@ import { z } from "zod";
 
 import { recordAudit } from "../audit/record";
 import { withFieldContext } from "./context";
+import { captureRoleList } from "./capture-roles";
 import { lockProjectForOperationChange } from "./project-operation-lock";
 import { instrumentDeliveryOrder } from "./instrument-order";
 
@@ -756,7 +757,8 @@ async function readTechnician(
         on tm.tenant_id = pm.tenant_id and tm.id = pm.tenant_membership_id
       join app."user" u on u.id = tm.user_id
      where pm.tenant_id = ${tenantId} and pm.project_id = ${projectId}
-       and pm.id = ${membershipId} and pm.status = 'active' and pm.role = 'FIELD_TECHNICIAN'
+       and pm.id = ${membershipId} and pm.status = 'active'
+       and pm.role::text in (${captureRoleList})
      limit 1
   `);
   const row = rows.rows[0];

@@ -26,6 +26,7 @@ import { z } from "zod";
 
 import { recordAudit } from "../audit/record";
 import { withFieldContext } from "./context";
+import { captureRoleList } from "./capture-roles";
 
 /**
  * Convening the people a road runs past (ADR-041).
@@ -252,7 +253,7 @@ export interface InvitationCandidate {
  * nothing is written until a person confirms, because a product that quietly assigned a day's
  * walking to whoever happened to survey the parcel last month is deciding somebody's week.
  *
- * A suggestion is withheld when that technician is no longer an active `FIELD_TECHNICIAN` here;
+ * A suggestion is withheld when that technician no longer holds an active capturing role here;
  * the parcel is still a candidate, with nobody suggested.
  *
  * **No answer is read.** The query asks whether a response exists, never what it said.
@@ -306,7 +307,7 @@ export async function listInvitationCandidates(
         left join surveyed s on s.parcel_id = p.id
         left join app.project_membership pm
           on pm.tenant_id = ${ctx.tenantId} and pm.id = s.membership_id
-         and pm.status = 'active' and pm.role = 'FIELD_TECHNICIAN'
+         and pm.status = 'active' and pm.role::text in (${captureRoleList})
         left join app.tenant_membership tm
           on tm.tenant_id = pm.tenant_id and tm.id = pm.tenant_membership_id
         left join app."user" u on u.id = tm.user_id
@@ -806,7 +807,8 @@ async function readTechnician(
       join app.tenant_membership tm
         on tm.tenant_id = pm.tenant_id and tm.id = pm.tenant_membership_id
      where pm.tenant_id = ${ctx.tenantId} and pm.project_id = ${projectId}
-       and pm.id = ${membershipId} and pm.status = 'active' and pm.role = 'FIELD_TECHNICIAN'
+       and pm.id = ${membershipId} and pm.status = 'active'
+       and pm.role::text in (${captureRoleList})
      limit 1
   `);
   const row = rows.rows[0];

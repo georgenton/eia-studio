@@ -12,6 +12,12 @@ export const PROJECT_ROLES = [
   "FIELD_TECHNICIAN",
   "REVIEWER",
   "VIEWER",
+  // The three combinations the consultancy's own staff list asks for (ADR-053). Each is the
+  // *union* of roles that already exist, computed below rather than retyped, so a combination
+  // cannot drift from its parts.
+  "COORDINATOR_GIS",
+  "COORDINATOR_REVIEWER",
+  "SOCIAL_FIELD_SPECIALIST",
 ] as const;
 
 export type TenantRole = (typeof TENANT_ROLES)[number];
@@ -56,8 +62,13 @@ const READ_ALL_EXCEPT_PII: readonly ProjectPermission[] = [
   "provenance.read",
 ];
 
-export const PROJECT_ROLE_PERMISSIONS: Readonly<
-  Record<ProjectRole, ReadonlySet<ProjectPermission>>
+type SingleProjectRole = Exclude<
+  ProjectRole,
+  "COORDINATOR_GIS" | "COORDINATOR_REVIEWER" | "SOCIAL_FIELD_SPECIALIST"
+>;
+
+const SINGLE_PROJECT_ROLE_PERMISSIONS: Readonly<
+  Record<SingleProjectRole, ReadonlySet<ProjectPermission>>
 > = {
   COORDINATOR: new Set<ProjectPermission>([
     "portal.editorial.write",
@@ -243,6 +254,91 @@ export const PROJECT_ROLE_PERMISSIONS: Readonly<
   ]),
   VIEWER: new Set<ProjectPermission>(READ_ALL_EXCEPT_PII),
 };
+
+/** The union of several roles' permissions, as one set. */
+function union(
+  ...sets: ReadonlyArray<ReadonlySet<ProjectPermission>>
+): ReadonlySet<ProjectPermission> {
+  return new Set<ProjectPermission>(sets.flatMap((s) => [...s]));
+}
+
+/**
+ * ## Three people hold more than one job, and the catalogue had a row for none of them (ADR-053)
+ *
+ * A `project_membership` stores **one** role, and the consultancy's own staff list asks for three
+ * combinations the catalogue could not express. ADR-052 already answered this question once, for
+ * one person, by adding a named role rather than by widening an existing one; these three follow
+ * that precedent and nothing else about the model changes.
+ *
+ * Each is written as the **union of the roles the staff list names**, computed from the sets above
+ * rather than retyped. That is the whole reason the combinations are safe to add: there is no
+ * second list of keys to keep in agreement, and reading one tells you exactly which roles it is.
+ *
+ * What a combination deliberately does **not** do is add a key none of its parts holds. In
+ * particular `field.capture.authorized` is in no role set (`PERMISSIONS_HELD_BY_NO_ROLE`), so
+ * holding a technician's job still does not authorize a real capture: that stays a row per person
+ * and per operation (ADR-043).
+ */
+export const PROJECT_ROLE_PERMISSIONS: Readonly<
+  Record<ProjectRole, ReadonlySet<ProjectPermission>>
+> = {
+  ...SINGLE_PROJECT_ROLE_PERMISSIONS,
+  /*
+   * *Coordinación de proyecto y cartografía*: Gestor de información + Coordinador + Cartografía.
+   *
+   * The union is `COORDINATOR` plus exactly one key, `geometry.import`, because everything
+   * `PROJECT_DATA_MANAGER` and `GIS_SPECIALIST` hold is already a coordinator's apart from that
+   * one. ADR-052 refused to add it to `COORDINATOR` itself — it would then be held by every
+   * coordinator of every project of every tenant — and that refusal is why this is a role.
+   */
+  COORDINATOR_GIS: union(
+    SINGLE_PROJECT_ROLE_PERMISSIONS.COORDINATOR,
+    SINGLE_PROJECT_ROLE_PERMISSIONS.PROJECT_DATA_MANAGER,
+    SINGLE_PROJECT_ROLE_PERMISSIONS.GIS_SPECIALIST,
+  ),
+  /*
+   * *Coordinación y revisión*: Coordinador + Especialista ambiental + Revisión.
+   *
+   * The union is `COORDINATOR` plus the three keys that are a reviewer's alone —
+   * `quality.review`, `reports.review`, `social.coding.review`. Coordinating does not include
+   * reviewing, which is the distinction TENANCY.md §3.3 draws between running a check and
+   * settling a finding; holding both is a statement about one person, not about the model.
+   */
+  COORDINATOR_REVIEWER: union(
+    SINGLE_PROJECT_ROLE_PERMISSIONS.COORDINATOR,
+    SINGLE_PROJECT_ROLE_PERMISSIONS.ENVIRONMENTAL_SPECIALIST,
+    SINGLE_PROJECT_ROLE_PERMISSIONS.REVIEWER,
+  ),
+  /*
+   * *Especialista social y técnico de campo*: Especialista social + Técnico de campo.
+   *
+   * The union adds `field.assignments.read_own`, `field.capture` and `media.upload` to the social
+   * specialist. It is the one combination that crosses the line §10b draws, and deliberately: the
+   * same person analyses the responses and goes out to capture them. Every row-level policy still
+   * applies unchanged — what they capture is their own, and what they read they already read.
+   */
+  SOCIAL_FIELD_SPECIALIST: union(
+    SINGLE_PROJECT_ROLE_PERMISSIONS.SOCIAL_SPECIALIST,
+    SINGLE_PROJECT_ROLE_PERMISSIONS.FIELD_TECHNICIAN,
+  ),
+};
+
+/**
+ * The roles that hold a given project permission, derived from the map above.
+ *
+ * It exists because five SQL predicates compared `pm.role = 'FIELD_TECHNICIAN'` literally, to mean
+ * *somebody who can be sent to a parcel*. With one role that captured, the two readings agreed;
+ * with `SOCIAL_FIELD_SPECIALIST` they do not, and a combined role would be granted `field.capture`
+ * and then refused by the query that lists who may receive work. Asking the permission map is the
+ * only form of this that cannot go out of date.
+ */
+export function projectRolesWithPermission(permission: ProjectPermission): readonly ProjectRole[] {
+  return PROJECT_ROLES.filter((role) => PROJECT_ROLE_PERMISSIONS[role].has(permission));
+}
+
+/** Who may be sent to a parcel: every role that captures. Derived, never typed out. */
+export const CAPTURE_PROJECT_ROLES: readonly ProjectRole[] =
+  projectRolesWithPermission("field.capture");
 
 /**
  * Keys that exist in the catalogue and are held by **no role**, on purpose (ADR-043).
