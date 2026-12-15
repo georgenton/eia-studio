@@ -20,6 +20,7 @@ export {
 export type { CreateTenantResult } from "./tenancy/tenants";
 export {
   addProjectMembership,
+  changeProjectMembershipRole,
   createProject,
   createProjectInputSchema,
   listPortfolio,

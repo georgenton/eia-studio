@@ -27,6 +27,8 @@ export const AUDIT_ACTIONS = [
    */
   "document.version.download_issued",
   "project.membership.added",
+  // Corregir el papel de alguien ya asignado: la auditoría guarda el anterior y el nuevo.
+  "project.membership.role_changed",
   "project.membership.removed",
   "capability.tenant.changed",
   "capability.project.changed",

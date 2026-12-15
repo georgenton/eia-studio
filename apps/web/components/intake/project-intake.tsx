@@ -15,6 +15,7 @@ import { useI18n } from "@/components/i18n/locale-provider";
 import {
   activateProjectAction,
   assignProjectMemberAction,
+  changeProjectMemberRoleAction,
   saveProjectIntakeAction,
 } from "@/lib/intake-actions";
 import {
@@ -266,6 +267,9 @@ function TeamStage({
                 <th scope="col">{t("intake.teamMember")}</th>
                 <th scope="col">{t("intake.teamRole")}</th>
                 <th scope="col">{t("common.status")}</th>
+                {view.teamCandidates === null ? null : (
+                  <th scope="col">{t("intake.teamChangeRole")}</th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -274,6 +278,20 @@ function TeamStage({
                   <td>{member.displayName ?? t("common.missing")}</td>
                   <td>{projectRoleLabel(t, member.role)}</td>
                   <td>{member.status}</td>
+                  {view.teamCandidates === null ? null : (
+                    <td>
+                      {member.isSelf ? (
+                        <span className={styles.note}>{t("intake.teamSelf")}</span>
+                      ) : (
+                        <ChangeMemberRoleForm
+                          basePath={basePath}
+                          member={member}
+                          project={project}
+                          tenant={tenant}
+                        />
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -299,6 +317,82 @@ function TeamStage({
         )}
       </PanelBody>
     </Panel>
+  );
+}
+
+/**
+ * Corregir el papel de quien ya está en el proyecto.
+ *
+ * Una persona tiene **un** papel en un proyecto —lo garantiza el índice único— así que corregirlo
+ * es actualizar la fila, no añadir otra. Hasta que esto existió no había forma de hacerlo en el
+ * producto: un papel tecleado una vez se quedaba, y alguien que reúne más de un oficio (ADR-053)
+ * no se podía recolocar sin tocar la base a mano.
+ *
+ * La fila del propio lector no lleva este control, y la tabla dice por qué en vez de dejar un
+ * hueco: nadie se cambia a sí mismo.
+ */
+function ChangeMemberRoleForm({
+  basePath,
+  member,
+  project,
+  tenant,
+}: {
+  basePath: string;
+  member: ProjectIntakeView["team"][number];
+  project: string;
+  tenant: string;
+}) {
+  const { t } = useI18n();
+  const [pending, start] = useTransition();
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [role, setRole] = useState<string>(member.role);
+  const fieldId = `${basePath}-role-${member.membershipId}`;
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        start(async () => {
+          const outcome = await changeProjectMemberRoleAction({
+            tenant,
+            project,
+            membershipId: member.membershipId,
+            role,
+          });
+          setResult(
+            outcome.ok ? { ok: true, text: outcome.message } : { ok: false, text: outcome.error },
+          );
+        });
+      }}
+    >
+      <label className={styles.label} htmlFor={fieldId}>
+        {t("intake.teamChangeRole")}
+      </label>
+      <select
+        className={styles.select}
+        id={fieldId}
+        onChange={(event) => setRole(event.target.value)}
+        value={role}
+      >
+        {PROJECT_ROLES.map((key) => (
+          <option key={key} value={key}>
+            {projectRoleLabel(t, key)}
+          </option>
+        ))}
+      </select>
+      <button className={styles.primary} disabled={pending || role === member.role} type="submit">
+        {pending ? t("intake.saving") : t("intake.teamChangeRole")}
+      </button>
+      {result ? (
+        <span
+          aria-live="polite"
+          className={`${styles.feedback} ${result.ok ? styles.ok : styles.bad}`}
+          role="status"
+        >
+          {result.text}
+        </span>
+      ) : null}
+    </form>
   );
 }
 
