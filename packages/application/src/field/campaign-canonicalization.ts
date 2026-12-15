@@ -15,6 +15,19 @@ import { IS_EFFECTIVE_INSTANCE } from "./corrections";
  * This does the second. It **deletes nothing**: every assignment, visit, response and answer of the
  * superseded campaign stays exactly where it is, and the campaign stays queryable as the history of
  * an operation that ran. What changes is three columns on the campaign row itself.
+ *
+ * ## One instrument's operation, and nobody else's
+ *
+ * The scope is the **template** the current campaign belongs to. A project runs one campaign per
+ * delivered sheet (migration 0065), so «this is now the current operation» is a sentence about one
+ * questionnaire: the *levantamiento* campaign has nothing to say about whether the *precio
+ * comercial* operation is still running.
+ *
+ * It read every non-closed campaign of the project until this was corrected, which was invisible
+ * while the seeder was its only caller and a project held one campaign. With three, replacing one
+ * sheet would have closed the other two — a coordinator adopting a corrected *levantamiento* would
+ * have found the other two instruments out of the field, with the superseded name on them and
+ * nothing saying why.
  */
 export interface CampaignSupersession {
   /** Campaigns that were closed by this call, with what they carried when they closed. */
@@ -48,9 +61,15 @@ export async function supersedeOtherCampaigns(
              where si.tenant_id = c.tenant_id and fa2.campaign_id = c.id
                and ${IS_EFFECTIVE_INSTANCE("si")}) as submitted
       from app.survey_campaign c
+      join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
      where c.tenant_id = ${input.tenantId} and c.project_id = ${input.projectId}
        and c.id <> ${input.currentCampaignId}
        and c.status <> 'CLOSED'
+       and v.template_id = (
+             select cv.template_id
+               from app.survey_campaign cc
+               join app.survey_version cv on cv.tenant_id = cc.tenant_id and cv.id = cc.survey_version_id
+              where cc.tenant_id = ${input.tenantId} and cc.id = ${input.currentCampaignId})
      order by c.created_at
   `);
 

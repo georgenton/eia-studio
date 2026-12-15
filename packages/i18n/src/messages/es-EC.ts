@@ -328,8 +328,19 @@ export const messages = {
       noVersions:
         "Este proyecto todavía no tiene ningún cuestionario publicado. Se escribe y se publica en Preparar proyecto › Formularios.",
       allInstrumentsTaken:
-        "Cada ficha publicada de este proyecto ya tiene una campaña vigente. Para abrir otra sobre la misma ficha, primero se cierra la que está en campo.",
-      instrumentTaken: "{instrument} — campaña vigente: {campaign}",
+        "Cada versión publicada de este proyecto ya tiene su propia campaña. Para abrir otra sobre la misma versión, primero se cierra la que está en campo.",
+      instrumentTaken: "{instrument} {version} — ya tiene campaña: {campaign}",
+      successorNote:
+        "{instrument} está en campo con «{campaign}». Abrir una campaña sobre otra versión crea un borrador al lado: no cambia la campaña vigente, no reasigna predios y ningún teléfono la descarga hasta que cierres la vigente y actives esta.",
+      successorSuffix: "(la ficha está en campo con otra versión)",
+      closeTitle: "Cerrar esta campaña",
+      closeLead:
+        "Cerrar deja la campaña como historia: conserva sus asignaciones, visitas, fichas, respuestas y fotografías, y deja de ser la operación vigente.",
+      closeConsequences:
+        "Al cerrarla: los teléfonos dejan de descargarla y no podrán enviar capturas nuevas contra ella; {assignments} asignaciones y {submitted} fichas enviadas se conservan y se siguen consultando; el predio queda libre para asignarse a otra persona en la campaña siguiente; y las fichas ya respondidas conservan para siempre la versión del cuestionario con la que se preguntaron.",
+      closeConfirm: "Sí, cerrar la campaña",
+      closeCancel: "No cerrarla",
+      closed: "Campaña cerrada. Queda como historia de la operación.",
       channel: "Canal de captura",
       channelMobile: "EIA Field (teléfono)",
       channelWeb: "Formulario web",
