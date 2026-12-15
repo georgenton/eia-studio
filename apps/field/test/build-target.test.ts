@@ -202,15 +202,19 @@ describe("the native build identity", () => {
      * which is the one thing this assertion exists to stop. Production's floor follows its
      * committed number for the same reason. Demo does not move: it is not part of this delivery.
      *
+     * 14 December 2026 (evening): staging moves to **19** and production to **7**, for the question
+     * revision Alexis asked for on 11 December. Both floors rise because 18 and 6 *were*
+     * distributed that morning, without those controls.
+     *
      * 14 December 2026: staging moves to **18** and production to **6**. The 17 was distributed
      * and is installed on real handsets, so the floor rises above it rather than to it: a second
      * artefact carrying 17 would not replace the first on a phone, and a technician would be told
      * there is nothing to update while holding a different application. The 5 was built and never
      * distributed, and its number is not reused either, for the reason the paragraph above gives.
      */
-    expect(staging.android?.versionCode).toBeGreaterThanOrEqual(18);
+    expect(staging.android?.versionCode).toBeGreaterThanOrEqual(19);
     expect(demo.android?.versionCode).toBeGreaterThanOrEqual(4);
-    expect(production.android?.versionCode).toBeGreaterThanOrEqual(6);
+    expect(production.android?.versionCode).toBeGreaterThanOrEqual(7);
   });
 
   /* Three builds of one application, not three applications. Everything below is identical. */
