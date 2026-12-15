@@ -1330,6 +1330,10 @@ export const messages = {
       "Quién está en el proyecto y con qué rol. Añadir a alguien es una acción de la coordinación: si tu rol no la tiene, esta etapa se lee.",
     teamAdd: "Añadir al proyecto",
     teamAdded: "Persona añadida al proyecto.",
+    teamRoleChanged: "Papel actualizado.",
+    /** El control que corrige un papel ya asignado, no el que añade a alguien. */
+    teamChangeRole: "Cambiar papel",
+    teamSelf: "Tu propio papel lo cambia otra persona con permiso para gestionar el equipo.",
     teamAllAssigned: "Toda la organización ya está en este proyecto.",
     teamRole: "Rol",
     teamMember: "Persona",

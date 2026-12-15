@@ -1281,6 +1281,10 @@ export const messages: Messages = {
       "Who is on the project and in what role. Adding somebody is the coordinator's action: if your role does not have it, this stage reads.",
     teamAdd: "Add to the project",
     teamAdded: "Person added to the project.",
+    teamRoleChanged: "Role updated.",
+    /** The control that corrects an assigned role, not the one that adds somebody. */
+    teamChangeRole: "Change role",
+    teamSelf: "Your own role is changed by somebody else with permission to manage the team.",
     teamAllAssigned: "Everyone in the organisation is already on this project.",
     teamRole: "Role",
     teamMember: "Person",

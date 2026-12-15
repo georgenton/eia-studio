@@ -178,6 +178,100 @@ export async function addProjectMembership(
   return { membershipId };
 }
 
+export const changeProjectMembershipRoleInputSchema = z
+  .object({ membershipId: z.uuid(), role: z.enum(PROJECT_ROLES) })
+  .strict();
+
+/**
+ * ## Cambiar el oficio de alguien que ya está en el proyecto
+ *
+ * `addProjectMembership` sólo inserta, y el índice único `(project_id, tenant_membership_id)`
+ * impide una segunda fila — correctamente: una persona tiene **un** papel en un proyecto. El
+ * efecto era que un papel asignado una vez no se podía corregir desde el producto: ni al
+ * descubrir que alguien reúne más de un oficio, ni al equivocarse al teclear el primero. El
+ * único camino que quedaba era SQL contra la fila, que no deja auditoría de quién lo decidió.
+ *
+ * Esto es ese camino, con las mismas comprobaciones que añadir:
+ *
+ * - `project.members.manage`, igual que añadir — decidir quién hace qué en el proyecto es el
+ *   mismo acto, se escriba una fila nueva o se corrija la que hay;
+ * - **nadie se cambia a sí mismo**, que es la regla que ya existe en la autorización de captura
+ *   («nadie se autoriza a sí mismo»): quien pudiera darse `REVIEWER` para zanjar los hallazgos de
+ *   su propio informe estaría eludiendo la separación que el Control de consistencia existe para
+ *   sostener, y la unión de coordinación y revisión de ADR-053 hace esa puerta más fácil de
+ *   empujar, no menos;
+ * - una membresía de otro proyecto o de otra organización no se encuentra, porque la consulta
+ *   lleva el proyecto del contexto y RLS lo lleva otra vez debajo;
+ * - la auditoría guarda el papel anterior y el nuevo, que es lo que después se quiere leer.
+ *
+ * Lo que **no** hace: suspender, reactivar ni retirar a nadie. Quitar a una persona de un
+ * proyecto es otra decisión, con otras consecuencias sobre su trabajo ya capturado, y no se
+ * resuelve de paso en el formulario que corrige un papel.
+ */
+export async function changeProjectMembershipRole(
+  db: Database,
+  ctx: RequestContext,
+  rawInput: unknown,
+): Promise<{ previousRole: string }> {
+  if (ctx.projectId === null)
+    throw new PermissionDenied({ role: ctx.tenantRole, restrictedData: "project" });
+  if (!can(ctx, "project.members.manage")) {
+    throw new PermissionDenied({
+      role: ctx.projectRole ?? ctx.tenantRole,
+      restrictedData: "project.members.manage",
+    });
+  }
+  const parsed = changeProjectMembershipRoleInputSchema.safeParse(rawInput);
+  if (!parsed.success) throw new InvalidInput("invalid membership role input");
+  const input = parsed.data;
+  const projectId = ctx.projectId;
+
+  return withDbContext(db, ctx, async (tx) => {
+    const [current] = await tx
+      .select({
+        id: appSchema.projectMembership.id,
+        role: appSchema.projectMembership.role,
+        userId: appSchema.tenantMembership.userId,
+      })
+      .from(appSchema.projectMembership)
+      .innerJoin(
+        appSchema.tenantMembership,
+        eq(appSchema.projectMembership.tenantMembershipId, appSchema.tenantMembership.id),
+      )
+      .where(
+        and(
+          eq(appSchema.projectMembership.id, input.membershipId),
+          eq(appSchema.projectMembership.projectId, projectId),
+        ),
+      );
+    if (!current) throw new InvalidInput("membership not found in this project");
+    if (current.userId === ctx.userId) {
+      throw new PermissionDenied({
+        role: ctx.projectRole ?? ctx.tenantRole,
+        restrictedData: "project.members.manage.self",
+      });
+    }
+    if (current.role === input.role) return { previousRole: current.role };
+
+    await tx
+      .update(appSchema.projectMembership)
+      .set({ role: input.role })
+      .where(eq(appSchema.projectMembership.id, input.membershipId));
+    await recordAudit(
+      tx,
+      { tenantId: ctx.tenantId, projectId },
+      { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
+      {
+        action: "project.membership.role_changed",
+        objectKind: "project_membership",
+        objectId: input.membershipId,
+        details: { from: current.role, to: input.role },
+      },
+    );
+    return { previousRole: current.role };
+  });
+}
+
 export interface PortfolioProject {
   readonly id: string;
   readonly slug: string;

@@ -47,6 +47,14 @@ export interface IntakeTeamMember {
   /** Null when the identity carries no display name; the surface says so in its own words. */
   readonly displayName: string | null;
   readonly status: string;
+  /**
+   * Whether this row is the reader.
+   *
+   * The surface offers no role control on it: nobody changes their own papel, for the same reason
+   * nobody authorizes their own capture. Saying *why* beats hiding the control silently, so the
+   * flag is here rather than computed from an identifier the page would otherwise not need.
+   */
+  readonly isSelf: boolean;
 }
 
 /**
@@ -177,6 +185,7 @@ export async function loadProjectIntake(
         status: appSchema.projectMembership.status,
         displayName: appSchema.user.name,
         email: appSchema.user.email,
+        userId: appSchema.tenantMembership.userId,
       })
       .from(appSchema.projectMembership)
       .innerJoin(
@@ -343,6 +352,7 @@ export async function loadProjectIntake(
         // A display name, never an email: this page is read by people preparing a project, and an
         // address is contact data they have no reason to be handed here.
         displayName: m.displayName,
+        isSelf: m.userId === ctx.userId,
       })),
       teamCandidates,
       cartography: {
