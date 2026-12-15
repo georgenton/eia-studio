@@ -168,6 +168,10 @@ export default async function FieldPage({
           </nav>
           <FieldOverviewSurface
             basePath={basePath}
+            /* Ending an operation is `field.campaigns.manage`, the key the use-case requires. */
+            closable={
+              can(ctx, "field.campaigns.manage") ? { tenant: ctx.tenantSlug, project } : null
+            }
             i18n={i18n}
             offlineMode={offlineMode}
             overview={overview}

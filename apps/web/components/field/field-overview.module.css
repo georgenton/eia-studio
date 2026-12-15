@@ -169,3 +169,50 @@
 .history > .historyNote {
   margin-top: 0;
 }
+
+/* Ending an operation: an ask, then a paragraph of consequences, then two answers. */
+.closeBlock {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font: var(--type-body-sm);
+  color: var(--text-secondary);
+}
+
+.closeActions {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.closeAsk,
+.closeCancel {
+  align-self: flex-start;
+  background: none;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: var(--type-body-sm);
+  padding: var(--space-2) var(--space-3);
+}
+
+.closeConfirm {
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: var(--type-label);
+  padding: var(--space-2) var(--space-3);
+}
+
+.closeAsk:disabled,
+.closeCancel:disabled,
+.closeConfirm:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}

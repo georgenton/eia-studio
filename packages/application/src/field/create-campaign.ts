@@ -258,6 +258,22 @@ export async function createSurveyCampaign(
  * somebody to distrust it, and the name of the campaign that holds the slot is the answer to the
  * question they would otherwise have to go looking for.
  */
+/**
+ * The published questionnaires a campaign could be opened against, and what each one is already in.
+ *
+ * Two different facts, kept apart because a surface that conflates them cannot adopt a correction:
+ *
+ * - `ownCampaignName` — **this version** already has a campaign that has not closed. Opening a
+ *   second one against the same version is what nothing here needs: the operation already exists.
+ * - `templateCampaignName` — **this sheet** has an active campaign, which may well be on another
+ *   version. That is the situation a correction creates: *v1 está en campo*, and v2 is exactly the
+ *   thing somebody now wants to prepare.
+ *
+ * Only the first of the two should stop a version being offered. One field answered both questions
+ * until this was separated, so every version of a sheet with an active campaign was listed as
+ * taken, and a project could not prepare the corrected version at all from the product — the
+ * use-case permitted the draft, and no screen could ask for it.
+ */
 export async function listPublishableSurveyVersions(
   db: Database,
   ctx: RequestContext,
@@ -266,7 +282,10 @@ export async function listPublishableSurveyVersions(
     id: string;
     label: string;
     templateName: string;
+    /** @deprecated Read `ownCampaignName` or `templateCampaignName`; this is the latter. */
     currentCampaignName: string | null;
+    ownCampaignName: string | null;
+    templateCampaignName: string | null;
   }>
 > {
   requireCapability(ctx, "field.surveys");
@@ -278,9 +297,16 @@ export async function listPublishableSurveyVersions(
       id: string;
       label: string;
       template_name: string;
-      current_campaign_name: string | null;
+      own_campaign_name: string | null;
+      template_campaign_name: string | null;
     }>(
       sql`select v.id, v.version_label as label, t.name as template_name,
+                 (select c.name
+                    from app.survey_campaign c
+                   where c.tenant_id = v.tenant_id and c.project_id = v.project_id
+                     and c.survey_version_id = v.id and c.status <> 'CLOSED'
+                   order by c.created_at
+                   limit 1) as own_campaign_name,
                  (select c.name
                     from app.survey_campaign c
                     join app.survey_version cv
@@ -288,7 +314,7 @@ export async function listPublishableSurveyVersions(
                    where c.tenant_id = v.tenant_id and c.project_id = v.project_id
                      and cv.template_id = t.id and c.status = 'ACTIVE'
                    order by c.activated_at
-                   limit 1) as current_campaign_name
+                   limit 1) as template_campaign_name
             from app.survey_version v
             join app.survey_template t on t.tenant_id = v.tenant_id and t.id = v.template_id
            where v.tenant_id = ${ctx.tenantId} and v.project_id = ${projectId}
@@ -299,7 +325,9 @@ export async function listPublishableSurveyVersions(
       id: r.id,
       label: r.label,
       templateName: r.template_name,
-      currentCampaignName: r.current_campaign_name,
+      currentCampaignName: r.template_campaign_name,
+      ownCampaignName: r.own_campaign_name,
+      templateCampaignName: r.template_campaign_name,
     }));
   });
 }

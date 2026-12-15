@@ -311,8 +311,19 @@ export const messages: Messages = {
       noVersions:
         "This project has no published questionnaire yet. One is written and published in Prepare project › Forms.",
       allInstrumentsTaken:
-        "Every published sheet in this project already has a current campaign. To open another on the same sheet, close the one in the field first.",
-      instrumentTaken: "{instrument} — current campaign: {campaign}",
+        "Every published version in this project already has a campaign of its own. To open another on the same version, close the one in the field first.",
+      instrumentTaken: "{instrument} {version} — already has a campaign: {campaign}",
+      successorNote:
+        "{instrument} is in the field with «{campaign}». Opening a campaign on another version creates a draft beside it: it does not change the current campaign, it reassigns no parcels, and no phone downloads it until you close the current one and activate this.",
+      successorSuffix: "(this sheet is in the field with another version)",
+      closeTitle: "Close this campaign",
+      closeLead:
+        "Closing leaves the campaign as history: it keeps its assignments, visits, sheets, answers and photographs, and stops being the current operation.",
+      closeConsequences:
+        "On closing: phones stop downloading it and cannot send new captures against it; {assignments} assignments and {submitted} submitted sheets are kept and stay readable; the parcel becomes free to assign to somebody else in the next campaign; and sheets already answered keep for ever the questionnaire version they were asked with.",
+      closeConfirm: "Yes, close the campaign",
+      closeCancel: "Do not close it",
+      closed: "Campaign closed. It stays as the history of the operation.",
       channel: "Capture channel",
       channelMobile: "EIA Field (phone)",
       channelWeb: "Web form",

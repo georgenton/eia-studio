@@ -704,6 +704,7 @@ async function readLiveAssignments(
                        where fm.tenant_id = fa.tenant_id and fv2.assignment_id = fa.id))
                                        as work_started
       from app.field_assignment fa
+      join app.survey_campaign c on c.tenant_id = fa.tenant_id and c.id = fa.campaign_id
       left join app.project_membership pm
         on pm.tenant_id = fa.tenant_id and pm.id = fa.assignee_membership_id
       left join app.tenant_membership tm
@@ -711,6 +712,7 @@ async function readLiveAssignments(
       left join app."user" u on u.id = tm.user_id
      where fa.tenant_id = ${tenantId} and fa.project_id = ${projectId}
        and fa.corrects_assignment_id is null and fa.status <> 'CANCELLED'
+       and c.status <> 'CLOSED'
        and fa.parcel_id in (${uuidList(parcelIds)})
   `);
 
@@ -1175,6 +1177,7 @@ export async function loadParcelWorkBoard(
         left join app."user" u on u.id = tm.user_id
        where fa.tenant_id = ${ctx.tenantId} and fa.project_id = ${projectId}
          and fa.corrects_assignment_id is null and fa.status <> 'CANCELLED'
+         and c.status <> 'CLOSED'
     `);
 
     const byParcel = new Map<string, typeof rows.rows>();
@@ -1188,7 +1191,25 @@ export async function loadParcelWorkBoard(
       const live = byParcel.get(parcel.parcel_id) ?? [];
       const responsible = live[0] ?? null;
       const fichas: ParcelWorkFicha[] = instruments.plans.map((plan) => {
-        const row = live.find((r) => r.template_id === plan.templateId) ?? null;
+        /*
+         * **The ficha's own campaign, not any assignment of its template.**
+         *
+         * `plan` is the operation this sheet is in *now* — after a relevo, the campaign on the
+         * corrected version. Matching by `template_id` found the previous campaign's assignment
+         * too, so a card showed the new version's label above the old version's assignment and
+         * the old version's progress: *v2 · asignada a Fulano · en progreso*, when the v2
+         * operation had no assignment at all and what was in progress was a v1 sheet.
+         *
+         * The consequence was worse than a wrong label. A sheet the board believed assigned
+         * offered no *Asignar*, so the successor campaign could never gather the assignment it
+         * needs to be activated, and the relevo could not be completed from the surface meant to
+         * complete it.
+         *
+         * A closed campaign's assignment is not in `live` any more, and the match is now by
+         * campaign, so a sheet whose successor nobody has assigned reads as unassigned — which is
+         * what it is. The previous operation stays queryable as history (ADR-026).
+         */
+        const row = live.find((r) => r.campaign_id === plan.campaignId) ?? null;
         return {
           templateId: plan.templateId,
           templateKey: plan.templateKey,

@@ -3,6 +3,7 @@
 import {
   activateCampaign,
   assignParcelToTechnician,
+  closeCampaign,
   createSurveyCampaign,
   createSocializationEvent,
   generateInvitations,
@@ -103,6 +104,33 @@ export async function createCampaignAction(raw: unknown): Promise<FieldWorkResul
       ok: true,
       message: created.reused ? t("field.campaign.alreadyOpen") : t("field.campaign.created"),
     };
+  } catch (error) {
+    return toResult(error, t) ?? throwIt(error);
+  }
+}
+
+/**
+ * Ending the operation, from the page that shows it.
+ *
+ * `closeCampaign` has existed since ADR-026 and had no caller on the web: a campaign could be
+ * opened and activated from the product and only ever closed by the demonstration seeder or by
+ * `supersedeOtherCampaigns`, which is a different act with a different scope. Adopting a corrected
+ * questionnaire needs exactly this one — close what ran, activate its successor — so the surface
+ * that shows a campaign now offers it, behind the permission the use-case already requires.
+ *
+ * No confirmation is taken here: the component states the consequences and asks, and this runs
+ * once the person has answered. The use-case refuses a campaign that is not closable, and the
+ * refusal arrives as its own sentence.
+ */
+export async function closeCampaignAction(raw: unknown): Promise<FieldWorkResult> {
+  const input = scope.extend({ campaignId: z.uuid() }).strict().parse(raw);
+  const t = await getTranslator();
+  const access = await resolveSurfaceAccess(input.tenant, input.project, "field");
+  if (access.kind !== "ok") return { ok: false, error: t("actions.noSurfaceAccess") };
+  try {
+    await closeCampaign(getDb(), access.ctx, input.campaignId);
+    revalidateField(input.tenant, input.project);
+    return { ok: true, message: t("field.campaign.closed") };
   } catch (error) {
     return toResult(error, t) ?? throwIt(error);
   }

@@ -575,6 +575,13 @@
       "when": 1797342269184,
       "tag": "0081_combined_project_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1797353789814,
+      "tag": "0082_responsible_scoped_to_live_campaigns",
+      "breakpoints": true
     }
   ]
 }

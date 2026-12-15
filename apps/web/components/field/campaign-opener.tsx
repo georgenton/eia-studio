@@ -12,8 +12,12 @@ export interface PublishedVersionOption {
   readonly id: string;
   readonly label: string;
   readonly templateName: string;
-  /** The campaign that already holds this sheet's only current slot, when there is one. */
+  /** @deprecated Read `templateCampaignName`; kept while callers migrate. */
   readonly currentCampaignName: string | null;
+  /** A campaign on **this version** that has not closed, when there is one. */
+  readonly ownCampaignName: string | null;
+  /** The campaign currently in the field for **this sheet**, on whatever version. */
+  readonly templateCampaignName: string | null;
 }
 
 /**
@@ -51,14 +55,24 @@ export function CampaignOpener({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /*
-   * One campaign per sheet (migración 0065), so a sheet that already has a current campaign is not
-   * offered — the database would refuse it — and is named below instead. Opening the second and
-   * third sheets of a project is exactly what this list is for.
+   * **A version is offered unless that version already has a campaign.**
+   *
+   * Two facts that look like one. A sheet runs one *active* campaign at a time (migración 0065),
+   * and a version may have a campaign of its own. Filtering on the first hid every version of a
+   * sheet that was in the field — including the corrected one somebody had just published, which
+   * is precisely the version they now want to prepare. The use-case always allowed that draft; no
+   * screen could ask for it.
+   *
+   * So the filter is `ownCampaignName`: opening a second campaign on the same version would be
+   * asking for an operation that already exists. A version whose *sheet* is in the field on
+   * another version is offered, and says so — what it creates is a draft beside the live one, and
+   * the relevo is still two deliberate acts afterwards.
    */
-  const openable = versions.filter((v) => v.currentCampaignName === null);
-  const taken = versions.filter((v) => v.currentCampaignName !== null);
+  const openable = versions.filter((v) => v.ownCampaignName === null);
+  const taken = versions.filter((v) => v.ownCampaignName !== null);
   const [name, setName] = useState("");
   const [versionId, setVersionId] = useState(openable[0]?.id ?? "");
+  const chosen = openable.find((v) => v.id === versionId);
   const [startsOn, setStartsOn] = useState("");
   const [targetOn, setTargetOn] = useState("");
 
@@ -136,10 +150,26 @@ export function CampaignOpener({
                 {openable.map((v) => (
                   <option key={v.id} value={v.id}>
                     {v.templateName} · {v.label}
+                    {v.templateCampaignName === null
+                      ? ""
+                      : ` ${t("field.campaign.successorSuffix")}`}
                   </option>
                 ))}
               </select>
             </label>
+            {/*
+             * What pressing *Crear campaña* will and will not do, said before it is pressed. A
+             * draft beside a live campaign is the correct and surprising case: nothing moves to
+             * the new version until somebody closes the current operation and activates this one.
+             */}
+            {chosen !== undefined && chosen.templateCampaignName !== null && (
+              <p className={styles.lead} data-testid="campaign-successor-note">
+                {t("field.campaign.successorNote", {
+                  instrument: chosen.templateName,
+                  campaign: chosen.templateCampaignName,
+                })}
+              </p>
+            )}
             <label className={styles.field}>
               {t("field.campaign.startsOn")}
               <input
@@ -189,7 +219,8 @@ export function CampaignOpener({
               <li key={v.id}>
                 {t("field.campaign.instrumentTaken", {
                   instrument: v.templateName,
-                  campaign: v.currentCampaignName ?? "",
+                  version: v.label,
+                  campaign: v.ownCampaignName ?? "",
                 })}
               </li>
             ))}

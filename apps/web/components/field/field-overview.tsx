@@ -3,6 +3,7 @@ import { captureChannel, type FieldOfflineMode } from "@eia/domain";
 import { Chip, Panel, PanelBody, PanelHeader, ProgressBar, ProvenanceBadge } from "@eia/ui";
 
 import { ProvenanceLink } from "@/components/navigation";
+import { CampaignCloser } from "./campaign-closer";
 import { campaignStatusLabel, captureChannelLabel, offlineModeLabel } from "@/lib/labels";
 import type { I18n } from "@/lib/locale";
 
@@ -13,11 +14,14 @@ function CampaignPanel({
   campaign,
   basePath,
   offlineMode,
+  closable,
   i18n: { t, fmt },
 }: {
   campaign: FieldOverview["campaigns"][number];
   basePath: string;
   offlineMode: FieldOfflineMode;
+  /** Where to send a close, when this caller may end this operation. */
+  closable: { tenant: string; project: string } | null;
   i18n: I18n;
 }) {
   const channel = captureChannel(campaign.captureChannel);
@@ -62,6 +66,21 @@ function CampaignPanel({
 
         {campaign.isCurrent ? null : (
           <p className={styles.historyNote}>{t("field.closedOperationNote")}</p>
+        )}
+
+        {/*
+         * Ending the operation, offered only on the one that is running and only to somebody who
+         * manages campaigns. Closing an already closed campaign is not a thing to offer, and
+         * reading one is not permission to end it.
+         */}
+        {closable !== null && campaign.status === "ACTIVE" && (
+          <CampaignCloser
+            assignments={campaign.progress.total}
+            campaignId={campaign.id}
+            project={closable.project}
+            submitted={campaign.submittedCount}
+            tenant={closable.tenant}
+          />
         )}
 
         <dl className={styles.channel}>
@@ -144,11 +163,17 @@ export function FieldOverviewSurface({
   overview,
   basePath,
   offlineMode,
+  closable = null,
   i18n,
 }: {
   overview: FieldOverview;
   basePath: string;
   offlineMode: FieldOfflineMode;
+  /**
+   * Tenant and project to close a campaign against, when the caller manages campaigns. Null —
+   * the default — renders the panels with no close control at all, which is what a reader sees.
+   */
+  closable?: { tenant: string; project: string } | null;
   i18n: I18n;
 }) {
   const { t, fmt } = i18n;
@@ -169,6 +194,7 @@ export function FieldOverviewSurface({
       {current.map((campaign) => (
         <CampaignPanel
           key={campaign.id}
+          closable={closable}
           campaign={campaign}
           basePath={basePath}
           i18n={i18n}
@@ -195,6 +221,7 @@ export function FieldOverviewSurface({
           {history.map((campaign) => (
             <CampaignPanel
               key={campaign.id}
+              closable={closable}
               campaign={campaign}
               basePath={basePath}
               i18n={i18n}
