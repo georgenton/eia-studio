@@ -143,6 +143,14 @@ export async function buildSocialSnapshot(tx: DbTx, input: SnapshotInput): Promi
      where q.tenant_id = ${input.tenantId} and q.project_id = ${input.projectId}
        and q.version_id = ${input.surveyVersionId}
        and q.type in ('SINGLE_CHOICE', 'MULTI_CHOICE', 'BOOLEAN')
+       -- A personal question is not tabulated into a report chapter (TD-137, ADR-056).
+       --
+       -- Two reasons, and the second is the one that forced the line. A distribution of names,
+       -- identity numbers or telephone numbers is not a finding a social chapter publishes; and
+       -- since ADR-056 the value of such an answer lives in pii.survey_answer_value, so counting
+       -- app.survey_answer would report "answered: 12, options: none" -- a figure that is wrong
+       -- rather than withheld, which is exactly what invariant 4 and TD-045 are about.
+       and q.sensitivity = 'NON_PERSONAL'
      order by q.ordinal
   `);
 

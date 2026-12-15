@@ -224,8 +224,21 @@ controls are in both directions.
 - Identified data (names, phones, ID numbers, individual income, health, individual
   vulnerability indicators, signatures, precise household GPS) lives in the `pii` schema, linked
   by pseudonymous ids (`Respondent.pseudonym`).
-- Questions in a `SurveyVersion` are flagged `pii: true`; their answers are stored in `pii`
-  tables, never in `app.answer`.
+- Questions in a `SurveyVersion` carry a `sensitivity` of `NON_PERSONAL`, `PERSONAL` or
+  `SENSITIVE`; the answers to the latter two are stored in `pii`, never in `app.survey_answer`.
+  **Implemented 15 December 2026 (ADR-056, migration 0083), having been written and unimplemented
+  since the architecture phase (TD-137).** The shape is a *split*: `app.survey_answer` keeps the
+  answer's shell — same id, same question, same instance, every value column NULL and a trigger
+  that refuses otherwise — and the value is a row in `pii.survey_answer_value`. That is what keeps
+  *this household answered question 7* an ordinary countable fact while *what they answered* needs
+  `pii.read`; moving the row whole would make a personal question indistinguishable from an
+  unanswered one, which is a false figure rather than a withheld one (TD-045's failure, again).
+  The policy requires the instance to be visible *and* then either the caller's own capture or
+  `pii.read`: a `REVIEWER` reads what a household answered and not who they are. There is no
+  `ALTER DEFAULT PRIVILEGES` on the `pii` schema, so a future table there arrives with no grant at
+  all; `eia_portal` and `eia_readonly` receive nothing. A personal question that admits several
+  selections is **refused**, in the domain and again by trigger, because
+  `app.survey_answer_option` has no protected counterpart and none exists to build honestly.
 - Analytical tables and read models contain only pseudonyms and aggregates; the social analytics
   screens work on de-identified data; the Parcel Workspace shows identified data only to roles
   with `pii.read` (state 6 otherwise), and every export of identified data is audited with a

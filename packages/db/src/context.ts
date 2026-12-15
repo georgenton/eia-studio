@@ -70,6 +70,20 @@ export interface DbContext {
    * `survey_instance`, `survey_answer` or `field_media`. Default `false`.
    */
   readonly assignmentsManage?: boolean;
+  /**
+   * Whether this unit of work may read the **values** of answers to questions declared personal
+   * (TD-137, ADR-056).
+   *
+   * Set from `pii.read`, in the same shape and for the same reason as the five above: it keeps the
+   * policy on `pii.survey_answer_value` a boolean comparison rather than a membership subquery.
+   * It admits exactly that table.
+   *
+   * It is **not** a substitute for `fieldResponsesAccess`. The policy requires both: the instance
+   * must be visible — which already means *mine, or I read this project's responses* — and then
+   * either it is the caller's own capture or they hold this. Reading what a household answered and
+   * reading who they are are two permissions, and this is the second. Default `false`.
+   */
+  readonly personalAnswersAccess?: boolean;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -94,6 +108,7 @@ export async function withDbContext<T>(
   const temporaryParcels = ctx.temporaryParcelsReview === true ? "on" : "off";
   const looseLinks = ctx.looseLinkAccess === true ? "on" : "off";
   const assignments = ctx.assignmentsManage === true ? "on" : "off";
+  const personalAnswers = ctx.personalAnswersAccess === true ? "on" : "off";
   return db.transaction(async (tx) => {
     await tx.execute(
       sql`select set_config('app.user_id', ${userId}, true),
@@ -104,7 +119,8 @@ export async function withDbContext<T>(
                  set_config('app.field_read_access', ${fieldWorkflow}, true),
                  set_config('app.temporary_parcels_review', ${temporaryParcels}, true),
                  set_config('app.loose_link_access', ${looseLinks}, true),
-                 set_config('app.assignments_manage', ${assignments}, true)`,
+                 set_config('app.assignments_manage', ${assignments}, true),
+                 set_config('app.pii_access', ${personalAnswers}, true)`,
     );
     return fn(tx);
   });

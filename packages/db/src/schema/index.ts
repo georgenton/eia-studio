@@ -11,6 +11,7 @@ export * as templatesSchema from "./templates";
 export * as reportsSchema from "./reports";
 export * as pgasSchema from "./pgas";
 export * as portalSchema from "./portal";
+export * as piiSchema from "./pii";
 export * as storageSchema from "./storage";
 export * as socializationSchema from "./socializations";
 export * as captureAuthorizationSchema from "./capture-authorization";
@@ -22,6 +23,7 @@ import * as fieldTables from "./field";
 import * as gisTables from "./gis";
 import * as documentTables from "./documents";
 import * as pgasTables from "./pgas";
+import * as piiTables from "./pii";
 import * as portalTables from "./portal";
 import * as reportTables from "./reports";
 import * as reviewTables from "./review";
@@ -109,6 +111,7 @@ export const schema = {
   pgasPlan: pgasTables.pgasPlan,
   pgasMeasure: pgasTables.pgasMeasure,
   clientPublication: portalTables.clientPublication,
+  surveyAnswerPersonalValue: piiTables.surveyAnswerPersonalValue,
   captureAuthorization: captureAuthorizationTables.captureAuthorization,
   captureAuthorizationInstrument: captureAuthorizationTables.captureAuthorizationInstrument,
   captureAuthorizationRevocation: captureAuthorizationTables.captureAuthorizationRevocation,

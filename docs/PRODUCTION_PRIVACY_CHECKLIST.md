@@ -85,7 +85,7 @@ observation about what the field can contain**, never a legal classification.
 | | |
 |---|---|
 | **Description** | One household's answer to one closed question: a chosen option, a number, a date, a yes/no |
-| **Stored where** | `app.survey_answer`, `app.survey_answer_option` |
+| **Stored where** | `app.survey_answer`, `app.survey_answer_option` — **and, since ADR-056 (15 December 2026), `pii.survey_answer_value` when the question is declared `PERSONAL` or `SENSITIVE`.** The general table then keeps the answer's shell with every value column NULL, enforced by trigger, so *this household answered question 7* stays countable while *what they answered* needs `pii.read` |
 | **Personal-data character** | Not identified on its own. Becomes personal data **in combination**: a response is linked to a parcel, and a parcel is a place where somebody lives |
 | **Access** | `field.responses.read` — **and** the row-level rule of SECURITY.md §10b: *this row is mine, or I hold the permission*. A `FIELD_TECHNICIAN`, a `GIS_SPECIALIST` and a `PROJECT_DATA_MANAGER` hold none of it |
 | **Encryption / control** | TLS in transit; encrypted at rest on the device (SQLCipher); FORCE RLS; write-once after submission by grant **and** trigger |
@@ -104,7 +104,7 @@ observation about what the field can contain**, never a legal classification.
 | | |
 |---|---|
 | **Description** | What a person said, in their own words, transcribed verbatim and never edited |
-| **Stored where** | `app.survey_answer.text_value` |
+| **Stored where** | `app.survey_answer.text_value` — or `pii.survey_answer_value.text_value` when the question is declared personal (ADR-056). The thirteen personal questions of the three official sheets are all short text, so **this is the class the destination was built for**: a name, a C. I. or RUC, a telephone and a home address |
 | **Personal-data character** | **The highest unannounced risk in the product.** Free text is where a name, a phone number or a health detail arrives without anybody deciding to collect it |
 | **Access** | As 2.2 |
 | **Encryption / control** | As 2.2. No redaction, no filtering, no truncation: the text is stored as spoken, deliberately |
@@ -142,7 +142,7 @@ observation about what the field can contain**, never a legal classification.
 | | |
 |---|---|
 | **Description** | A photograph of a parcel, an affectation or an access, taken at a visit |
-| **Stored where** | `app.field_media` (the declaration) + object storage namespace `field-media` (the bytes). **No bucket exists, so no photograph has ever been stored** |
+| **Stored where** | `app.field_media` (the declaration) + object storage namespace `field-media` (the bytes). **Corrected 15 December 2026: a bucket does exist in staging and photographs are stored.** Verified by introspection on that date: four objects, 108 kB, namespace `field-media`, uploaded 14–15 December, each with a resolved `stored_object` row. They are synthetic — taken by the rehearsal technician on an emulator, of an emulator's camera image, in a `DEMO_SIMULATION` campaign — and that is a statement about *these four files*, not about the control. **Production has no bucket** (TD-090) |
 | **Personal-data character** | **Can contain anything in front of the lens** — a person, a house number, the inside of a home. Unreviewable at scale and the longest-lived content the product holds |
 | **Access** | `field.responses.read` or ownership. **Declaring** one has no such escape: a caller may only declare in their own name |
 | **Encryption / control** | Camera only, never the photo library (`photosPermission: false`); four kinds and deliberately **no `document` and no `signature`**; nothing is altered on capture — no re-encode, no resize, no EXIF strip; the local file is released only when the server acknowledges the row |
