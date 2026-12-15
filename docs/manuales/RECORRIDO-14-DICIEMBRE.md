@@ -24,16 +24,25 @@ entrega aparte, por el mecanismo de siempre.
 
 ## Quién entra con qué cuenta
 
-| Función en el recorrido        | Cuenta                               | Rol en el proyecto                      |
-| ------------------------------ | ------------------------------------ | --------------------------------------- |
-| Coordinación                   | `coordinacion.bramadora@…`           | Coordinación de proyecto                |
-| **Alexis**                     | su propia cuenta                     | **Coordinación de campo y cartografía** |
-| Gestión de información         | la cuenta entregada para esa función | Gestor de información                   |
-| Técnico de campo (el teléfono) | `tecnico.bramadora@…`                | Técnico de campo                        |
+| Función en el recorrido        | Cuenta                               | Rol en el proyecto                         |
+| ------------------------------ | ------------------------------------ | ------------------------------------------ |
+| Coordinación                   | `coordinacion.bramadora@…`           | Coordinación de proyecto                   |
+| **Alexis**                     | su propia cuenta                     | **Coordinación de proyecto y cartografía** |
+| Gestión de información         | la cuenta entregada para esa función | Gestor de información                      |
+| Técnico de campo (el teléfono) | `tecnico.bramadora@…`                | Técnico de campo                           |
 
-El rol de Alexis es nuevo y es el punto del recorrido: reúne cartografía y reparto de trabajo sin
-dar administración de la organización, sin publicar informes y **sin leer lo que contestó un
-hogar**. Eso último se comprueba en el paso 8.
+El rol de Alexis es nuevo y es el punto del recorrido: reúne **coordinación del proyecto,
+preparación de la información y cartografía** en un solo papel, sin dar administración de la
+organización.
+
+> **Cambió el 15 de diciembre de 2026.** Hasta esa fecha el papel de Alexis era _Coordinación de
+> campo y cartografía_, que repartía trabajo y revisaba cartografía y **no** leía lo que contestó un
+> hogar. El documento de funciones entregado por la consultora dice que a Alexis le corresponden
+> _Gestor de información_, _Coordinador de proyecto_ y _Cartografía_, y un coordinador de proyecto
+> sí lee las respuestas y los datos personales del proyecto: es lo que significa el papel. Así que
+> su acceso **se amplió**, a propósito, y este recorrido ya no demuestra con él la puerta de las
+> respuestas. Quien la demuestra ahora es el **Gestor de información**, que prepara el proyecto y
+> sigue sin leer una sola respuesta (paso 8).
 
 ---
 
@@ -49,13 +58,15 @@ Lo que se enseña aquí: el producto no dibuja predios, los recibe, y dice de d�
 
 Entrar con su cuenta. En el menú de la izquierda aparecen las secciones del proyecto.
 
-Lo que decide el rol se ve al entrar. **Cartografía y predios**, **Trabajo de campo**, **Asignación
-de predios**, **Encuestas por vincular** y **Preparar proyecto** se abren. **Análisis social**,
-**Informes** y **Portal del cliente** contestan _No tienes acceso a esta sección_ y nombran el rol:
-«Tu rol Coordinación de campo y cartografía no incluye …».
+Lo que decide el rol se ve al entrar. Con el papel ampliado del 15 de diciembre, a Alexis se le
+abren **Centro de control**, **Cartografía y predios**, **Trabajo de campo**, **Asignación de
+predios**, **Encuestas por vincular**, **Preparar proyecto**, **Análisis social**, **Control de
+consistencia**, **Documentos**, **Informes** y **Portal del cliente**: es un coordinador de proyecto
+que además importa geometría y prepara la información.
 
-Su acceso permite repartir trabajo y revisar cartografía. Las secciones restringidas deben
-mostrar un aviso claro.
+Lo que **no** se le abre es **Configuración de la organización**: gestionar personas, módulos y
+seguridad de la consultora es de la administración, y coordinar un proyecto no lo incluye. Esa es la
+línea que este paso enseña ahora.
 
 ## 3 · Repartir el trabajo del día (10 min) — Alexis
 
@@ -129,13 +140,18 @@ selecciona **Corresponde a un predio que ya existe**, indica el predio de esta p
 el motivo. Pulsa **Registrar decisión**. Después comprueba en **Encuestas por vincular** que las
 entrevistas nombran el predio elegido y conservan sus folios.
 
-## 8 · Lo que Alexis no puede ver (3 min) — Alexis
+## 8 · Lo que el Gestor de información no puede ver (3 min) — gestión de información
 
-Con su cuenta, abrir la bandeja de encuestas sueltas. Ve la encuesta, su folio, su vía y su estado
-— y donde iría el número de respuestas dice que **no se incluyen**.
+Con la cuenta de **Gestor de información**, abrir la bandeja de encuestas sueltas. Ve la encuesta,
+su folio, su vía y su estado — y donde iría el número de respuestas dice que **no se incluyen**.
 
-Ése es el alcance de su acceso: puede ubicar las entrevistas y repartir trabajo sin consultar
-las respuestas del hogar.
+Ése es el alcance de ese papel: carga los ficheros del proyecto, prepara la cartografía y los
+formularios, ubica las entrevistas, y **no lee una sola respuesta de un hogar**. No es una pantalla
+que esconde un dato: las políticas de fila de la base tampoco se lo devuelven.
+
+> Hasta el 15 de diciembre este paso se hacía con la cuenta de Alexis. Su papel se amplió a
+> coordinación del proyecto, y un coordinador **sí** lee las respuestas, así que ahora sería un paso
+> que demuestra lo contrario de lo que dice. El papel que sigue sin leerlas es éste.
 
 ## 9 · Qué queda escrito (2 min) — coordinación
 
