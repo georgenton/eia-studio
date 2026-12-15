@@ -13,7 +13,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { openLocalDatabase } from "./db/open";
+import { discardLocalDatabase, openLocalDatabase } from "./db/open";
 import { mayRetryByHand, planStorageOpenRetry } from "./core/storage-open";
 import {
   countPending,
@@ -235,9 +235,15 @@ export function FieldProvider({ children }: { children: ReactNode }) {
         try {
           const opened = await openLocalDatabase();
           if (cancelled) {
-            // Nobody is going to hold this handle, so close it rather than leave a connector the
-            // next open will collide with — the same reason `attemptOpen` closes its own.
-            await opened.closeAsync().catch(() => undefined);
+            /*
+             * **A cancelled effect closes nothing.**
+             *
+             * It used to close this handle, which was wrong in the one case that matters: two
+             * effects awaiting the same in-flight open receive *the same* connector, so a remount
+             * had the departing effect close the connector the live one had just stored. The
+             * handle now lives in `db/open.ts` and is handed to whoever asks; deciding it is no
+             * longer usable is `discardLocalDatabase`, and a cancellation is not that decision.
+             */
             return;
           }
           setDb(opened);
@@ -245,6 +251,18 @@ export function FieldProvider({ children }: { children: ReactNode }) {
           return;
         } catch (error: unknown) {
           if (cancelled) return;
+          /*
+           * Whatever failed, the connector this attempt was using is not trusted again.
+           *
+           * The failure may well be *after* the open — the first read of a half-torn-down
+           * connector is exactly how this presents — and retrying without discarding would either
+           * hand back the same broken handle for ever or, before the handle was cached, open a
+           * second connector on the same file while the first stayed alive and ownerless.
+           *
+           * It closes and forgets. It does not delete the file, the key, the drafts, the
+           * photographs or the queue: a failure to open is not a reason to lose a day of work.
+           */
+          await discardLocalDatabase();
           const plan = planStorageOpenRetry(error, attempt);
           if (plan.kind === "retry") {
             await new Promise((resolve) => setTimeout(resolve, plan.delayMs));

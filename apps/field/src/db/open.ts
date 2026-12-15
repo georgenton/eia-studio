@@ -119,11 +119,58 @@ async function attemptOpen(): Promise<SQLite.SQLiteDatabase> {
  */
 let opening: Promise<SQLite.SQLiteDatabase> | null = null;
 
+/**
+ * ## El conector abierto se queda aquí, y cerrarlo es un acto con nombre
+ *
+ * Memorizar sólo la apertura *en curso* dejaba dos agujeros que ninguna prueba sobre copias podía
+ * encontrar, porque los dos están en cómo se reparte este conector y no en cómo se abre:
+ *
+ * - Dos efectos que esperan la misma apertura reciben **el mismo** conector. Si uno se cancela —un
+ *   remontaje rápido, el modo estricto— y lo cierra, cierra el que el efecto vigente acaba de
+ *   guardar. La aplicación se queda con una referencia a una base cerrada y la siguiente lectura
+ *   falla por una razón que no tiene nada que ver con el almacenamiento.
+ * - Un fallo *después* de abrir —una lectura que revienta— reintentaba la apertura y abría un
+ *   segundo conector sobre el mismo fichero, con el primero vivo y sin dueño. Es el estado que
+ *   termina en «No se pudo abrir el almacenamiento local» al reabrir justo después de un cierre
+ *   forzado (ADR-054).
+ *
+ * Así que el conector resuelto se guarda: quien pregunte después recibe el mismo, y una apertura
+ * nueva sólo ocurre cuando alguien ha dicho explícitamente que el anterior ya no sirve.
+ * `discardLocalDatabase` es ese acto. Un efecto cancelado **no** cierra nada: no es él quien
+ * decide que el conector sobra.
+ */
+let handle: SQLite.SQLiteDatabase | null = null;
+
 export function openLocalDatabase(): Promise<SQLite.SQLiteDatabase> {
-  opening ??= attemptOpen().finally(() => {
-    opening = null;
-  });
+  if (handle !== null) return Promise.resolve(handle);
+  opening ??= attemptOpen()
+    .then((db) => {
+      handle = db;
+      return db;
+    })
+    .finally(() => {
+      opening = null;
+    });
   return opening;
+}
+
+/**
+ * Tirar el conector actual porque algo que lo usaba falló, antes de volver a abrir.
+ *
+ * Cierra y olvida, en ese orden, y **traga el fallo del cierre**: lo que se está arreglando es que
+ * no quede un conector vivo sin dueño, y un cierre que falla sobre un conector ya medio desmontado
+ * no cambia nada. No borra el fichero, no borra la clave y no toca la cola: un fallo al abrir no es
+ * motivo para perder el trabajo de un día.
+ */
+export async function discardLocalDatabase(): Promise<void> {
+  const current = handle;
+  handle = null;
+  if (current === null) return;
+  try {
+    await current.closeAsync();
+  } catch {
+    // Ya estaba roto; cerrarlo era higiene, no el objetivo.
+  }
 }
 
 async function currentVersion(db: SQLite.SQLiteDatabase): Promise<number> {
@@ -166,6 +213,9 @@ export { DATABASE_NAME, KEY_ALIAS, LOCAL_SCHEMA_VERSION };
  * not a trade this application makes on the technician's behalf.
  */
 export async function wipeLocalData(db: SQLite.SQLiteDatabase): Promise<void> {
+  // El conector memorizado se va con el fichero: devolver el de una base borrada sería peor que
+  // abrir una nueva.
+  handle = null;
   await db.closeAsync();
   await SQLite.deleteDatabaseAsync(DATABASE_NAME);
   await SecureStore.deleteItemAsync(KEY_ALIAS);
