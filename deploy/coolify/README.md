@@ -30,12 +30,21 @@ broken image.
 2. Set `EIA_IMAGE` to that **digest**, not a tag. A tag can move; a deployment record must not.
 3. Run the migration **before** the new version serves traffic:
 
-       docker run --rm --env-file <env> ghcr.io/georgenton/eia-studio@sha256:… \
+       docker run --rm --env-file <svc>/app.env --env-file <svc>/migrator.env \
+         ghcr.io/georgenton/eia-studio@sha256:… \
          node packages/db/dist/migrate.js
 
    It needs `DATABASE_MIGRATOR_URL` and `APP_ENV`, and nothing else. `web` and `worker` never
    migrate: two services racing to apply the same migration is the failure this separation exists
    to prevent.
+
+   **Two env files, and why.** `compose.yml` does not pass `DATABASE_MIGRATOR_URL` to `web` or
+   `worker`, but Coolify injects the service's **whole** env file into every container of the
+   stack — so putting the migrator credential there makes it a permanent environment variable of
+   the process that serves pages, which is the opposite of what this separation is for. The
+   credential therefore lives in `migrator.env` (root, mode 600), read only by this one-shot run;
+   the serving containers get the rest. Found on 15 December 2026 against the running staging
+   containers; see TD-182 and `docs/STAGING_OPERATIONS.md` §12.4.
 
 4. Redeploy the stack.
 
