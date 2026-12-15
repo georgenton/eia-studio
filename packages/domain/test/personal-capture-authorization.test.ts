@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  assertLooseCaptureRegimeAllowed,
   assertPersonalCaptureAllowed,
   authorizesPersonalCapture,
   PersonalCaptureNotAuthorized,
@@ -122,5 +123,54 @@ describe("una autorización registrada abre la puerta sólo dentro de su alcance
         expect(mensaje.toLowerCase()).not.toContain(prohibida);
       }
     }
+  });
+});
+
+describe("la misma cerradura sobre una entrevista suelta (ADR-057 §4)", () => {
+  /*
+   * La puerta de la captura suelta y la de la campaña responden a la misma pregunta por dos
+   * caminos. Si una autorización abriera una y no la otra, el alcance que §10a autoriza dependería
+   * de por dónde entró el técnico, que es precisamente lo que una autorización no decide.
+   */
+  const vigente: PersonalCaptureAuthorization = {
+    reference: "Acta de revisión de privacidad, legal y encargados — 2026-12-20",
+    regimes: ["LIVE_OPERATIONAL"],
+    recordedByUserId: "018f4b2c-0000-7000-8000-000000000001",
+    recordedAt: "2026-12-20T15:00:00.000Z",
+    expiresAt: null,
+  };
+
+  it("sin autorización rechaza exactamente lo que rechazaba antes", () => {
+    expect(() => assertLooseCaptureRegimeAllowed("LIVE_OPERATIONAL")).toThrow(
+      /identifiable_capture_not_authorized/,
+    );
+    expect(() => assertLooseCaptureRegimeAllowed("LIVE_OPERATIONAL", null)).toThrow(
+      /identifiable_capture_not_authorized/,
+    );
+  });
+
+  it("la simulación nunca necesitó autorización y sigue sin necesitarla", () => {
+    expect(() => assertLooseCaptureRegimeAllowed("DEMO_SIMULATION")).not.toThrow();
+    expect(() => assertLooseCaptureRegimeAllowed("DEMO_SIMULATION", null)).not.toThrow();
+  });
+
+  it("con la autorización en vigor admite el régimen que nombra", () => {
+    expect(() =>
+      assertLooseCaptureRegimeAllowed(
+        "LIVE_OPERATIONAL",
+        vigente,
+        new Date("2026-12-21T10:00:00.000Z"),
+      ),
+    ).not.toThrow();
+  });
+
+  it("una autorización caducada no abre nada", () => {
+    expect(() =>
+      assertLooseCaptureRegimeAllowed(
+        "LIVE_OPERATIONAL",
+        { ...vigente, expiresAt: "2026-12-21T00:00:00.000Z" },
+        new Date("2026-12-22T10:00:00.000Z"),
+      ),
+    ).toThrow(/identifiable_capture_not_authorized/);
   });
 });

@@ -103,3 +103,24 @@ tanto la puerta sigue exactamente donde estaba, y ninguna captura real es posibl
 **Nunca:** convertir una entrevista real en `DEMO_SIMULATION` para que pase. Eso no sortea la puerta,
 falsifica la procedencia — invariante 4 — y deja el estudio afirmando que una persona real fue una
 simulación.
+
+## 4 · Las dos puertas dicen lo mismo
+
+Hay **dos** sitios donde este producto decide si puede recoger un dato personal, porque hay dos
+caminos a una entrevista:
+
+- `assertPersonalCaptureAllowed`, en la activación de una campaña — una ficha con preguntas
+  personales no se pone en campo;
+- `assertLooseCaptureRegimeAllowed`, en una entrevista suelta — que no pertenece a ninguna campaña y
+  por tanto nunca pasó por la primera.
+
+Las dos reciben ahora la **misma** autorización y la interpretan con la misma función. No es una
+comodidad: una autorización que abriera una y no la otra haría que el alcance autorizado por la
+revisión de §10a dependiera de por dónde entró el técnico, y eso es justamente lo que una
+autorización no decide. La revisión autoriza un **alcance**, no un camino de código.
+
+Fuera de lo que la autorización nombra, la negativa es la de antes, palabra por palabra, y hoy —sin
+ninguna autorización registrada, porque la tabla no existe— las dos puertas rechazan exactamente lo
+que rechazaban ayer. Hay cuatro aserciones sobre la segunda, incluida la de la autorización
+caducada.
+
