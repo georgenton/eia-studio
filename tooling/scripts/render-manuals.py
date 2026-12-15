@@ -337,4 +337,6 @@ if __name__ == "__main__":
     render("MANUAL-CARTOGRAFIA-Y-COORDINACION", "Manual de coordinación y cartografía",
            "Coordinación y cartografía", toc=True)
     render("RECORRIDO-14-DICIEMBRE", "Recorrido de revisión", "Recorrido de revisión")
+    render("RECORRIDO-15-DICIEMBRE", "Las tres fichas corregidas",
+           "Recorrido de aceptación")
     render("HOJA-ANTES-Y-DESPUES", "Antes de salir y al volver", "Hoja de bolsillo", pocket=True)
