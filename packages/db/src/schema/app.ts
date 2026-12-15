@@ -35,6 +35,11 @@ export const projectRole = app.enum("project_role", [
   "FIELD_TECHNICIAN",
   "REVIEWER",
   "VIEWER",
+  // Combined profiles (ADR-053); their permissions are the union of existing roles', in
+  // `@eia/domain`. Appended, exactly as 0036 and 0077 appended theirs.
+  "COORDINATOR_GIS",
+  "COORDINATOR_REVIEWER",
+  "SOCIAL_FIELD_SPECIALIST",
 ]);
 export const membershipStatus = app.enum("membership_status", ["invited", "active", "suspended"]);
 export const projectLifecycle = app.enum("project_lifecycle", [

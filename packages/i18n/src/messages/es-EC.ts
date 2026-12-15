@@ -2342,6 +2342,9 @@ export const messages = {
       FIELD_TECHNICIAN: "Técnico de campo",
       REVIEWER: "Revisión",
       VIEWER: "Consulta",
+      COORDINATOR_GIS: "Coordinación de proyecto y cartografía",
+      COORDINATOR_REVIEWER: "Coordinación y revisión",
+      SOCIAL_FIELD_SPECIALIST: "Especialista social y técnico de campo",
     },
     /*
      * Keys carry no dots: a lookup walks the dotted path, so `core.projects` would be unreachable.

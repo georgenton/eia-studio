@@ -24,6 +24,7 @@ import { z } from "zod";
 
 import { recordAudit } from "../audit/record";
 import { withFieldContext } from "./context";
+import { captureRoleList } from "./capture-roles";
 
 /**
  * Granting, revoking and reading an own-capture authorization (ADR-043).
@@ -656,8 +657,9 @@ export interface CaptureAuthorizationOptions {
 /**
  * The three lists the grant form offers.
  *
- * `members` excludes `FIELD_TECHNICIAN` deliberately: a technician captures by role, so
- * authorizing one would be a row that changes nothing and a screen that implies it did. It also
+ * `members` excludes every role that already holds `field.capture` (`captureRoleList`,
+ * ADR-053) deliberately: those capture by role, so authorizing one would be a row that changes
+ * nothing and a screen that implies it did. It also
  * excludes the caller — nobody authorizes themselves (the domain refuses it too, and this keeps
  * the control off the screen rather than only off the write path).
  *
@@ -687,7 +689,7 @@ export async function listCaptureAuthorizationOptions(
          and pm.project_id = ${projectId}
          and pm.status = 'active'
          and tm.status = 'active'
-         and pm.role <> 'FIELD_TECHNICIAN'
+         and pm.role::text not in (${captureRoleList})
          and tm.user_id <> ${ctx.userId}
        order by u.name nulls last, u.email
     `);

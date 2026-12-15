@@ -16,6 +16,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { recordAudit } from "../audit/record";
+import { captureRoleList } from "./capture-roles";
 import { withFieldContext } from "./context";
 
 const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -58,7 +59,9 @@ export interface EligibleTechnician {
 /**
  * The technicians of **this** project, and nobody else.
  *
- * `FIELD_TECHNICIAN` and `status = 'active'`: a suspended membership is not a person who can be
+ * Every role that holds `field.capture` (`captureRoleList`, ADR-053 — not the literal
+ * `FIELD_TECHNICIAN`, which stopped meaning *somebody who captures* the moment a combined role
+ * held that key) and `status = 'active'`: a suspended membership is not a person who can be
  * sent out, and a technician of another project is not one either. The count beside each name is
  * their live ordinary work in this campaign — information for whoever is choosing, never a rule
  * the product applies by itself.
@@ -106,7 +109,7 @@ export async function listEligibleTechnicians(
        where pm.tenant_id = ${ctx.tenantId}
          and pm.project_id = ${projectId}
          and pm.status = 'active'
-         and pm.role = 'FIELD_TECHNICIAN'
+         and pm.role::text in (${captureRoleList})
        group by pm.id, tm.user_id, u.name, u.email
        order by u.name nulls last, u.email
     `);
@@ -608,7 +611,8 @@ async function readTechnician(
       join app.tenant_membership tm
         on tm.tenant_id = pm.tenant_id and tm.id = pm.tenant_membership_id
      where pm.tenant_id = ${ctx.tenantId} and pm.project_id = ${projectId}
-       and pm.id = ${membershipId} and pm.status = 'active' and pm.role = 'FIELD_TECHNICIAN'
+       and pm.id = ${membershipId} and pm.status = 'active'
+       and pm.role::text in (${captureRoleList})
      limit 1
   `);
   const row = rows.rows[0];

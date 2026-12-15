@@ -70,9 +70,27 @@ Derived from the README role list and the prototype matrix (PRODUCT.md §3):
 | `GIS_SPECIALIST` | Cartógrafo / GIS | parcels.write, geometry.import, field.read (no PII), quality.read |
 | `FIELD_TECHNICIAN` | Técnico de campo | parcels.read, field.assignments.read_own, field.capture (own assignments), media.upload |
 | `REVIEWER` | Revisor | documents.read, quality.review (decide findings), reports.review |
+| `COORDINATOR_GIS` | Coordinación de proyecto y cartografía | `COORDINATOR` ∪ `PROJECT_DATA_MANAGER` ∪ `GIS_SPECIALIST` (ADR-053) |
+| `COORDINATOR_REVIEWER` | Coordinación y revisión | `COORDINATOR` ∪ `ENVIRONMENTAL_SPECIALIST` ∪ `REVIEWER` (ADR-053) |
+| `SOCIAL_FIELD_SPECIALIST` | Especialista social y técnico de campo | `SOCIAL_SPECIALIST` ∪ `FIELD_TECHNICIAN` (ADR-053) |
 | `VIEWER` | Internal read-only | *.read except pii |
 
 There is no `CLIENT` project role. Client access = `ClientPortalGrant` only (§1, ADR-009).
+
+### 2.2a Three people hold more than one job (ADR-053)
+
+A `ProjectMembership` stores **one** role, and the consultancy's own staff list assigns three
+people more than one. The three combined roles above are the answer, and each is the **union of
+roles that already exist**, computed from `PROJECT_ROLE_PERMISSIONS` rather than written out
+again — so a combination cannot hold a key no part of it holds, and a test asserts both halves of
+that sentence.
+
+What a combination still does not do is authorize a capture. `field.capture.authorized` is held
+by no role at all (`PERMISSIONS_HELD_BY_NO_ROLE`); holding a technician's job is not the same as
+being authorized for a particular operation, which stays a row per person (ADR-043).
+
+`FIELD_GIS_COORDINATOR` is unchanged and stays: somebody may do cartography and field
+coordination without coordinating the project.
 
 ### 2.3 Notes vs the bundle
 
