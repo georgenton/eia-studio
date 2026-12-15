@@ -21,6 +21,13 @@ import { LOCAL_SCHEMA_VERSION, pendingMigrations } from "./migrations";
  *
  * ## SQLCipher
  *
+ * ## Un fallo al abrir no es el final
+ *
+ * Lo que sigue a un intento fallido lo decide `core/storage-open.ts`, sin Expo y sin React, para
+ * que se pueda probar sin un teléfono: un fallo transitorio se reintenta con espera creciente y
+ * acotada; una base que se abrió **sin cifrar** no se reintenta nunca, porque insistir sería
+ * insistir en guardar respuestas en claro.
+ *
  * `expo-sqlite` links SQLCipher when the config plugin asks for it (`app.json`), which makes this
  * a native build rather than an Expo Go one — deliberately, because Expo Go cannot encrypt. On a
  * runtime without the extension `PRAGMA key` silently does nothing, so `assertEncrypted` asks the
@@ -66,17 +73,57 @@ export async function assertEncrypted(db: SQLite.SQLiteDatabase): Promise<void> 
   if (!version || version.trim() === "") throw new LocalDatabaseNotEncrypted();
 }
 
-export async function openLocalDatabase(): Promise<SQLite.SQLiteDatabase> {
+/**
+ * ## Un intento fallido cierra lo que abrió
+ *
+ * `openDatabaseAsync` entrega un conector nativo **antes** de que se sepa si la clave sirve, si
+ * el fichero está cifrado y si las migraciones corren. Cuando algo de eso fallaba, el conector
+ * se quedaba abierto y sin dueño: nadie tenía una referencia para cerrarlo y la siguiente
+ * apertura del mismo nombre se encontraba con un conector a medio montar. Es el camino que
+ * termina en *«No se pudo abrir el almacenamiento local»* al reabrir la aplicación justo
+ * después de cerrarla a la fuerza, con trabajo pendiente dentro.
+ *
+ * Así que el intento cierra lo que abrió. El cierre va en su propio `try`: si también falla, el
+ * error que se propaga sigue siendo el primero —el que explica qué pasó— y no el del cierre.
+ */
+async function attemptOpen(): Promise<SQLite.SQLiteDatabase> {
   const key = await loadOrCreateDatabaseKey();
   const db = await SQLite.openDatabaseAsync(DATABASE_NAME);
-  // The key must be the first statement on the connection; anything before it is unencrypted.
-  await db.execAsync(`pragma key = "x'${key}'"`);
-  await assertEncrypted(db);
-  // WAL for a writer that is interrupted by the OS constantly, foreign keys because the local
-  // schema uses them to cascade a revoked assignment's rows rather than leaving orphans.
-  await db.execAsync("pragma journal_mode = WAL; pragma foreign_keys = ON;");
-  await migrate(db);
-  return db;
+  try {
+    // The key must be the first statement on the connection; anything before it is unencrypted.
+    await db.execAsync(`pragma key = "x'${key}'"`);
+    await assertEncrypted(db);
+    // WAL for a writer that is interrupted by the OS constantly, foreign keys because the local
+    // schema uses them to cascade a revoked assignment's rows rather than leaving orphans.
+    await db.execAsync("pragma journal_mode = WAL; pragma foreign_keys = ON;");
+    await migrate(db);
+    return db;
+  } catch (error: unknown) {
+    try {
+      await db.closeAsync();
+    } catch {
+      // The open already failed; a failure to close is not the thing to report.
+    }
+    throw error;
+  }
+}
+
+/**
+ * ## Dos aperturas a la vez son una apertura y un conector huérfano
+ *
+ * Un efecto de React que se vuelve a montar —modo estricto en desarrollo, un remontaje rápido en
+ * producción— puede llamar a esto dos veces antes de que la primera termine. Las dos abrirían el
+ * mismo fichero y una de las dos manos se perdería. Mientras haya una apertura en curso, quien
+ * llegue después espera a la misma; cuando termina, la promesa se suelta para que un reintento
+ * posterior empiece de cero.
+ */
+let opening: Promise<SQLite.SQLiteDatabase> | null = null;
+
+export function openLocalDatabase(): Promise<SQLite.SQLiteDatabase> {
+  opening ??= attemptOpen().finally(() => {
+    opening = null;
+  });
+  return opening;
 }
 
 async function currentVersion(db: SQLite.SQLiteDatabase): Promise<number> {

@@ -3020,7 +3020,14 @@ export const messages: Messages = {
     parcelUnavailable: "Parcel not available",
     storageFailedTitle: "Local storage could not be opened",
     storageFailedBody:
-      "EIA Field stores field work encrypted on the device. If it cannot encrypt it, it does not store it: ask for a development build (not Expo Go) or reinstall the application.",
+      "EIA Field keeps field work encrypted on the device, and will not open it if it cannot encrypt it. What you have already captured is still stored: this is the opening, not your data.",
+    /** What to do when the failure is transient. Never "reinstall". */
+    storageFailedRetryBody:
+      "This usually happens when the application is reopened right after being closed. Press Retry; if it still will not open, close the application completely — do not uninstall it — and come back in.",
+    storageFailedRetry: "Retry",
+    /** And what to do when it is not. */
+    storageFailedNotEncryptedBody:
+      "This installation cannot encrypt the local database, so the application stores nothing in it. Tell coordination: this needs the application installed from the installation file, not a preview.",
     noContext: "No further context",
     questions: "{count} questions",
     photo: "Photograph",

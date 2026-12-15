@@ -74,8 +74,18 @@ function Root() {
 function Routed({ session, sessionPending }: { session: unknown; sessionPending: boolean }) {
   const t = useT();
   const [route, setRoute] = useState<Route>({ name: "my-work" });
-  const { db, openError, sync, online, pendingWork, localOwnerUserId, refresh, syncPause } =
-    useField();
+  const {
+    db,
+    openError,
+    openRetryable,
+    retryOpen,
+    sync,
+    online,
+    pendingWork,
+    localOwnerUserId,
+    refresh,
+    syncPause,
+  } = useField();
   /*
    * The fifth place this was counted differently.
    *
@@ -149,6 +159,19 @@ function Routed({ session, sessionPending }: { session: unknown; sessionPending:
     );
   }
 
+  /*
+   * The storage failure screen, and why it is two screens (ADR-054).
+   *
+   * It used to be one, and it ended in «pide una compilación de desarrollo … o reinstala la
+   * aplicación». A technician standing in a valley reads that as *reinstall*, and reinstalling
+   * deletes the encrypted database, the drafts, the photographs and the queue — a day of field
+   * work, to recover from a failure that a second attempt usually clears.
+   *
+   * So the two causes now say different things. A transient failure offers *Reintentar* and the
+   * instruction that works (close the application fully, do not uninstall). A database that
+   * opened **unencrypted** offers no button at all, because there is nothing to retry: the
+   * refusal is deliberate and the fix is a correctly installed application.
+   */
   if (openError) {
     return (
       <SafeAreaView style={styles.flex}>
@@ -156,11 +179,15 @@ function Routed({ session, sessionPending }: { session: unknown; sessionPending:
           <View style={styles.centreContent}>
             <Title>{t("mobile.storageFailedTitle")}</Title>
             <Notice text={openError} tone="crit" />
+            <Body muted>{t("mobile.storageFailedBody")}</Body>
             <Body muted>
-              EIA Field guarda el trabajo de campo cifrado en el dispositivo. Si no puede cifrarlo,
-              no lo guarda: pide una compilación de desarrollo (no Expo Go) o reinstala la
-              aplicación.
+              {openRetryable
+                ? t("mobile.storageFailedRetryBody")
+                : t("mobile.storageFailedNotEncryptedBody")}
             </Body>
+            {openRetryable ? (
+              <Button label={t("mobile.storageFailedRetry")} onPress={retryOpen} />
+            ) : null}
           </View>
         </Screen>
       </SafeAreaView>

@@ -14,6 +14,7 @@ import {
 } from "react";
 
 import { openLocalDatabase } from "./db/open";
+import { mayRetryByHand, planStorageOpenRetry } from "./core/storage-open";
 import {
   countPending,
   listAssignments,
@@ -122,6 +123,15 @@ export interface FieldState {
   readonly offlineState: OfflineAccessState | null;
   readonly openError: string | null;
   /**
+   * Whether the failure screen should offer *Reintentar*.
+   *
+   * False when the database opened **unencrypted**: there is nothing to retry there, and a
+   * button that re-ran the same refusal would be a button that lies (ADR-054).
+   */
+  readonly openRetryable: boolean;
+  /** The technician's own retry, after the automatic ones gave up. */
+  readonly retryOpen: () => void;
+  /**
    * Why automatic synchronisation has stopped, when it has, read from the local database.
    *
    * Survives a relaunch, because the cause does: a session revoked while the technician was in a
@@ -164,6 +174,9 @@ export function useField(): FieldState {
 export function FieldProvider({ children }: { children: ReactNode }) {
   const [db, setDb] = useState<SQLite.SQLiteDatabase | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
+  const [openRetryable, setOpenRetryable] = useState(false);
+  /** Bumped by `retryOpen`, which is the only thing that re-runs the opening effect. */
+  const [openAttemptEpoch, setOpenAttemptEpoch] = useState(0);
   const [workPack, setWorkPack] = useState<WorkPack | null>(null);
   const [pack, setPack] = useState<FieldPack | null>(null);
   const [assignments, setAssignments] = useState<ReadonlyArray<LocalAssignmentRow>>([]);
@@ -216,14 +229,31 @@ export function FieldProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      try {
-        const opened = await openLocalDatabase();
-        if (cancelled) return;
-        setDb(opened);
-        await readAll(opened);
-      } catch (error: unknown) {
-        if (!cancelled) {
+      setOpenError(null);
+      setOpenRetryable(false);
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          const opened = await openLocalDatabase();
+          if (cancelled) {
+            // Nobody is going to hold this handle, so close it rather than leave a connector the
+            // next open will collide with — the same reason `attemptOpen` closes its own.
+            await opened.closeAsync().catch(() => undefined);
+            return;
+          }
+          setDb(opened);
+          await readAll(opened);
+          return;
+        } catch (error: unknown) {
+          if (cancelled) return;
+          const plan = planStorageOpenRetry(error, attempt);
+          if (plan.kind === "retry") {
+            await new Promise((resolve) => setTimeout(resolve, plan.delayMs));
+            if (cancelled) return;
+            continue;
+          }
+          setOpenRetryable(mayRetryByHand(plan.reason));
           setOpenError(error instanceof Error ? error.message : "no se pudo abrir la base local");
+          return;
         }
       }
     })();
@@ -231,8 +261,13 @@ export function FieldProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
     // `readAll` is stable (`useCallback` with no dependencies); listing it would not change when
-    // this runs, and the open must happen exactly once.
+    // this runs. `openAttemptEpoch` is the technician's own retry and the only thing that re-runs
+    // the open — a transient failure is retried inside the loop above, not by re-rendering.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openAttemptEpoch]);
+
+  const retryOpen = useCallback(() => {
+    setOpenAttemptEpoch((epoch) => epoch + 1);
   }, []);
 
   /*
@@ -407,6 +442,8 @@ export function FieldProvider({ children }: { children: ReactNode }) {
       lastOutcome,
       offlineState,
       openError,
+      openRetryable,
+      retryOpen,
       syncPause,
       refresh,
       sync,
@@ -435,6 +472,8 @@ export function FieldProvider({ children }: { children: ReactNode }) {
       lastOutcome,
       offlineState,
       openError,
+      openRetryable,
+      retryOpen,
       syncPause,
       refresh,
       sync,
