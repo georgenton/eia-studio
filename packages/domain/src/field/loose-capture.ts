@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 import { InvalidInput } from "../core/errors";
+import {
+  authorizesPersonalCapture,
+  type PersonalCaptureAuthorization,
+} from "./personal-capture-authorization";
 
 /**
  * An interview captured before its destination exists (migration 0066).
@@ -482,8 +486,23 @@ export class IdentifiableCaptureNotAuthorized extends InvalidInput {
   }
 }
 
-export function assertLooseCaptureRegimeAllowed(declared: LooseCaptureRegime): void {
-  if (declared !== "DEMO_SIMULATION") {
-    throw new IdentifiableCaptureNotAuthorized();
-  }
+/**
+ * La misma cerradura que `assertPersonalCaptureAllowed`, y por la misma razón (ADR-057).
+ *
+ * Una entrevista suelta y una ficha de campaña preguntan lo mismo —*¿puede este producto recoger
+ * esto?*— por dos caminos, así que una autorización que abriera uno y no el otro sería una
+ * contradicción: la revisión de §10a autoriza un alcance, no un camino de código. Lo que sigue
+ * cerrado es todo lo que esa autorización no nombra, y la negativa es la misma frase.
+ *
+ * Mientras no haya autorización registrada —y hoy no hay ninguna, porque la tabla que las guarda no
+ * está construida (TD-188)— esto rechaza exactamente lo que rechazaba antes.
+ */
+export function assertLooseCaptureRegimeAllowed(
+  declared: LooseCaptureRegime,
+  authorization?: PersonalCaptureAuthorization | null,
+  at?: Date,
+): void {
+  if (declared === "DEMO_SIMULATION") return;
+  if (authorizesPersonalCapture(authorization ?? null, declared, at ?? new Date())) return;
+  throw new IdentifiableCaptureNotAuthorized();
 }

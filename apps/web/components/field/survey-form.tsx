@@ -550,10 +550,17 @@ function unreadableTexts(
 
 function toPayload(answers: AnswerState, questions: ReadonlyArray<SurveyQuestionView>) {
   const known = new Set(questions.map((question) => question.code));
-  return Object.fromEntries(Object.entries(answers).filter(([code]) => known.has(code))) as Record<
-    string,
-    AnswerView
-  >;
+  /*
+   * `reserved` no es un valor y no se envía. Es lo que el servidor devolvió para decir *hay
+   * respuesta y no la puedes leer* (TD-183); mandarlo de vuelta sería que el formulario propusiera
+   * como respuesta una marca de lectura. El esquema del límite lo rechazaría —no admite esa
+   * variante— y el rechazo llegaría como un fallo de guardado sin explicación.
+   */
+  return Object.fromEntries(
+    Object.entries(answers).filter(
+      ([code, answer]) => known.has(code) && answer.kind !== "reserved",
+    ),
+  ) as Record<string, AnswerView>;
 }
 
 function QuestionField({
@@ -621,6 +628,17 @@ function QuestionField({
           {t("field.territory.notApplicable")}
         </p>
       )}
+      {/*
+       * Contestada, y quien lee no puede ver el valor (TD-183, ADR-056).
+       *
+       * Antes no se decía nada: la respuesta no llegaba en el mapa y el control salía vacío, así que
+       * un revisor sin `pii.read` leía la ficha como si al hogar no le hubieran preguntado el
+       * nombre. Decirlo no amplía nada — el valor sigue siendo ilegible y la política no cambia —,
+       * sólo deja de afirmar una ausencia que no existe.
+       */}
+      {answer?.kind === "reserved" ? (
+        <p className={styles.help}>{t("field.answer.reserved")}</p>
+      ) : null}
 
       <QuestionControl
         answer={answer}

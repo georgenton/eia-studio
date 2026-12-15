@@ -182,8 +182,26 @@ export function MyWorkScreen({
          */}
         <Label>{t("mobile.surveys")}</Label>
         {pack === null ? (
+          /*
+           * ## No pack is not "this project has no work"
+           *
+           * This card used to read *«Este proyecto no tiene encuestas asignadas a ti ahora
+           * mismo»*, and on a phone that has downloaded nothing there is no «este proyecto» to
+           * say that about: the sentence asserted a fact about the server that the device had
+           * not asked for. A technician reading it has been told their coordinator gave them
+           * nothing, when what actually happened is that nobody pressed *Elegir vía*.
+           *
+           * So it says what the device knows, and offers the action that resolves it. The
+           * action is the same `onChooseProject` the two buttons at the foot already reach —
+           * no new path, just one that is visible where the absence is explained.
+           */
           <Card>
             <Body muted>{t("mobile.noSurveyWork")}</Body>
+            <Button
+              label={t("mobile.noSurveyWorkAction")}
+              onPress={onChooseProject}
+              tone="secondary"
+            />
           </Card>
         ) : visible.length === 0 ? (
           <Card>

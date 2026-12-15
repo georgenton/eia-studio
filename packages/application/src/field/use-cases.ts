@@ -45,7 +45,7 @@ import { recordAudit } from "../audit/record";
 import { applyCorrectionIfAny } from "./corrections";
 import { withFieldContext } from "./context";
 import { lockProjectForOperationChange } from "./project-operation-lock";
-import { loadInstanceAnswers, loadSurveyQuestions } from "./read-models";
+import { comparableAnswers, loadInstanceAnswers, loadSurveyQuestions } from "./read-models";
 
 /**
  * FieldFlow mutations.
@@ -1079,9 +1079,9 @@ export async function submitSurveyInstance(
        * keeps its capture for review. Correcting a submitted response is a coordinator's
        * correction assignment (ADR-038), not a second phone winning a race.
        */
-      const stored = await loadInstanceAnswers(tx, ctx, instance.id);
+      const stored = comparableAnswers(await loadInstanceAnswers(tx, ctx, instance.id));
       const incoming = new Map(Object.entries(input.answers));
-      if (!sameAnswerContent(new Map(Object.entries(stored)), incoming)) {
+      if (stored === null || !sameAnswerContent(stored, incoming)) {
         throw new SurveyAlreadySubmittedElsewhere(instance.id);
       }
       return {
@@ -1566,10 +1566,8 @@ export async function submitLooseSurvey(
        * is refused, named, and kept on the device for review, because an accepted answer is never
        * overwritten (invariant 9) and never silently dropped.
        */
-      const stored = await loadInstanceAnswers(tx, ctx, instance.id);
-      if (
-        !sameAnswerContent(new Map(Object.entries(stored)), new Map(Object.entries(input.answers)))
-      ) {
+      const stored = comparableAnswers(await loadInstanceAnswers(tx, ctx, instance.id));
+      if (stored === null || !sameAnswerContent(stored, new Map(Object.entries(input.answers)))) {
         throw new SurveyAlreadySubmittedElsewhere(instance.id);
       }
       return {

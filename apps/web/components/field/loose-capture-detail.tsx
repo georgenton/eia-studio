@@ -295,6 +295,10 @@ function readAnswer(
   { t, fmt }: Pick<I18n, "t" | "fmt">,
 ): string {
   switch (answer.kind) {
+    // Contestada y con el valor reservado (TD-183). Se dice; no se deja la fila en blanco, que es
+    // lo que esta pantalla hacía y lo que hace leer una ficha como incompleta.
+    case "reserved":
+      return t("field.answer.reserved");
     case "text":
       return answer.value;
     case "number":
