@@ -1102,3 +1102,114 @@ describe("a draft keeps what was typed, including what could not be read", () =>
     expect(detail.editTexts).toEqual({});
   });
 });
+
+/* -------------------------------------------------------------------------------------------
+ * TD-137 · una campaña identificable no se activa
+ * ---------------------------------------------------------------------------------------- */
+
+describe("TD-137 · preguntas personales fuera de la simulación", () => {
+  /**
+   * Una versión publicada cuya primera pregunta pide un nombre, por el camino real.
+   *
+   * La definición lleva `sensitivity` por pregunta y el importador oficial marca así las ocho de la
+   * ficha de levantamiento. No se puede marcar después: una versión publicada está congelada por
+   * disparador, que es precisamente la garantía de ADR-006.
+   */
+  async function publishedVersionWithPersonalQuestion(key: string): Promise<string> {
+    const ctx = coordinator();
+    const created = await createSurveyTemplate(db.runtime, ctx, {
+      key,
+      name: `Ficha ${key}`,
+      description: null,
+    });
+    await saveSurveyDefinition(db.runtime, ctx, {
+      versionId: created.versionId,
+      definition: {
+        ...DEFINITION,
+        questions: [
+          {
+            code: "respondent_name",
+            ordinal: 0,
+            type: "SHORT_TEXT" as const,
+            prompt: "Nombre del informante",
+            helpText: null,
+            required: true,
+            sensitivity: "PERSONAL" as const,
+            section: null,
+            options: [],
+            translations: {},
+          },
+          ...DEFINITION.questions.map((q) => ({ ...q, ordinal: q.ordinal + 1 })),
+        ],
+      },
+    });
+    await publishSurveyVersion(db.runtime, ctx, { versionId: created.versionId });
+    return created.versionId;
+  }
+
+  /** El régimen vive en el registro de origen de la campaña; aquí se fija para la prueba. */
+  async function setCampaignRegime(campaignId: string, regime: string): Promise<void> {
+    await db.migrator.execute(sql`
+      update app.provenance_record set regime = ${regime}::app.provenance_regime
+       where id = (select provenance_id from app.survey_campaign where id = ${campaignId})
+    `);
+  }
+
+  async function campaignStatus(campaignId: string): Promise<string> {
+    const rows = await db.migrator.execute<{ status: string }>(
+      sql`select status::text as status from app.survey_campaign where id = ${campaignId}`,
+    );
+    return rows.rows[0]?.status ?? "";
+  }
+
+  it("se niega, nombra la deuda y deja la campaña en borrador", async () => {
+    const versionId = await publishedVersionWithPersonalQuestion("ficha_personal");
+    const ctx = coordinator();
+    const parcels = await synthParcels(1);
+    const tech = await technicianMembership();
+    const c = await createSurveyCampaign(db.runtime, ctx, {
+      name: "Campaña con datos personales",
+      surveyVersionId: versionId,
+      captureChannel: "EIA_FIELD_MOBILE",
+    });
+    await assignParcel(db.runtime, ctx, {
+      campaignId: c.campaignId,
+      parcelId: parcels[0] as string,
+      assigneeMembershipId: tech.membershipId,
+      note: null,
+    });
+    await setCampaignRegime(c.campaignId, "LIVE_OPERATIONAL");
+
+    await expect(activateCampaign(db.runtime, ctx, c.campaignId)).rejects.toThrow(
+      /personal_capture_not_authorized/,
+    );
+    // La negativa no es cosmética: la campaña sigue sin activarse.
+    expect(await campaignStatus(c.campaignId)).toBe("DRAFT");
+
+    // Y la misma campaña, declarada simulación, sí se activa: la puerta es del dato, no del papel.
+    await setCampaignRegime(c.campaignId, "DEMO_SIMULATION");
+    const activated = await activateCampaign(db.runtime, ctx, c.campaignId);
+    expect(activated.status).toBe("ACTIVE");
+  });
+
+  it("un cuestionario sin preguntas personales se activa en régimen operativo", async () => {
+    const versionId = await publishedVersion("ficha_sin_personales");
+    const ctx = coordinator();
+    const parcels = await synthParcels(1);
+    const tech = await technicianMembership();
+    const c = await createSurveyCampaign(db.runtime, ctx, {
+      name: "Campaña sin datos personales",
+      surveyVersionId: versionId,
+      captureChannel: "EIA_FIELD_MOBILE",
+    });
+    await assignParcel(db.runtime, ctx, {
+      campaignId: c.campaignId,
+      parcelId: parcels[0] as string,
+      assigneeMembershipId: tech.membershipId,
+      note: null,
+    });
+    await setCampaignRegime(c.campaignId, "LIVE_OPERATIONAL");
+    const activated = await activateCampaign(db.runtime, ctx, c.campaignId);
+    expect(activated.status).toBe("ACTIVE");
+  });
+});

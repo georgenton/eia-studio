@@ -4,6 +4,7 @@ import {
   AnswerTypeMismatch,
   assertAssignmentTransition,
   assertCampaignActivatable,
+  assertPersonalCaptureAllowed,
   assertCampaignClosable,
   assertInstanceEditable,
   assertLooseCaptureRegimeAllowed,
@@ -252,8 +253,13 @@ export async function activateCampaign(
                  and fa.status <> 'CANCELLED') as assignment_count,
              (select cfg.value from app.project_configuration cfg
                where cfg.tenant_id = c.tenant_id and cfg.project_id = c.project_id
-                 and cfg.key = 'field.surveys.offline_mode') as offline_mode
+                 and cfg.key = 'field.surveys.offline_mode') as offline_mode,
+             pr.regime::text as regime,
+             (select count(*)::int from app.survey_question q
+               where q.tenant_id = c.tenant_id and q.version_id = c.survey_version_id
+                 and q.sensitivity <> 'NON_PERSONAL') as personal_question_count
       from app.survey_campaign c
+      join app.provenance_record pr on pr.tenant_id = c.tenant_id and pr.id = c.provenance_id
       join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
       where c.tenant_id = ${ctx.tenantId} and c.project_id = ${projectId} and c.id = ${campaignId}
       limit 1
@@ -267,6 +273,8 @@ export async function activateCampaign(
           template_id: string;
           assignment_count: number;
           offline_mode: string | null;
+          regime: string;
+          personal_question_count: number;
         }
       | undefined;
     if (!row) throw new NotFound("survey campaign");
@@ -300,6 +308,22 @@ export async function activateCampaign(
       );
       otherActiveForSameInstrument = (others.rows ?? [])[0]?.name ?? null;
     }
+
+    /*
+     * La puerta de TD-137, y está aquí porque aquí es donde el trabajo de campo empieza.
+     *
+     * Las tres fichas oficiales piden nombres, C. I./RUC, teléfono y dirección domiciliaria, y el
+     * producto escribe esas respuestas en `app.survey_answer` como cualquier otra: la marca
+     * `sensitivity` es hoy una etiqueta y no un destino. Mientras no exista ese destino, una
+     * campaña identificable no se activa — ni por un coordinador, ni por un propietario.
+     *
+     * Antes que la otra comprobación a propósito: si una campaña no debe existir, el motivo que
+     * se lee no es que le falten asignaciones.
+     */
+    assertPersonalCaptureAllowed({
+      regime: row.regime,
+      personalQuestionCount: row.personal_question_count,
+    });
 
     // Throws CampaignNotActivatable or OfflineCaptureUnsupported, both with a readable message.
     assertCampaignActivatable({
