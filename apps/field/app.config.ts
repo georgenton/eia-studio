@@ -124,7 +124,13 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // abrirse. El Centro de sincronización ya no dice «Nada pendiente» al lado de un elemento sin
     // confirmar; ahora nombra lo que queda —en cola, en borrador o esperando a una persona— que es
     // lo que el aparato realmente guarda (14 dic 2026).
-    versionCode: 18,
+    // 19: la primera que lleva la revisión que Alexis pidió el 11 de diciembre — uso individual o
+    // colectivo con una sola opción, abscisa inicial y final con rótulos y respuestas propias,
+    // «¿Cuáles?» que deja de exigirse sin borrar lo escrito, y «Ninguna» que excluye a las otras
+    // dos sin impedir que Positivos y Negativos convivan. Los controles viajan en la definición
+    // de cada pregunta, así que el teléfono declara `questionRules` y una instalación anterior no
+    // los entiende: por eso este número y no el 18 repartido esa mañana (14 dic 2026).
+    versionCode: 19,
   },
   production: {
     applicationId: "ec.eiastudio.field.prod",
@@ -134,7 +140,10 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // su propio certificado y su propio contador. La 5 se compiló el 12 dic 2026 y no llegó a
     // repartirse a nadie; aun así su número no se reutiliza, porque lo que se entrega ahora no es
     // lo que se compiló entonces.
-    versionCode: 6,
+    // 7: la contraparte de producción de la 19 de pruebas — mismo contenido, su propio paquete,
+    // su propio certificado y su propio contador. La 6 se repartió el 14 de diciembre sin la
+    // revisión de preguntas (14 dic 2026).
+    versionCode: 7,
   },
 };
 
