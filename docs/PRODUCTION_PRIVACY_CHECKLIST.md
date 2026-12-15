@@ -82,17 +82,17 @@ observation about what the field can contain**, never a legal classification.
 | | |
 |---|---|
 | **Description** | The identity of the person who answered a questionnaire: name, identity number, contact details, signature |
-| **Stored where** | **Nowhere.** There is no respondent entity and no `pii` schema. `survey_instance.respondent_user_id` is a **misleading column name**: it holds the *technician's* user id — the person who captured the response — not a household member (TD-117) |
+| **Stored where** | **Nowhere, and the destination now exists.** There is still no respondent entity and no row anywhere naming a household member. What changed on 15 December is that `pii.survey_answer_value` exists (migración 0083) — the destination a personal answer would go to, under its own policy, empty in every environment. The three delivered sheets *do* contain questions that would land there (*Nombre del entrevistado*, C. I./RUC, teléfono, dirección), and the gate refuses to put a campaign carrying them into the field. `survey_instance.respondent_user_id` is still a **misleading column name**: it holds the *technician's* user id — whoever captured the response — not a household member (TD-117) |
 | **Personal-data character** | Would be identified personal data if it existed |
 | **Access** | n/a |
-| **Encryption / control** | n/a. The design control is that the field does not exist |
+| **Encryption / control** | The field still does not exist. Beside that, two code gates refuse an identifiable capture by regime — one at campaign activation, one on a loose interview — and since ADR-057 both read the same recorded authorization, of which **none exists**, because the table that would hold one is not built (TD-188) |
 | **Auditability** | n/a |
 | **Portal eligible?** | **No.** The publication payload is composed from a closed allowlist and has nowhere to put a person (ADR-027) |
 | **AI eligible?** | **No** |
 | **Mobile retention** | n/a — never downloaded, because it is never stored |
 | **Server retention** | **OWNER / LEGAL REVIEW REQUIRED** — and the prior question is whether respondent identity should be collected at all |
 | **Correction / deletion** | n/a today. If identity is introduced, erasure per subject is feasible because everything else keys on pseudonymous ids |
-| **Open decision** | **OWNER / LEGAL REVIEW REQUIRED.** Does the programme need to identify respondents? If yes: lawful basis, consent record, and whether the `pii` schema is built before go-live |
+| **Open decision** | **OWNER / LEGAL REVIEW REQUIRED.** Does the programme need to identify respondents? If yes: lawful basis and consent record. The `pii` schema question is **settled**: it is built, applied to both environments and empty. What is not built is the table that records the authorization to use it (ADR-057, TD-188), and building it is the mechanical half of whatever this review concludes |
 
 ---
 
@@ -158,7 +158,7 @@ observation about what the field can contain**, never a legal classification.
 | | |
 |---|---|
 | **Description** | A photograph of a parcel, an affectation or an access, taken at a visit |
-| **Stored where** | `app.field_media` (the declaration) + object storage namespace `field-media` (the bytes). **Corrected 15 December 2026: a bucket does exist in staging and photographs are stored.** Verified by introspection on that date: four objects, 108 kB, namespace `field-media`, uploaded 14–15 December, each with a resolved `stored_object` row. They are synthetic — taken by the rehearsal technician on an emulator, of an emulator's camera image, in a `DEMO_SIMULATION` campaign — and that is a statement about *these four files*, not about the control. **Production has no bucket** (TD-090) |
+| **Stored where** | `app.field_media` (the declaration) + object storage namespace `field-media` (the bytes). **Corrected 15 December 2026: a bucket does exist in staging and photographs are stored.** Verified by introspection, re-counted at the close of 15 December: **five** objects, namespace `field-media`, uploaded 14–15 December, each with a resolved `stored_object` row — the fifth taken during that evening's acceptance walk on the isolated emulator. They are synthetic — taken by the rehearsal technician on an emulator, of an emulator's camera image, in a `DEMO_SIMULATION` campaign — and that is a statement about *these four files*, not about the control. **Production has no bucket** (TD-090) |
 | **Personal-data character** | **Can contain anything in front of the lens** — a person, a house number, the inside of a home. Unreviewable at scale and the longest-lived content the product holds |
 | **Access** | `field.responses.read` or ownership. **Declaring** one has no such escape: a caller may only declare in their own name |
 | **Encryption / control** | Camera only, never the photo library (`photosPermission: false`); four kinds and deliberately **no `document` and no `signature`**; nothing is altered on capture — no re-encode, no resize, no EXIF strip; the local file is released only when the server acknowledges the row |
