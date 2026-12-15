@@ -479,31 +479,31 @@
         entre ellos sí pueden ir juntos. Una instalación anterior no entiende esos controles: por
         eso este número y no el 18. Las fichas ya levantadas conservan la versión con la que se
         preguntaron. <br /><br />
-        <strong>Qué trae el código 20.</strong> Un fallo al abrir el almacenamiento local deja de ser
-        un callejón sin salida. Con el código 19, cerrar la aplicación de golpe y volver a abrirla en
-        el mismo segundo podía mostrar <em>No se pudo abrir el almacenamiento local</em>, y el único
-        camino que ofrecía su propio texto era <strong>reinstalar</strong>, que borra la base cifrada,
-        la clave del llavero, los borradores, las fotografías y la cola. Esa recomendación está
-        retirada. Ahora cada intento cierra el conector que abrió, dos aperturas simultáneas son una,
-        hay cuatro intentos con una espera que crece, y después aparece un botón
-        <strong>Reintentar</strong>. Lo que <em>no</em> se reintenta, a propósito, es una base que se
-        abre sin cifrar: eso sigue siendo una negativa, porque capturar entrevistas sobre una base en
-        claro es peor que no abrir. <br /><br />
+        <strong>Qué trae el código 20.</strong> Un fallo al abrir el almacenamiento local deja de
+        ser un callejón sin salida. Con el código 19, cerrar la aplicación de golpe y volver a
+        abrirla en el mismo segundo podía mostrar <em>No se pudo abrir el almacenamiento local</em>,
+        y el único camino que ofrecía su propio texto era <strong>reinstalar</strong>, que borra la
+        base cifrada, la clave del llavero, los borradores, las fotografías y la cola. Esa
+        recomendación está retirada. Ahora cada intento cierra el conector que abrió, dos aperturas
+        simultáneas son una, hay cuatro intentos con una espera que crece, y después aparece un
+        botón <strong>Reintentar</strong>. Lo que <em>no</em> se reintenta, a propósito, es una base
+        que se abre sin cifrar: eso sigue siendo una negativa, porque capturar entrevistas sobre una
+        base en claro es peor que no abrir. <br /><br />
         <strong>Cómo se comprobó.</strong> Se instaló el código 20 encima del 19 sin borrar datos, y
-        después de abrirlo seguían la sesión, los cuatro elementos por sincronizar, el predio con sus
-        tres fichas y las fotografías. Después, en <strong>modo avión</strong> y con trabajo
+        después de abrirlo seguían la sesión, los cuatro elementos por sincronizar, el predio con
+        sus tres fichas y las fotografías. Después, en <strong>modo avión</strong> y con trabajo
         pendiente, se cerró la aplicación a la fuerza y se volvió a abrir inmediatamente tres veces
         seguidas: abrió, dijo <em>Sin conexión</em> y el trabajo seguía completo. El fallo original
-        <strong>no se pudo reproducir a voluntad</strong> sobre el código 19 —ni con dieciséis cierres y
-        reaperturas instantáneos, ni con el disco del aparato lleno— así que la recuperación está
-        comprobada en las pruebas del propio código, en los puntos exactos donde puede fallar, y en el
-        aparato está comprobado que no se pierde nada. <br /><br />
+        <strong>no se pudo reproducir a voluntad</strong> sobre el código 19 —ni con dieciséis
+        cierres y reaperturas instantáneos, ni con el disco del aparato lleno— así que la
+        recuperación está comprobada en las pruebas del propio código, en los puntos exactos donde
+        puede fallar, y en el aparato está comprobado que no se pierde nada. <br /><br />
         <strong>Producción sigue en el código 7</strong>, que es la misma aplicación hasta la
         corrección del almacenamiento: su contraparte, el código 8, está reservada y todavía no
         compilada, y esta página seguirá entregando el 7 hasta que lo esté. Tiene su propio paquete,
-        su, con su propio paquete, su
-        propia firma y su propio contador. Instalar una no toca la otra: pueden convivir en el mismo
-        teléfono y ninguna sobrescribe la base de datos de la otra. <br /><br />
+        su, con su propio paquete, su propia firma y su propio contador. Instalar una no toca la
+        otra: pueden convivir en el mismo teléfono y ninguna sobrescribe la base de datos de la
+        otra. <br /><br />
         La recomendación no cambia: <strong>sincronice antes de actualizar</strong> si puede, y
         <strong>no desinstale</strong> una aplicación que tenga trabajo sin entregar —desinstalar sí
         borra la base de datos cifrada, y con ella ese trabajo.
