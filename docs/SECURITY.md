@@ -99,6 +99,16 @@ Principles:
    tenant id is rejected even if application code is wrong.
 6. **PII schema** policies additionally require `current_setting('app.pii_access', true) = 'on'`,
    which the context builder sets only when `pii.read` was granted for this request.
+6a. **The migrator credential is not a runtime credential, and the deployment has to agree
+   (15 December 2026).** `eia_app` without `BYPASSRLS` is only half the control; the other half is
+   that the process running as `eia_app` must not *hold* the credential of a role that can bypass
+   it. `compose.yml` does not pass `DATABASE_MIGRATOR_URL` to `web` or `worker` — but Coolify
+   injects the service's **whole** env file into every container of the stack, so the staging web
+   and worker containers carried it anyway. Verified against the running containers, not inferred
+   from the compose file. The migration job now reads the credential from a separate root-owned
+   file; removing it from the service environment is the owner action that finishes it (TD-182).
+   The lesson generalises: **a guarantee about what a container holds is a claim about the
+   deployment, and is checked there.**
 7. **Connection pooling**: transaction-mode pooling is compatible because settings are `LOCAL`;
    session-mode pooling or `SET` without `LOCAL` is forbidden (lint rule + integration test that
    asserts settings reset between transactions).

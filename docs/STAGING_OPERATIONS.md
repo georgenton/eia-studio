@@ -268,14 +268,14 @@ reescribe una fila.
 
 ### 12.4 Cómo se aplican
 
-El contenedor que sirve **no** lleva `DATABASE_MIGRATOR_URL` —el compose no se lo pasa, a
-propósito—, así que la migración es una invocación de un solo uso de la **misma imagen**, en el
-host, con el fichero de entorno del servicio y en la red donde el certificado del servidor coincide
-con el nombre que se marca:
+La migración es una invocación de un solo uso de la **misma imagen**, en el host, en la red donde
+el certificado del servidor coincide con el nombre que se marca, y con la credencial del migrador
+en un fichero **aparte** del entorno del servicio:
 
 ```
 docker run --rm --network coolify \
-  --env-file /data/coolify/services/<servicio>/.env \
+  --env-file /data/coolify/services/<servicio>/app.env \
+  --env-file /data/coolify/services/<servicio>/migrator.env \
   -v /data/coolify/services/<servicio>/run/eia-ca:/run/eia-ca:ro \
   ghcr.io/georgenton/eia-studio@sha256:<digest> \
   node packages/db/dist/migrate.js
@@ -283,3 +283,12 @@ docker run --rm --network coolify \
 
 Ninguna credencial sale del host. Después se vuelve a contar el diario y se compara con
 `jq '.entries | length' packages/db/migrations/meta/_journal.json`.
+
+> **Corregido el 15 de diciembre de 2026.** Este apartado decía: *«El contenedor que sirve no lleva
+> `DATABASE_MIGRATOR_URL` —el compose no se lo pasa, a propósito—»*, y leía la credencial del
+> `.env` del servicio. La primera mitad es verdad del `compose.yml` y **falsa del despliegue**:
+> Coolify inyecta el fichero de entorno completo del servicio en cada contenedor, no sólo las
+> variables que el compose sustituye con `${...}`. Comprobado sobre los contenedores en marcha, el
+> web y el worker de pruebas **sí** llevaban `DATABASE_MIGRATOR_URL`. De ahí los dos ficheros: la
+> credencial vive en `migrator.env` (root, 600), que sólo lee este trabajo, y el contenedor que
+> sirve recibe `app.env`. Ver TD-182.
