@@ -1205,6 +1205,33 @@ describe("an interview placed on a temporary parcel", () => {
     expect(superseded?.live).toBe(false);
     expect(superseded?.reason).toBe(before.links.find((l) => l.live)?.reason);
     expect(live[0]?.supersedesLinkId).toBe(superseded?.linkId);
+
+    /*
+     * And what the interview **is** did not move, which is the half a relink could plausibly break:
+     * changing where something belongs is not an occasion to touch what it says. Asserted field by
+     * field rather than by trusting that a link row is a link row — the folio is the interview's
+     * only stable reference, the version is what its answers resolve against (ADR-006), and the
+     * regime is what decides whether it may be processed at all.
+     */
+    expect(after.capture.folio).toBe(before.capture.folio);
+    expect(after.capture.versionLabel).toBe(before.capture.versionLabel);
+    expect(after.capture.instrumentName).toBe(before.capture.instrumentName);
+    expect(after.capture.answerCount).toBe(before.capture.answerCount);
+    expect(after.capture.photoCount).toBe(before.capture.photoCount);
+    expect(after.capture.responseStatus).toBe(before.capture.responseStatus);
+    expect(after.capture.capturedByUserId).toBe(before.capture.capturedByUserId);
+    expect(after.capture.occurredOn).toBe(before.capture.occurredOn);
+    expect(after.capture.createdAt).toBe(before.capture.createdAt);
+    // The provenance record is the same record: a new one would be a new claim about the origin
+    // of answers nobody re-asked.
+    expect(after.capture.provenanceId).toBe(before.capture.provenanceId);
+    const regime = await db.migrator.execute<{ regime: string }>(sql`
+      select p.regime::text as regime
+        from app.field_loose_capture c
+        join app.provenance_record p on p.id = c.provenance_id
+       where c.id = ${DRAFT_CAPTURE} and c.tenant_id = ${w.tenantA.id}
+    `);
+    expect(regime.rows[0]?.regime).toBe("DEMO_SIMULATION");
   });
 
   it("completes nothing it was not asked to complete", async () => {
