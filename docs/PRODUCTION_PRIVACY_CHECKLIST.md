@@ -37,22 +37,38 @@ remain synthetic, anonymised or aggregated**, and `SOCIAL_CLASSIFIER`, `ASSISTAN
 
 ## 1. The state today, stated plainly
 
-Four facts a reviewer should know before reading anything else.
+Five facts a reviewer should know before reading anything else. **Rewritten 15 December 2026**: the
+previous version of this section said the `pii` schema did not exist and that no photograph had ever
+been stored anywhere. Both were true when written and both are now false, which is exactly the kind
+of drift a review must not inherit. What follows was measured, not recalled.
 
 1. **No real personal data has ever been loaded.** The pilot's cartography was imported with its
-   personal attributes removed (ADR-023); the demonstration questionnaire collects no names, no
-   identity numbers, no phone numbers, no health data, no individual income and no household
-   coordinates; every survey answer in every environment is labelled `DEMO_SIMULATION`.
-2. **The `pii` schema described in `SECURITY.md` §10 does not exist.** It is specified and not
-   built. There is today **no place in this database designed to hold identified respondent data**,
-   which is a deliberate consequence of point 1 and a decision this review must confirm or change.
-3. **No model has ever been given real content.** All three AI selectors are unset everywhere. The
-   social classifier additionally refuses, in the use-case *and* again in the worker, any answer
-   whose provenance regime is not `DEMO_SIMULATION`.
-4. **There is no object storage bucket.** No document and no photograph has ever been stored in any
-   deployed environment, because storage is not configured (TD-090).
+   personal attributes removed (ADR-023); every survey answer in every environment carries the
+   provenance regime `DEMO_SIMULATION` — measured on staging on 15 December 2026: **zero** answers
+   with any other regime. No interview with a real household has been captured anywhere.
+2. **The `pii` schema now exists, and holds one table.** `pii.survey_answer_value` (migration 0083,
+   applied to staging and to production) is the destination for the *value* of an answer to a
+   question marked personal; the answer row itself stays in `app` so that a personal question is
+   not made invisible by being personal, and only the value needs `pii.read`. The table is **empty**
+   in every environment. The questionnaires now in campaign **do** contain questions that would land
+   there — *Nombre del entrevistado*, among others — which is precisely why §5's gate matters: the
+   destination is built and the door is shut.
+3. **Capture of identified data is refused by code, not by instruction.**
+   `assertPersonalCaptureAllowed` admits a non-personal question, or a personal one only when the
+   capture's regime is `DEMO_SIMULATION`. It consults no approval record, because there is none to
+   consult: see §5 for what the minimum mechanism would be and what it would still not decide.
+4. **No model has ever been given real content.** All three AI selectors — `SOCIAL_CLASSIFIER`,
+   `ASSISTANT_GENERATOR`, `DOCUMENT_REVIEWER` — are unset in every environment this repository
+   controls. The social classifier additionally refuses, in the use-case *and* again in the worker,
+   any answer whose regime is not `DEMO_SIMULATION`.
+5. **Object storage exists in PRUEBAS and does not exist in PRODUCCIÓN.** Measured on 15 December
+   2026: the staging service defines all six `STORAGE_*` variables and holds **5 stored objects, all
+   of them field photographs** of synthetic visits; the production service defines **none of the
+   six**, so nothing can be stored there at all. TD-090 is therefore closed for staging and open for
+   production. No document version has been ingested in either (`document_version`: 0).
 
-A review that assumes data is already flowing would be reviewing a different product.
+A review that assumes data is already flowing would be reviewing a different product. A review that
+assumes nothing has ever been stored would be reviewing the product of three weeks ago.
 
 ## 2. The data classes
 

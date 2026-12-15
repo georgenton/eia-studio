@@ -127,6 +127,13 @@ export const messages: Messages = {
      * "edited" and nothing is "deleted". A submitted response is kept; what changes is which of
      * them the analysis currently means.
      */
+    /*
+     * Answered, and the reader may not see the value (TD-183, ADR-056). Neither "unanswered"
+     * nor a blank value: the third thing, which the sheet had no way to say until now.
+     */
+    answer: {
+      reserved: "Answered. The value is reserved and your role does not show it.",
+    },
     requestCorrection: "Request correction",
     correctionRequested: "Correction requested",
     correctionReason: "What needs correcting?",

@@ -1,4 +1,8 @@
 import { InvalidInput } from "../core/errors";
+import {
+  authorizesPersonalCapture,
+  type PersonalCaptureAuthorization,
+} from "./personal-capture-authorization";
 
 /**
  * La puerta que impide que una entrevista identificable empiece antes de que exista dónde guardarla.
@@ -36,6 +40,18 @@ export interface PersonalCaptureCheck {
   readonly regime: string;
   /** Cuántas preguntas del cuestionario llevan `PERSONAL` o `SENSITIVE`. */
   readonly personalQuestionCount: number;
+  /**
+   * La autorización registrada para este proyecto, si la hay.
+   *
+   * Ausente —`undefined` o `null`— es el estado ordinario y mantiene la negativa de siempre. Lo que
+   * cambia con ADR-057 es que ahora **existe** una forma de decir que sí después de la revisión de
+   * §10a, en lugar de que el único movimiento posible fuese borrar esta comprobación del código el
+   * día que una brigada sale a campo. La autorización se *registra*, no se juzga: lo que la
+   * acompaña es la referencia de una decisión tomada fuera de este sistema.
+   */
+  readonly authorization?: PersonalCaptureAuthorization | null;
+  /** El instante contra el que se mide la caducidad. Explícito para que la prueba lo fije. */
+  readonly at?: Date;
 }
 
 /**
@@ -47,12 +63,19 @@ export interface PersonalCaptureCheck {
 export function assertPersonalCaptureAllowed(check: PersonalCaptureCheck): void {
   if (check.personalQuestionCount === 0) return;
   if (check.regime === "DEMO_SIMULATION") return;
+  if (
+    authorizesPersonalCapture(check.authorization ?? null, check.regime, check.at ?? new Date())
+  ) {
+    return;
+  }
   throw new PersonalCaptureNotAuthorized(
     `this questionnaire carries ${check.personalQuestionCount} question(s) marked as personal and ` +
       `the campaign's regime is ${check.regime}. Answers to personal questions now have a ` +
       `destination of their own (pii.survey_answer_value, ADR-056), which is necessary and not ` +
       `sufficient: until the privacy, legal and processor review of SECURITY.md §10a authorises ` +
-      `real data, such a campaign may only be activated as DEMO_SIMULATION`,
+      `real data, such a campaign may only be activated as DEMO_SIMULATION. An authorisation ` +
+      `recorded under ADR-057 would open this gate for the regimes it names; none covering ` +
+      `${check.regime} is in force, and the table that would hold one is not built (TD-188)`,
   );
 }
 

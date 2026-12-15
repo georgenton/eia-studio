@@ -476,7 +476,20 @@ export type AnswerView =
   | { readonly kind: "boolean"; readonly value: boolean }
   | { readonly kind: "date"; readonly value: string }
   | { readonly kind: "option"; readonly optionCode: string }
-  | { readonly kind: "options"; readonly optionCodes: ReadonlyArray<string> };
+  | { readonly kind: "options"; readonly optionCodes: ReadonlyArray<string> }
+  /*
+   * La pregunta se contestó y quien lee no puede ver el valor (TD-183, ADR-056).
+   *
+   * No es un valor y no es una ausencia: es la tercera cosa, y hasta ahora la pantalla sólo tenía
+   * dos. El cascarón de la respuesta vive en `app.survey_answer` y es visible para quien tiene
+   * acceso al proyecto; el valor vive en `pii.survey_answer_value` y lo guarda su propia política.
+   * Cuando el `left join` no encuentra nada, lo que el producto sabe es *hay respuesta, no la
+   * puedes leer* — y decir «sin contestar» sería afirmar algo falso sobre el trabajo de un técnico.
+   *
+   * Nada se amplía para conseguirlo: el valor sigue siendo ilegible, la política no cambia y esto
+   * no es un filtro en TypeScript. Es nombrar lo que la consulta ya devolvía.
+   */
+  | { readonly kind: "reserved" };
 
 /**
  * One assignment with the questionnaire it must be answered against and whatever draft exists.
@@ -750,6 +763,7 @@ export async function loadInstanceAnswers(
   const rows = await tx.execute(sql`
     select q.code,
            q.type,
+           q.sensitivity,
            coalesce(a.text_value, p.text_value) as text_value,
            coalesce(a.number_value, p.number_value) as number_value,
            coalesce(a.boolean_value, p.boolean_value) as boolean_value,
@@ -767,7 +781,7 @@ export async function loadInstanceAnswers(
       on sao.tenant_id = a.tenant_id and sao.answer_id = a.id
     left join app.survey_option mo on mo.tenant_id = a.tenant_id and mo.id = sao.option_id
     where a.tenant_id = ${ctx.tenantId} and a.instance_id = ${instanceId}
-    group by q.code, q.type, coalesce(a.text_value, p.text_value),
+    group by q.code, q.type, q.sensitivity, coalesce(a.text_value, p.text_value),
              coalesce(a.number_value, p.number_value),
              coalesce(a.boolean_value, p.boolean_value),
              coalesce(a.date_value, p.date_value), coalesce(o.code, po.code)
@@ -777,6 +791,7 @@ export async function loadInstanceAnswers(
   for (const raw of rows.rows as unknown as ReadonlyArray<{
     code: string;
     type: QuestionType;
+    sensitivity: string;
     text_value: string | null;
     number_value: string | null;
     boolean_value: boolean | null;
@@ -784,6 +799,29 @@ export async function loadInstanceAnswers(
     option_code: string | null;
     option_codes: ReadonlyArray<string>;
   }>) {
+    /*
+     * La fila existe y el valor no se resolvió. Para una pregunta personal eso significa que el
+     * `left join` sobre `pii.survey_answer_value` no encontró nada — es decir, que quien lee no
+     * puede ver el valor — y no que nadie contestara: el cascarón sólo se escribe cuando hay
+     * respuesta (ADR-056). Para una pregunta no personal la única causa es una respuesta en blanco,
+     * y ésa sigue ausente del mapa como siempre.
+     *
+     * `MULTI_CHOICE` queda fuera a propósito: una pregunta personal de opción múltiple no tiene
+     * destino y la base la rechaza en el momento de capturarla (`PersonalAnswerHasNoDestination`),
+     * así que una lista vacía aquí es una lista vacía y no un valor reservado.
+     */
+    if (raw.sensitivity !== "NON_PERSONAL" && raw.type !== "MULTI_CHOICE") {
+      const sinValor =
+        raw.text_value === null &&
+        raw.number_value === null &&
+        raw.boolean_value === null &&
+        raw.date_value === null &&
+        raw.option_code === null;
+      if (sinValor) {
+        answers[raw.code] = { kind: "reserved" };
+        continue;
+      }
+    }
     switch (raw.type) {
       case "SHORT_TEXT":
       case "LONG_TEXT":
@@ -814,6 +852,33 @@ export async function loadInstanceAnswers(
     }
   }
   return answers;
+}
+
+/**
+ * Las respuestas comparables, y la negativa a comparar lo que no se puede leer.
+ *
+ * `sameAnswerContent` decide si un reenvío es un reintento o una entrevista distinta. Un valor
+ * `reserved` (TD-183) no es ni una cosa ni la otra: es *hay respuesta y no la puedo leer*, y
+ * afirmar sobre ella que coincide o que difiere sería inventarse la comparación.
+ *
+ * Así que esta función devuelve `null` en cuanto encuentra uno, y quien la llama refusa — la misma
+ * dirección que el resto de esta ruta toma cuando no puede verificar: se niega, se nombra el motivo
+ * y el aparato **conserva su captura**. Nunca se da por bueno un reintento que no se ha podido
+ * comprobar, porque eso respondería *sí, ya la tengo* sobre respuestas que el servidor descartó.
+ *
+ * En la práctica no ocurre: quien envía es quien capturó, y sus propios valores personales sí los
+ * lee. Está escrito igualmente, porque la alternativa es que lo correcto dependa de que esa
+ * coincidencia siga siendo cierta.
+ */
+export function comparableAnswers(
+  stored: Record<string, AnswerView>,
+): ReadonlyMap<string, Exclude<AnswerView, { kind: "reserved" }>> | null {
+  const comparable = new Map<string, Exclude<AnswerView, { kind: "reserved" }>>();
+  for (const [code, answer] of Object.entries(stored)) {
+    if (answer.kind === "reserved") return null;
+    comparable.set(code, answer);
+  }
+  return comparable;
 }
 
 export interface ParcelVisitEntry {

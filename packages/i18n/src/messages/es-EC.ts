@@ -131,6 +131,13 @@ export const messages = {
      * nada se «edita» y nada se «elimina». Una respuesta enviada se conserva; lo que cambia es cuál
      * de ellas es la vigente para el análisis.
      */
+    /*
+     * Contestada, y quien lee no puede ver el valor (TD-183, ADR-056). No es «sin contestar» y
+     * no es un valor en blanco: es la tercera cosa, y hasta ahora la ficha sólo tenía dos.
+     */
+    answer: {
+      reserved: "Contestada. El valor es reservado y tu rol no lo muestra.",
+    },
     requestCorrection: "Solicitar corrección",
     correctionRequested: "Corrección solicitada",
     correctionReason: "¿Qué hay que corregir?",
