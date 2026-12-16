@@ -1,10 +1,12 @@
 import {
+  listPersonalCaptureAuthorizations,
   loadProjectIntake,
   loadSurveyAuthoring,
   loadWorkspaceHeader,
+  type PersonalCaptureAuthorizationRow,
   type SurveyAuthoringView,
 } from "@eia/application";
-import { can } from "@eia/domain";
+import { authorizesPersonalCapture, can } from "@eia/domain";
 import { notFound, redirect } from "next/navigation";
 
 import { ProjectIntake } from "@/components/intake/project-intake";
@@ -128,10 +130,54 @@ export default async function ProjectIntakePage({
     }
   }
 
+  /*
+   * The capture authorization, read the same way and for the same reason (ADR-057, TD-190): only
+   * on the stage that shows it, and a caller who may not read it falls back to `null` rather than
+   * losing a page they are entitled to. Reading the list is `field.read`; **writing** one is
+   * `security.manage`, which is why the two are resolved separately — a coordinator sees which
+   * authorization governs their project and cannot enter or withdraw one.
+   */
+  let captureAuthorizations: readonly PersonalCaptureAuthorizationRow[] | null = null;
+  /*
+   * Which one is in force is decided **here**, with the server's clock and the domain's own
+   * predicate — the same `authorizesPersonalCapture` the four capture gates call. Deriving it in
+   * the browser would let a device with a wrong clock show an authorization the server refuses, or
+   * hide one it accepts, and the screen that tells somebody they may interview a household is the
+   * last place that disagreement belongs.
+   */
+  let captureInForceId: string | null = null;
+  if (stage === "activation") {
+    try {
+      captureAuthorizations = await listPersonalCaptureAuthorizations(getDb(), ctx);
+      const now = new Date();
+      captureInForceId =
+        captureAuthorizations.find(
+          (row) =>
+            row.revokedAt === null &&
+            authorizesPersonalCapture(
+              {
+                reference: row.reference,
+                regimes: [...row.regimes] as "LIVE_OPERATIONAL"[],
+                recordedByUserId: row.recordedByUserId,
+                recordedAt: row.recordedAt.toISOString(),
+                expiresAt: row.expiresAt === null ? null : row.expiresAt.toISOString(),
+              },
+              "LIVE_OPERATIONAL",
+              now,
+            ),
+        )?.id ?? null;
+    } catch (error) {
+      if (accessForDomainError(error) === null) throw error;
+    }
+  }
+
   return (
     <WorkspaceShell {...shell}>
       <ProjectIntake
         authoring={authoring}
+        captureAuthorizations={captureAuthorizations}
+        captureInForceId={captureInForceId}
+        canAuthorizeCapture={ctx.permissions.has("security.manage")}
         basePath={basePath}
         project={project}
         stage={stage}
