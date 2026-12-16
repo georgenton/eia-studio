@@ -3046,7 +3046,9 @@ export const messages = {
     temporaryStatePENDING_PUSH: "Guardado en este teléfono",
     temporaryStateDECLARED: "Respaldado en servidor",
     temporaryStateSYNC_ERROR: "El servidor no lo aceptó",
-    temporaryPendingCartography: "Pendiente de Cartografía",
+    temporaryPendingCartography: "Lo revisa Cartografía",
+    temporaryDecisionNotHere:
+      "Este teléfono no muestra lo que Cartografía haya decidido: dice lo que declaraste. La decisión se consulta en el escritorio.",
     temporaryLinkedCaptures: "{count} encuesta(s) asociada(s)",
     temporaryLink: "Asociar a temporal",
     temporaryLinkTitle: "Asociar la encuesta a un predio temporal",

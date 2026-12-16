@@ -150,7 +150,12 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // asignado». El aviso de fotografías tampoco afirma ya que no se tomó ninguna cuando lo que
     // pasa es que las entregadas se liberaron del teléfono. Ninguna de las dos toca la base, la
     // clave, los borradores, las fotografías ni la cola (15 dic 2026).
-    versionCode: 22,
+    // 23: una ficha que requiere atención dice por qué y qué hacer (TD-187); «sin trabajo
+    // descargado», «sin predio asignado» y «ningún predio coincide» dejan de ser el mismo
+    // texto; el centro separa «por completar» de «por enviar»; y la tarjeta de un predio
+    // temporal ya no afirma lo que Cartografía haya decidido, porque este teléfono no lo sabe
+    // (16 dic 2026).
+    versionCode: 23,
   },
   production: {
     applicationId: "ec.eiastudio.field.prod",
@@ -172,7 +177,9 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // 9: la contraparte de producción de la 22 de pruebas — mismo contenido, su propio paquete, su
     // propio certificado y su propio contador. La 8 se compiló y se publicó en la página el 15 de
     // diciembre sin el estado vacío corregido (15 dic 2026).
-    versionCode: 9,
+    // 10: la contraparte de producción de la 23 de pruebas — mismo contenido, su propio
+    // paquete, su propio certificado y su propio contador (16 dic 2026).
+    versionCode: 10,
   },
 };
 
