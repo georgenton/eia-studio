@@ -518,3 +518,58 @@ describe("the order of a predio's sheets", () => {
     expect(same([0, 1, 2])).toEqual(same([2, 1, 0]));
   });
 });
+
+/**
+ * *Por completar* y *por enviar* no son la misma cuenta, tampoco en la tarjeta (TD-187).
+ *
+ * La ficha a medio escribir no espera cobertura: espera a que alguien la termine. El distintivo
+ * de envío contaba las dos, así que un técnico con dos borradores leía «2 fichas pendientes de
+ * envío» y se iba a buscar señal, que es el único consejo que no podía funcionar.
+ */
+describe("la tarjeta separa lo que falta terminar de lo que falta enviar", () => {
+  it("un borrador cuenta como pendiente del aparato y no como pendiente de envío", () => {
+    const parcelId = randomUUID();
+    const cards = groupByParcel([
+      row({ parcelId, instrumentName: DELIVERED_SHEETS[0], surveyState: "DRAFT" }),
+      row({ parcelId, instrumentName: DELIVERED_SHEETS[1], surveyState: "DRAFT" }),
+      row({ parcelId, instrumentName: DELIVERED_SHEETS[2], surveyState: "READY_TO_SYNC" }),
+    ]);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.owed).toBe(3);
+    expect(cards[0]!.owedDrafts).toBe(2);
+    // Lo que el distintivo de envío dice: sólo la terminada.
+    expect(cards[0]!.owed - cards[0]!.owedDrafts).toBe(1);
+  });
+
+  it("sin borradores las dos cuentas coinciden, y sin nada terminado el envío es cero", () => {
+    const soloBorradores = groupByParcel([
+      row({ instrumentName: DELIVERED_SHEETS[0], surveyState: "DRAFT" }),
+    ]);
+    expect(soloBorradores[0]!.owed - soloBorradores[0]!.owedDrafts).toBe(0);
+    expect(soloBorradores[0]!.owedDrafts).toBe(1);
+
+    const soloTerminadas = groupByParcel([
+      row({ instrumentName: DELIVERED_SHEETS[0], surveyState: "READY_TO_SYNC" }),
+    ]);
+    expect(soloTerminadas[0]!.owedDrafts).toBe(0);
+    expect(soloTerminadas[0]!.owed).toBe(1);
+  });
+
+  it("ni «sin iniciar» ni «enviada» entran en ninguna de las dos", () => {
+    const parcelId = randomUUID();
+    const cards = groupByParcel([
+      row({ parcelId, instrumentName: DELIVERED_SHEETS[0], surveyState: "NOT_STARTED" }),
+      row({ parcelId, instrumentName: DELIVERED_SHEETS[1], surveyState: "SYNCED" }),
+    ]);
+    expect(cards[0]!.owed).toBe(0);
+    expect(cards[0]!.owedDrafts).toBe(0);
+  });
+
+  it("las dos frases dicen cosas distintas en los dos idiomas", () => {
+    for (const copia of Object.values(LOOSE_CATALOGUES)) {
+      expect(copia.owedDrafts).not.toBe(copia.owedSome);
+      expect(copia.owedDrafts.length).toBeGreaterThan(8);
+      expect(copia.owedSome.length).toBeGreaterThan(8);
+    }
+  });
+});

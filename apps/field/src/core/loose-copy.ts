@@ -106,6 +106,7 @@ export interface LooseCopy {
   readonly attentionUNCLASSIFIED_LOCAL_STATE: string;
   readonly owedNone: string;
   readonly owedSome: string;
+  readonly owedDrafts: string;
   readonly sheetRevisit: string;
   readonly sheetRevoked: string;
   /**
@@ -262,7 +263,8 @@ const ES: LooseCopy = {
     "Este teléfono no puede clasificar esta ficha. No borres nada: abre Ajustes · Diagnóstico y " +
     "pásale a coordinación lo que ahí aparece.",
   owedNone: "Nada pendiente de envío",
-  owedSome: "ficha(s) pendiente(s) de envío",
+  owedSome: "ficha(s) terminada(s) por enviar",
+  owedDrafts: "ficha(s) por completar aquí",
   sheetRevisit: "Revisita de corrección",
   sheetRevoked: "La coordinación retiró esta asignación",
 
@@ -441,7 +443,8 @@ const EN: LooseCopy = {
     "This phone cannot classify this sheet. Delete nothing: open Settings · Diagnostics and pass " +
     "coordination what it shows.",
   owedNone: "Nothing pending delivery",
-  owedSome: "sheet(s) pending delivery",
+  owedSome: "finished sheet(s) to send",
+  owedDrafts: "sheet(s) to finish here",
   sheetRevisit: "Correction revisit",
   sheetRevoked: "The coordination withdrew this assignment",
 

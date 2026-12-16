@@ -165,8 +165,17 @@ export interface ParcelCard {
   readonly state: SheetState;
   /** What the card reads out: how many sheets are in each state, worst first. */
   readonly summary: ReadonlyArray<SheetStateCount>;
-  /** How many of its sheets this device still owes the server. May be zero with work present. */
+  /**
+   * How many of its sheets this device still owes the server. May be zero with work present.
+   *
+   * Split, because the two halves ask for different things from the technician (TD-187): a
+   * **draft** is work nobody has finished, and no amount of signal closes it; a **finished**
+   * sheet is work that only needs a connection. One number told somebody with two half-written
+   * sheets to go and find coverage.
+   */
   readonly owed: number;
+  /** Of `owed`, the ones nobody has finished writing. Synchronising does not reduce this. */
+  readonly owedDrafts: number;
   /**
    * An assignment to hand to the offline map.
    *
@@ -463,6 +472,7 @@ export function groupByParcel(rows: ReadonlyArray<LocalAssignmentRow>): Readonly
       state: cardStateOf(sheets),
       summary: summariseSheets(sheets),
       owed: sheets.filter((sheet) => sheet.owed).length,
+      owedDrafts: sheets.filter((sheet) => sheet.owed && sheet.surveyState === "DRAFT").length,
       locateAssignmentId: first.id,
     };
   });

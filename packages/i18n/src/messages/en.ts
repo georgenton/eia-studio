@@ -2963,7 +2963,9 @@ export const messages: Messages = {
     temporaryStatePENDING_PUSH: "Saved on this phone",
     temporaryStateDECLARED: "Backed up on the server",
     temporaryStateSYNC_ERROR: "The server did not accept it",
-    temporaryPendingCartography: "Awaiting Cartography",
+    temporaryPendingCartography: "Cartography reviews it",
+    temporaryDecisionNotHere:
+      "This phone does not show what Cartography may have decided: it says what you declared. The decision is read on the desktop.",
     temporaryLinkedCaptures: "{count} interview(s) attached",
     temporaryLink: "Attach to a temporary parcel",
     temporaryLinkTitle: "Attach this interview to a temporary parcel",

@@ -462,9 +462,19 @@ function ParcelCardView({
           />
         ))}
         <Chip
-          text={card.owed === 0 ? copy.owedNone : `${card.owed} ${copy.owedSome}`}
-          tone={card.owed === 0 ? "ok" : "warn"}
+          text={
+            card.owed - card.owedDrafts === 0
+              ? copy.owedNone
+              : `${card.owed - card.owedDrafts} ${copy.owedSome}`
+          }
+          tone={card.owed - card.owedDrafts === 0 ? "ok" : "warn"}
         />
+        {/* Kept apart from the one above: a draft is not waiting for signal, it is waiting for
+            somebody to finish writing it, and telling a technician to synchronise it is advice
+            that cannot work (TD-187). */}
+        {card.owedDrafts === 0 ? null : (
+          <Chip text={`${card.owedDrafts} ${copy.owedDrafts}`} tone="warn" />
+        )}
       </View>
 
       <Button
@@ -603,7 +613,10 @@ function TemporaryRow({ row }: { row: TemporaryParcelRow }) {
           text={t(`mobile.temporaryState${row.state}` as "mobile.temporaryStatePENDING_PUSH")}
           tone={row.state === "DECLARED" ? "ok" : row.state === "SYNC_ERROR" ? "crit" : "warn"}
         />
-        {/* True of every placeholder on this list, and the reason it is not a parcel yet. */}
+        {/* True of every placeholder on this list, and the reason it is not a parcel yet. The
+            chip says who looks at it, never what they settled: this device is not told the
+            decision (temporary-repo.ts), so a chip claiming one would state what nobody here
+            knows — and would keep stating it after Cartography had already resolved it. */}
         <Chip text={t("mobile.temporaryPendingCartography")} tone="neutral" />
         {row.linkedCaptures === 0 ? null : (
           <Chip
@@ -612,6 +625,7 @@ function TemporaryRow({ row }: { row: TemporaryParcelRow }) {
           />
         )}
       </View>
+      <Body muted>{t("mobile.temporaryDecisionNotHere")}</Body>
     </Card>
   );
 }

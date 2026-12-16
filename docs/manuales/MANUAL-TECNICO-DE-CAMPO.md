@@ -294,7 +294,8 @@ se niega a abrirla. Ahí el botón no aparece, y el aviso es para el coordinador
 | Lo que dice                                                                    | Qué significa                                                                       |
 | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
 | **Órdenes pendientes: Nada pendiente. Todo lo capturado está en el servidor.** | **Todo lo que levantaste ya llegó.** Esta es la línea que importa.                  |
-| **N por sincronizar** / **N ficha(s) sin enviar**                              | Te quedan N fichas **a medio llenar**. Es trabajo por terminar, no trabajo perdido. |
+| **N ficha(s) por completar en este teléfono**                                  | Te quedan N fichas **a medio llenar**. Es trabajo por terminar, no trabajo perdido. |
+| **N ficha(s) por enviar**                                                      | Terminaste N fichas y todavía no salieron. Éstas sí piden conexión.                 |
 
 > **No hace falta dejar el contador en cero.** Un borrador puede estar respaldado en el servidor y
 > seguir abierto para que lo termines mañana. **No envíes ni borres una ficha sólo para que baje
