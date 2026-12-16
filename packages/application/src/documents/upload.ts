@@ -64,6 +64,28 @@ export const uploadDocumentVersionInputSchema = z
   })
   .strict();
 
+/**
+ * Lo mismo, sin el objeto almacenado: todo lo que una persona rellena **antes** de que su fichero
+ * salga del navegador.
+ *
+ * Existe porque el orden importaba y estaba mal. La carga son tres pasos —pedir un intento,
+ * transferir al proveedor, avisar de que llegó— y la comprobación de estos campos ocurría en el
+ * tercero. Una PROCEDENCIA vacía, que es obligatoria, rechazaba el formulario cuando los bytes ya
+ * estaban en el almacén: la persona veía *revisa los datos enviados* y nadie veía que quedaba un
+ * objeto pagándose sin ninguna versión que lo nombrara. Comprobado en staging el 16 de diciembre de
+ * 2026: dos objetos de espacio `documents` para una sola versión.
+ *
+ * No es una copia de las reglas: es el mismo esquema sin una clave, y las tres negativas que
+ * dependen de la base las ejecuta `checkDocumentDraft`, que es la misma función que usa la
+ * escritura. Una regla que cambie cambia en los dos sitios porque sólo está escrita en uno.
+ */
+export const documentVersionDraftSchema = uploadDocumentVersionInputSchema.omit({
+  storedObjectId: true,
+});
+
+/** Los tipos que el producto acepta para un documento entregado. */
+type DocumentDraftKind = NonNullable<z.infer<typeof documentVersionDraftSchema>["kind"]>;
+
 export interface UploadedDocumentVersion {
   readonly documentId: string;
   readonly documentCode: string;
@@ -209,18 +231,23 @@ export async function uploadDocumentVersion(
 type Tx = Parameters<Parameters<typeof withDbContext>[2]>[0];
 
 /**
- * The document this version belongs to: an existing one, or a new one the operator meant to make.
+ * Las tres negativas que dependen de la base, en un solo sitio.
  *
- * Creating one is deliberate rather than inferred. A corrected delivery of a document the product
- * already knows is version 2 of it; a genuinely new document is a decision the person makes by
- * giving it a code and a title (PART G1).
+ * La escritura las ejecuta antes de insertar y la comprobación previa antes de que el fichero salga
+ * del navegador. Es la misma función en los dos casos a propósito: dos copias de «este código ya
+ * está en uso» se separan en cuanto alguien toca una, y la que se quedaría atrás es justamente la
+ * que decide si una persona transfiere cien megabytes para nada.
+ *
+ * No escribe nada.
  */
-async function resolveDocument(
+async function checkDocumentDraft(
   tx: Tx,
-  ctx: RequestContext,
   projectId: string,
-  input: z.infer<typeof uploadDocumentVersionInputSchema>,
-): Promise<{ id: string; code: string; provenanceId: string }> {
+  input: z.infer<typeof documentVersionDraftSchema>,
+): Promise<
+  | { readonly existing: { id: string; code: string; provenanceId: string } }
+  | { readonly fresh: { code: string; title: string; kind: DocumentDraftKind } }
+> {
   if (input.documentId !== null) {
     const [existing] = await tx
       .select({
@@ -243,7 +270,7 @@ async function resolveDocument(
     if (!anyVersion) {
       throw new InvalidInput("this document has no version to inherit provenance from");
     }
-    return { ...existing, provenanceId: anyVersion.provenanceId };
+    return { existing: { ...existing, provenanceId: anyVersion.provenanceId } };
   }
 
   if (input.code === null || input.title === null || input.kind === null) {
@@ -271,14 +298,58 @@ async function resolveDocument(
     );
   }
 
+  return { fresh: { code: input.code, title: input.title, kind: input.kind } };
+}
+
+/**
+ * Comprueba lo que una persona rellenó, **antes** de que su fichero salga del navegador.
+ *
+ * Las mismas reglas y las mismas negativas que la escritura, porque son literalmente las mismas
+ * funciones. No escribe nada y no toca el almacenamiento: la transacción es de lectura, y lo único
+ * que ocurre si algo está mal es que la persona lo arregla sin haber transferido nada.
+ */
+export async function checkDocumentVersionDraft(
+  db: Database,
+  ctx: RequestContext,
+  rawInput: unknown,
+): Promise<void> {
+  requireCapability(ctx, "core.documents");
+  requirePermission(ctx, "documents.write");
+  const projectId = requireProject(ctx);
+  const parsed = documentVersionDraftSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    throw new PayloadRejected(parsed.error.issues.map((i) => i.path.join(".")));
+  }
+  await withDbContext(db, ctx, async (tx) => {
+    await checkDocumentDraft(tx, projectId, parsed.data);
+  });
+}
+
+/**
+ * The document this version belongs to: an existing one, or a new one the operator meant to make.
+ *
+ * Creating one is deliberate rather than inferred. A corrected delivery of a document the product
+ * already knows is version 2 of it; a genuinely new document is a decision the person makes by
+ * giving it a code and a title (PART G1).
+ */
+async function resolveDocument(
+  tx: Tx,
+  ctx: RequestContext,
+  projectId: string,
+  input: z.infer<typeof uploadDocumentVersionInputSchema>,
+): Promise<{ id: string; code: string; provenanceId: string }> {
+  const checked = await checkDocumentDraft(tx, projectId, input);
+  if ("existing" in checked) return checked.existing;
+  const { code, title, kind } = checked.fresh;
+
   const documentId = randomUUID();
   await tx.insert(documentsSchema.sourceDocument).values({
     id: documentId,
     tenantId: ctx.tenantId,
     projectId,
-    code: input.code,
-    title: input.title,
-    kind: input.kind,
+    code,
+    title,
+    kind,
   });
   /*
    * A delivered file is an imported document observed as it arrived, so the transformation facet
@@ -294,10 +365,10 @@ async function resolveDocument(
        method, validation_state, captured_at)
     values (${provenanceId}, ${ctx.tenantId}, ${projectId}, 'HISTORICAL_OBSERVED',
             'IMPORTED_DOCUMENT', ARRAY['ORIGINAL']::app.provenance_transformation[],
-            'AGGREGATE', ${input.title}, ${input.sourceNote},
+            'AGGREGATE', ${title}, ${input.sourceNote},
             NULL, 'PENDING', now())
   `);
-  return { id: documentId, code: input.code, provenanceId };
+  return { id: documentId, code, provenanceId };
 }
 
 function requireProject(ctx: RequestContext): string {

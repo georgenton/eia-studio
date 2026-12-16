@@ -6,6 +6,7 @@ import { useId, useState, useTransition } from "react";
 
 import { useI18n } from "@/components/i18n/locale-provider";
 import {
+  checkDocumentUploadAction,
   completeDocumentUploadAction,
   putLocalBytesAction,
   requestDocumentUploadAction,
@@ -79,7 +80,33 @@ export function DocumentUpload({
     }
     const chosen = file;
 
+    const borrador = {
+      tenant,
+      project,
+      documentId: target === "existing" ? documentId : null,
+      code: target === "new" ? code.trim() : null,
+      title: target === "new" ? title.trim() : null,
+      kind: target === "new" ? kind : null,
+      privacyClassification: privacy,
+      sourceDate: sourceDate === "" ? null : sourceDate,
+      sourceNote: sourceNote.trim(),
+    };
+
     startTransition(async () => {
+      /*
+       * Primero lo que la persona rellenó, y sólo después el fichero.
+       *
+       * El orden importa: estas mismas comprobaciones se hacían al final, así que una PROCEDENCIA
+       * vacía rechazaba el formulario cuando los bytes ya estaban en el almacén, dejando un objeto
+       * que ninguna versión nombraba. Son las mismas reglas que la escritura —la misma función del
+       * lado del servidor—, no una copia que pueda separarse de ella.
+       */
+      const comprobado = await checkDocumentUploadAction(borrador);
+      if (!comprobado.ok) {
+        setError(comprobado.error);
+        return;
+      }
+
       const intent = await requestDocumentUploadAction({
         tenant,
         project,
@@ -104,17 +131,9 @@ export function DocumentUpload({
       }
 
       const result = await completeDocumentUploadAction({
-        tenant,
-        project,
+        ...borrador,
         intentId: intent.intentId,
         objectKey: intent.objectKey,
-        documentId: target === "existing" ? documentId : null,
-        code: target === "new" ? code.trim() : null,
-        title: target === "new" ? title.trim() : null,
-        kind: target === "new" ? kind : null,
-        privacyClassification: privacy,
-        sourceDate: sourceDate === "" ? null : sourceDate,
-        sourceNote: sourceNote.trim(),
       });
       if (result.ok) {
         setMessage(result.message);

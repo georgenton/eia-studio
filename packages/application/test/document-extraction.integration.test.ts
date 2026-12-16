@@ -19,6 +19,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import {
   buildRequestContext,
+  checkDocumentVersionDraft,
   claimNextExtraction,
   createS3Storage,
   createUploadIntent,
@@ -625,5 +626,119 @@ describe("downloading an original", () => {
     await new Promise((resolve) => setTimeout(resolve, 1_600));
     const response = await fetch(briefly.url);
     expect(response.status).toBeGreaterThanOrEqual(400);
+  });
+});
+
+/**
+ * Lo que la persona rellenó se comprueba **antes** de que su fichero salga del navegador.
+ *
+ * Hasta el 16 de diciembre de 2026 no era así, y se vio en staging: una PROCEDENCIA vacía —que es
+ * obligatoria— rechazaba el formulario cuando el PUT y la finalización ya habían ocurrido, de modo
+ * que quedaba un objeto almacenado sin ninguna versión que lo nombrara. Dos objetos de espacio
+ * `documents` para una sola versión. Nadie perdía trabajo y nadie veía dato ajeno; simplemente se
+ * guardaba, y se pagaba, un fichero del que ninguna fila hablaba, después de que una persona
+ * esperase a que se transfiriera.
+ *
+ * Lo que estas pruebas fijan no es el mensaje sino **el orden**: las cuatro negativas ocurren sin
+ * que exista objeto alguno, y una comprobación que pasa no escribe nada.
+ */
+describe("comprobar el formulario antes de transferir el fichero", () => {
+  /** Cuántos objetos hay ahora mismo en este proyecto, para comparar después. */
+  async function objetosAlmacenados(): Promise<number> {
+    const ctx = await contextFor(coordinator);
+    return withDbContext(db.runtime, ctx, async (tx) => {
+      const filas = await tx
+        .select({ id: storageSchema.storedObject.id })
+        .from(storageSchema.storedObject);
+      return filas.length;
+    });
+  }
+
+  const borradorValido = {
+    documentId: null,
+    code: "DOC-ORDEN-1",
+    title: "Un documento que sí se puede crear",
+    kind: "report",
+    privacyClassification: "NO_PERSONAL_DATA_KNOWN",
+    sourceDate: null,
+    sourceNote: "Entregado por la consultora",
+  };
+
+  it("rechaza una procedencia vacía sin que se haya almacenado nada", async () => {
+    const ctx = await contextFor(coordinator);
+    const antes = await objetosAlmacenados();
+    const error = await attempt(
+      checkDocumentVersionDraft(db.runtime, ctx, { ...borradorValido, sourceNote: "" }),
+    );
+    expect(error).not.toBeNull();
+    expect(error).toContain("sourceNote");
+    expect(await objetosAlmacenados()).toBe(antes);
+  });
+
+  it("rechaza un documento nuevo sin código, sin que se haya almacenado nada", async () => {
+    const ctx = await contextFor(coordinator);
+    const antes = await objetosAlmacenados();
+    const error = await attempt(
+      checkDocumentVersionDraft(db.runtime, ctx, { ...borradorValido, code: null }),
+    );
+    expect(error).toContain("a new document needs a code, a title and a kind");
+    expect(await objetosAlmacenados()).toBe(antes);
+  });
+
+  it("rechaza un documento que no existe en este proyecto", async () => {
+    const ctx = await contextFor(coordinator);
+    const error = await attempt(
+      checkDocumentVersionDraft(db.runtime, ctx, {
+        ...borradorValido,
+        documentId: "00000000-0000-4000-8000-000000000000",
+        code: null,
+        title: null,
+        kind: null,
+      }),
+    );
+    expect(error).toContain("no such document in this project");
+  });
+
+  it("una comprobación que pasa no escribe nada: ni documento, ni versión, ni objeto", async () => {
+    const ctx = await contextFor(coordinator);
+    const antes = await objetosAlmacenados();
+    const documentosAntes = await withDbContext(
+      db.runtime,
+      ctx,
+      async (tx) =>
+        (
+          await tx
+            .select({ id: documentsSchema.sourceDocument.id })
+            .from(documentsSchema.sourceDocument)
+        ).length,
+    );
+
+    await expect(
+      checkDocumentVersionDraft(db.runtime, ctx, borradorValido),
+    ).resolves.toBeUndefined();
+
+    expect(await objetosAlmacenados()).toBe(antes);
+    const documentosDespues = await withDbContext(
+      db.runtime,
+      ctx,
+      async (tx) =>
+        (
+          await tx
+            .select({ id: documentsSchema.sourceDocument.id })
+            .from(documentsSchema.sourceDocument)
+        ).length,
+    );
+    expect(documentosDespues).toBe(documentosAntes);
+  });
+
+  it("y rechaza un código que ya está en uso, nombrándolo", async () => {
+    // El documento tiene que existir de verdad: se entrega uno y se vuelve a comprobar su código.
+    await deliver("DOC-ORDEN-2", await buildPdf(["Un párrafo cualquiera."]), "pdf");
+    const ctx = await contextFor(coordinator);
+    const error = await attempt(
+      checkDocumentVersionDraft(db.runtime, ctx, { ...borradorValido, code: "DOC-ORDEN-2" }),
+    );
+    expect(error).toContain("DOC-ORDEN-2");
+    expect(error).toContain("add a version to it instead");
   });
 });
