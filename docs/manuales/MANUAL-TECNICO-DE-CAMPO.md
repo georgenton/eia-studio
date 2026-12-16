@@ -256,6 +256,24 @@ Cada encuesta conserva su propio código `E-…`.
 > **Si no sabes el número del predio definitivo, no lo inventes.** Para eso existe el temporal:
 > escribe la referencia que te dieron y deja que la oficina resuelva el número.
 
+### 11e · Qué te dice el teléfono después, y qué no
+
+Cuando sincronizas, la tarjeta del temporal pasa a decir **Respaldado en servidor · Lo revisa
+Cartografía**. Eso significa exactamente dos cosas: que el marcador ya está a salvo fuera del
+teléfono, y que la decisión le toca a otra persona.
+
+**El teléfono no recibe esa decisión.** Cartografía resuelve el temporal en la web —diciendo si
+corresponde a un predio que ya existe, si debe llegar en la próxima entrega cartográfica o si no
+procede— y esa resolución **no vuelve a la aplicación**: la tarjeta seguirá diciendo _Lo revisa
+Cartografía_ aunque en la oficina ya esté resuelta.
+
+Así que, para saber en qué quedó un temporal, **pregunta al coordinador o míralo en la web**
+(_Cartografía y predios · Predios temporales por revisar_). No esperes a que el teléfono te lo
+cuente, y no des por hecho que sigue pendiente sólo porque el rótulo no cambió.
+
+Lo que el teléfono sí hace, y puedes comprobar tú: guardar tu encuesta, guardar la asociación y
+entregarlas. Ninguna de las dos se pierde mientras la oficina decide.
+
 ## Paso 12 · Vuelve a abrir la aplicación sin señal
 
 **Qué hacer:** cierra la aplicación y vuelve a abrirla sin señal. Cerrar la aplicación es

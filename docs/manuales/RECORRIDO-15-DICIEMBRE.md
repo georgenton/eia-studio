@@ -8,6 +8,16 @@ lang: es-EC
 
 # Qué cambió, y qué hay que comprobar
 
+> **Nota del 16 de diciembre de 2026 — la aplicación que hay que instalar ya no es la 22.**
+> Este documento recoge el recorrido tal y como se hizo el 15 de diciembre y no se reescribe. Pero
+> el **código 22 no trae** la corrección del 16: hasta ella, una aplicación ya instalada no sabía
+> qué clase de captura pide el proyecto y no podía abrir una encuesta suelta ni declarar un predio
+> temporal en un proyecto autorizado.
+>
+> Instala la versión vigente desde <https://eia-staging.syntavera.dev/android.html>: **EIA Field
+> Pruebas, código 24**. Instálala **encima** de la que tengas; no desinstales nada. El resto del
+> recorrido sirve igual.
+
 El 15 de diciembre las tres fichas oficiales pasaron a su **segunda versión**, con las cuatro
 correcciones que pidió la consultora. Las versiones anteriores quedaron **cerradas como historia**:
 siguen ahí, con sus predios, sus visitas, sus respuestas y sus fotografías, y nadie las borró.
