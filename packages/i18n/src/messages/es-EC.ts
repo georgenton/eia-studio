@@ -1392,6 +1392,38 @@ export const messages = {
     activationBlocked: "No se puede activar todavía: hay comprobaciones obligatorias sin cumplir.",
     alreadyActive: "Este proyecto ya salió de planificación.",
     /*
+     * La autorización de captura personal (ADR-057). El producto **registra**: nada de lo que
+     * sigue dice que una autorización sea válida, suficiente o legal, y no hay palabra que lo
+     * sugiera. Lo que se afirma es que alguien con `security.manage` escribió una referencia.
+     */
+    captureTitle: "Autorización para capturar datos personales",
+    captureNote:
+      "Mientras no haya una autorización vigente, este proyecto sólo admite simulación operativa: las encuestas sueltas, los predios temporales y la activación de campañas se marcan como simulación. Registrar una autorización no la concede: deja constancia de una decisión tomada fuera de este sistema, con su referencia, su fecha y quién la escribió.",
+    captureNone: "Sin autorización vigente. Este proyecto captura como simulación operativa.",
+    captureActive: "Autorización vigente",
+    captureReference: "Referencia de la decisión",
+    captureReferenceHint:
+      "Lo que identifica la decisión fuera de este sistema: acta, resolución o contrato, con su número y su fecha. Mínimo 12 caracteres. Se guarda tal cual se escriba.",
+    captureExpiry: "Vence el",
+    captureExpiryHint: "Opcional. Vacío significa «hasta que se retire».",
+    captureNoExpiry: "Sin vencimiento declarado",
+    captureRecordedBy: "Registrada por",
+    captureRecordedAt: "Registrada el",
+    captureRecord: "Registrar la autorización",
+    captureRecording: "Registrando…",
+    captureRecorded: "Autorización registrada.",
+    captureRevoke: "Retirar",
+    captureRevoking: "Retirando…",
+    captureRevoked: "Autorización retirada. El proyecto vuelve a capturar como simulación.",
+    captureRevokeReason: "Por qué se retira",
+    captureRevokeReasonHint:
+      "Queda en el historial con tu nombre. Mínimo 12 caracteres. Retirar no borra nada: la autorización anterior y su referencia siguen a la vista.",
+    captureHistory: "Historial",
+    captureWasRevoked: "Retirada",
+    captureExpired: "Vencida",
+    captureNotYours:
+      "Registrar o retirar una autorización no está en tu rol. Puedes ver cuál rige este proyecto.",
+    /*
      * Keys carry no dots: a lookup walks the dotted path, so `project.identity` would be
      * unreachable. The rule key is flattened at the call site, as capability keys are.
      */

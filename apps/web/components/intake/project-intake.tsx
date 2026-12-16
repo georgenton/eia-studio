@@ -1,6 +1,10 @@
 "use client";
 
-import type { ProjectIntakeView, SurveyAuthoringView } from "@eia/application";
+import type {
+  PersonalCaptureAuthorizationRow,
+  ProjectIntakeView,
+  SurveyAuthoringView,
+} from "@eia/application";
 import {
   FIELD_OFFLINE_MODES,
   PROJECT_ROLES,
@@ -26,6 +30,11 @@ import {
   offlineModeLabel,
   projectRoleLabel,
 } from "@/lib/labels";
+
+import {
+  recordPersonalCaptureAuthorizationAction,
+  revokePersonalCaptureAuthorizationAction,
+} from "@/lib/personal-capture-authorization-actions";
 
 import { INTAKE_STAGES, type IntakeStage } from "./stages";
 import { SurveyAuthoring } from "./survey-authoring";
@@ -55,6 +64,9 @@ import styles from "./intake.module.css";
 export function ProjectIntake({
   view,
   authoring,
+  captureAuthorizations,
+  captureInForceId,
+  canAuthorizeCapture,
   stage,
   basePath,
   tenant,
@@ -63,6 +75,12 @@ export function ProjectIntake({
   view: ProjectIntakeView;
   /** The questionnaires stage's own read model; null when the caller may not read it. */
   authoring: SurveyAuthoringView | null;
+  /** The capture authorizations (ADR-057); null when the caller may not read them. */
+  captureAuthorizations: readonly PersonalCaptureAuthorizationRow[] | null;
+  /** Which of them is in force, decided on the server with the domain predicate. */
+  captureInForceId: string | null;
+  /** `security.manage`, for rendering only — the server action checks it again. */
+  canAuthorizeCapture: boolean;
   stage: IntakeStage;
   basePath: string;
   tenant: string;
@@ -105,7 +123,18 @@ export function ProjectIntake({
       {stage === "templates" ? <TemplatesStage view={view} /> : null}
       {stage === "readiness" ? <ReadinessStage view={view} /> : null}
       {stage === "activation" ? (
-        <ActivationStage project={project} tenant={tenant} view={view} />
+        <>
+          <ActivationStage project={project} tenant={tenant} view={view} />
+          {captureAuthorizations ? (
+            <CaptureAuthorizationStage
+              authorizations={captureAuthorizations}
+              inForceId={captureInForceId}
+              manageable={canAuthorizeCapture}
+              project={project}
+              tenant={tenant}
+            />
+          ) : null}
+        </>
       ) : null}
     </div>
   );
@@ -745,6 +774,191 @@ function ActivationStage({
             ) : null}
           </div>
         )}
+      </PanelBody>
+    </Panel>
+  );
+}
+
+/**
+ * The authorization under which this project may collect identifiable personal data (ADR-057).
+ *
+ * It sits beside activation because the two questions are adjacent — *can the product operate this
+ * project?* and *may this project record real people?* — and deliberately **is not** the same
+ * decision: activation is `project.configure`, this is `security.manage`, an organisation
+ * permission. A coordinator reads which authorization governs their project and can enter none.
+ *
+ * Everything here is a record, never a judgement. No wording says an authorization is valid,
+ * sufficient or lawful; what is shown is a reference somebody entered, when, and under whose name.
+ * Withdrawing writes a second row and deletes nothing, so a project can always answer *under which
+ * reference were these households interviewed?* — including after the answer changed.
+ */
+function CaptureAuthorizationStage({
+  authorizations,
+  inForceId,
+  manageable,
+  tenant,
+  project,
+}: {
+  authorizations: readonly PersonalCaptureAuthorizationRow[];
+  /** Decided on the server with `authorizesPersonalCapture`; never re-derived here. */
+  inForceId: string | null;
+  manageable: boolean;
+  tenant: string;
+  project: string;
+}) {
+  const { t, fmt } = useI18n();
+  const [reference, setReference] = useState("");
+  const [expiresAt, setExpiresAt] = useState("");
+  const [reason, setReason] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [pending, startTransition] = useTransition();
+
+  const inForce = authorizations.find((row) => row.id === inForceId);
+  const history = authorizations.filter((row) => row.id !== inForceId);
+
+  const run = (action: () => Promise<{ ok: boolean; message?: string; error?: string }>) => {
+    setMessage(null);
+    startTransition(async () => {
+      const result = await action();
+      setFailed(!result.ok);
+      setMessage(result.ok ? (result.message ?? null) : (result.error ?? null));
+    });
+  };
+
+  return (
+    <Panel>
+      <PanelHeader label={t("intake.captureTitle")} />
+      <PanelBody>
+        <p className={styles.note}>{t("intake.captureNote")}</p>
+
+        {inForce ? (
+          <dl className={styles.fields}>
+            <div className={styles.field}>
+              <dt className={styles.label}>{t("intake.captureActive")}</dt>
+              <dd className={styles.readonlyValue}>{inForce.reference}</dd>
+            </div>
+            <div className={styles.field}>
+              <dt className={styles.label}>{t("intake.captureExpiry")}</dt>
+              <dd className={styles.readonlyValue}>
+                {inForce.expiresAt ? fmt.dateTime(inForce.expiresAt) : t("intake.captureNoExpiry")}
+              </dd>
+            </div>
+            <div className={styles.field}>
+              <dt className={styles.label}>{t("intake.captureRecordedAt")}</dt>
+              <dd className={styles.readonlyValue}>{fmt.dateTime(inForce.recordedAt)}</dd>
+            </div>
+          </dl>
+        ) : (
+          <p className={styles.empty}>{t("intake.captureNone")}</p>
+        )}
+
+        {!manageable ? <p className={styles.subtle}>{t("intake.captureNotYours")}</p> : null}
+
+        {manageable && !inForce ? (
+          <div className={styles.fields}>
+            <Field
+              disabled={pending}
+              label={t("intake.captureReference")}
+              onChange={setReference}
+              value={reference}
+            />
+            <p className={styles.subtle}>{t("intake.captureReferenceHint")}</p>
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="capture-expiry">
+                {t("intake.captureExpiry")}
+              </label>
+              <input
+                className={styles.input}
+                id="capture-expiry"
+                onChange={(event) => setExpiresAt(event.target.value)}
+                type="date"
+                value={expiresAt}
+              />
+            </div>
+            <p className={styles.subtle}>{t("intake.captureExpiryHint")}</p>
+            <div className={styles.actions}>
+              <button
+                className={styles.primary}
+                disabled={pending || reference.trim().length < 12}
+                onClick={() =>
+                  run(() =>
+                    recordPersonalCaptureAuthorizationAction({
+                      tenant,
+                      project,
+                      reference,
+                      expiresAt,
+                    }),
+                  )
+                }
+                type="button"
+              >
+                {pending ? t("intake.captureRecording") : t("intake.captureRecord")}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {manageable && inForce ? (
+          <div className={styles.fields}>
+            <Field
+              disabled={pending}
+              label={t("intake.captureRevokeReason")}
+              onChange={setReason}
+              value={reason}
+            />
+            <p className={styles.subtle}>{t("intake.captureRevokeReasonHint")}</p>
+            <div className={styles.actions}>
+              <button
+                className={styles.primary}
+                disabled={pending || reason.trim().length < 12}
+                onClick={() =>
+                  run(() =>
+                    revokePersonalCaptureAuthorizationAction({
+                      tenant,
+                      project,
+                      authorizationId: inForce.id,
+                      reason,
+                    }),
+                  )
+                }
+                type="button"
+              >
+                {pending ? t("intake.captureRevoking") : t("intake.captureRevoke")}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {message ? (
+          <span
+            aria-live="polite"
+            className={`${styles.feedback} ${failed ? styles.bad : styles.ok}`}
+            role="status"
+          >
+            {message}
+          </span>
+        ) : null}
+
+        {history.length > 0 ? (
+          <>
+            <p className={styles.label}>{t("intake.captureHistory")}</p>
+            <ul className={styles.stack}>
+              {history.map((row) => (
+                <li key={row.id}>
+                  <span className={styles.code}>{row.reference}</span>{" "}
+                  <Chip tone="neutral">
+                    {row.revokedAt ? t("intake.captureWasRevoked") : t("intake.captureExpired")}
+                  </Chip>{" "}
+                  <span className={styles.subtle}>{fmt.dateTime(row.recordedAt)}</span>
+                  {row.revocationReason ? (
+                    <span className={styles.subtle}> · {row.revocationReason}</span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
       </PanelBody>
     </Panel>
   );
