@@ -76,6 +76,21 @@ services:
       # the file present on the host, the storage recorded in the API, and the container holding
       # zero mounts.
       - ./run/eia-ca:/run/eia-ca:ro
+      # The distributable application binaries, served as static files by Next.js.
+      #
+      # `apps/web/public` is read **from disk at runtime** by a standalone build, so a directory
+      # mounted here is served at `/descargas/…` with no code at all. The binaries are deliberately
+      # not committed: a 100 MB file per release would be a repository nobody can clone, and the
+      # page that links them records their SHA-256, so what is served can be checked against what
+      # was built (`apps/web/public/android.html`).
+      #
+      # A **bind beside this file**, for exactly the reason the CA above is one. A storage record
+      # in Coolify renders nothing into a compose-based service's compose: on 16 December the
+      # record existed, the Docker volume existed, the files were inside it — and
+      # `docker inspect web-…` reported one mount, the CA. The binaries were reachable only because
+      # they had been copied into the running container's own filesystem, which the next deployment
+      # would have discarded without a word. Read-only: nothing in this product writes here.
+      - ./descargas:/app/apps/web/public/descargas:ro
     healthcheck:
       # Liveness only, matching what /health actually asserts: the process answers. It reads no
       # database and no configuration, so it must not be read as readiness.
