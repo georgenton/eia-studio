@@ -480,7 +480,7 @@ paquete: un volumen montado en `/app/apps/web/public/descargas` se sirve en `/de
 | | |
 |---|---|
 | Volumen | `szmfpjqopn9h4pbhb4lkxato-descargas-apk`, montado en el contenedor `web` de Pruebas |
-| Direcciones | `/descargas/eia-field-pruebas-23.apk` y `/descargas/eia-field-produccion-10.apk` |
+| Direcciones | `/descargas/eia-field-pruebas-24.apk` y `/descargas/eia-field-produccion-11.apk` |
 | Fuera del repositorio | 99 MB cada uno; un binario de ese tamaño en Git es permanente y se arrastra en cada clonación y en cada imagen |
 | Lo que la página promete | el código de versión, el SHA-256 del fichero y la huella del certificado, los tres comprobados contra el APK que está en el volumen |
 | El QR | regenerado. El emisor que lo escribe se verificó primero reproduciendo **byte a byte** el QR que ya estaba en la página, y cada código nuevo se vuelve a leer de su propio trazado para comprobar que da la matriz de su dirección |
@@ -518,4 +518,38 @@ De sólo lectura, porque nada en este producto escribe ahí, y sólo en `web`: e
 ficheros. Los binarios siguen fuera de Git —100 MB por entrega sería un repositorio que nadie puede
 clonar— y viven en `/data/coolify/services/vih786wuduzmldekoq3zdies/descargas/`, con su SHA-256
 publicado en la propia página para que lo servido se pueda contrastar con lo compilado.
+
+### 10.3 Los binarios de TD-189 son el 24 y el 11 (16 diciembre 2026)
+
+El 23 y el 10 **preceden** a la corrección de TD-189: se compilaron antes de que el teléfono
+aprendiera del paquete qué son las capturas del proyecto, así que anunciarlos como entrega de esa
+corrección habría sido decir algo que el binario no hace.
+
+| | Pruebas | Producción |
+|---|---|---|
+| Fichero | `eia-field-pruebas-24.apk` | `eia-field-produccion-11.apk` |
+| `versionCode` | 23 → **24** | 10 → **11** |
+| `versionName` | 1.1.0 | 1.1.0 |
+| Identidad | `ec.eiastudio.field` | `ec.eiastudio.field.prod` |
+| Rótulo | EIA Field Pruebas | EIA Field |
+| Destino declarado en el manifiesto | `staging` | **`production`** |
+| SHA-256 | `07ca717b8935d96261c63b47e6381bebf92b4d7b172da7c3d1af6499ab2cea0b` | `37e1a693b00f58a7e861f32dc1973c6c85879ef9c69e1ee05ad38af87a17af34` |
+| Certificado de firma | `8d307589…f4c5`, **el mismo que el 22 y el 23** | `635d20f2…ccd5`, **el mismo que el 10** |
+
+La firma es lo que permite instalar encima sin desinstalar, de modo que **la sesión, los borradores,
+las fotografías y la cola siguen donde estaban**. Un certificado distinto habría obligado a borrar
+los datos de la aplicación, que es exactamente lo que no se puede pedir a quien tiene trabajo sin
+sincronizar.
+
+**El APK de producción se descarga del dominio de pruebas**, y conviene decir por qué en vez de
+dejarlo notar: la página de entrega es un fichero estático servido por el contenedor web de
+*staging*, y producción todavía no tiene organización ni usuarios, así que no hay a quién
+entregársela desde allí. El binario **sí apunta a producción** —su manifiesto declara `production` y
+su identidad es `ec.eiastudio.field.prod`, comprobado con `pnpm field:verify-apk`—, de modo que
+quien lo instale desde esa página habla con el servidor de producción y no con el de pruebas. Es una
+dependencia de **dónde se aloja el fichero**, no de a dónde se conecta.
+
+Cada código QR se comprobó **descodificándolo**, no mirándolo: se reconstruye la matriz desde el
+`path` del SVG de la página y se lee con un descodificador independiente. Los tres leen exactamente
+la dirección de su propio enlace, incluida la tarjeta de demostración, que no se tocó.
 
