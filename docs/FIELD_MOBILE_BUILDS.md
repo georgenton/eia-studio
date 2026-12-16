@@ -488,3 +488,34 @@ paquete: un volumen montado en `/app/apps/web/public/descargas` se sirve en `/de
 Lo que esto **no** resuelve: el APK de Producción se descarga desde el servidor de Pruebas, porque
 ahí vive la página de entrega. No es un problema de aislamiento —el fichero es el mismo, firmado
 con la identidad de Producción y comprobado por su huella— pero conviene decirlo en voz alta.
+
+### 10.2 El registro de almacenamiento no montó nada (16 diciembre 2026)
+
+Lo que se creyó hecho el 16 de diciembre por la mañana no lo estaba, y la comprobación que lo
+descubrió es la que la propia orden pedía: **mirar el montaje real del contenedor**, no el registro.
+
+| Qué se comprobó | Qué dijo |
+|---|---|
+| El registro en Coolify | existe: volumen persistente `descargas-apk` en `/app/apps/web/public/descargas` |
+| El volumen de Docker | existe: `szmfpjqopn9h4pbhb4lkxato-descargas-apk`, con los dos ficheros dentro |
+| `docker inspect web-vih786…` | **un solo montaje**: el enlace de la CA interna. Ninguno de descargas |
+| El compose generado en `/data/coolify/services/…/docker-compose.yml` | dos bloques `volumes:`, los dos con la CA y nada más |
+| `GET /descargas/eia-field-pruebas-23.apk` | **404** |
+
+Es exactamente la trampa que el comentario de la CA en `deploy/coolify/compose.yml` ya describía, y
+que nadie volvió a leer: **para un servicio basado en compose, Coolify renderiza este fichero; un
+registro de almacenamiento escribe en el host y no monta nada.** Los APK habían estado accesibles un
+rato porque se copiaron dentro del sistema de ficheros del contenedor en marcha, que es lo que el
+despliegue siguiente descartó sin decir nada.
+
+La corrección es un enlace en el compose, junto al de la CA y por la misma razón:
+
+```yaml
+- ./descargas:/app/apps/web/public/descargas:ro
+```
+
+De sólo lectura, porque nada en este producto escribe ahí, y sólo en `web`: el trabajador no sirve
+ficheros. Los binarios siguen fuera de Git —100 MB por entrega sería un repositorio que nadie puede
+clonar— y viven en `/data/coolify/services/vih786wuduzmldekoq3zdies/descargas/`, con su SHA-256
+publicado en la propia página para que lo servido se pueda contrastar con lo compilado.
+
