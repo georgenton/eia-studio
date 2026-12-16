@@ -332,7 +332,10 @@ describe("what the device says it is holding", () => {
         locatedAt: null,
       },
     });
-    expect(await summariseLoosePending(database.db)).toEqual({ unsent: 1, media: 1 });
+    // `drafts` es un subconjunto de `unsent`, no un sumando: la entrevista está escrita a medias,
+    // así que es a la vez trabajo que el teléfono tiene y trabajo que ninguna conexión salda
+    // (TD-187).
+    expect(await summariseLoosePending(database.db)).toEqual({ unsent: 1, drafts: 1, media: 1 });
     const summary = await summarisePendingWork(database.db);
     expect(summary.unsyncedSurveys).toBe(1);
     expect(summary.pendingMedia).toBe(1);

@@ -309,6 +309,23 @@ export {
   revokeCaptureAuthorization,
   revokeCaptureAuthorizationInputSchema,
 } from "./field/capture-authorization";
+
+/**
+ * Whether this study may collect identifiable personal data at all (ADR-057, migración 0084).
+ *
+ * Different question from the block above, and deliberately a different table: that one is
+ * *may this person capture this instrument today*, this one is *has the review of SECURITY.md §10a
+ * concluded that real interviews may be recorded here*.
+ */
+export {
+  listPersonalCaptureAuthorizations,
+  readEffectivePersonalCaptureAuthorization,
+  recordPersonalCaptureAuthorization,
+  recordPersonalCaptureAuthorizationInputSchema,
+  revokePersonalCaptureAuthorization,
+  revokePersonalCaptureAuthorizationInputSchema,
+  type PersonalCaptureAuthorizationRow,
+} from "./field/personal-capture-authorization";
 export type {
   CaptureAuthorizationListItem,
   CaptureAuthorizationOptions,

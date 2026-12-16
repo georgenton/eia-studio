@@ -2872,6 +2872,16 @@ export const messages = {
     noInvitationsBody: "Cuando la coordinación genere invitaciones para ti, aparecerán aquí.",
     noSurveyWork: "Todavía no has descargado el trabajo de ninguna vía en este teléfono.",
     noSurveyWorkAction: "Elegir vía y descargar trabajo",
+    /*
+     * Dos ausencias distintas, y confundirlas fue el defecto que corrige esta entrada.
+     *
+     * `noSurveyWork` es *este teléfono no ha descargado nada*. Ésta es *la vía está descargada y
+     * hoy no tienes fichas de predio en ella*, que es una afirmación sobre lo que el servidor sí
+     * contestó, y deja ver que el trabajo suelto y las invitaciones siguen disponibles.
+     */
+    noSurveyWorkHere:
+      "No tienes fichas de predio asignadas en esta vía ahora mismo. Si estás levantando una " +
+      "vivienda que no figura, puedes abrir una encuesta sin predio; o cambia de vía.",
     invitationEvent: "Convocatoria",
     invitationWhen: "Fecha y hora",
     invitationWhere: "Lugar",
@@ -3081,7 +3091,14 @@ export const messages = {
     pendingToSync: "Pendientes de sincronizar: {count}",
     downloadedWork: "Trabajo descargado",
     syncPendingMedia: "{count} fotografía(s) todavía en el teléfono.",
-    syncUnsentSurveys: "{count} ficha(s) sin enviar.",
+    syncUnsentSurveys: "{count} ficha(s) terminada(s) y sin enviar. Se van en la próxima conexión.",
+    /*
+     * *Por completar* es lo contrario de *por enviar*: nadie ha terminado de escribirla, así que
+     * ninguna sincronización la salda (TD-187). La frase dice dónde terminarla.
+     */
+    syncDraftSurveys:
+      "{count} ficha(s) por completar en este teléfono. Esperar conexión no las termina: " +
+      "ábrelas en Mi trabajo y acábalas.",
     syncWithheldForMedia: "{count} ficha(s) esperan a que se entregue la fotografía de su visita.",
     syncHeldForVisit:
       "{count} fotografía(s) no pueden enviarse hasta que se inicie la visita de su predio.",

@@ -92,6 +92,18 @@ export interface LooseCopy {
   readonly sheetStateREADY_TO_SYNC: string;
   readonly sheetStateSYNCED: string;
   readonly sheetStateNEEDS_ATTENTION: string;
+  /**
+   * Why a sheet needs a person, one sentence per reason (TD-187).
+   *
+   * The word *Requiere atención* was standing in for four different situations whose answers
+   * differ, and the screen offered none of them. Each sentence says what happened and what to do;
+   * `DRAFT_ON_ANOTHER_DEVICE` says expressly that the sheet must be captured again, because the
+   * answers are on the other phone and this product never moves a draft between devices.
+   */
+  readonly attentionASSIGNMENT_REVOKED: string;
+  readonly attentionDRAFT_ON_ANOTHER_DEVICE: string;
+  readonly attentionSUBMITTED_WHILE_DRAFTING: string;
+  readonly attentionUNCLASSIFIED_LOCAL_STATE: string;
   readonly owedNone: string;
   readonly owedSome: string;
   readonly sheetRevisit: string;
@@ -236,6 +248,19 @@ const ES: LooseCopy = {
   sheetStateREADY_TO_SYNC: "Por sincronizar",
   sheetStateSYNCED: "Enviada",
   sheetStateNEEDS_ATTENTION: "Requiere atención",
+  attentionASSIGNMENT_REVOKED:
+    "Coordinación retiró esta ficha de tu trabajo. Lo que ya capturaste se conserva en el estudio; " +
+    "no la sigas aquí y avisa a coordinación.",
+  attentionDRAFT_ON_ANOTHER_DEVICE:
+    "Otro teléfono empezó esta ficha y no la envió. Sus respuestas están en ese aparato y no " +
+    "pasan de un teléfono a otro: para terminarla hay que levantarla de nuevo aquí, sobre la " +
+    "versión vigente, o terminarla en el aparato donde se empezó.",
+  attentionSUBMITTED_WHILE_DRAFTING:
+    "El estudio ya tiene una ficha enviada de este predio y en este teléfono hay un borrador. No " +
+    "se pisa ninguna de las dos: cuál cuenta lo decide coordinación con una corrección.",
+  attentionUNCLASSIFIED_LOCAL_STATE:
+    "Este teléfono no puede clasificar esta ficha. No borres nada: abre Ajustes · Diagnóstico y " +
+    "pásale a coordinación lo que ahí aparece.",
   owedNone: "Nada pendiente de envío",
   owedSome: "ficha(s) pendiente(s) de envío",
   sheetRevisit: "Revisita de corrección",
@@ -402,6 +427,19 @@ const EN: LooseCopy = {
   sheetStateREADY_TO_SYNC: "Pending synchronisation",
   sheetStateSYNCED: "Submitted",
   sheetStateNEEDS_ATTENTION: "Needs attention",
+  attentionASSIGNMENT_REVOKED:
+    "Coordination withdrew this sheet from your work. What you captured is kept in the study; do " +
+    "not continue it here, and tell coordination.",
+  attentionDRAFT_ON_ANOTHER_DEVICE:
+    "Another phone started this sheet and did not submit it. Its answers are on that device and " +
+    "do not move between phones: to finish it, capture it again here against the version in " +
+    "force, or finish it on the device where it was started.",
+  attentionSUBMITTED_WHILE_DRAFTING:
+    "The study already holds a submitted sheet for this parcel and this phone holds a draft. " +
+    "Neither is overwritten: which one counts is for coordination to settle with a correction.",
+  attentionUNCLASSIFIED_LOCAL_STATE:
+    "This phone cannot classify this sheet. Delete nothing: open Settings · Diagnostics and pass " +
+    "coordination what it shows.",
   owedNone: "Nothing pending delivery",
   owedSome: "sheet(s) pending delivery",
   sheetRevisit: "Correction revisit",

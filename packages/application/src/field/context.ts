@@ -72,6 +72,20 @@ export function withFieldContext<T>(
        * algo.
        */
       personalAnswersAccess: can(ctx, "pii.read"),
+      /*
+       * Registrar o retirar la decisión de que este estudio puede recoger datos personales
+       * identificables (ADR-057, migración 0084).
+       *
+       * `security.manage` es la llave de organización que ya tienen OWNER y ADMIN, y se reutiliza
+       * en vez de acuñar una nueva porque anotar el resultado de la revisión de SECURITY.md §10a
+       * es exactamente el acto de organización que esa llave gobierna. Un COORDINATOR autorizando
+       * a su propio proyecto a empezar a entrevistar hogares es justo el fallo que la separación
+       * evita.
+       *
+       * **Leer** la autorización no está detrás de esta bandera: quien captura una entrevista real
+       * tiene que poder ver la referencia bajo la que está abierta.
+       */
+      securityManage: can(ctx, "security.manage"),
     },
     fn,
   );

@@ -284,6 +284,30 @@ respondent's name is not the consultancy's sheet.
 A questionnaire with no personal questions activates in any regime. This is the door to a
 household's data, not a brake on the operation.
 
+### What opens that door, and why it is a row rather than a setting (ADR-057, migration 0084)
+
+The gate above is closed by default and something has to be able to open it. That something is an
+`app.personal_capture_authorization` row: a **reference** to the decision taken outside this
+application — the privacy, legal and processor review of §10a — the regimes it covers, and its
+validity. It is deliberately not a configuration value and not a boolean.
+
+| Control | Mechanism |
+|---|---|
+| It records a decision, it does not take one | the row stores a reference, regimes and a validity. There is no field for *approved*, no signature and no workflow: this product cannot conclude that a study may collect personal data, and a column saying so would read as if it had |
+| Recording is `security.manage` | the organisation permission that already governs the tenant's security settings. It reaches the policies as the transaction-local `app.security_manage`, set by the application layer from the resolved permission — the same shape as `app.pii_access` (§5) — and read by `app.can_manage_security()` |
+| **Reading is not** | the select policy is the ordinary tenant + project + `has_project_access` predicate. A project may see under which reference it is capturing; needing an organisation permission to read that would make the authorization invisible to the people working under it |
+| Written once | `REVOKE UPDATE, DELETE` from `eia_app` **and** BEFORE UPDATE/DELETE triggers, because migration 0002's `ALTER DEFAULT PRIVILEGES` hands every new `app` table full DML. An authorization that could be edited afterwards would let the record of what was authorized follow what was done |
+| Withdrawal keeps history | a revocation row with a mandatory reason, once per authorization. Nothing is deleted and the reference survives, so *what did this project capture under, and when did that stop?* is answerable |
+| It cannot reach another project | tenant and project columns, the composite FK, FORCE RLS. Asserted: project Y is refused by project X's authorization |
+| It is read where it is used | `readEffectivePersonalCaptureAuthorization` runs **inside the caller's transaction**, so the four gates — campaign activation, a loose interview, the parcel hand-out and a temporary-parcel declaration — cannot disagree with each other or with the database |
+| An unreadable row is no authorization | the row is parsed through the domain's own reader; anything it cannot parse falls back to *no authorization*. Failing towards the closed gate is the only safe direction |
+| The scope is what it names | a regime the row does not list is refused exactly as before. `HISTORICAL_OBSERVED` can never be listed: observing history is not capturing it |
+| Audit | `field.personal_capture.authorization_recorded` and `.authorization_revoked`, with the reference, because *under what* is the whole point of this row — unlike ADR-043, where the reason is the specialist's own words |
+
+**Nothing is authorized anywhere.** No row exists in any environment, so both gates refuse exactly
+what they refused yesterday, and `looseDeclaredRegimeSchema`'s widening (ADR-057 §5) refuses a
+`LIVE_OPERATIONAL` declaration in every project this product currently holds.
+
 `app.field_responses_access` is transaction-local and set only after `requirePermission` has
 passed; forging it would still leave every other conjunct in each policy — tenant, project,
 membership — in force, and a caller able to set session settings arbitrarily already holds the

@@ -32,6 +32,7 @@ import { z } from "zod";
 
 import { recordAudit } from "../audit/record";
 import { withFieldContext } from "./context";
+import { readEffectivePersonalCaptureAuthorization } from "./personal-capture-authorization";
 import { captureRoleList } from "./capture-roles";
 import { lockProjectForOperationChange } from "./project-operation-lock";
 import { instrumentDeliveryOrder } from "./instrument-order";
@@ -995,6 +996,8 @@ async function activateHere(
   assertPersonalCaptureAllowed({
     regime: row.regime,
     personalQuestionCount: row.personal_question_count,
+    // Leída en esta misma transacción (ADR-057, migración 0084), igual que en `activateCampaign`.
+    authorization: await readEffectivePersonalCaptureAuthorization(tx, ctx.tenantId, projectId),
   });
 
   // One ACTIVE campaign per sheet (migración 0065). The trigger says it again at commit; this

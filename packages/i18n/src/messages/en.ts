@@ -2799,6 +2799,9 @@ export const messages: Messages = {
     noInvitationsBody: "When coordination generates invitations for you, they appear here.",
     noSurveyWork: "You have not downloaded any road's work on this phone yet.",
     noSurveyWorkAction: "Choose a road and download the work",
+    noSurveyWorkHere:
+      "You have no parcel sheets assigned on this road right now. If you are surveying a house " +
+      "that is not listed, you can open a survey with no parcel; or change road.",
     invitationEvent: "Convocation",
     invitationWhen: "Date and time",
     invitationWhere: "Place",
@@ -3003,7 +3006,10 @@ export const messages: Messages = {
     pendingToSync: "Pending sync: {count}",
     downloadedWork: "Downloaded work",
     syncPendingMedia: "{count} photograph(s) still on the phone.",
-    syncUnsentSurveys: "{count} unsent response(s).",
+    syncUnsentSurveys: "{count} finished sheet(s) not yet sent. They go on the next connection.",
+    syncDraftSurveys:
+      "{count} sheet(s) still to be completed on this phone. Waiting for a connection will not " +
+      "finish them: open them in My work and complete them.",
     syncWithheldForMedia:
       "{count} response(s) are waiting for their visit's photograph to be delivered.",
     syncHeldForVisit: "{count} photograph(s) cannot be sent until their parcel's visit is started.",

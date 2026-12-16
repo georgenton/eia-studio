@@ -139,6 +139,14 @@ export interface ParcelCardSheet {
    * pending delivery that no synchronisation could ever discharge.
    */
   readonly owed: boolean;
+  /**
+   * Why this sheet needs a person, when it does. `null` on every other sheet.
+   *
+   * Non-null **exactly** when `state === "NEEDS_ATTENTION"`, which is asserted rather than
+   * trusted: a word on screen whose explanation came from a second, drifting derivation would be
+   * worse than the single word it replaced.
+   */
+  readonly attentionReason: SheetAttentionReason | null;
 }
 
 export interface ParcelCard {
@@ -221,6 +229,57 @@ export function sheetStateOf(row: LocalAssignmentRow): SheetState {
  * read it. A locally submitted sheet is **not** editable (`core/survey-state.ts`), so it opens
  * read-only rather than offering *Continuar* over answers that are already frozen.
  */
+/**
+ * **Why** a sheet needs a person — because *Requiere atención* is four different situations.
+ *
+ * ## The defect this names (TD-187)
+ *
+ * A technician opened a predio reading *«! Requiere atención · Empezada en otro dispositivo»*,
+ * found the title, the version, the 79 questions and the photograph section, and **no action and
+ * no reason**. Nothing was lost — the server held those responses and coordination read them from
+ * the web — but *«it is kept in the database»* is not *«the technician can get it back»*, and only
+ * the first was true. One word was standing in for four situations whose answers differ:
+ *
+ * - `ASSIGNMENT_REVOKED` — the study took the work away. Whatever was captured stays, and the
+ *   person who settles it is coordination, not whoever is standing beside the road.
+ * - `DRAFT_ON_ANOTHER_DEVICE` — some device began this sheet and never submitted it. **It cannot
+ *   be continued here**: the answers are on that device and this product never moves a draft
+ *   between phones. Finishing it means capturing again, on the version in force, and the screen
+ *   has to say so rather than opening a form that looks resumable and is not.
+ * - `SUBMITTED_WHILE_DRAFTING` — the study already holds a submitted response and this device
+ *   holds a draft of the same sheet. Neither is touched (invariant 9) and neither is thrown away;
+ *   which one counts is a correction, and that is a decision somebody with the permission makes.
+ * - `UNCLASSIFIED_LOCAL_STATE` — the device cannot place its own row. The useful action is the
+ *   diagnostics screen, not a guess.
+ *
+ * `null` for every sheet that is not in attention: a reason is not a label with a blank option.
+ */
+export type SheetAttentionReason =
+  | "ASSIGNMENT_REVOKED"
+  | "DRAFT_ON_ANOTHER_DEVICE"
+  | "SUBMITTED_WHILE_DRAFTING"
+  | "UNCLASSIFIED_LOCAL_STATE";
+
+export function sheetAttentionReasonOf(row: LocalAssignmentRow): SheetAttentionReason | null {
+  // Same order as `sheetStateOf`, and deliberately so: a reason that disagreed with the state it
+  // explains would be worse than no reason at all.
+  if (row.revokedAt !== null) return "ASSIGNMENT_REVOKED";
+  const remote = remoteCaptureOf(row);
+  switch (row.surveyState) {
+    case "NOT_STARTED":
+      if (remote === "SUBMITTED_ELSEWHERE") return null;
+      return remote === "DRAFT_ELSEWHERE" ? "DRAFT_ON_ANOTHER_DEVICE" : null;
+    case "DRAFT":
+      return remote === "SUBMITTED_ELSEWHERE" ? "SUBMITTED_WHILE_DRAFTING" : null;
+    case "READY_TO_SYNC":
+    case "SYNCING":
+    case "SYNCED":
+      return null;
+    default:
+      return "UNCLASSIFIED_LOCAL_STATE";
+  }
+}
+
 export function sheetActionOf(state: SheetState): SheetAction {
   switch (state) {
     case "NOT_STARTED":
@@ -326,6 +385,11 @@ function sheetOf(row: LocalAssignmentRow): ParcelCardSheet {
     holdsLocalWork,
     // Not started is not owed; delivered is not owed. Everything this device holds in between is.
     owed: row.surveyState !== "NOT_STARTED" && row.surveyState !== "SYNCED",
+    /*
+     * Why, when the state is `NEEDS_ATTENTION`, and null otherwise (TD-187). Carried on the sheet
+     * rather than recomputed by the screen, so the sentence and the badge cannot disagree.
+     */
+    attentionReason: sheetAttentionReasonOf(row),
   };
 }
 

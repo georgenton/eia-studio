@@ -84,6 +84,20 @@ export interface DbContext {
    * reading who they are are two permissions, and this is the second. Default `false`.
    */
   readonly personalAnswersAccess?: boolean;
+  /**
+   * Whether this unit of work may **record or withdraw** the decision that this study may collect
+   * identifiable personal data (ADR-057, migration 0084).
+   *
+   * Set from `security.manage`, the tenant permission OWNER and ADMIN already hold. It is reused
+   * rather than minted because recording the outcome of SECURITY.md §10a's review is exactly the
+   * organisation-level act that key governs, and because a COORDINATOR authorizing their own
+   * project to start interviewing households is the failure the split exists to prevent.
+   *
+   * Reading the authorization is **not** behind it: a specialist capturing a real interview must
+   * be able to see the reference it is open under. It admits exactly the two tables of 0084.
+   * Default `false`.
+   */
+  readonly securityManage?: boolean;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -109,6 +123,7 @@ export async function withDbContext<T>(
   const looseLinks = ctx.looseLinkAccess === true ? "on" : "off";
   const assignments = ctx.assignmentsManage === true ? "on" : "off";
   const personalAnswers = ctx.personalAnswersAccess === true ? "on" : "off";
+  const securityManage = ctx.securityManage === true ? "on" : "off";
   return db.transaction(async (tx) => {
     await tx.execute(
       sql`select set_config('app.user_id', ${userId}, true),
@@ -120,7 +135,8 @@ export async function withDbContext<T>(
                  set_config('app.temporary_parcels_review', ${temporaryParcels}, true),
                  set_config('app.loose_link_access', ${looseLinks}, true),
                  set_config('app.assignments_manage', ${assignments}, true),
-                 set_config('app.pii_access', ${personalAnswers}, true)`,
+                 set_config('app.pii_access', ${personalAnswers}, true),
+                 set_config('app.security_manage', ${securityManage}, true)`,
     );
     return fn(tx);
   });

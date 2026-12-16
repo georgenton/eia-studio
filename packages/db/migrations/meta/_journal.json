@@ -589,6 +589,13 @@
       "when": 1797355923115,
       "tag": "0083_personal_answer_destination",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1797394194913,
+      "tag": "0084_personal_capture_authorization",
+      "breakpoints": true
     }
   ]
 }

@@ -879,6 +879,21 @@ export async function summarisePendingWork(db: SQLite.SQLiteDatabase): Promise<P
       (await one(
         "select count(*) as n from local_survey where state not in ('SYNCED', 'NOT_STARTED')",
       )) + loose.unsent,
+    /*
+     * Of those, the ones that are **not** waiting for a connection (TD-187).
+     *
+     * `unsyncedSurveys` stays exactly what it was — everything this device still holds — because
+     * the sign-out refusal, the project-switch block, the chip and the badge all ask *is this
+     * phone holding work?* and a draft is work. What was wrong was the **sentence**: the
+     * synchronisation centre read *«4 por sincronizar · 4 ficha(s) sin enviar»* beside *«Órdenes
+     * pendientes: nada pendiente»*, both true, and named as a delivery debt what was a half-typed
+     * form. A technician reading that waits for a connection that will change nothing.
+     *
+     * So the breakdown is a second field rather than a different total: *por completar* is a
+     * subset of *lo que el teléfono tiene*, and no guard changes its mind.
+     */
+    draftSurveys:
+      (await one("select count(*) as n from local_survey where state = 'DRAFT'")) + loose.drafts,
     pendingMedia:
       (await one("select count(*) as n from local_media where state <> 'UPLOADED'")) + loose.media,
     unsettledDeliveries: await one(

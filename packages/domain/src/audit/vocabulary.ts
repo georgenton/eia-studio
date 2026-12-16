@@ -111,6 +111,16 @@ export const AUDIT_ACTIONS = [
    */
   "field.capture_authorization.granted",
   "field.capture_authorization.revoked",
+  /*
+   * Whether this *study* may collect identifiable personal data (ADR-057, migración 0084).
+   *
+   * The **reference is recorded here**, unlike the reason above, and the difference is the point:
+   * a reference is an identifier of a decision taken elsewhere — a minute, a memorandum, a file
+   * number — and the one question this entry must answer later is *which decision was this*. It is
+   * nobody's personal datum and it is not a secret. The regimes go with it; nothing else does.
+   */
+  "field.personal_capture.authorization_recorded",
+  "field.personal_capture.authorization_revoked",
   "field.survey.submitted",
   "field.media.declared",
   // An interview opened and submitted before its destination existed (migration 0066). The folio

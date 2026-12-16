@@ -792,6 +792,14 @@ export async function readStandingOfCapture(
 export interface LoosePendingSummary {
   /** Captures the server has not acknowledged. Includes drafts nobody has submitted. */
   readonly unsent: number;
+  /**
+   * Of those, the ones nobody has finished — and they are not *pending delivery* (TD-187).
+   *
+   * A draft is waiting for a technician to finish typing it; nothing a synchronisation can do will
+   * discharge it. Counting it as *por sincronizar* told somebody their phone owed the server work
+   * it did not owe, and the useful answer — *go back and finish it* — was never on the screen.
+   */
+  readonly drafts: number;
   /** Photographs whose row the server has not acknowledged. */
   readonly media: number;
 }
@@ -821,6 +829,7 @@ export async function summariseLoosePending(
   };
   return {
     unsent: await one("select count(*) as n from local_loose_capture where state <> 'SYNCED'"),
+    drafts: await one("select count(*) as n from local_loose_capture where state = 'DRAFT'"),
     media: await one("select count(*) as n from local_loose_media where server_media_id is null"),
   };
 }

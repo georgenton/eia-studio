@@ -13,6 +13,7 @@ import { readPhotographLocation } from "../core/photograph-location";
 import { settledVisitOutcome, wireLocationFor } from "../core/visit-location";
 import { visitStartCommand } from "../core/commands";
 import { looseCopy } from "../core/loose-copy";
+import { sheetAttentionReasonOf } from "../core/parcel-cards";
 import { mediaStateFor } from "../core/media-upload";
 import {
   attachMediaLocation,
@@ -66,6 +67,8 @@ export function AssignmentScreen({
   // readable.
   const [mediaVersion, setMediaVersion] = useState(0);
   const assignment = assignments.find((row) => row.id === assignmentId);
+  // Null on every sheet that is not in attention; see `core/parcel-cards.ts`.
+  const attentionReason = assignment === undefined ? null : sheetAttentionReasonOf(assignment);
 
   /*
    * Re-read on a capture **and on a synchronisation**.
@@ -412,6 +415,21 @@ export function AssignmentScreen({
           <Chip
             text={t("mobile.questions", { count: pack.campaign.surveyVersion.questions.length })}
           />
+          {/*
+            ## Why this sheet needs a person, said *here* (TD-187)
+            Checked on 15 dec 2026 with work from a closed campaign: this screen showed the title,
+            **Versión v1**, the 79 questions and the photograph section, and **no action and no
+            reason**. Nothing had been lost — the server held those responses and coordination read
+            them from the web — but a technician standing in the road could not tell that, could
+            not see the answers (a permission they do not hold, SECURITY.md §10b), and was not told
+            the one thing that would have let them finish the work: that it has to be captured
+            again, here, against the version in force.
+
+            The sentence comes from the same derivation the list uses, so the two cannot drift.
+          */}
+          {attentionReason !== null ? (
+            <Notice text={looseCopy(locale)[`attention${attentionReason}`]} tone="warn" />
+          ) : null}
         </Card>
 
         <Card>

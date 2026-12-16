@@ -111,10 +111,26 @@ export function SyncCenterScreen({ onBack }: { onBack: () => void }) {
           {pendingWork.pendingMedia > 0 ? (
             <Body muted>{t("mobile.syncPendingMedia", { count: pendingWork.pendingMedia })}</Body>
           ) : null}
-          {pendingWork.unsyncedSurveys > 0 ? (
+          {/*
+            ## *Por completar* and *por enviar* are not the same debt (TD-187)
+            This line read *«4 ficha(s) sin enviar»* over `unsyncedSurveys`, which counts drafts
+            too, beside *«Órdenes pendientes: nada pendiente»*. Both sentences were true and
+            together they were misleading: four half-typed forms were named as a delivery debt, so
+            a technician waited for a connection that could not discharge them.
+
+            Two counts now, each with its own sentence, and `unsyncedSurveys` is untouched —
+            `countPendingWork`, the sign-out refusal and the project-switch block all ask *is this
+            phone holding work?*, and a draft is work.
+          */}
+          {pendingWork.unsyncedSurveys - pendingWork.draftSurveys > 0 ? (
             <Body muted>
-              {t("mobile.syncUnsentSurveys", { count: pendingWork.unsyncedSurveys })}
+              {t("mobile.syncUnsentSurveys", {
+                count: pendingWork.unsyncedSurveys - pendingWork.draftSurveys,
+              })}
             </Body>
+          ) : null}
+          {pendingWork.draftSurveys > 0 ? (
+            <Body muted>{t("mobile.syncDraftSurveys", { count: pendingWork.draftSurveys })}</Body>
           ) : null}
           {/*
             Not a failure and not a queue that is stuck: a ficha deliberately held back until the

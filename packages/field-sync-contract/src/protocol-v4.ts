@@ -641,15 +641,21 @@ export const looseCaptureContextWireSchema = z
 export type LooseCaptureContextWire = z.infer<typeof looseCaptureContextWireSchema>;
 
 /**
- * The regime the device declares, and the only value it may send.
+ * The regime the device declares, and it is declared rather than inferred.
  *
- * Not a free enum on the wire. `LIVE_OPERATIONAL` is refused by the domain whatever the caller's
- * role until TD-137's personal-data separation exists, so admitting it here would describe a
- * capability the product does not have and would put a value on a phone that the server always
- * rejects. When that gate opens this literal widens, and every row already written keeps the label
- * it was given.
+ * This was `z.literal("DEMO_SIMULATION")` while `LIVE_OPERATIONAL` was refused by name whatever the
+ * caller's role: admitting it would have described a capability the product did not have and put a
+ * value on a phone the server always rejected. Migration 0084 built the authorization the gate
+ * reads, so the refusal is now conditional and the enum states both values the wire may carry.
+ *
+ * Widening it is only half. A device built before the authorization existed declares
+ * `DEMO_SIMULATION` for everything, and a project with real interviews accepting that would file a
+ * household's answers **as a simulation** — so the server refuses a declaration that disagrees with
+ * the project (`requiredCaptureRegime`), and refuses it rather than correcting it. Which regime a
+ * project is under is not in the Field Pack yet, so an application that has not been rebuilt
+ * cannot capture in an authorized project and is told so (TD-189).
  */
-export const looseDeclaredRegimeSchema = z.literal("DEMO_SIMULATION");
+export const looseDeclaredRegimeSchema = z.enum(["DEMO_SIMULATION", "LIVE_OPERATIONAL"]);
 
 const looseOpenPayload = z
   .object({
