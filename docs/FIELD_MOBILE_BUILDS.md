@@ -434,3 +434,34 @@ Two details that cost a round trip each, recorded so the next person does not pa
 What this does **not** establish: that the camera, GPS, offline capture or sync work. Nothing here
 has run on a handset. The physical UAT is `FIELD_MOBILE_OFFLINE_UAT.md`, and it waits on the
 Deployment Protection exception of §9 and on a phone.
+
+## 10. La compilación dejó de ser remota (16 diciembre 2026)
+
+La cuenta `georgenton0316` **agotó su cuota de compilaciones Android del plan Free** y no se
+restablece hasta el **1 de enero de 2027**. La 23 de Pruebas no se compiló en EAS Build.
+
+Se compiló **en esta máquina**, con el mismo CLI y el mismo perfil:
+
+```
+JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home \
+ANDROID_HOME=$HOME/Library/Android/sdk \
+npx eas-cli build --platform android --profile staging --local --non-interactive --output <ruta>
+```
+
+Tres cosas que importan y que se comprobaron, no se supusieron:
+
+| Qué | Cómo se comprobó |
+|---|---|
+| **La firma es la misma** | `apksigner verify --print-certs` sobre la 22 publicada y sobre la 23: `8d307589ccd07f4a93cef7353272ec2224ff2ab482a95df68abaad4fe398f4c5` en las dos. `--local` descarga las credenciales del servidor de Expo para la compilación; no hay un segundo certificado |
+| **La identidad es la misma** | `ec.eiastudio.field`, `versionName 1.1.0`, `versionCode` 22 → 23 |
+| **Instala encima sin perder trabajo** | `adb install -r` en los dos emuladores con trabajo pendiente; los borradores, las fotografías y la cola siguieron ahí |
+
+Y una que **no** se resolvió: **la 23 no está publicada**. La página `/android.html` enlaza
+artefactos `https://expo.dev/artifacts/eas/…`, que sólo existen para una compilación en la nube.
+Un APK local no tiene esa dirección. Publicarlo pide una de dos decisiones del propietario —
+pagar el plan de Expo, o alojar el fichero en otro sitio— y ninguna de las dos la toma este
+repositorio.
+
+**JDK 25 no sirve.** El JBR que trae Android Studio es 25 y falla al configurar CMake para
+`expo-modules-core` («A restricted method in java.lang.System has been called»). El 17 de Homebrew
+compila sin tocar nada más.
