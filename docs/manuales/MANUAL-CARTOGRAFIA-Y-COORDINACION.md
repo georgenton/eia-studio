@@ -205,6 +205,11 @@ editar**. Cambiar de criterio es una decisión nueva que deja la anterior a la v
 > Registrar **Debe llegar en la próxima entrega cartográfica** no crea el predio. El predio entra
 > cuando llegue la entrega, con su archivo, su geometría y su responsable.
 
+> **El teléfono del técnico no se entera de tu decisión.** En la aplicación, la tarjeta del
+> temporal seguirá diciendo **Respaldado en servidor · Lo revisa Cartografía** aunque aquí ya esté
+> resuelto: hoy la resolución no viaja de vuelta al aparato. Si quien lo declaró necesita saber en
+> qué quedó, **díselo tú**. No supongas que ya lo ha visto.
+
 ## Paso 11 · Comprueba que las encuestas quedaron en el predio
 
 **Qué hacer:** vuelve a **Trabajo de campo › Encuestas por vincular**.
