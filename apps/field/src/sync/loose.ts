@@ -3,6 +3,8 @@ import { randomUUID } from "expo-crypto";
 import type * as SQLite from "expo-sqlite";
 
 import { looseMediaDeclareCommand } from "../core/loose-commands";
+import { DEFAULT_LOCALE } from "@eia/i18n";
+import { regimeRefusalCopy } from "../core/loose-copy";
 import {
   acknowledgeLooseMedia,
   listLooseMedia,
@@ -254,7 +256,16 @@ export async function settleLooseCommand(
     readonly message: string | null;
   },
 ): Promise<void> {
-  const message = input.message === null ? null : input.message.slice(0, 300);
+  /*
+   * The regime refusals are reworded before they are stored (TD-189).
+   *
+   * Every other refusal is kept in the server's own words, which is deliberate: a message nobody
+   * translated is at least the truth. These two are translated because they are the only refusals
+   * whose remedy is *update the application* or *ask coordination* — neither of which a technician
+   * could infer from `declared_regime_disagrees_with_project`.
+   */
+  const readable = regimeRefusalCopy(DEFAULT_LOCALE, input.message) ?? input.message;
+  const message = readable === null ? null : readable.slice(0, 300);
   /*
    * A placement settles **the placement**, never the interview.
    *

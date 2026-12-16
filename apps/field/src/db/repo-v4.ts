@@ -1,4 +1,10 @@
-import type { LocalDeliveryState, PackInvitation, WorkPack } from "@eia/field-sync-contract";
+import type {
+  LocalDeliveryState,
+  LooseDeclaredRegime,
+  PackCaptureRegime,
+  PackInvitation,
+  WorkPack,
+} from "@eia/field-sync-contract";
 import type * as SQLite from "expo-sqlite";
 
 import {
@@ -109,6 +115,12 @@ async function writeWorkPackSnapshot(
     scopeOfPack(pack, pack.dataGeneration ?? null),
   );
   await insertWorkPackRow(db, pack, origin);
+  await rememberCaptureRegime(
+    db,
+    pack.project.tenantSlug,
+    pack.project.projectSlug,
+    pack.captureRegime ?? null,
+  );
 
   /*
    * A downloaded pack is the **full current set** of this project's work, so a full refresh has
@@ -322,6 +334,58 @@ async function writeSurveyQuestions(
       );
     }
   }
+}
+
+/**
+ * What this project's captures are, as the server last told this phone (TD-189).
+ *
+ * `null` from the server means *this server did not say* — an environment that predates the field,
+ * or a build that did not ask — and the row is left exactly as it was rather than overwritten with
+ * a guess: a phone that has been told, and then talks to an older server, must not quietly forget.
+ */
+export async function rememberCaptureRegime(
+  db: SQLite.SQLiteDatabase,
+  tenantSlug: string,
+  projectSlug: string,
+  regime: PackCaptureRegime | null,
+): Promise<void> {
+  if (regime === null) return;
+  await db.runAsync(
+    `insert into local_capture_regime (tenant_slug, project_slug, required, valid_until, told_at)
+     values (?, ?, ?, ?, ?)
+     on conflict (tenant_slug, project_slug) do update set
+       required = excluded.required,
+       valid_until = excluded.valid_until,
+       told_at = excluded.told_at`,
+    tenantSlug,
+    projectSlug,
+    regime.required,
+    regime.validUntil,
+    new Date().toISOString(),
+  );
+}
+
+/**
+ * The regime a capture in this project must declare, and **`DEMO_SIMULATION` when nobody said**.
+ *
+ * Absence is the simulation rather than the operational regime, and that direction is the whole
+ * point: a phone that has not been told must keep doing what it did yesterday. Declaring a real
+ * interview on the strength of a missing row is the one mistake this product may not make
+ * (ADR-005, invariant 4).
+ */
+export async function readCaptureRegime(
+  db: SQLite.SQLiteDatabase,
+  tenantSlug: string,
+  projectSlug: string,
+): Promise<{ readonly required: LooseDeclaredRegime; readonly validUntil: string | null }> {
+  const row = await db.getFirstAsync<{ required: string; valid_until: string | null }>(
+    "select required, valid_until from local_capture_regime where tenant_slug = ? and project_slug = ?",
+    tenantSlug,
+    projectSlug,
+  );
+  return row?.required === "LIVE_OPERATIONAL"
+    ? { required: "LIVE_OPERATIONAL", validUntil: row.valid_until }
+    : { required: "DEMO_SIMULATION", validUntil: row?.valid_until ?? null };
 }
 
 export async function readWorkPack(db: SQLite.SQLiteDatabase): Promise<WorkPack | null> {

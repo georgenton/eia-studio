@@ -4,18 +4,16 @@ import { randomUUID } from "expo-crypto";
 import type * as SQLite from "expo-sqlite";
 
 import { fieldConfig } from "../config";
+import type { LooseDeclaredRegime } from "@eia/field-sync-contract";
 import { enqueue } from "../db/repo";
+import { readCaptureRegime } from "../db/repo-v4";
 import {
   declareTemporaryParcelLocally,
   markTemporaryDeclared,
   recordLooseLinkLocally,
 } from "../db/temporary-repo";
 import { fieldToday } from "./field-day";
-import {
-  LOOSE_DECLARED_REGIME,
-  temporaryDeclareCommand,
-  temporaryLinkCommand,
-} from "./loose-commands";
+import { temporaryDeclareCommand, temporaryLinkCommand } from "./loose-commands";
 import type { PhotographLocation } from "./photograph-location";
 import { settledVisitOutcome, wireLocationFor } from "./visit-location";
 
@@ -42,12 +40,19 @@ import { settledVisitOutcome, wireLocationFor } from "./visit-location";
  * was, because nothing in this file writes a parcel.
  */
 
-function commandContext() {
+/**
+ * The envelope, and the regime **only where a command declares one**.
+ *
+ * `temporary.declare` states a capture's regime; `temporary.link` states a placement and carries
+ * no such field, so it passes nothing rather than a value the wire would drop silently.
+ */
+function commandContext(captureRegime?: LooseDeclaredRegime) {
   return {
     appVersion: fieldConfig().appVersion,
     deviceRevision: 0,
     occurredAt: new Date(),
     newId: () => randomUUID(),
+    ...(captureRegime === undefined ? {} : { captureRegime }),
   };
 }
 
@@ -77,6 +82,7 @@ export async function declareTemporaryParcelOnDevice(
 ): Promise<DeclaredTemporaryParcel> {
   const temporaryParcelId = randomUUID();
   const folio = deriveTemporaryFolio(temporaryParcelId);
+  const regime = (await readCaptureRegime(db, input.tenantSlug, input.projectSlug)).required;
   const wire = input.where === null ? null : wireLocationFor(input.where);
   const outcome = input.where === null ? "not_attempted" : settledVisitOutcome(input.where);
   await declareTemporaryParcelLocally(db, {
@@ -85,9 +91,14 @@ export async function declareTemporaryParcelOnDevice(
     tenantSlug: input.tenantSlug,
     projectSlug: input.projectSlug,
     technicianUserId: input.technicianUserId,
-    // Declared, not inferred, and one value: the server refuses `LIVE_OPERATIONAL` by name until
-    // the personal-data gate opens, so the device never offers the choice (SECURITY.md §10a).
-    declaredRegime: LOOSE_DECLARED_REGIME,
+    /*
+     * Declared, not inferred, and fixed when the placeholder is declared (TD-189).
+     *
+     * The project's answer as the server last told this phone; absent, the simulation, which is
+     * what this application declared for everything until the pack carried the field. Written to
+     * the local row and to the command from one read, so the card and the server agree.
+     */
+    declaredRegime: regime,
     context: input.context,
     // The device's own day, in the device's own calendar (`core/field-day.ts`): a declaration made
     // on a Tuesday evening in Ecuador was being recorded as a Wednesday, because UTC had turned.
@@ -99,7 +110,7 @@ export async function declareTemporaryParcelOnDevice(
     locationOutcome: outcome,
     locationMocked: input.where?.mocked ?? null,
   });
-  const command = temporaryDeclareCommand(commandContext(), {
+  const command = temporaryDeclareCommand(commandContext(regime), {
     temporaryParcelId,
     context: input.context,
     declaredOn: fieldToday(),

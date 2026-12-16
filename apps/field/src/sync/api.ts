@@ -230,6 +230,7 @@ const SUPPORTS = {
   multiInstrument: true,
   looseCapture: true,
   dataGeneration: true,
+  captureRegime: true,
 } as const;
 
 /**

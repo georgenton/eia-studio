@@ -1,3 +1,7 @@
+import { DEFAULT_LOCALE } from "@eia/i18n";
+
+import { regimeRefusalCopy } from "../core/loose-copy";
+
 import type {
   CommandResult,
   FieldPack,
@@ -549,7 +553,8 @@ export async function synchronise(
               result.outcome === "applied" || result.outcome === "duplicate"
                 ? "DECLARED"
                 : "SYNC_ERROR",
-            message: result.message,
+            // A regime refusal is reworded; everything else keeps the server's own words (TD-189).
+            message: regimeRefusalCopy(DEFAULT_LOCALE, result.message) ?? result.message,
           });
         } else if (entry.row.entityKind === "temporary-link") {
           await settleLooseLink(db, entry.command.commandId, {
@@ -765,6 +770,13 @@ export async function synchronise(
           surveyWork: reconciled.works[0] ?? null,
           surveyWorks: reconciled.works.length > 0 ? [...reconciled.works] : null,
           socializationWork: changes.socializationWork,
+          /*
+           * The regime the pull just refreshed, falling back to the one the pack already carried
+           * (TD-189). A server that did not answer leaves what this phone was last told, which
+           * `rememberCaptureRegime` then declines to overwrite — a device that has been told must
+           * not forget because it later spoke to an older server.
+           */
+          captureRegime: changes.captureRegime ?? pack.captureRegime,
           validity: changes.validity,
           cursor: changes.cursor,
         },

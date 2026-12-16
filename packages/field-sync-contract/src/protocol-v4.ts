@@ -195,6 +195,41 @@ export const packCataloguesSchema = z
   .strict();
 export type PackCatalogues = z.infer<typeof packCataloguesSchema>;
 
+/**
+ * The regime the device declares, and it is declared rather than inferred.
+ *
+ * This was `z.literal("DEMO_SIMULATION")` while `LIVE_OPERATIONAL` was refused by name whatever the
+ * caller's role: admitting it would have described a capability the product did not have and put a
+ * value on a phone the server always rejected. Migration 0084 built the authorization the gate
+ * reads, so the refusal is now conditional and the enum states both values the wire may carry.
+ *
+ * Widening it is only half. A device built before the authorization existed declares
+ * `DEMO_SIMULATION` for everything, and a project with real interviews accepting that would file a
+ * household's answers **as a simulation** — so the server refuses a declaration that disagrees with
+ * the project (`requiredCaptureRegime`), and refuses it rather than correcting it. Which regime a
+ * project is under now travels in the pack as `captureRegime`, to a client that asks for it
+ * (TD-189). An application that has not been rebuilt does not ask, goes on declaring
+ * `DEMO_SIMULATION`, and is refused by name in an authorized project — which is the honest
+ * outcome, and its pending work is kept on the phone rather than discarded.
+ */
+export const looseDeclaredRegimeSchema = z.enum(["DEMO_SIMULATION", "LIVE_OPERATIONAL"]);
+export type LooseDeclaredRegime = z.infer<typeof looseDeclaredRegimeSchema>;
+
+/**
+ * The regime a capture made in this project must declare, and until when (TD-189, ADR-057).
+ *
+ * Two fields and no third: there is nothing here that says *why*, because a device has no use for
+ * the reference of a decision it did not take, and a reason travelling to a phone is a reason that
+ * ends up on a screen somebody photographs.
+ */
+export const packCaptureRegimeSchema = z
+  .object({
+    required: looseDeclaredRegimeSchema,
+    validUntil: z.iso.datetime().nullable(),
+  })
+  .strict();
+export type PackCaptureRegime = z.infer<typeof packCaptureRegimeSchema>;
+
 export const workPackSchema = z
   .object({
     schemaVersion: z.literal(FIELD_PACK_SCHEMA_VERSION_V4),
@@ -264,6 +299,28 @@ export const workPackSchema = z
      * that invited ordering would be read as a version of the study.
      */
     dataGeneration: uuid.nullish(),
+    /**
+     * **What this project's captures are**, as of the moment the pack was built (TD-189).
+     *
+     * Until now a device declared `DEMO_SIMULATION` for every loose capture and every temporary
+     * parcel, because that was the only regime the server would accept. ADR-057 made the answer a
+     * property of the project — an authorization is recorded, or it is not — and the server
+     * refuses a declaration that disagrees with it rather than correcting it. A device that cannot
+     * learn the answer therefore cannot capture in an authorized project at all.
+     *
+     * Top level, nullish, and sent only to a client that asks (`supports.captureRegime`), which is
+     * the rule `catalogues`, `surveyWorks`, `looseWork` and `dataGeneration` already follow: every
+     * object here is `.strict()`, so a key an installed build does not know would stop it
+     * downloading work altogether. **No protocol version was spent on this**, deliberately — a
+     * bump answers 426 to the installed 22 and 23, and a phone with a day of pending work would
+     * be unable to deliver it.
+     *
+     * `validUntil` is what the authorization in force says, so a device four hours from a signal
+     * can warn before it declares something the server will refuse. It is **not** a licence to
+     * keep capturing past it: the server re-reads the authorization inside the transaction, and a
+     * capture that arrives after it lapsed is refused and kept on the phone.
+     */
+    captureRegime: packCaptureRegimeSchema.nullish(),
     validity: packValiditySchema,
     cursor: z.string().min(1).max(200),
   })
@@ -340,6 +397,14 @@ export const workPullRequestSchema = z
          * downloading work altogether.
          */
         dataGeneration: z.boolean().optional(),
+        /**
+         * Whether this build can read what regime this project's captures are (TD-189).
+         *
+         * Asked for rather than assumed, for the reason every other flag here exists. A build that
+         * does not ask keeps declaring `DEMO_SIMULATION`, which is what it has always done and
+         * what an unauthorized project still requires.
+         */
+        captureRegime: z.boolean().optional(),
       })
       .strict()
       .optional(),
@@ -391,6 +456,15 @@ export const workPullResponseSchema = z
     revokedAssignmentIds: z.array(uuid),
     socializationWork: packSocializationWorkSchema,
     revokedInvitationIds: z.array(uuid),
+    /**
+     * The same answer the pack carries, refreshed (TD-189).
+     *
+     * It is here as well as in the pack because *Sincronizar ahora* is what a technician presses
+     * during a day, and an authorization recorded after the morning's download would otherwise
+     * not reach the phone until it downloaded work again. Nullish and sent only to a client that
+     * asks, for the reason `surveyChangesList` above gives.
+     */
+    captureRegime: packCaptureRegimeSchema.nullish(),
     validity: packValiditySchema,
     cursor: z.string().min(1).max(200),
   })
@@ -639,23 +713,6 @@ export const looseCaptureContextWireSchema = z
   })
   .strict();
 export type LooseCaptureContextWire = z.infer<typeof looseCaptureContextWireSchema>;
-
-/**
- * The regime the device declares, and it is declared rather than inferred.
- *
- * This was `z.literal("DEMO_SIMULATION")` while `LIVE_OPERATIONAL` was refused by name whatever the
- * caller's role: admitting it would have described a capability the product did not have and put a
- * value on a phone the server always rejected. Migration 0084 built the authorization the gate
- * reads, so the refusal is now conditional and the enum states both values the wire may carry.
- *
- * Widening it is only half. A device built before the authorization existed declares
- * `DEMO_SIMULATION` for everything, and a project with real interviews accepting that would file a
- * household's answers **as a simulation** — so the server refuses a declaration that disagrees with
- * the project (`requiredCaptureRegime`), and refuses it rather than correcting it. Which regime a
- * project is under is not in the Field Pack yet, so an application that has not been rebuilt
- * cannot capture in an authorized project and is told so (TD-189).
- */
-export const looseDeclaredRegimeSchema = z.enum(["DEMO_SIMULATION", "LIVE_OPERATIONAL"]);
 
 const looseOpenPayload = z
   .object({

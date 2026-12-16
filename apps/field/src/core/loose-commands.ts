@@ -12,6 +12,7 @@ import {
   type TemporaryParcelContextWire,
   type WireAnswer,
   type WireLocation,
+  type LooseDeclaredRegime,
 } from "@eia/field-sync-contract";
 
 /**
@@ -46,6 +47,27 @@ export interface LooseCommandContext {
   readonly deviceRevision: number;
   readonly occurredAt: Date;
   readonly newId: () => string;
+  /**
+   * What this project's captures are, as the server last told this phone (TD-189).
+   *
+   * Optional, and absent means `DEMO_SIMULATION` — the regime this application declared for every
+   * capture until the pack began carrying the answer. A caller that does not pass it therefore
+   * behaves exactly as this code did yesterday, which is the direction a missing value must fail
+   * in: declaring a real interview because nobody said otherwise is the one mistake invariant 4
+   * exists to prevent.
+   */
+  readonly captureRegime?: LooseDeclaredRegime | undefined;
+}
+
+/**
+ * The regime a command will declare: what the server said, or the simulation when nobody said.
+ *
+ * One function and not a literal at each call site, so there is exactly one place where *absent*
+ * is turned into a value — and so a reader looking for «where does this phone decide a capture is
+ * real?» finds one answer.
+ */
+export function declaredRegimeOf(ctx: LooseCommandContext): LooseDeclaredRegime {
+  return ctx.captureRegime ?? LOOSE_DECLARED_REGIME;
 }
 
 function envelope(ctx: LooseCommandContext) {
@@ -60,13 +82,19 @@ function envelope(ctx: LooseCommandContext) {
 }
 
 /**
- * The only regime a loose capture may declare today, and it is declared rather than inferred.
+ * What a capture declares when **nobody has said otherwise** — and it stays the simulation.
  *
- * `LIVE_OPERATIONAL` is refused **by name** on the server until the personal-data separation and
- * the review of SECURITY.md §10a are in place, so the device never offers the choice: a control
- * that could be set to a value the server always rejects is a control that teaches a technician
- * their work was lost. When that gate opens this literal widens, and every row already written
- * keeps the honest label it was given, because the regime was recorded per capture.
+ * This was the only value a device could ever declare: `LIVE_OPERATIONAL` was refused by name on
+ * the server whatever the caller's role, so offering the choice would have taught a technician
+ * their work was lost. Migration 0084 and ADR-057 made the answer a property of the project — an
+ * authorization somebody recorded, or none — and the pack now carries it (TD-189).
+ *
+ * It did not become a global switch. It became the **default when the phone has not been told**:
+ * an application that has not been rebuilt, a server that predates the field, a project nobody
+ * authorized. Each of those is a capture that must be filed as what it honestly is, and the
+ * server refuses the other direction rather than correcting it.
+ *
+ * A row already written keeps the label it was given. Nothing here rewrites provenance.
  */
 export const LOOSE_DECLARED_REGIME = "DEMO_SIMULATION" as const;
 
@@ -84,7 +112,7 @@ export function looseOpenCommand(
     payload: {
       captureId: input.captureId,
       surveyVersionId: input.surveyVersionId,
-      declaredRegime: LOOSE_DECLARED_REGIME,
+      declaredRegime: declaredRegimeOf(ctx),
       context: input.context,
     },
   });
@@ -219,7 +247,7 @@ export function temporaryDeclareCommand(
     type: "temporary.declare",
     payload: {
       temporaryParcelId: input.temporaryParcelId,
-      declaredRegime: LOOSE_DECLARED_REGIME,
+      declaredRegime: declaredRegimeOf(ctx),
       context: input.context,
       declaredOn: input.declaredOn,
       ...(input.notes === null ? {} : { notes: input.notes }),

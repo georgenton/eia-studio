@@ -6,6 +6,7 @@ import {
   PROJECT_ROLE_PERMISSIONS,
   PROJECT_ROLES,
   requireCapability,
+  requiredCaptureRegime,
   requirePermission,
   type RequestContext,
 } from "@eia/domain";
@@ -22,12 +23,14 @@ import {
   type WorkPack,
   type WorkPackResponse,
   type WorkPullResponse,
+  type PackCaptureRegime,
 } from "@eia/field-sync-contract";
 import { sql } from "drizzle-orm";
 
 import { listUserTenants } from "../tenancy/request-context";
 import { withFieldContext } from "./context";
 import { readProjectDataGeneration } from "./data-generation";
+import { readEffectivePersonalCaptureAuthorization } from "./personal-capture-authorization";
 import { buildSurveyWorks, packQuestions } from "./field-pack";
 import { loadSurveyQuestions } from "./read-models";
 import { pullWorkSurveyChanges } from "./sync";
@@ -230,8 +233,46 @@ export interface WorkPackOptions {
          * the reason every flag here exists: the pack's objects are `.strict()`.
          */
         readonly dataGeneration?: boolean | undefined;
+        /**
+         * This client can read `captureRegime` — what this project's captures are (TD-189).
+         *
+         * Absent means a build that declares `DEMO_SIMULATION` for every loose capture and every
+         * temporary parcel, because that is all it has ever been able to declare. It receives no
+         * such key, and in an authorized project the server refuses its declaration by name rather
+         * than filing a household's answers as a simulation (ADR-057 §5).
+         */
+        readonly captureRegime?: boolean | undefined;
       }
     | undefined;
+}
+
+/**
+ * What this project's captures are, as of `now`, read under the caller's own RLS context (TD-189).
+ *
+ * Neither the pack nor the pull writes anything, so this is a read of the authorization in force
+ * at the moment of the download — and the device is told `validUntil` precisely because that
+ * answer can lapse while the phone is out of signal. It is not permission to capture past it: the
+ * writing path re-reads the authorization inside its own transaction and refuses a declaration
+ * that disagrees (ADR-057 §5).
+ */
+async function readPackedCaptureRegime(
+  db: Database,
+  ctx: RequestContext,
+  projectId: string,
+  now: Date,
+): Promise<PackCaptureRegime> {
+  return withFieldContext(db, ctx, async (tx) => {
+    const authorization = await readEffectivePersonalCaptureAuthorization(
+      tx,
+      ctx.tenantId,
+      projectId,
+      now,
+    );
+    return {
+      required: requiredCaptureRegime(authorization, now),
+      validUntil: authorization?.expiresAt ?? null,
+    };
+  });
 }
 
 export async function buildWorkPack(
@@ -244,7 +285,6 @@ export async function buildWorkPack(
   requirePermission(ctx, "field.capture");
   if (ctx.projectId === null) throw new Error("buildWorkPack requires a project context");
   const now = options.now ?? new Date();
-
   /*
    * The survey half comes from v3's own builder, so there is exactly one implementation of "what
    * does a technician need to run a questionnaire offline?". Its `no_work` outcomes are not
@@ -317,6 +357,18 @@ export async function buildWorkPack(
      */
     ...(options.supports?.dataGeneration === true
       ? { dataGeneration: await readProjectDataGeneration(db, ctx) }
+      : {}),
+    /*
+     * What this project's captures are, sent only to a client that can read it (TD-189).
+     *
+     * Read here rather than computed on the device: the authorization is a row somebody recorded
+     * under ADR-057, and a phone that inferred the answer from anything else would be guessing
+     * about whether a household's interview is real. `validUntil` lets it warn before it declares
+     * something the server will refuse; it is not permission to capture past that moment, because
+     * the server re-reads the authorization inside the writing transaction.
+     */
+    ...(options.supports?.captureRegime === true
+      ? { captureRegime: await readPackedCaptureRegime(db, ctx, ctx.projectId, now) }
       : {}),
     validity: {
       issuedAt: window.issuedAt.toISOString(),
@@ -471,6 +523,10 @@ export async function pullWorkChanges(
     protocolVersion: FIELD_SYNC_PROTOCOL_VERSION_V4,
     surveyChanges: pulled,
     ...(options.supports?.multiInstrument === true ? { surveyChangesList: [...changes] } : {}),
+    // The same answer the pack carries, refreshed on every *Sincronizar ahora* (TD-189).
+    ...(options.supports?.captureRegime === true
+      ? { captureRegime: await readPackedCaptureRegime(db, ctx, ctx.projectId, now) }
+      : {}),
     /*
      * Computed over **every** current instrument, which is why it does not come from `pulled`: a
      * device holding three campaigns' assignments must not be told the two this response does not

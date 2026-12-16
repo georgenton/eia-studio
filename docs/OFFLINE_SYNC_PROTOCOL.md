@@ -324,3 +324,41 @@ las nuevas fichas y se usan en trabajo nuevo. El APK anuncia la propiedad tanto 
 al consultar cambios, y un servidor anterior con `supports` estricto rechazaría la petición.
 `pull` devuelve identificadores y estados; las definiciones se negocian en `pack` antes de su
 persistencia local. Esta secuencia debe verificarse en staging antes de distribuir en producción.
+
+## 14. El régimen del proyecto viaja en el paquete (16 diciembre 2026, TD-189)
+
+Hasta la 23 el teléfono declaraba `DEMO_SIMULATION` en toda encuesta suelta y todo predio temporal,
+porque era el único valor que el servidor aceptaba. ADR-057 convirtió la respuesta en una propiedad
+del proyecto —hay una autorización registrada, o no la hay— y el servidor **rechaza** una
+declaración que no concuerde en vez de corregirla. Un aparato que no puede enterarse de la
+respuesta, por tanto, no puede capturar en un proyecto autorizado.
+
+| Campo | Qué lleva | Quién lo recibe |
+|---|---|---|
+| `captureRegime.required` | `DEMO_SIMULATION` o `LIVE_OPERATIONAL`, lo que una captura de este proyecto debe declarar | sólo quien envía `supports.captureRegime: true` |
+| `captureRegime.validUntil` | cuándo caduca la autorización vigente, o nulo si no caduca | igual |
+
+Va en la **raíz** del paquete y es anulable, que es la regla que `catalogues`, `surveyWorks`,
+`looseWork` y `dataGeneration` ya seguían: cada objeto del paquete es `.strict()`, así que una clave
+que una compilación instalada no conozca detendría su descarga entera. **No se subió el protocolo a
+5**: un 426 habría dejado sin sincronizar a las 22 y 23 repartidas, incluido el aparato que sostiene
+las pruebas de aceptación, y romper la entrega de hoy para preparar la captura de mañana es el orden
+equivocado.
+
+**La respuesta se refresca también en `pull`.** *Sincronizar ahora* es lo que un técnico pulsa
+durante la jornada, y una autorización registrada después de la descarga de la mañana no debía
+esperar a la siguiente.
+
+**La ausencia es simulación**, en los cuatro caminos: sin fila local, servidor anterior al campo,
+compilación que no pregunta, proyecto sin autorización. Y una respuesta nula **no borra** lo que al
+teléfono ya le dijeron: hablar con un entorno más antiguo no es una forma de olvidar.
+
+El régimen queda **fijado al abrir**. `loose.draft` y `loose.submit` no lo llevan, de modo que una
+captura abierta como simulación sigue siéndolo aunque la autorización se registre a media tarde —la
+procedencia no se reescribe hacia atrás (invariante 4, ADR-005).
+
+`validUntil` sirve para avisar, no para permitir: el servidor relee la autorización **dentro de la
+transacción que escribe la captura**, así que una que caducó mientras el teléfono estaba sin señal
+produce un rechazo y el trabajo se queda en el aparato, íntegro. Ese rechazo, y el de un proyecto
+sin autorización, son los dos únicos que el teléfono reescribe a una frase comprensible; los demás
+conservan las palabras del servidor.
