@@ -37,6 +37,7 @@ describe("countPendingWork", () => {
       ...EMPTY_PENDING,
       outboxPending: 2,
       unsyncedSurveys: 1,
+      draftSurveys: 0,
       pendingMedia: 1,
     };
     expect(countPendingWork(resumen)).toBe(4);
@@ -51,6 +52,7 @@ describe("countPendingWork", () => {
       ...EMPTY_PENDING,
       outboxPending: 2,
       unsyncedSurveys: 1,
+      draftSurveys: 0,
       pendingMedia: 1,
     };
     const decision = decideSignOut(resumen);
@@ -132,6 +134,7 @@ describe("retryableNow", () => {
       outboxPending: 2,
       outboxFailed: 1,
       unsyncedSurveys: 1,
+      draftSurveys: 0,
       pendingMedia: 1,
       unsettledDeliveries: 1,
       pendingEvidence: 1,

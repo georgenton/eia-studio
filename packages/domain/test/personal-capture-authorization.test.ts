@@ -7,6 +7,7 @@ import {
   PersonalCaptureNotAuthorized,
   parsePersonalCaptureAuthorization,
   readPersonalCaptureAuthorization,
+  requiredCaptureRegime,
   type PersonalCaptureAuthorization,
 } from "../src/field";
 
@@ -117,7 +118,11 @@ describe("una autorización registrada abre la puerta sólo dentro de su alcance
     } catch (error) {
       const mensaje = (error as Error).message;
       expect(mensaje).toContain("ADR-057");
-      expect(mensaje).toContain("TD-188");
+      // Ya no nombra TD-188: la tabla existe (migración 0084), así que la frase dice *este proyecto
+      // no tiene ninguna en vigor* en vez de *no se puede registrar ninguna*. Lo que sigue
+      // nombrando es la revisión que produce una, que es lo que un lector necesita saber.
+      expect(mensaje).not.toContain("TD-188");
+      expect(mensaje).toContain("SECURITY.md §10a");
       expect(mensaje).toContain("LIVE_OPERATIONAL");
       for (const prohibida of ["complies", "compliant", "approved", "cumple", "conforme"]) {
         expect(mensaje.toLowerCase()).not.toContain(prohibida);
@@ -172,5 +177,51 @@ describe("la misma cerradura sobre una entrevista suelta (ADR-057 §4)", () => {
         new Date("2026-12-22T10:00:00.000Z"),
       ),
     ).toThrow(/identifiable_capture_not_authorized/);
+  });
+});
+
+describe("lo que una captura de este proyecto debe declarar (ADR-057 §5)", () => {
+  /*
+   * El espejo de la puerta. La puerta rechaza *más de lo autorizado*; esto rechaza *menos*: una
+   * aplicación construida antes de que existiera la autorización declara DEMO_SIMULATION para todo,
+   * y aceptarlo en un proyecto autorizado archivaría las respuestas de un hogar **como simulación**
+   * —la única reetiquetación que nadie río abajo podría detectar, porque una simulación es
+   * exactamente a lo que se parece una simulación.
+   */
+  const AUTORIZADA: PersonalCaptureAuthorization = {
+    reference: "Acta de revisión de privacidad 2026-014",
+    regimes: ["LIVE_OPERATIONAL"],
+    recordedByUserId: "018f5d3b-7c2e-7f44-9d15-6b7c8d9e0f99",
+    recordedAt: "2026-12-15T10:00:00.000Z",
+    expiresAt: null,
+  };
+  const MOMENTO = new Date("2026-12-15T12:00:00.000Z");
+
+  it("sin autorización, una captura de este proyecto es una simulación", () => {
+    expect(requiredCaptureRegime(null, MOMENTO)).toBe("DEMO_SIMULATION");
+  });
+
+  it("con una en vigor, es operativa", () => {
+    expect(requiredCaptureRegime(AUTORIZADA, MOMENTO)).toBe("LIVE_OPERATIONAL");
+  });
+
+  it("vencida, vuelve a ser una simulación: la vigencia no es decorativa", () => {
+    expect(
+      requiredCaptureRegime({ ...AUTORIZADA, expiresAt: "2026-12-15T11:00:00.000Z" }, MOMENTO),
+    ).toBe("DEMO_SIMULATION");
+  });
+
+  it("coincide con la puerta: lo que exige es exactamente lo que la puerta deja pasar", () => {
+    const casos: readonly (PersonalCaptureAuthorization | null)[] = [
+      null,
+      AUTORIZADA,
+      { ...AUTORIZADA, expiresAt: "2026-01-01T00:00:00.000Z" },
+    ];
+    for (const autorizacion of casos) {
+      const exigido = requiredCaptureRegime(autorizacion, MOMENTO);
+      expect(authorizesPersonalCapture(autorizacion, "LIVE_OPERATIONAL", MOMENTO)).toBe(
+        exigido === "LIVE_OPERATIONAL",
+      );
+    }
   });
 });

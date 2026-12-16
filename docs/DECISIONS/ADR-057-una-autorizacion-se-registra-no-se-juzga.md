@@ -1,6 +1,6 @@
 # ADR-057 — Una autorización se registra, no se juzga
 
-- Estado: **Propuesta**
+- Estado: **Aceptada** (15 de diciembre de 2026; la propuesta del mismo día entregó la regla pura, esta revisión construye su destino)
 - Fecha: 15 de diciembre de 2026
 - Relacionados: ADR-043 (una autorización es una fila sobre una persona y una operación),
   ADR-055 (una campaña identificable no se activa), ADR-056 (el dato personal tiene dónde ir),
@@ -8,8 +8,12 @@
   `docs/PRODUCTION_PRIVACY_CHECKLIST.md`, TD-141, TD-188.
 - **No** añade ninguna clave al catálogo de capacidades, **no** cambia el conjunto de permisos de
   ningún rol y **no** construye ningún sistema de firmas.
-- Lo que esta propuesta entrega hoy: la regla pura y sus pruebas. Lo que deja sin construir, a
-  propósito y registrado: la tabla que guardaría la fila (TD-188).
+- Lo que entrega: la regla pura, **la tabla que guarda la fila** (migración 0084), su RLS, su
+  revocación, los tres casos de uso y la lectura de la autorización vigente conectada a las cuatro
+  puertas. TD-188 queda **cerrada**.
+- Lo que deja sin construir, a propósito y registrado: el Paquete de Campo todavía no lleva el
+  régimen del proyecto, así que una aplicación construida antes que la autorización no puede
+  capturar en un proyecto autorizado (TD-189, §5).
 
 ## Contexto
 
@@ -124,3 +128,35 @@ ninguna autorización registrada, porque la tabla no existe— las dos puertas r
 que rechazaban ayer. Hay cuatro aserciones sobre la segunda, incluida la de la autorización
 caducada.
 
+
+## 5 · Lo que una captura debe declarar, y por qué el servidor rechaza en vez de corregir
+
+La puerta de §4 rechaza **más de lo autorizado**. Falta el espejo: rechazar **menos**.
+
+El Paquete de Campo no lleva el régimen del proyecto, de modo que una aplicación construida antes de
+que existiera esta autorización declara `DEMO_SIMULATION` en cada captura suelta, que es lo único
+que su contrato admitía. Aceptar esa declaración en un proyecto autorizado archivaría las respuestas
+de un hogar **como simulación** — la única reetiquetación que nadie río abajo podría detectar,
+porque una simulación es exactamente a lo que se parece una simulación. Las lecturas, los informes y
+el portal la descartarían en silencio, y el trabajo de campo existiría sin existir.
+
+La decisión tiene tres partes:
+
+1. `requiredCaptureRegime(autorización, momento)` dice qué debe declarar una captura de este
+   proyecto: `LIVE_OPERATIONAL` si hay una autorización en vigor que lo cubra, `DEMO_SIMULATION` si
+   no. Es el espejo exacto de `authorizesPersonalCapture`, y una aserción lo comprueba recorriendo
+   los mismos casos por los dos lados.
+2. `looseDeclaredRegimeSchema` pasa de `z.literal("DEMO_SIMULATION")` a los dos valores. Ampliar el
+   literal es **la mitad** del trabajo; sin la comprobación sería una puerta abierta.
+3. El servidor **rechaza** una declaración que no coincide —
+   `declared_regime_disagrees_with_project` — en vez de corregirla. Corregirla sería este producto
+   decidiendo el régimen de una captura que el aparato declaró de otro modo, y el régimen es
+   precisamente lo que la procedencia promete no inventar (invariante 4). Rechazar deja el trabajo
+   en el teléfono, intacto, hasta que la aplicación se actualice.
+
+No se sube `FIELD_SYNC_PROTOCOL_VERSION` a 5 en esta revisión, y la razón es concreta: los esquemas
+del paquete son `.strict()`, así que un campo nuevo obliga a subir la versión, y una versión nueva
+hace que el APK instalado reciba 426 y **deje de sincronizar** — incluido el aparato que hoy
+sostiene las pruebas de aceptación. El campo, la subida de protocolo y la lectura en el cliente son
+TD-189, y su disparador es el primer proyecto autorizado: hasta que exista uno, no hay ninguna
+captura que el rechazo impida.

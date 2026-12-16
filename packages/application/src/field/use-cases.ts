@@ -9,6 +9,8 @@ import {
   assertCampaignClosable,
   assertInstanceEditable,
   assertLooseCaptureRegimeAllowed,
+  DeclaredRegimeDisagreesWithProject,
+  requiredCaptureRegime,
   assertSubmissionComplete,
   civilDate,
   deriveFolio,
@@ -44,6 +46,7 @@ import { z } from "zod";
 import { recordAudit } from "../audit/record";
 import { applyCorrectionIfAny } from "./corrections";
 import { withFieldContext } from "./context";
+import { readEffectivePersonalCaptureAuthorization } from "./personal-capture-authorization";
 import { lockProjectForOperationChange } from "./project-operation-lock";
 import { comparableAnswers, loadInstanceAnswers, loadSurveyQuestions } from "./read-models";
 
@@ -239,6 +242,8 @@ export async function activateCampaign(
   db: Database,
   ctx: RequestContext,
   campaignId: string,
+  /** Injected so a test can place an authorization's expiry on either side of this instant. */
+  now: Date = new Date(),
 ): Promise<CampaignActivation> {
   requireCapability(ctx, "field.surveys");
   requirePermission(ctx, "field.campaigns.manage");
@@ -324,6 +329,18 @@ export async function activateCampaign(
     assertPersonalCaptureAllowed({
       regime: row.regime,
       personalQuestionCount: row.personal_question_count,
+      /*
+       * Leída dentro de esta transacción, no antes (ADR-057, migración 0084): la respuesta es la
+       * que rige en el instante en que la campaña pasa a ACTIVE, y una autorización retirada entre
+       * la lectura y la escritura no deja pasar nada.
+       */
+      authorization: await readEffectivePersonalCaptureAuthorization(
+        tx,
+        ctx.tenantId,
+        projectId,
+        now,
+      ),
+      at: now,
     });
 
     // Throws CampaignNotActivatable or OfflineCaptureUnsupported, both with a readable message.
@@ -1232,10 +1249,29 @@ export async function createLooseCapture(
   const projectId = ctx.projectId;
   const input = createLooseCaptureInputSchema.parse(raw);
 
-  // Refused in the domain, on the path every caller takes, before a single row is read.
-  assertLooseCaptureRegimeAllowed(input.declaredRegime);
-
   return withFieldContext(db, ctx, async (tx) => {
+    /*
+     * Refused in the domain, on the path every caller takes, before a single row of the capture is
+     * written — and now *with* whatever authorization this project recorded (ADR-057). Inside the
+     * transaction rather than before it, so the authorization read is the one in force at the
+     * moment the interview is written.
+     */
+    const authorization = await readEffectivePersonalCaptureAuthorization(
+      tx,
+      ctx.tenantId,
+      projectId,
+    );
+    assertLooseCaptureRegimeAllowed(input.declaredRegime, authorization);
+    /*
+     * And the mirror: a device built before the authorization existed declares DEMO_SIMULATION for
+     * everything, and accepting that in an authorized project would file a household's answers as a
+     * simulation. Refused, not corrected (ADR-057 §5).
+     */
+    const required = requiredCaptureRegime(authorization, new Date());
+    if (input.declaredRegime !== required) {
+      throw new DeclaredRegimeDisagreesWithProject(input.declaredRegime, required);
+    }
+
     const existing = await tx.execute(sql`
       select id, folio, survey_version_id
         from app.field_loose_capture

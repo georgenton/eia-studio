@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { appSchema, fieldSchema, type Database, type DbTx } from "@eia/db";
 import {
   assertLooseCaptureRegimeAllowed,
+  DeclaredRegimeDisagreesWithProject,
+  requiredCaptureRegime,
   assertTemporaryParcelDecisionAllowed,
   deriveTemporaryFolio,
   NotFound,
@@ -22,6 +24,7 @@ import { z } from "zod";
 
 import { recordAudit } from "../audit/record";
 import { withFieldContext } from "./context";
+import { readEffectivePersonalCaptureAuthorization } from "./personal-capture-authorization";
 import { relinkCapturesOfSettledTemporaryParcel } from "./loose-capture-links";
 import { lockProjectForOperationChange } from "./project-operation-lock";
 
@@ -112,13 +115,26 @@ export async function declareTemporaryParcel(
   }
   const input = parsed.data;
 
-  // The same gate a loose capture passes, in the domain, before a row is read: until TD-137's
-  // personal-data separation and the review of SECURITY.md §10a, field data is a demonstration.
-  assertLooseCaptureRegimeAllowed(input.declaredRegime as LooseCaptureRegime);
-
   const folio = deriveTemporaryFolio(input.temporaryParcelId);
 
   return withFieldContext(db, ctx, async (tx) => {
+    /*
+     * The same gate a loose capture passes, in the domain, before a row of the declaration is
+     * written — with whatever authorization this project recorded (ADR-057, migración 0084), read
+     * inside this transaction so a withdrawal between the read and the write lets nothing through.
+     */
+    const authorization = await readEffectivePersonalCaptureAuthorization(
+      tx,
+      ctx.tenantId,
+      projectId,
+    );
+    assertLooseCaptureRegimeAllowed(input.declaredRegime as LooseCaptureRegime, authorization);
+    // Y el espejo, por la misma razón que en `createLooseCapture` (ADR-057 §5).
+    const required = requiredCaptureRegime(authorization, new Date());
+    if (input.declaredRegime !== required) {
+      throw new DeclaredRegimeDisagreesWithProject(input.declaredRegime, required);
+    }
+
     const existing = await tx.execute<{ id: string; folio: string }>(sql`
       select id, folio from app.field_temporary_parcel
        where tenant_id = ${ctx.tenantId} and id = ${input.temporaryParcelId}

@@ -12,6 +12,7 @@ import {
 } from "../core/parcel-cards";
 import { shortSheetLabel } from "../core/sheet-title";
 import { countPendingWork } from "../core/project-switch";
+import { surveySectionState } from "../core/survey-section-state";
 import { downloadProject } from "../sync/engine";
 import { useLocaleState, useT } from "../i18n";
 import { useField } from "../store";
@@ -113,6 +114,17 @@ export function MyWorkScreen({
       (assignment.sectorLabel ?? "").toLowerCase().includes(needle) ||
       (assignment.chainageLabel ?? "").includes(needle),
   );
+
+  /*
+   * Which of the four the section is in, decided in one place and asserted in
+   * `apps/field/test/survey-section-state.test.ts`. The condition used to be `pack === null` for
+   * two different absences, which is the defect this replaces.
+   */
+  const sectionState = surveySectionState({
+    hasProject: workPack !== null,
+    hasSurveyWork: pack !== null,
+    visibleCount: visible.length,
+  });
   // Grouped after filtering, so a search for an abscissa leaves the matching predio's card whole.
   const cards = groupByParcel(visible);
 
@@ -181,19 +193,25 @@ export function MyWorkScreen({
          * than an empty one — `pack` is null in that case, by design.
          */}
         <Label>{t("mobile.surveys")}</Label>
-        {pack === null ? (
+        {sectionState === "no-project" ? (
           /*
-           * ## No pack is not "this project has no work"
+           * ## Three absences, and they are not the same sentence
            *
            * This card used to read *«Este proyecto no tiene encuestas asignadas a ti ahora
-           * mismo»*, and on a phone that has downloaded nothing there is no «este proyecto» to
-           * say that about: the sentence asserted a fact about the server that the device had
-           * not asked for. A technician reading it has been told their coordinator gave them
-           * nothing, when what actually happened is that nobody pressed *Elegir vía*.
+           * mismo»* whenever `pack` was null, and on a phone that has downloaded nothing there is
+           * no «este proyecto» to say that about: the sentence asserted a fact about the server
+           * the device had never asked for. A technician reading it had been told their
+           * coordinator gave them nothing, when what happened is that nobody pressed *Elegir vía*.
            *
-           * So it says what the device knows, and offers the action that resolves it. The
-           * action is the same `onChooseProject` the two buttons at the foot already reach —
-           * no new path, just one that is visible where the absence is explained.
+           * Replacing the words fixed half of it and left the condition wrong, because `pack` is
+           * only the **survey** half: a device can hold a `workPack` — a road, its invitations,
+           * its loose questionnaires — with no campaign at all. So the condition is now `workPack`
+           * for *nothing downloaded* and `pack` for *downloaded, no sheets for you here*, and the
+           * second one does not offer to download anything, because the download already happened.
+           *
+           * A failed download is the third, and it is not this card: `download()` keeps whatever
+           * the device already held and puts the reason in `message` above, so nothing that was
+           * on screen disappears because the road was out of signal.
            */
           <Card>
             <Body muted>{t("mobile.noSurveyWork")}</Body>
@@ -203,7 +221,12 @@ export function MyWorkScreen({
               tone="secondary"
             />
           </Card>
-        ) : visible.length === 0 ? (
+        ) : sectionState === "no-sheets-here" ? (
+          <Card>
+            <Body muted>{t("mobile.noSurveyWorkHere")}</Body>
+            <Button label={t("mobile.changeProject")} onPress={onChooseProject} tone="secondary" />
+          </Card>
+        ) : sectionState === "none-match" ? (
           <Card>
             <Heading>{t("mobile.noAssignments")}</Heading>
             <Body muted>{t("mobile.noAssignmentsBody")}</Body>
@@ -510,6 +533,20 @@ function ParcelCardView({
                   tone="neutral"
                 />
               </View>
+              {/*
+               * **Why** it needs a person, and what to do about it (TD-187).
+               *
+               * A technician read *«! Requiere atención · Empezada en otro dispositivo»*, opened
+               * the sheet, and found the questionnaire with no action and no explanation. The
+               * word was true and useless: four situations shared it, and the one that happens
+               * most — a draft stranded on another phone — has an answer the screen never gave,
+               * which is that the sheet has to be captured again here. It is said in the list,
+               * before the sheet is opened, because deciding to walk back to a house is a
+               * decision taken standing in the road.
+               */}
+              {sheet.attentionReason !== null ? (
+                <Body muted>{copy[`attention${sheet.attentionReason}`]}</Body>
+              ) : null}
             </Card>
           ))}
         </View>

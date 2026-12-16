@@ -1234,6 +1234,161 @@ describe("an interview placed on a temporary parcel", () => {
     expect(regime.rows[0]?.regime).toBe("DEMO_SIMULATION");
   });
 
+  /**
+   * The same journey, with an interview that **has something to lose**.
+   *
+   * The test above walks `DRAFT_CAPTURE`, which was opened and never answered: its `answerCount` is
+   * nothing and its `photoCount` is zero, so comparing them before and after compares two absences.
+   * That is a real assertion about the folio, the version and the provenance, and it is no
+   * assertion at all about answers and photographs surviving a relink.
+   *
+   * So this one submits a folio with two answers and a photograph, reads **the values and the row
+   * identifiers** out of the database first, settles the placeholder it hangs from, and reads them
+   * again. It fails if a value changes, if a row is replaced by an equivalent one, or if the
+   * photograph stops being the same photograph.
+   */
+  describe("and that interview has answers and a photograph", () => {
+    const FULL_CAPTURE = "018f6f1a-4b2c-7d66-8e37-9a0b1c2d3e11";
+    const FULL_PLACEHOLDER = "018f6f1a-4b2c-7d66-8e37-9a0b1c2d3e12";
+    let mediaId = "";
+
+    interface Content {
+      readonly answers: readonly { id: string; code: string; value: string }[];
+      readonly media: readonly { id: string; storedObjectId: string; note: string | null }[];
+      readonly instanceId: string | null;
+    }
+
+    async function contentOf(captureId: string): Promise<Content> {
+      const answers = await db.migrator.execute<{ id: string; code: string; value: string }>(sql`
+        select a.id, q.code,
+               coalesce(a.text_value, a.boolean_value::text, a.number_value::text, '') as value
+          from app.survey_answer a
+          join app.survey_instance i on i.tenant_id = a.tenant_id and i.id = a.instance_id
+          join app.survey_question q on q.tenant_id = a.tenant_id and q.id = a.question_id
+         where a.tenant_id = ${w.tenantA.id} and i.loose_capture_id = ${captureId}
+         order by q.code
+      `);
+      const media = await db.migrator.execute<{
+        id: string;
+        stored_object_id: string;
+        note: string | null;
+      }>(sql`
+        select id, stored_object_id, note from app.field_media
+         where tenant_id = ${w.tenantA.id} and loose_capture_id = ${captureId}
+         order by id
+      `);
+      const instances = await db.migrator.execute<{ id: string }>(sql`
+        select id from app.survey_instance
+         where tenant_id = ${w.tenantA.id} and loose_capture_id = ${captureId}
+      `);
+      return {
+        answers: answers.rows.map((r) => ({ id: r.id, code: r.code, value: r.value })),
+        media: media.rows.map((r) => ({
+          id: r.id,
+          storedObjectId: r.stored_object_id,
+          note: r.note,
+        })),
+        instanceId: instances.rows[0]?.id ?? null,
+      };
+    }
+
+    let before: Content;
+    let beforeDetail: Awaited<ReturnType<typeof loadLooseCaptureDetail>>;
+
+    beforeAll(async () => {
+      const techCtx = await contextFor(technician);
+      await declareTemporaryParcel(db.runtime, techCtx, {
+        temporaryParcelId: FULL_PLACEHOLDER,
+        declaredRegime: "DEMO_SIMULATION",
+        context: { placeReference: "Casa con cerco de caña", communityLabel: "La Bramadora" },
+        notes: "Declarada para probar el arrastre con contenido.",
+        location: null,
+        locationOutcome: "not_attempted",
+      });
+      await submitCapture(FULL_CAPTURE);
+      mediaId = (await photographOf(FULL_CAPTURE, "Frente de la vivienda")).mediaId;
+      await processWorkSyncCommands(db.runtime, techCtx, [
+        envelope("temporary.link", {
+          captureId: FULL_CAPTURE,
+          temporaryParcelId: FULL_PLACEHOLDER,
+          reason: "La entrevista es de la casa que declaré como predio temporal en el recorrido.",
+        }) as never,
+      ]);
+      before = await contentOf(FULL_CAPTURE);
+      beforeDetail = await loadLooseCaptureDetail(
+        db.runtime,
+        await contextFor(coordinator),
+        FULL_CAPTURE,
+      );
+    }, 120_000);
+
+    it("starts with answers and a photograph that actually exist", async () => {
+      // The guard the previous test lacked: if this fails, everything below compares two absences.
+      expect(before.answers.length).toBe(2);
+      expect(before.answers.map((a) => a.code)).toEqual([BOOLEAN_CODE, TEXT_CODE].sort());
+      expect(before.answers.find((a) => a.code === TEXT_CODE)?.value).toBe(
+        "Lo dicho en la asamblea de ensayo.",
+      );
+      expect(before.media.length).toBe(1);
+      expect(before.media[0]?.id).toBe(mediaId);
+      expect(before.instanceId).not.toBeNull();
+      expect(beforeDetail.capture.linkState).toBe("LINKED_TO_TEMPORARY_PARCEL");
+    });
+
+    it("keeps every answer and the photograph, by value and by row id", async () => {
+      const outcome = await decideTemporaryParcel(db.runtime, await contextFor(coordinator), {
+        temporaryParcelId: FULL_PLACEHOLDER,
+        decision: "MATCHES_EXISTING_PARCEL",
+        parcelId: parcelX,
+        justification: "La cartografía corregida contiene esta casa: es el PRED-X-001.",
+      });
+      expect(outcome.ok).toBe(true);
+      if (!outcome.ok) return;
+      expect(outcome.relinkedCaptures).toBe(1);
+
+      const after = await contentOf(FULL_CAPTURE);
+      // Identity, not equivalence: the same rows, with the same values, in the same instance.
+      expect(after.answers).toEqual(before.answers);
+      expect(after.media).toEqual(before.media);
+      expect(after.instanceId).toBe(before.instanceId);
+    });
+
+    it("moved the destination and kept the folio, the version and the author", async () => {
+      const after = await loadLooseCaptureDetail(
+        db.runtime,
+        await contextFor(coordinator),
+        FULL_CAPTURE,
+      );
+      expect(after.capture.linkState).toBe("LINKED_TO_PARCEL");
+      expect(after.capture.destination?.parcelId).toBe(parcelX);
+      expect(after.capture.folio).toBe(beforeDetail.capture.folio);
+      expect(after.capture.versionLabel).toBe(beforeDetail.capture.versionLabel);
+      expect(after.capture.answerCount).toBe(2);
+      expect(after.capture.photoCount).toBe(1);
+      expect(after.capture.responseStatus).toBe(beforeDetail.capture.responseStatus);
+      expect(after.capture.capturedByUserId).toBe(beforeDetail.capture.capturedByUserId);
+      expect(after.capture.occurredOn).toBe(beforeDetail.capture.occurredOn);
+      expect(after.capture.createdAt).toBe(beforeDetail.capture.createdAt);
+      expect(after.capture.provenanceId).toBe(beforeDetail.capture.provenanceId);
+
+      // The placeholder link stays, superseded, with its own reason.
+      const superseded = after.links.find((link) => link.kind === "TEMPORARY_PARCEL");
+      expect(superseded?.live).toBe(false);
+      expect(after.links.filter((link) => link.live).length).toBe(1);
+      expect(after.links.find((link) => link.live)?.supersedesLinkId).toBe(superseded?.linkId);
+    });
+
+    it("keeps the capture regime it was given", async () => {
+      const regime = await db.migrator.execute<{ regime: string }>(sql`
+        select p.regime::text as regime
+          from app.field_loose_capture c
+          join app.provenance_record p on p.id = c.provenance_id
+         where c.id = ${FULL_CAPTURE} and c.tenant_id = ${w.tenantA.id}
+      `);
+      expect(regime.rows[0]?.regime).toBe("DEMO_SIMULATION");
+    });
+  });
+
   it("completes nothing it was not asked to complete", async () => {
     /*
      * The tempting version of the previous test's code is the one that "finishes" the parcel:
@@ -1272,9 +1427,16 @@ describe("an interview placed on a temporary parcel", () => {
  */
 describe("coordinación de campo y cartografía places an interview without reading it", () => {
   it("sees every folio in the queue", async () => {
-    const ctx = await contextFor(cartography);
-    const captures = await listLooseCaptures(db.runtime, ctx);
-    expect(captures.length).toBe(5);
+    /*
+     * Compared against what the coordinator sees rather than against a literal: the claim is *the
+     * same folios*, which is what makes the next test's zero a refusal rather than an empty queue.
+     * A literal would also have to be edited by every test that adds a folio, which is how a
+     * hardcoded total quietly becomes the thing under test.
+     */
+    const captures = await listLooseCaptures(db.runtime, await contextFor(cartography));
+    const asCoordinator = await listLooseCaptures(db.runtime, await contextFor(coordinator));
+    expect(captures.length).toBe(asCoordinator.length);
+    expect(captures.length).toBeGreaterThan(0);
     expect(captures.map((capture) => capture.folio).every((folio) => folio.length > 0)).toBe(true);
   });
 
@@ -1332,7 +1494,9 @@ describe("coordinación de campo y cartografía places an interview without read
         answers: Number(answers.rows[0]?.n ?? 0),
       };
     });
-    expect(seen.captures).toBe(5);
+    expect(seen.captures).toBe(
+      (await listLooseCaptures(db.runtime, await contextFor(coordinator))).length,
+    );
     expect(seen.answers).toBe(0);
 
     const asCoordinator = await withFieldContext(

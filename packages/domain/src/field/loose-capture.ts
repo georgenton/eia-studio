@@ -480,8 +480,28 @@ export class IdentifiableCaptureNotAuthorized extends InvalidInput {
   constructor() {
     super(
       "identifiable_capture_not_authorized: a loose capture may only be declared DEMO_SIMULATION " +
-        "until the personal-data separation (TD-137) and the compliance review (SECURITY.md §10a) " +
-        "are in place",
+        "unless an authorization recorded under ADR-057 covers this project's regime; none is in " +
+        "force (the compliance review of SECURITY.md §10a is what produces one)",
+    );
+  }
+}
+
+/**
+ * The mirror refusal: the declaration disagrees with what this project is.
+ *
+ * A separate class from the one above because the two are opposite mistakes and a reader must be
+ * able to tell them apart. That one is *you asked for more than is authorized*; this one is *you
+ * asked for less, and filing a real interview as a simulation is not an option this product takes
+ * on somebody's behalf* (ADR-005, invariant 4).
+ */
+export class DeclaredRegimeDisagreesWithProject extends InvalidInput {
+  constructor(declared: string, required: string) {
+    super(
+      `declared_regime_disagrees_with_project: this capture declares ${declared} and this ` +
+        `project's captures are ${required}. The declaration is refused rather than corrected, ` +
+        "because what a capture was is not something the product may decide. An application that " +
+        "has not been rebuilt declares DEMO_SIMULATION for everything and cannot capture here " +
+        "(TD-189)",
     );
   }
 }
@@ -494,8 +514,10 @@ export class IdentifiableCaptureNotAuthorized extends InvalidInput {
  * contradicción: la revisión de §10a autoriza un alcance, no un camino de código. Lo que sigue
  * cerrado es todo lo que esa autorización no nombra, y la negativa es la misma frase.
  *
- * Mientras no haya autorización registrada —y hoy no hay ninguna, porque la tabla que las guarda no
- * está construida (TD-188)— esto rechaza exactamente lo que rechazaba antes.
+ * Mientras no haya autorización registrada para el proyecto, esto rechaza exactamente lo que
+ * rechazaba antes. La tabla que las guarda es `app.personal_capture_authorization` (migración
+ * 0084) y la lee `readEffectivePersonalCaptureAuthorization`; ninguna de las dos decide nada:
+ * entregan lo que alguien anotó, y esta función es la que sigue negando fuera de ello.
  */
 export function assertLooseCaptureRegimeAllowed(
   declared: LooseCaptureRegime,

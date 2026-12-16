@@ -15,6 +15,7 @@ export * as piiSchema from "./pii";
 export * as storageSchema from "./storage";
 export * as socializationSchema from "./socializations";
 export * as captureAuthorizationSchema from "./capture-authorization";
+export * as personalCaptureAuthorizationSchema from "./personal-capture-authorization";
 
 import * as appTables from "./app";
 import * as auditTables from "./audit";
@@ -33,6 +34,7 @@ import * as qualityTables from "./quality";
 import * as socialTables from "./social";
 import * as socializationTables from "./socializations";
 import * as captureAuthorizationTables from "./capture-authorization";
+import * as personalCaptureAuthorizationTables from "./personal-capture-authorization";
 
 /** Flat schema object for the drizzle client (unique keys across schemas). */
 export const schema = {
@@ -115,4 +117,7 @@ export const schema = {
   captureAuthorization: captureAuthorizationTables.captureAuthorization,
   captureAuthorizationInstrument: captureAuthorizationTables.captureAuthorizationInstrument,
   captureAuthorizationRevocation: captureAuthorizationTables.captureAuthorizationRevocation,
+  personalCaptureAuthorization: personalCaptureAuthorizationTables.personalCaptureAuthorization,
+  personalCaptureAuthorizationRevocation:
+    personalCaptureAuthorizationTables.personalCaptureAuthorizationRevocation,
 };

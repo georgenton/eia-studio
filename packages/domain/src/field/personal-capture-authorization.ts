@@ -40,11 +40,13 @@ import { z } from "zod";
  * rather than about the person; it is the same mistake in a different column.
  *
  * So the destination is a **row**, in the shape ADR-043 chose: scope, validity, and a withdrawal
- * that is another row rather than a deletion. That table is specified in ADR-057 and is **not
- * built** (TD-188), which is why nothing in this file reads one. What is here is the part that can
- * be decided and proven without a destination: *given* a recorded authorisation, does it cover this
- * capture — and, far more important, does the refusal still stand outside it. Both are asserted in
- * `packages/domain/test/personal-capture-authorization.test.ts`.
+ * that is another row rather than a deletion. That table is `app.personal_capture_authorization`,
+ * built in migration 0084 — append-only by `REVOKE UPDATE, DELETE` *and* trigger, written behind
+ * `security.manage` and readable to the project. What is here is the part that is decided without
+ * a destination: *given* a recorded authorisation, does it cover this capture — and, far more
+ * important, does the refusal still stand outside it. Both are asserted in
+ * `packages/domain/test/personal-capture-authorization.test.ts`; the row, its policies and the two
+ * application paths in `packages/application/test/personal-capture-authorization.integration.test.ts`.
  *
  * It is **not** `app.capture_authorization` either (ADR-043, migration 0067). That table answers
  * *may this person capture this questionnaire in this operation* — one subject, one operation. This
@@ -69,7 +71,8 @@ export const personalCaptureAuthorizationSchema = z
     /** The application user who entered the reference. Not an approver: a typist with a grant. */
     recordedByUserId: z.string().uuid(),
     recordedAt: z.string().datetime({ offset: true }),
-    /** Absent means "until it is withdrawn", which is a deletion of this row, not a state. */
+    /** Absent means "until it is withdrawn", and a withdrawal is a revocation row, never a state
+     * on this one and never a deletion of it. */
     expiresAt: z.string().datetime({ offset: true }).nullable().default(null),
   })
   .strict();
@@ -113,4 +116,27 @@ export function readPersonalCaptureAuthorization(
 /** Parse a value on the way *in*. Recording an invalid authorisation is a real error and throws. */
 export function parsePersonalCaptureAuthorization(value: unknown): PersonalCaptureAuthorization {
   return personalCaptureAuthorizationSchema.parse(value);
+}
+
+/**
+ * The regime a capture in this project **must** declare, derived from what is in force.
+ *
+ * This exists because widening the wire contract opened a second hazard, in the opposite
+ * direction from the one the gates close. The gates refuse a `LIVE_OPERATIONAL` capture that
+ * nothing authorizes. This answers the mirror question: an application built before the
+ * authorization existed declares `DEMO_SIMULATION` for everything, and if a project with real
+ * interviews accepted that, a household's answers would enter the study **labelled a simulation**
+ * — which is the one conversion ADR-005 and invariant 4 exist to prevent, and the one nobody
+ * downstream could detect, because a simulation is exactly what a simulation looks like.
+ *
+ * So a declaration that disagrees with the project is refused rather than corrected. Correcting it
+ * would mean the product deciding what a technician's capture was, which it cannot know.
+ */
+export function requiredCaptureRegime(
+  authorization: PersonalCaptureAuthorization | null,
+  at: Date,
+): "DEMO_SIMULATION" | "LIVE_OPERATIONAL" {
+  return authorizesPersonalCapture(authorization, "LIVE_OPERATIONAL", at)
+    ? "LIVE_OPERATIONAL"
+    : "DEMO_SIMULATION";
 }

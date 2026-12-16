@@ -23,5 +23,6 @@ export {
   reportsSchema,
   storageSchema,
   captureAuthorizationSchema,
+  personalCaptureAuthorizationSchema,
 } from "./schema/index";
 export { tunnelTlsOptions } from "./tunnel-tls";

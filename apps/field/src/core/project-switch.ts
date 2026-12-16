@@ -26,8 +26,17 @@ export interface PendingWorkSummary {
   readonly outboxPending: number;
   /** Commands the outbox gave up on; they need a person, not a retry. */
   readonly outboxFailed: number;
-  /** Surveys captured locally and not yet on the server. */
+  /** Surveys captured locally and not yet on the server. Drafts included: they are work. */
   readonly unsyncedSurveys: number;
+  /**
+   * How many of those are **half-typed rather than undelivered** (TD-187).
+   *
+   * Never subtracted from `unsyncedSurveys` and never used by a guard: *is this phone holding
+   * work?* is answered by the total, and a draft is work. This exists so a **sentence** can tell a
+   * technician which of the two things is true, because waiting for a connection does not finish
+   * a form and *«por sincronizar»* said it would.
+   */
+  readonly draftSurveys: number;
   /** Photographs of visits whose local file has not been released. */
   readonly pendingMedia: number;
   /** Delivery attempts in any state but `SYNCED`. */
@@ -40,6 +49,7 @@ export const EMPTY_PENDING: PendingWorkSummary = {
   outboxPending: 0,
   outboxFailed: 0,
   unsyncedSurveys: 0,
+  draftSurveys: 0,
   pendingMedia: 0,
   unsettledDeliveries: 0,
   pendingEvidence: 0,

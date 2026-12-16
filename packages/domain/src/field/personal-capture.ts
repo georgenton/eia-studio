@@ -74,8 +74,9 @@ export function assertPersonalCaptureAllowed(check: PersonalCaptureCheck): void 
       `destination of their own (pii.survey_answer_value, ADR-056), which is necessary and not ` +
       `sufficient: until the privacy, legal and processor review of SECURITY.md §10a authorises ` +
       `real data, such a campaign may only be activated as DEMO_SIMULATION. An authorisation ` +
-      `recorded under ADR-057 would open this gate for the regimes it names; none covering ` +
-      `${check.regime} is in force, and the table that would hold one is not built (TD-188)`,
+      `recorded under ADR-057 opens this gate for the regimes it names; none covering ` +
+      `${check.regime} is in force for this project (migration 0084 holds them, and this project ` +
+      `has no authorization in force)`,
   );
 }
 

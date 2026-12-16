@@ -7,6 +7,7 @@ const NOTHING: PendingWorkSummary = {
   outboxPending: 0,
   outboxFailed: 0,
   unsyncedSurveys: 0,
+  draftSurveys: 0,
   pendingMedia: 0,
   unsettledDeliveries: 0,
   pendingEvidence: 0,
@@ -51,6 +52,7 @@ describe("decideSignOut", () => {
       ...NOTHING,
       outboxPending: 1,
       unsyncedSurveys: 2,
+      draftSurveys: 0,
       pendingMedia: 3,
     });
     expect(decision.kind).toBe("blocked");
