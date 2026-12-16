@@ -101,6 +101,10 @@ export interface LooseCopy {
    * answers are on the other phone and this product never moves a draft between devices.
    */
   readonly attentionASSIGNMENT_REVOKED: string;
+  /** The project's captures are real and this build declared a simulation (TD-189). */
+  readonly regimeNeedsNewerApp: string;
+  /** The project's captures are simulated and this phone declared otherwise (TD-189). */
+  readonly regimeNotAuthorizedHere: string;
   readonly attentionDRAFT_ON_ANOTHER_DEVICE: string;
   readonly attentionSUBMITTED_WHILE_DRAFTING: string;
   readonly attentionUNCLASSIFIED_LOCAL_STATE: string;
@@ -252,6 +256,15 @@ const ES: LooseCopy = {
   attentionASSIGNMENT_REVOKED:
     "Coordinación retiró esta ficha de tu trabajo. Lo que ya capturaste se conserva en el estudio; " +
     "no la sigas aquí y avisa a coordinación.",
+  regimeNeedsNewerApp:
+    "El servidor no aceptó esta captura porque este proyecto ya registra entrevistas reales y esta " +
+    "versión de la aplicación sólo sabe declarar simulación. Tu trabajo no se perdió: queda aquí " +
+    "tal cual. Actualiza la aplicación a la versión que te indique coordinación y vuelve a " +
+    "sincronizar.",
+  regimeNotAuthorizedHere:
+    "El servidor no aceptó esta captura porque en este proyecto no hay una autorización vigente " +
+    "para entrevistas reales, o la que había venció. Tu trabajo no se perdió: queda aquí tal cual. " +
+    "Avisa a coordinación y vuelve a sincronizar cuando te confirmen.",
   attentionDRAFT_ON_ANOTHER_DEVICE:
     "Otro teléfono empezó esta ficha y no la envió. Sus respuestas están en ese aparato y no " +
     "pasan de un teléfono a otro: para terminarla hay que levantarla de nuevo aquí, sobre la " +
@@ -432,6 +445,14 @@ const EN: LooseCopy = {
   attentionASSIGNMENT_REVOKED:
     "Coordination withdrew this sheet from your work. What you captured is kept in the study; do " +
     "not continue it here, and tell coordination.",
+  regimeNeedsNewerApp:
+    "The server did not accept this capture: this project already records real interviews and this " +
+    "version of the application can only declare a simulation. Your work was not lost — it stays " +
+    "here as it is. Update the application to the version coordination gives you and sync again.",
+  regimeNotAuthorizedHere:
+    "The server did not accept this capture: this project has no authorization in force for real " +
+    "interviews, or the one it had has expired. Your work was not lost — it stays here as it is. " +
+    "Tell coordination and sync again once they confirm.",
   attentionDRAFT_ON_ANOTHER_DEVICE:
     "Another phone started this sheet and did not submit it. Its answers are on that device and " +
     "do not move between phones: to finish it, capture it again here against the version in " +
@@ -530,6 +551,30 @@ const CATALOGUES: Readonly<Record<Locale, LooseCopy>> = { "es-EC": ES, en: EN };
 /** The copy for one reader. Unknown locales fall back to Spanish, as `createTranslator` does. */
 export function looseCopy(locale: Locale): LooseCopy {
   return CATALOGUES[locale] ?? CATALOGUES[DEFAULT_LOCALE];
+}
+
+/**
+ * The sentence a technician reads when the **regime** was the reason the server refused (TD-189).
+ *
+ * The server's own message is engineering prose in English with a code at the front — written for
+ * whoever reads a log, which is right, and unreadable for somebody holding a phone beside a road.
+ * This turns the two codes that can reach a device into a sentence that says what happened, that
+ * the work is still here, and what to do next.
+ *
+ * `null` for anything else, so every other refusal keeps arriving in the server's own words rather
+ * than being flattened into a guess. Matching on the code and not on the prose: the prose is
+ * documentation and may be reworded, the code is the contract.
+ */
+export function regimeRefusalCopy(locale: Locale, serverMessage: string | null): string | null {
+  if (serverMessage === null) return null;
+  const copy = looseCopy(locale);
+  if (serverMessage.includes("declared_regime_disagrees_with_project")) {
+    return copy.regimeNeedsNewerApp;
+  }
+  if (serverMessage.includes("identifiable_capture_not_authorized")) {
+    return copy.regimeNotAuthorizedHere;
+  }
+  return null;
 }
 
 /** Exposed for the parity test, which is what makes "both languages complete" an assertion. */

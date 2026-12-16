@@ -524,3 +524,155 @@ describe("preparing a jornada with no assignment, no campaign and no cartography
     expect(response.reason).toBe("no_work_assigned");
   });
 });
+
+/**
+ * **The regime travels to the device, and absence is still the simulation** (TD-189, ADR-057).
+ *
+ * The device could not learn what this project's captures are, so it declared `DEMO_SIMULATION` for
+ * everything — which an authorized project refuses by name, leaving a technician unable to capture
+ * at all. The pack now carries the answer, to a client that asks for it.
+ *
+ * What is asserted here is the compatibility, not the feature: a build that does **not** ask
+ * receives exactly the object it parses today. That is why the field is nullish and top level, and
+ * why no protocol version was spent — a bump answers 426 to the installed 22 and 23, and a phone
+ * with a day of pending work would be unable to deliver it.
+ */
+describe("what this project's captures are, as the pack states it", () => {
+  const VALID = "018f4c2a-7b1d-7e33-9c04-5a6b7c8d9ef1";
+  const LAPSED = "018f4c2a-7b1d-7e33-9c04-5a6b7c8d9ef2";
+  const OPEN_ENDED = "018f4c2a-7b1d-7e33-9c04-5a6b7c8d9ef3";
+
+  async function packFor(supports: Record<string, boolean>) {
+    const ctx = await contextFor(technician);
+    return buildWorkPack(db.runtime, ctx, {
+      technician: { email: technician.email, name: null },
+      sessionExpiresAt: new Date(Date.now() + 86_400_000),
+      supports,
+    });
+  }
+
+  /*
+   * **An authorization cannot be deleted**, by trigger, for the owning role too — it is a permanent
+   * record of a decision somebody took (ADR-057 §4). So these tests do not clean up: each records
+   * the next authorization, and the reader of record is the **most recent**, which is exactly the
+   * supersession the product relies on. The order below is therefore part of the assertion.
+   */
+  const recordAuthorization = async (input: {
+    readonly id: string;
+    readonly reference: string;
+    readonly expiresAt: Date | null;
+    readonly recordedAt: Date;
+  }) => {
+    await db.migrator.execute(sql`
+      insert into app.personal_capture_authorization
+        (id, tenant_id, project_id, reference, regimes, expires_at, recorded_by_user_id,
+         recorded_at)
+      values (${input.id}, ${w.tenantA.id}, ${w.projectX.id}, ${input.reference},
+              ARRAY['LIVE_OPERATIONAL']::text[],
+              ${input.expiresAt === null ? null : input.expiresAt.toISOString()},
+              ${technician.id}, ${input.recordedAt.toISOString()})
+    `);
+  };
+
+  it("· is absent entirely for a build that did not ask", async () => {
+    const response = await packFor({ controls: true, multiInstrument: true, looseCapture: true });
+    expect(response.kind).toBe("pack");
+    if (response.kind !== "pack") return;
+    // Not `null` and not an object: the key is not there at all, which is what an installed build
+    // parsing this object with `.strict()` requires.
+    expect(Object.hasOwn(response.pack, "captureRegime")).toBe(false);
+  });
+
+  it("· is the simulation when no authorization has been recorded", async () => {
+    const response = await packFor({
+      controls: true,
+      multiInstrument: true,
+      looseCapture: true,
+      captureRegime: true,
+    });
+    expect(response.kind).toBe("pack");
+    if (response.kind !== "pack") return;
+    expect(response.pack.captureRegime).toEqual({
+      required: "DEMO_SIMULATION",
+      validUntil: null,
+    });
+  });
+
+  it("· is still the simulation when the only authorization has already run out", async () => {
+    /*
+     * The only authorization this project has, and it lapsed yesterday. Nothing was revoked and
+     * nothing was deleted; the row is simply past its expiry, and the project's captures are the
+     * simulation again. This runs before any valid authorization exists, deliberately: a lapsed
+     * row recorded *later* does not cancel an earlier one that is still in force, which is what
+     * `readEffectivePersonalCaptureAuthorization` means by excluding expired rows rather than
+     * ordering over them.
+     */
+    await recordAuthorization({
+      id: LAPSED,
+      reference: "Acta vencida de captura personal 2026-11-01",
+      expiresAt: new Date(Date.now() - 86_400_000),
+      recordedAt: new Date(Date.now() - 4 * 86_400_000),
+    });
+    const response = await packFor({ looseCapture: true, captureRegime: true });
+    expect(response.kind).toBe("pack");
+    if (response.kind !== "pack") return;
+    expect(response.pack.captureRegime?.required).toBe("DEMO_SIMULATION");
+  });
+
+  it("· is the operational regime, with its expiry, once one is in force", async () => {
+    const expiry = new Date(Date.now() + 30 * 86_400_000);
+    await recordAuthorization({
+      id: VALID,
+      reference: "Acta de autorizacion de captura personal 2026-12-16",
+      expiresAt: expiry,
+      recordedAt: new Date(Date.now() - 3 * 86_400_000),
+    });
+    const response = await packFor({ looseCapture: true, captureRegime: true });
+    expect(response.kind).toBe("pack");
+    if (response.kind !== "pack") return;
+    expect(response.pack.captureRegime?.required).toBe("LIVE_OPERATIONAL");
+    // The device is told when it lapses, so it can warn before it declares something refused. It
+    // is not permission to capture past it: the writing path re-reads the authorization.
+    expect(response.pack.captureRegime?.validUntil).not.toBeNull();
+    expect(new Date(response.pack.captureRegime?.validUntil ?? 0).getTime()).toBe(expiry.getTime());
+  });
+
+  it("· lets an authorized project actually capture, which is the point of TD-189", async () => {
+    await recordAuthorization({
+      id: OPEN_ENDED,
+      reference: "Acta de autorizacion de captura personal 2026-12-16",
+      expiresAt: null,
+      recordedAt: new Date(Date.now() - 86_400_000),
+    });
+    const ctx = await contextFor(technician);
+    const captureId = "018f4c2a-7b1d-7e33-9c04-5a6b7c8d9e0f";
+    await createLooseCapture(db.runtime, ctx, {
+      captureId,
+      surveyVersionId,
+      declaredRegime: "LIVE_OPERATIONAL",
+    });
+    // And the row carries that regime on its own provenance record, not the project's default: a
+    // capture's label is what it was declared as, per capture (invariant 4).
+    const rows = await db.migrator.execute(sql`
+      select pr.regime
+        from app.field_loose_capture c
+        join app.provenance_record pr on pr.tenant_id = c.tenant_id and pr.id = c.provenance_id
+       where c.id = ${captureId}
+    `);
+    expect((rows.rows as unknown as Array<{ regime: string }>)[0]?.regime).toBe("LIVE_OPERATIONAL");
+  });
+
+  it("· still refuses a simulation declared where the project records real interviews", async () => {
+    // The open-ended authorization recorded by the previous test is still the one in force.
+    const ctx = await contextFor(technician);
+    // This is exactly what an application that has not been rebuilt sends. It is refused rather
+    // than corrected, because filing a real interview as a simulation is not the product's call.
+    await expect(
+      createLooseCapture(db.runtime, ctx, {
+        captureId: "018f4c2a-7b1d-7e33-9c04-5a6b7c8d9e1f",
+        surveyVersionId,
+        declaredRegime: "DEMO_SIMULATION",
+      }),
+    ).rejects.toThrow(/declared_regime_disagrees_with_project/);
+  });
+});

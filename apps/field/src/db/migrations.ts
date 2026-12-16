@@ -915,6 +915,52 @@ export const LOCAL_MIGRATIONS: ReadonlyArray<LocalMigration> = [
          on local_loose_link (capture_id, created_at)`,
     ],
   },
+  {
+    /*
+     * **What this project's captures are**, as the server last told this phone (TD-189).
+     *
+     * ## Why its own table and not a column on `field_pack`
+     *
+     * Two reasons, and the second is the one that matters. `field_pack.payload` holds the download
+     * verbatim and the regime does arrive in it, but the answer is refreshed on *Sincronizar
+     * ahora* too, which never rewrites that payload. And `field_pack` is **deleted** when a
+     * project has no campaign — which is exactly the project where a loose interview is the only
+     * capture there is, and exactly the capture this answer governs. A regime living there would
+     * vanish precisely where it is needed.
+     *
+     * Keyed by tenant and project because a technician works in more than one, and the answer is
+     * a property of a study rather than of a phone.
+     *
+     * ## Why absence means the simulation
+     *
+     * A device that upgrades holds no row here, and a server that predates the field sends no
+     * answer. Reading absence as `DEMO_SIMULATION` keeps such a phone doing exactly what it did
+     * yesterday; reading it the other way would have a phone declare real interviews on the
+     * strength of a missing row.
+     *
+     * ## What it is not
+     *
+     * Not permission. The server re-reads the authorization inside the transaction that writes the
+     * capture and refuses a declaration that disagrees with it, so an authorization that lapsed
+     * while this phone was in a valley produces a refusal and kept local work, never a silent
+     * recategorisation (ADR-057 §5).
+     */
+    version: 15,
+    name: "capture_regime_from_the_pack",
+    statements: [
+      `create table if not exists local_capture_regime (
+         tenant_slug text not null,
+         project_slug text not null,
+         /* DEMO_SIMULATION or LIVE_OPERATIONAL. The wire's vocabulary, stored verbatim. */
+         required text not null,
+         /* When the authorization behind it lapses, so the phone can warn before it is refused. */
+         valid_until text,
+         /* When this phone was last told. Shown as «según la última sincronización». */
+         told_at text not null,
+         primary key (tenant_slug, project_slug)
+       )`,
+    ],
+  },
 ];
 
 export const LOCAL_SCHEMA_VERSION = LOCAL_MIGRATIONS[LOCAL_MIGRATIONS.length - 1]!.version;

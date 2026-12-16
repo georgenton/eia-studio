@@ -18,11 +18,12 @@ import {
   setLooseState,
 } from "../db/loose-repo";
 import { enqueue } from "../db/repo";
+import type { LooseDeclaredRegime } from "@eia/field-sync-contract";
+import { readCaptureRegime } from "../db/repo-v4";
 import {
   looseDraftCommand,
   looseOpenCommand,
   looseSubmitCommand,
-  LOOSE_DECLARED_REGIME,
   type LooseContextWire,
 } from "./loose-commands";
 import { readCapturedImage } from "./captured-image";
@@ -45,12 +46,13 @@ import { readCapturedImage } from "./captured-image";
  * goes in it: an interview is identified by where it happened, never by who answered.
  */
 
-function commandContext(deviceRevision: number) {
+function commandContext(deviceRevision: number, captureRegime?: LooseDeclaredRegime) {
   return {
     appVersion: fieldConfig().appVersion,
     deviceRevision,
     occurredAt: new Date(),
     newId: () => randomUUID(),
+    ...(captureRegime === undefined ? {} : { captureRegime }),
   };
 }
 
@@ -80,6 +82,7 @@ export async function openLooseCapture(
 ): Promise<OpenedLooseCapture> {
   const captureId = randomUUID();
   const folio = deriveFolio(captureId);
+  const regime = (await readCaptureRegime(db, input.tenantSlug, input.projectSlug)).required;
   await insertLooseCapture(db, {
     id: captureId,
     folio,
@@ -88,12 +91,22 @@ export async function openLooseCapture(
     technicianUserId: input.technicianUserId,
     surveyVersionId: input.surveyVersionId,
     instrumentName: input.instrumentName,
-    // Declared, not inferred, and one value: the server refuses `LIVE_OPERATIONAL` by name until
-    // the personal-data gate opens, so the device never offers the choice (SECURITY.md §10a).
-    declaredRegime: LOOSE_DECLARED_REGIME,
+    /*
+     * Declared, not inferred, and **fixed at the moment the interview opens** (TD-189).
+     *
+     * The answer is the project's, as the server last told this phone; absent, it is the
+     * simulation, which is what this application declared for everything until the pack carried
+     * the field. It is read once, here, and written to the local row as well as to the command, so
+     * what the phone shows and what the server is told are the same statement.
+     *
+     * An authorization recorded later does not reach back: a capture opened as a simulation stays
+     * one, because `loose.draft` and `loose.submit` carry no regime and the server keeps what the
+     * open declared (invariant 4, ADR-005 — provenance is never re-labelled).
+     */
+    declaredRegime: regime,
     context: input.context,
   });
-  const command = looseOpenCommand(commandContext(0), {
+  const command = looseOpenCommand(commandContext(0, regime), {
     captureId,
     surveyVersionId: input.surveyVersionId,
     context: input.context,

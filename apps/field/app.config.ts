@@ -155,7 +155,14 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // texto; el centro separa «por completar» de «por enviar»; y la tarjeta de un predio
     // temporal ya no afirma lo que Cartografía haya decidido, porque este teléfono no lo sabe
     // (16 dic 2026).
-    versionCode: 23,
+    // 24: el teléfono aprende del paquete qué son las capturas de este proyecto, y lo declara al
+    // abrir una encuesta suelta o un temporal (TD-189). No es un interruptor global: si nadie lo
+    // dijo —servidor anterior, proyecto sin autorización vigente, versión que no pregunta— sigue
+    // declarando simulación, que es lo que esta aplicación ha hecho siempre. La 23 no puede
+    // capturar en un proyecto autorizado y el servidor se lo dice por su nombre; esta sí.
+    // Migración local 15: añade una tabla y no toca sesión, borradores, fotografías ni cola
+    // (16 dic 2026).
+    versionCode: 24,
   },
   production: {
     applicationId: "ec.eiastudio.field.prod",
@@ -179,7 +186,11 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // diciembre sin el estado vacío corregido (15 dic 2026).
     // 10: la contraparte de producción de la 23 de pruebas — mismo contenido, su propio
     // paquete, su propio certificado y su propio contador (16 dic 2026).
-    versionCode: 10,
+    // 11: la contraparte de producción de la 24 de pruebas — mismo contenido, su propio paquete,
+    // su propio certificado y su propio contador. La 10 se compiló y se publicó el 16 de diciembre
+    // sin el régimen efectivo en el paquete, así que no puede capturar en un proyecto con
+    // autorización vigente (16 dic 2026).
+    versionCode: 11,
   },
 };
 
