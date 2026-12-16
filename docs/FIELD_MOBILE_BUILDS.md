@@ -465,3 +465,26 @@ repositorio.
 **JDK 25 no sirve.** El JBR que trae Android Studio es 25 y falla al configurar CMake para
 `expo-modules-core` («A restricted method in java.lang.System has been called»). El 17 de Homebrew
 compila sin tocar nada más.
+
+### 10.1 Dónde vive el APK ahora (16 diciembre 2026)
+
+La página de entrega enlazaba `https://expo.dev/artifacts/eas/…`, direcciones que sólo existen
+cuando la compilación se hizo en la nube. Con la cuota agotada hasta el 1 de enero, las
+compilaciones de hoy no tienen ninguna, y dejar la página apuntando a la 22 mientras se anuncia la
+23 sería decir una cosa y entregar otra.
+
+El fichero lo sirve ahora la propia aplicación web. Es posible sin escribir código porque el
+servidor de Next en modo `standalone` lee `public/` **del disco** en tiempo de ejecución, no del
+paquete: un volumen montado en `/app/apps/web/public/descargas` se sirve en `/descargas/…` sin más.
+
+| | |
+|---|---|
+| Volumen | `szmfpjqopn9h4pbhb4lkxato-descargas-apk`, montado en el contenedor `web` de Pruebas |
+| Direcciones | `/descargas/eia-field-pruebas-23.apk` y `/descargas/eia-field-produccion-10.apk` |
+| Fuera del repositorio | 99 MB cada uno; un binario de ese tamaño en Git es permanente y se arrastra en cada clonación y en cada imagen |
+| Lo que la página promete | el código de versión, el SHA-256 del fichero y la huella del certificado, los tres comprobados contra el APK que está en el volumen |
+| El QR | regenerado. El emisor que lo escribe se verificó primero reproduciendo **byte a byte** el QR que ya estaba en la página, y cada código nuevo se vuelve a leer de su propio trazado para comprobar que da la matriz de su dirección |
+
+Lo que esto **no** resuelve: el APK de Producción se descarga desde el servidor de Pruebas, porque
+ahí vive la página de entrega. No es un problema de aislamiento —el fichero es el mismo, firmado
+con la identidad de Producción y comprobado por su huella— pero conviene decirlo en voz alta.
