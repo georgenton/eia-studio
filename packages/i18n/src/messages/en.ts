@@ -1343,6 +1343,38 @@ export const messages: Messages = {
     activationBlocked: "It cannot be activated yet: required checks are unmet.",
     alreadyActive: "This project has already left planning.",
     /*
+     * The personal capture authorization (ADR-057). The product **records**: nothing below says an
+     * authorization is valid, sufficient or lawful, and no wording suggests it. What is claimed is
+     * that somebody holding `security.manage` entered a reference.
+     */
+    captureTitle: "Authorization to collect personal data",
+    captureNote:
+      "Until an authorization is in force, this project only admits operational simulation: loose surveys, temporary parcels and campaign activation are marked as simulation. Recording an authorization does not grant one: it records a decision taken outside this system, with its reference, its date and who entered it.",
+    captureNone: "No authorization in force. This project captures as operational simulation.",
+    captureActive: "Authorization in force",
+    captureReference: "Reference of the decision",
+    captureReferenceHint:
+      "What identifies the decision outside this system: minutes, a resolution or a contract, with its number and date. At least 12 characters. Stored exactly as written.",
+    captureExpiry: "Expires on",
+    captureExpiryHint: "Optional. Empty means “until it is withdrawn”.",
+    captureNoExpiry: "No expiry declared",
+    captureRecordedBy: "Recorded by",
+    captureRecordedAt: "Recorded on",
+    captureRecord: "Record the authorization",
+    captureRecording: "Recording…",
+    captureRecorded: "Authorization recorded.",
+    captureRevoke: "Withdraw",
+    captureRevoking: "Withdrawing…",
+    captureRevoked: "Authorization withdrawn. The project captures as simulation again.",
+    captureRevokeReason: "Why it is withdrawn",
+    captureRevokeReasonHint:
+      "It stays in the history under your name. At least 12 characters. Withdrawing deletes nothing: the previous authorization and its reference stay visible.",
+    captureHistory: "History",
+    captureWasRevoked: "Withdrawn",
+    captureExpired: "Expired",
+    captureNotYours:
+      "Recording or withdrawing an authorization is not part of your role. You can see which one governs this project.",
+    /*
      * Keys carry no dots: a lookup walks the dotted path, so `project.identity` would be
      * unreachable. The rule key is flattened at the call site, as capability keys are.
      */
