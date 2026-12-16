@@ -462,9 +462,19 @@ function ParcelCardView({
           />
         ))}
         <Chip
-          text={card.owed === 0 ? copy.owedNone : `${card.owed} ${copy.owedSome}`}
-          tone={card.owed === 0 ? "ok" : "warn"}
+          text={
+            card.owed - card.owedDrafts === 0
+              ? copy.owedNone
+              : `${card.owed - card.owedDrafts} ${copy.owedSome}`
+          }
+          tone={card.owed - card.owedDrafts === 0 ? "ok" : "warn"}
         />
+        {/* Kept apart from the one above: a draft is not waiting for signal, it is waiting for
+            somebody to finish writing it, and telling a technician to synchronise it is advice
+            that cannot work (TD-187). */}
+        {card.owedDrafts === 0 ? null : (
+          <Chip text={`${card.owedDrafts} ${copy.owedDrafts}`} tone="warn" />
+        )}
       </View>
 
       <Button
