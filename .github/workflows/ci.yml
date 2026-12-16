@@ -124,9 +124,23 @@ jobs:
     name: db
     runs-on: ubuntu-latest
     needs: quality
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Docker Hub — autenticar si hay credencial
+        # El límite anónimo de Docker Hub es por IP, y la IP de un runner alojado la comparten
+        # muchos proyectos: cuando se agota, el endpoint de token contesta 429 y luego 401, y la
+        # descarga falla antes de ejecutar una sola línea de este repositorio. Autenticarse lo
+        # mueve a un límite por cuenta. Sin el secreto este paso no corre y nada cambia.
+        if: env.DOCKERHUB_USERNAME != ''
+        uses: docker/login-action@v3
+        with:
+          registry: docker.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -159,9 +173,23 @@ jobs:
     # for the newer image — a dependency bump is the right moment, not this one.
     runs-on: ubuntu-24.04
     needs: quality
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Docker Hub — autenticar si hay credencial
+        # El límite anónimo de Docker Hub es por IP, y la IP de un runner alojado la comparten
+        # muchos proyectos: cuando se agota, el endpoint de token contesta 429 y luego 401, y la
+        # descarga falla antes de ejecutar una sola línea de este repositorio. Autenticarse lo
+        # mueve a un límite por cuenta. Sin el secreto este paso no corre y nada cambia.
+        if: env.DOCKERHUB_USERNAME != ''
+        uses: docker/login-action@v3
+        with:
+          registry: docker.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
