@@ -66,7 +66,12 @@ export type {
   PublicEditorialPage,
   PublishedEditorial,
 } from "./portal/editorial";
-export { uploadDocumentVersion, uploadDocumentVersionInputSchema } from "./documents/upload";
+export {
+  checkDocumentVersionDraft,
+  documentVersionDraftSchema,
+  uploadDocumentVersion,
+  uploadDocumentVersionInputSchema,
+} from "./documents/upload";
 export type { UploadedDocumentVersion } from "./documents/upload";
 export { createMemoryStorage } from "./storage/memory-adapter";
 export type { MemoryStorage } from "./storage/memory-adapter";

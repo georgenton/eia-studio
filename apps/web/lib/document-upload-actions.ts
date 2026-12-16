@@ -1,6 +1,7 @@
 "use server";
 
 import {
+  checkDocumentVersionDraft,
   createUploadIntent,
   finalizeUpload,
   queueDocumentExtraction,
@@ -155,6 +156,55 @@ export async function requeueExtractionAction(
       ok: true,
       message: result.queued ? t("documents.requeued") : t("documents.alreadyQueued"),
     };
+  } catch (error) {
+    if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
+    if (error instanceof DomainError) return { ok: false, error: error.message };
+    throw error;
+  }
+}
+
+/**
+ * Lo que la persona rellenó, comprobado **antes** de que su fichero salga del navegador.
+ *
+ * El orden importaba y estaba mal. La carga son tres pasos —intento, transferencia, aviso— y estas
+ * comprobaciones vivían en el tercero: una PROCEDENCIA vacía rechazaba el formulario cuando los
+ * bytes ya estaban en el almacén, y quedaba un objeto sin ninguna versión que lo nombrara. Quien
+ * subía veía *revisa los datos enviados* después de haber esperado a que se transfiriera un fichero
+ * de noventa megabytes, y volvía a esperar al reintentar.
+ *
+ * No duplica regla alguna: llama al mismo esquema y a las mismas negativas que la escritura.
+ */
+export async function checkDocumentUploadAction(
+  raw: unknown,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const input = scope
+    .extend({
+      documentId: z.string().nullable(),
+      code: z.string().nullable(),
+      title: z.string().nullable(),
+      kind: z.string().nullable(),
+      privacyClassification: z.string(),
+      sourceDate: z.string().nullable(),
+      sourceNote: z.string(),
+    })
+    .strict()
+    .parse(raw);
+
+  const t = await getTranslator();
+  const access = await resolveSurfaceAccess(input.tenant, input.project, "documents");
+  if (access.kind !== "ok") return { ok: false, error: t("actions.noSurfaceAccess") };
+
+  try {
+    await checkDocumentVersionDraft(getDb(), access.ctx, {
+      documentId: input.documentId,
+      code: input.code,
+      title: input.title,
+      kind: input.kind,
+      privacyClassification: input.privacyClassification,
+      sourceDate: input.sourceDate,
+      sourceNote: input.sourceNote,
+    });
+    return { ok: true };
   } catch (error) {
     if (error instanceof PayloadRejected) return { ok: false, error: t("actions.checkPayload") };
     if (error instanceof DomainError) return { ok: false, error: error.message };
