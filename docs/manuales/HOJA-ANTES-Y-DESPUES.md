@@ -1,65 +1,59 @@
 ---
-title: "EIA Field — hoja de bolsillo"
-subtitle: "Antes de salir · Al volver"
+title: "EIA Field · Hoja de bolsillo"
+subtitle: "Bramadora – La Alegría · Antes, durante y después del campo"
 author: "SyntaVera"
-date: "14 de diciembre de 2026"
+date: "17 de diciembre de 2026"
 lang: es-EC
 ---
 
-# Antes de salir, **con señal**
+![SyntaVera](marca/syntavera-symbol.png){width=12%}
 
-1. **Abre la aplicación.** Arriba debe decir el nombre de la vía. Si dice otra, pulsa
-   **Cambiar de vía** y elige la tuya.
-2. **Pulsa Actualizar trabajo asignado.** Descarga los predios y fichas que te corresponden hoy.
-3. **Mira Mi trabajo.** Debes ver los predios que te tocan y, en cada uno, sus tres fichas.
-4. **Entra a Ajustes › Diagnóstico** y lee **Trabajo descargado**. Esa fecha es hasta cuándo
-   puedes trabajar sin señal. Si está vencida o vence hoy, vuelve a entrar con señal antes de
-   salir.
-5. **Comprueba el respaldo de ayer:** pulsa **Sincronizar ahora** y revisa **Órdenes pendientes**.
-   Espera la confirmación **Nada pendiente. Todo lo capturado está en el servidor**. Puede quedar
-   un contador de fichas sin terminar aunque sus borradores ya estén respaldados.
+> **Usa esta hoja cuando Jorge confirme el corte nuevo y el inicio del operativo.** Hasta entonces, las prácticas se hacen con datos ficticios.
 
-> La sesión y el trabajo descargado tienen una vigencia. Comprueba esa fecha con señal antes de
-> salir. Si la aplicación pide tu contraseña, vuelve a entrar mientras aún tengas conexión.
+# Las tres fichas de cada predio
 
----
+| Orden | Ficha                   | Versión | Preguntas |
+| ----- | ----------------------- | ------- | --------: |
+| 1     | Áreas afectadas         | v2      |        79 |
+| 2     | Encuesta socioeconómica | v1      |       128 |
+| 3     | Servicios ecosistémicos | v2      |        57 |
 
-# Durante el día, **sin señal**
+**Precio comercial no corresponde al trabajo nuevo.** Si aparece para llenar o ves una cuarta ficha, avisa. No la captures.
 
-- **Todo se guarda en el teléfono.** No hace falta señal para abrir una ficha, responder,
-  fotografiar ni guardar un borrador.
-- **Un borrador no es un error.** Puedes dejar una ficha a medias y seguir mañana.
-- **Una casa que no está en el mapa:** Mi trabajo › **PREDIOS TEMPORALES** ›
-  **Declarar predio temporal**. Anota en el papel la referencia `TMP-XXXXXX` que te dé.
-- **La entrevista de esa casa:** Mi trabajo › **Nueva encuesta sin predio**. Cuando esté abierta,
-  baja hasta el final y pulsa **Asociar a temporal**; escribe por qué pertenece ahí.
-- **Conserva las fotografías en el teléfono** hasta que la aplicación confirme que llegaron.
+# Antes de salir, con señal
 
----
+1. Abre **EIA Field Pruebas**. Referencia de esta guía: **código 24**. Si tienes una posterior, confirma con Jorge; no regreses a una anterior.
+2. Entra con **tu propia cuenta**. La primera entrada necesita internet.
+3. Sin vía descargada: **Elegir vía y descargar trabajo → Bramadora – La Alegría → Trabajar en esta vía**.
+4. Con la vía ya descargada: **Mi trabajo → Actualizar trabajo asignado**.
+5. Abre tu predio y comprueba las **tres fichas** de la tabla.
+6. En **Ajustes → Diagnóstico**, comprueba que el trabajo esté **vigente** y revisa su fecha límite.
+
+Descarga de referencia: [eia-staging.syntavera.dev/android.html](https://eia-staging.syntavera.dev/android.html). Usa el enlace de Pruebas que coordinación confirme para este corte.
+
+# En campo, aunque no haya señal
+
+Abre el predio correcto, elige la ficha e inicia la visita. Responde y usa **Guardar borrador** si debes parar. Una ficha incompleta se continúa desde **Mi trabajo**.
+
+La socioeconómica es la **segunda ficha**, tiene **128 preguntas** y **15 apartados de contenido**. No supongas la unidad de la dimensión del predio: debe estar aclarada por coordinación.
+
+**Si no hay predio definitivo:** declara una referencia en **Mi trabajo → PREDIOS TEMPORALES → Declarar predio temporal**. Después abre **Nueva encuesta sin predio**. Dentro de cada encuesta usa **Asociar a temporal**, elige la referencia y explica el motivo. Las tres fichas del mismo lugar usan **el mismo TMP-**; cada encuesta conserva su folio **E-**.
+
+**No cierres sesión, no desinstales y no borres datos.** Cerrar y volver a abrir la aplicación es distinto de cerrar sesión. Si el trabajo vence o pide entrar otra vez, busca señal y avisa a coordinación.
 
 # Al recuperar señal
 
-1. **Pulsa Sincronizar ahora.**
-2. Espera a leer **Nada pendiente. Todo lo capturado está en el servidor.**
-3. Si queda algo, vuelve a pulsar. Si sigue igual después de dos intentos, avisa: **no borres
-   nada** y **no cierres sesión**.
+Pulsa **Sincronizar ahora**. Revisa las órdenes pendientes y las fotografías. Una ficha **por completar** es un borrador; una ficha **por enviar** necesita revisar su envío. No termines ni borres una ficha sólo para bajar un contador.
 
-> **Dos cosas distintas.** Una ficha **sin terminar** sigue abierta y es normal.
-> Una ficha **sin respaldar** es la que todavía no llegó al servidor. La pantalla de
-> sincronización habla de la segunda. Nadie tiene que enviar o borrar una ficha a medias sólo para
-> dejar un contador en cero.
+**Actualizar trabajo asignado** recibe el reparto de la oficina. **Sincronizar ahora** respalda lo que capturaste. Necesitas usar el botón que corresponda.
 
----
+# Cuatro reglas para recordar
 
-# Si algo no cuadra
+- **Individual / Colectivo:** sólo una opción.
+- **ABS I / ABS F:** responde el lado inicial y el final por separado.
+- **Cambios en el ambiente → No:** desactiva **¿Cuáles?**.
+- **Ninguna:** desmarca Positivos y Negativos. Positivos y Negativos sí pueden coexistir.
 
-| Lo que ves                               | Qué hacer                                    |
-| ---------------------------------------- | -------------------------------------------- |
-| La vía de arriba no es la tuya           | **Cambiar de vía** (necesita señal)          |
-| No aparece un predio que te tocaba       | **Actualizar trabajo asignado**, con señal   |
-| Una ficha dice _requiere revisión_       | No la borres. Avisa a coordinación           |
-| **Trabajo descargado** aparece vencido   | Entra con señal; vuelve a descargar          |
-| La fotografía dice _Pendiente de subida_ | Es normal sin señal. Se envía al sincronizar |
+# Si algo falla
 
-**Conserva la sesión mientras haya trabajo pendiente.** Pide ayuda antes de desinstalar la
-aplicación o borrar sus datos.
+Conserva el trabajo. Anota el predio o folio, la ficha, el botón y el aviso. Envía una captura sin respuestas personales visibles. Si el temporal sigue diciendo **Lo revisa Cartografía**, pregunta a Alexys: la resolución de la web todavía no cambia ese texto del teléfono.

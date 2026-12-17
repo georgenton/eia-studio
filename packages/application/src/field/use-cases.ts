@@ -1312,9 +1312,19 @@ export async function createLooseCapture(
         },
       })
     ) {
+      /*
+       * Two refusals, two reasons, and saying the wrong one is worse than saying nothing. A
+       * published version of a retired instrument was answered with *"a loose capture answers a
+       * published questionnaire"* — which the caller can see is false, because the version it
+       * named **is** published. Somebody reading that looks for a publication problem that does
+       * not exist instead of asking coordination why the sheet left the operation.
+       */
       throw new PermissionDenied({
         role: ctx.projectRole,
-        restrictedData: "a loose capture answers a published questionnaire",
+        restrictedData:
+          versionRow.retired_at === null
+            ? "a loose capture answers a published questionnaire"
+            : "this questionnaire was retired from the operation and is no longer captured",
       });
     }
 

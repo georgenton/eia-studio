@@ -339,4 +339,6 @@ if __name__ == "__main__":
     render("RECORRIDO-14-DICIEMBRE", "Recorrido de revisión", "Recorrido de revisión")
     render("RECORRIDO-15-DICIEMBRE", "Las tres fichas corregidas",
            "Recorrido de aceptación")
+    render("RECORRIDO-17-DICIEMBRE", "Tres fichas definitivas",
+           "Recorrido del 17 de diciembre")
     render("HOJA-ANTES-Y-DESPUES", "Antes de salir y al volver", "Hoja de bolsillo", pocket=True)
