@@ -29,7 +29,7 @@ lang: es-EC
 5. Abre tu predio y comprueba las **tres fichas** de la tabla.
 6. En **Ajustes → Diagnóstico**, comprueba que el trabajo esté **vigente** y revisa su fecha límite.
 
-Descarga de referencia: [eia-staging.syntavera.dev/android.html](https://eia-staging.syntavera.dev/android.html). Usa el enlace de Pruebas que coordinación confirme para este corte.
+Descarga: [eia.syntavera.dev/android.html](https://eia.syntavera.dev/android.html) — **EIA Field (Producción), código 11**. Si tu teléfono viene del ensayo: sincroniza en Pruebas, instala Producción y sólo entonces desinstala Pruebas. En **Ajustes → Diagnóstico** tiene que decir **Producción**.
 
 # En campo, aunque no haya señal
 

@@ -14,9 +14,11 @@ Las capturas son ejemplos reales de navegación de una guía anterior, en Prueba
 
 # 1. Dónde entrar
 
-Para este corte se ha elegido provisionalmente **Pruebas**:
+El trabajo real se coordina en **Producción**:
 
-[https://eia-staging.syntavera.dev/](https://eia-staging.syntavera.dev/)
+[https://eia.syntavera.dev/](https://eia.syntavera.dev/)
+
+Las cuentas son las mismas que en Pruebas. Lo que hay en Pruebas se queda en Pruebas: es el ensayo, y no se traslada solo.
 
 Entra con tu correo y tu contraseña habituales. No uses la cuenta de un técnico para repartir trabajo. Que alguien tenga acceso a la organización no significa que tenga todos los permisos del proyecto.
 
