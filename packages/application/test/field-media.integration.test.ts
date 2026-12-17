@@ -35,6 +35,8 @@ import {
   loadVisitMedia,
   resolveFinalizedUpload,
   processSyncCommands,
+  readProjectDataGeneration,
+  assertFieldUploadGeneration,
   startVisit,
   uploadDocumentVersion,
 } from "../src/index";
@@ -475,6 +477,35 @@ describe("declaring a photograph a device already uploaded", () => {
       declareFieldMedia(db.runtime, ctx, declaration({ storedObjectId: stored.storedObjectId })),
     );
     expect(error).toMatch(/field_media_object_key|duplicate key/i);
+  });
+});
+
+/**
+ * **An out-of-date application is told so before its photograph travels** (TD-166).
+ *
+ * The order of ADR-032 is intent → PUT → finalize → declare, so refusing only the declaration
+ * refuses it when the file is already in the bucket: a stored object nothing points at, which is
+ * the orphan this product has had to clean up once before. The check therefore sits on the
+ * authorization, one step ahead of the bytes.
+ */
+describe("asking where to put a photograph", () => {
+  it("is refused when the device declares no base at all, by its own reason", async () => {
+    const ctx = await contextFor(technician);
+    const error = await attempt(assertFieldUploadGeneration(db.runtime, ctx, undefined));
+    expect(error).toMatch(/data_generation_not_declared/);
+  });
+
+  it("is refused when the device names a base this project is not", async () => {
+    const ctx = await contextFor(technician);
+    const error = await attempt(assertFieldUploadGeneration(db.runtime, ctx, randomUUID()));
+    expect(error).toMatch(/stale_data_generation/);
+  });
+
+  it("proceeds when the device names this base", async () => {
+    const ctx = await contextFor(technician);
+    const current = await readProjectDataGeneration(db.runtime, ctx);
+    const error = await attempt(assertFieldUploadGeneration(db.runtime, ctx, current));
+    expect(error).toBeNull();
   });
 });
 

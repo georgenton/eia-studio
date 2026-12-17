@@ -19,6 +19,7 @@ import {
   type LocalMediaRecord,
 } from "../db/repo";
 import { fieldConfig } from "../config";
+import { readWorkScope } from "../db/work-scope-repo";
 import { finalizeMediaUpload, putFileToProvider, requestMediaIntent } from "./api";
 
 /**
@@ -174,6 +175,8 @@ export async function uploadPendingMedia(
   const rows = await listAllMedia(db);
   let uploaded = 0;
   let queued = 0;
+  /* Leída una vez: la base que este dispositivo conoce (TD-166). */
+  const baseHeld = (await readWorkScope(db))?.generation ?? null;
   let heldForVisit = 0;
   let error: string | null = null;
 
@@ -206,7 +209,8 @@ export async function uploadPendingMedia(
     const row = toRow(record);
 
     const step = await uploadOneMedia(row, {
-      requestIntent: (input) => requestMediaIntent({ ...scope, ...input }),
+      requestIntent: (input) =>
+        requestMediaIntent({ ...scope, ...input, dataGeneration: baseHeld }),
       putFile: (input) => putFileToProvider(input),
       finalize: (input) => finalizeMediaUpload({ ...scope, ...input }),
     });

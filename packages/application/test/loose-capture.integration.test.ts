@@ -27,9 +27,27 @@ import {
   resolveFieldWorkScope,
   createLooseCapture,
   processWorkSyncCommands,
+  readProjectDataGeneration,
   saveLooseSurveyDraft,
   submitLooseSurvey,
 } from "../src/index";
+/**
+ * A push from an application that **declares which base it was minted against** (TD-166), which is
+ * what every build this operation hands out does.
+ *
+ * These files test what the commands mean, not what happens to an application that is out of date,
+ * so they go through here rather than repeating the token at eighteen call sites. The two tests
+ * that *are* about the token call the use-case directly.
+ */
+async function pushCommands(
+  database: Parameters<typeof processWorkSyncCommands>[0],
+  ctx: Parameters<typeof processWorkSyncCommands>[1],
+  commands: Parameters<typeof processWorkSyncCommands>[2],
+  options: Parameters<typeof processWorkSyncCommands>[3] = {},
+) {
+  const dataGeneration = options.dataGeneration ?? (await readProjectDataGeneration(database, ctx));
+  return processWorkSyncCommands(database, ctx, commands, { ...options, dataGeneration });
+}
 
 /**
  * The scenario that governs every other test in this wave.
@@ -265,7 +283,7 @@ describe("an interview captured before its destination exists", () => {
    */
   it("tells the device it is a conflict, so the capture stays on the phone", async () => {
     const ctx = await contextFor(technician);
-    const response = await processWorkSyncCommands(db.runtime, ctx, [
+    const response = await pushCommands(db.runtime, ctx, [
       {
         commandId: randomUUID(),
         protocolVersion: FIELD_SYNC_PROTOCOL_VERSION_V4,

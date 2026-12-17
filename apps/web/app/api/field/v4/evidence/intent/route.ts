@@ -1,4 +1,4 @@
-import { createUploadIntent } from "@eia/application";
+import { assertFieldUploadGeneration, createUploadIntent } from "@eia/application";
 import { DomainError, FeatureDisabled, NotFound, PermissionDenied } from "@eia/domain";
 import { evidenceIntentRequestSchema, type EvidenceIntentResponse } from "@eia/field-sync-contract";
 import { NextResponse } from "next/server";
@@ -59,6 +59,11 @@ export async function POST(request: Request) {
   }
 
   try {
+    /*
+     * Before a URL is signed, not after the bytes arrive: a refusal that came only with the
+     * command would leave the file in the bucket with nothing pointing at it (TD-166).
+     */
+    await assertFieldUploadGeneration(getDb(), auth.ctx, parsed.data.dataGeneration);
     const intent = await createUploadIntent(getDb(), auth.ctx, storage, {
       namespace: "socialization-evidence",
       filename: parsed.data.filename,

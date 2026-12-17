@@ -130,8 +130,20 @@ export async function requestMediaIntent(input: {
   filename: string;
   mimeType: string;
   sizeBytes: number;
+  /*
+   * Which base this device was minted against (TD-166). Sent here as well as on the push, because
+   * the bytes travel first: a refusal that arrived only with the declaration command would leave
+   * the file in the bucket with nothing pointing at it.
+   */
+  dataGeneration?: string | null;
 }): Promise<MediaIntentResponse> {
-  return mediaIntentResponseSchema.parse(await post("/api/field/media/intent", input));
+  const { dataGeneration, ...rest } = input;
+  return mediaIntentResponseSchema.parse(
+    await post("/api/field/media/intent", {
+      ...rest,
+      ...(dataGeneration === null || dataGeneration === undefined ? {} : { dataGeneration }),
+    }),
+  );
 }
 
 export async function finalizeMediaUpload(input: {
@@ -358,8 +370,16 @@ export async function requestEvidenceIntent(input: {
   filename: string;
   mimeType: string;
   sizeBytes: number;
+  /** Which base this device was minted against (TD-166), for the reason `requestMediaIntent` gives. */
+  dataGeneration?: string | null;
 }): Promise<EvidenceIntentResponse> {
-  return evidenceIntentResponseSchema.parse(await post("/api/field/v4/evidence/intent", input));
+  const { dataGeneration, ...rest } = input;
+  return evidenceIntentResponseSchema.parse(
+    await post("/api/field/v4/evidence/intent", {
+      ...rest,
+      ...(dataGeneration === null || dataGeneration === undefined ? {} : { dataGeneration }),
+    }),
+  );
 }
 
 export async function finalizeEvidenceUpload(input: {

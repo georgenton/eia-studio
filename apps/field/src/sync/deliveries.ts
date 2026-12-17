@@ -1,6 +1,7 @@
 import type * as SQLite from "expo-sqlite";
 
 import { evidenceFailureKind, mayDeleteEvidenceFile } from "../core/delivery";
+import { readWorkScope } from "../db/work-scope-repo";
 import {
   attachEvidenceObject,
   deliveriesAwaitingEvidence,
@@ -50,6 +51,8 @@ export async function uploadPendingEvidence(
   db: SQLite.SQLiteDatabase,
   scope: { tenantSlug: string; projectSlug: string },
 ): Promise<{ uploaded: number; errors: number }> {
+  /* La base que este dispositivo conoce (TD-166), declarada antes de que viajen los bytes. */
+  const baseHeld = (await readWorkScope(db))?.generation ?? null;
   const waiting = await deliveriesAwaitingEvidence(db);
   let uploaded = 0;
   let errors = 0;
@@ -59,6 +62,7 @@ export async function uploadPendingEvidence(
     try {
       const intent = await requestEvidenceIntent({
         ...scope,
+        dataGeneration: baseHeld,
         // A name the server never stores in the key (ADR-031 §1); it is kept on the row where
         // reading it is authorized.
         filename: `entrega-${attempt.localId}.jpg`,

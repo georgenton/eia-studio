@@ -210,6 +210,47 @@ describe("synchronising a device that holds loose work and no pack", () => {
     expect(await pendingCommands(database.db, 50)).toHaveLength(1);
   });
 
+  /**
+   * **The server says this build cannot say which base it means** (TD-166).
+   *
+   * The second refusal, and it is a different one on purpose: an old base is coordination's to
+   * explain, an application from before the current operation is a download. What this asserts is
+   * the same part that matters to a technician — the interview is **still here** — plus that the
+   * reason reaching the synchronisation screen is the one about the application and not the one
+   * about the base.
+   */
+  it("keeps a refused interview when the application itself is out of date", async () => {
+    pushWorkCommands.mockResolvedValue({
+      results: [
+        {
+          commandId: "aaaaaaaa-aaaa-7aaa-8aaa-aaaaaaaaaaaa",
+          outcome: "rejected",
+          conflictReason: null,
+          message: "data_generation_not_declared",
+          visitId: null,
+          instanceId: null,
+          instanceStatus: null,
+          assignmentStatus: null,
+          attemptId: null,
+          invitationStatus: null,
+        },
+      ],
+      cursor: "c",
+      protocolVersion: 4,
+    });
+
+    const outcome = await synchronise(database.db, TECHNICIAN);
+
+    expect(outcome.pushed).toBe(0);
+    expect(outcome.error).toBe("data_generation_not_declared");
+    expect(outcome.error).not.toBe("stale_data_generation");
+
+    const row = await readLooseCapture(database.db, CAPTURE);
+    expect(row?.folio).toBe(deriveFolio(CAPTURE));
+    expect(row?.state).toBe("DRAFT");
+    expect(await pendingCommands(database.db, 50)).toHaveLength(1);
+  });
+
   it("sends the base it knows, and omits it when it knows none", async () => {
     pushWorkCommands.mockResolvedValue({ results: [], cursor: "c", protocolVersion: 4 });
     await synchronise(database.db, TECHNICIAN);

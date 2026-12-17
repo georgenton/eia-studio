@@ -40,8 +40,27 @@ import {
   loadLooseCaptureDetail,
   loadParcelMedia,
   processWorkSyncCommands,
+  readProjectDataGeneration,
   submitLooseSurvey,
 } from "../src/index";
+/**
+ * A push from an application that **declares which base it was minted against** (TD-166), which is
+ * what every build this operation hands out does.
+ *
+ * These files test what the commands mean, not what happens to an application that is out of date,
+ * so they go through here rather than repeating the token at eighteen call sites. The two tests
+ * that *are* about the token call the use-case directly.
+ */
+async function pushCommands(
+  database: Parameters<typeof processWorkSyncCommands>[0],
+  ctx: Parameters<typeof processWorkSyncCommands>[1],
+  commands: Parameters<typeof processWorkSyncCommands>[2],
+  options: Parameters<typeof processWorkSyncCommands>[3] = {},
+) {
+  const dataGeneration = options.dataGeneration ?? (await readProjectDataGeneration(database, ctx));
+  return processWorkSyncCommands(database, ctx, commands, { ...options, dataGeneration });
+}
+
 /*
  * Imported from the module rather than the package index because that is where it is: the only
  * caller is the device's sync handler, and this test files a photograph the way the phone does
@@ -954,7 +973,7 @@ describe("the same placement, arriving from a device", () => {
 
   it("places and withdraws over the sync route, and hands the link id back", async () => {
     const ctx = await contextFor(technician);
-    const placed = await processWorkSyncCommands(db.runtime, ctx, [
+    const placed = await pushCommands(db.runtime, ctx, [
       envelope("loose.link", {
         captureId: DRAFT_CAPTURE,
         linkKind: "ROAD",
@@ -967,7 +986,7 @@ describe("the same placement, arriving from a device", () => {
     const linkId = placed.results[0]?.message ?? "";
     expect(linkId).toMatch(/^[0-9a-f-]{36}$/);
 
-    const withdrawn = await processWorkSyncCommands(db.runtime, ctx, [
+    const withdrawn = await pushCommands(db.runtime, ctx, [
       envelope("loose.link.withdraw", {
         captureId: DRAFT_CAPTURE,
         linkId,
@@ -1002,7 +1021,7 @@ describe("the same placement, arriving from a device", () => {
       "app.field_loose_capture_link",
       sql`loose_capture_id = ${DRAFT_CAPTURE}`,
     );
-    const response = await processWorkSyncCommands(db.runtime, ctx, [
+    const response = await pushCommands(db.runtime, ctx, [
       envelope("loose.link.withdraw", {
         captureId: DRAFT_CAPTURE,
         linkId: "018f5d3b-7c2e-7f44-9d15-6b7c8d9e0fff",
@@ -1081,7 +1100,7 @@ describe("an interview placed on a temporary parcel", () => {
 
   it("writes the placement over the sync route and hands the link id back", async () => {
     const ctx = await contextFor(technician);
-    const response = await processWorkSyncCommands(db.runtime, ctx, [
+    const response = await pushCommands(db.runtime, ctx, [
       envelope("temporary.link", {
         captureId: DRAFT_CAPTURE,
         temporaryParcelId: PLACEHOLDER,
@@ -1127,7 +1146,7 @@ describe("an interview placed on a temporary parcel", () => {
       "app.field_loose_capture_link",
       sql`temporary_parcel_id = ${SETTLED_PLACEHOLDER}`,
     );
-    const response = await processWorkSyncCommands(db.runtime, ctx, [
+    const response = await pushCommands(db.runtime, ctx, [
       envelope("temporary.link", {
         captureId: CONFLICT_CAPTURE,
         temporaryParcelId: SETTLED_PLACEHOLDER,
@@ -1148,7 +1167,7 @@ describe("an interview placed on a temporary parcel", () => {
 
   it("refuses a placeholder that is not this project's, and names nothing", async () => {
     const ctx = await contextFor(technician);
-    const response = await processWorkSyncCommands(db.runtime, ctx, [
+    const response = await pushCommands(db.runtime, ctx, [
       envelope("temporary.link", {
         captureId: CONFLICT_CAPTURE,
         temporaryParcelId: OTHER_PROJECT_PLACEHOLDER,
@@ -1307,7 +1326,7 @@ describe("an interview placed on a temporary parcel", () => {
       });
       await submitCapture(FULL_CAPTURE);
       mediaId = (await photographOf(FULL_CAPTURE, "Frente de la vivienda")).mediaId;
-      await processWorkSyncCommands(db.runtime, techCtx, [
+      await pushCommands(db.runtime, techCtx, [
         envelope("temporary.link", {
           captureId: FULL_CAPTURE,
           temporaryParcelId: FULL_PLACEHOLDER,

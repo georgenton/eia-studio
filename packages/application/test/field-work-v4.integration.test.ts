@@ -44,6 +44,23 @@ import {
   resolveFieldScope,
   resolveFieldWorkScope,
 } from "../src/index";
+/**
+ * A push from an application that **declares which base it was minted against** (TD-166), which is
+ * what every build this operation hands out does.
+ *
+ * The tests about command semantics go through here. The tests about the token itself — further
+ * down, under «the generation token» — call the use-case directly, because what they are checking
+ * is exactly what this helper fills in.
+ */
+async function pushCommands(
+  database: Parameters<typeof processWorkSyncCommands>[0],
+  ctx: Parameters<typeof processWorkSyncCommands>[1],
+  commands: Parameters<typeof processWorkSyncCommands>[2],
+  options: Parameters<typeof processWorkSyncCommands>[3] = {},
+) {
+  const dataGeneration = options.dataGeneration ?? (await readProjectDataGeneration(database, ctx));
+  return processWorkSyncCommands(database, ctx, commands, { ...options, dataGeneration });
+}
 
 /**
  * Protocol v4, and the v3 it must not break (block 3, §G–§K).
@@ -56,6 +73,8 @@ import {
 const db = getTestDatabase();
 const storage = createMemoryStorage();
 let w: TwoTenantWorld;
+/** The published questionnaire of project X, so a test can name the version the cut kept. */
+let surveyVersionX: string;
 
 type Person = { id: string; email: string; membershipId: string };
 let specialist: Person;
@@ -172,6 +191,7 @@ beforeAll(async () => {
     openTextCode: "concern_text",
     numericCode: "household_size",
   });
+  surveyVersionX = survey.versionId;
   const dataset = await createSpatialDatasetVersion(db.migrator, {
     tenantId: w.tenantA.id,
     projectId: w.projectX.id,
@@ -428,11 +448,11 @@ describe("socialization.delivery.record", () => {
       storedObjectId: await evidence(),
     };
 
-    const first = await processWorkSyncCommands(db.runtime, ctx, [command(payload, commandId)]);
+    const first = await pushCommands(db.runtime, ctx, [command(payload, commandId)]);
     expect(first.results[0]).toMatchObject({ outcome: "applied", invitationStatus: "DELIVERED" });
     expect(first.protocolVersion).toBe(FIELD_SYNC_PROTOCOL_VERSION_V4);
 
-    const retry = await processWorkSyncCommands(db.runtime, ctx, [command(payload, commandId)]);
+    const retry = await pushCommands(db.runtime, ctx, [command(payload, commandId)]);
     expect(retry.results[0]?.outcome).toBe("duplicate");
 
     const rows = await db.migrator.execute<{ n: number }>(sql`
@@ -449,7 +469,7 @@ describe("socialization.delivery.record", () => {
     if (pack.kind !== "pack") throw new Error("expected a pack");
     const invitation = pack.pack.socializationWork.invitations.find((i) => i.eventId === eventId)!;
 
-    const result = await processWorkSyncCommands(db.runtime, ctx, [
+    const result = await pushCommands(db.runtime, ctx, [
       command({
         invitationId: invitation.invitationId,
         invitationRevision: invitation.revision,
@@ -477,7 +497,7 @@ describe("socialization.delivery.record", () => {
       assigneeMembershipId: other.membershipId,
     });
 
-    const result = await processWorkSyncCommands(db.runtime, ctx, [
+    const result = await pushCommands(db.runtime, ctx, [
       command({
         invitationId: invitation.invitationId,
         invitationRevision: invitation.revision,
@@ -574,12 +594,33 @@ describe("the generation of a project's operational rows", () => {
     });
     /*
      * The assignment is invented, so the command itself fails — which is the point: it was
-     * *processed*. A stale batch is refused with one closed reason instead.
+     * *processed*. A refused batch carries one of two closed reasons instead.
      */
     expect(response.results[0]!.message).not.toBe("stale_data_generation");
+    expect(response.results[0]!.message).not.toBe("data_generation_not_declared");
   });
 
-  it("lets a batch through when the device could not say", async () => {
+  /*
+   * The case the renewed operation changed. A build from before the token existed declares
+   * nothing, and after a base is re-created that is precisely the build whose local database may
+   * still hold the work the reset removed — so silence is refused, **by its own reason**, and
+   * nothing is written.
+   */
+  it("refuses the whole batch when the device declares no base at all, and writes nothing", async () => {
+    const ctx = await contextFor(technician);
+    const before = await db.runtime.execute(sql`select count(*)::int as n from app.field_visit`);
+    const response = await processWorkSyncCommands(db.runtime, ctx, [anyCommand(), anyCommand()]);
+
+    expect(response.results).toHaveLength(2);
+    for (const result of response.results) {
+      expect(result.outcome).toBe("rejected");
+      expect(result.message).toBe("data_generation_not_declared");
+    }
+    const after = await db.runtime.execute(sql`select count(*)::int as n from app.field_visit`);
+    expect((after.rows[0] as { n: number }).n).toBe((before.rows[0] as { n: number }).n);
+  });
+
+  it("does not report silence as an old base, because they send a technician elsewhere", async () => {
     const ctx = await contextFor(technician);
     const response = await processWorkSyncCommands(db.runtime, ctx, [anyCommand()]);
     expect(response.results[0]!.message).not.toBe("stale_data_generation");
@@ -604,6 +645,106 @@ describe("the generation of a project's operational rows", () => {
     // applied into a base the rest of it does not belong to.
     const after = await db.runtime.execute(sql`select count(*)::int as n from app.field_visit`);
     expect((after.rows[0] as { n: number }).n).toBe((before.rows[0] as { n: number }).n);
+  });
+
+  /*
+   * **A cut that keeps the same three questionnaires**, which is the shape of the renewed
+   * operation: the base was re-created, the definitions were loaded again, and a phone comparing
+   * `surveyVersionId` sees nothing wrong — `compareWorkScope` would find no unknown version and
+   * `needsDefinitions` would be empty. Only the token says the rows underneath are not the same
+   * rows.
+   *
+   * And it has to hold for **everything a rehearsal phone can be holding**, not only a reassigned
+   * assignment: a loose interview, its answers, a temporary parcel, the link between them, and a
+   * photograph's declaration. The guard sits ahead of the loop and never reads `type`, so this is
+   * asserted over one batch of every kind at once rather than inferred from one of them.
+   */
+  it("refuses every kind of held work, even when the questionnaire did not change", async () => {
+    const ctx = await contextFor(technician);
+    const surveyVersionId = surveyVersionX;
+    const captureId = randomUUID();
+    const temporaryParcelId = randomUUID();
+    const envelope = () => ({
+      commandId: randomUUID(),
+      protocolVersion: FIELD_SYNC_PROTOCOL_VERSION_V4,
+      deviceRevision: 1,
+      occurredAt: new Date().toISOString(),
+      appVersion: "0.2.0",
+      packSchemaVersion: FIELD_PACK_SCHEMA_VERSION_V4,
+    });
+
+    const held = [
+      {
+        ...envelope(),
+        type: "loose.open",
+        payload: { captureId, surveyVersionId, declaredRegime: "DEMO_SIMULATION", context: {} },
+      },
+      {
+        ...envelope(),
+        type: "loose.upsert_draft",
+        payload: { captureId, answers: [], editTexts: [] },
+      },
+      { ...envelope(), type: "loose.submit", payload: { captureId, answers: [], editTexts: [] } },
+      {
+        ...envelope(),
+        type: "temporary.declare",
+        payload: { temporaryParcelId, declaredRegime: "DEMO_SIMULATION", context: {} },
+      },
+      {
+        ...envelope(),
+        type: "temporary.link",
+        payload: {
+          captureId,
+          temporaryParcelId,
+          reason: "La entrevista pertenece a este marcador",
+        },
+      },
+      {
+        ...envelope(),
+        type: "loose.media.declare",
+        payload: {
+          captureId,
+          localId: randomUUID(),
+          storedObjectId: randomUUID(),
+          kind: "parcel",
+          capturedAt: new Date().toISOString(),
+          note: null,
+          location: null,
+          locationOutcome: "not_attempted",
+        },
+      },
+    ];
+
+    const counts = async () =>
+      (
+        await db.migrator.execute(
+          sql`select (select count(*) from app.field_loose_capture)::int as capturas,
+                     (select count(*) from app.survey_instance)::int as fichas,
+                     (select count(*) from app.survey_answer)::int as respuestas,
+                     (select count(*) from app.field_temporary_parcel)::int as temporales,
+                     (select count(*) from app.field_loose_capture_link)::int as vinculos,
+                     (select count(*) from app.field_media)::int as fotografias`,
+        )
+      ).rows[0] as Record<string, number>;
+
+    const before = await counts();
+    // No `dataGeneration`: the build is from before the cut, which is the phone this is about.
+    const response = await processWorkSyncCommands(db.runtime, ctx, held as never);
+
+    expect(response.results).toHaveLength(held.length);
+    for (const result of response.results) {
+      expect(result.outcome).toBe("rejected");
+      expect(result.message).toBe("data_generation_not_declared");
+    }
+    /*
+     * The questionnaire the commands name is the one the fixture published and never replaced —
+     * the cut kept it. So nothing about a definition explains the refusal.
+     */
+    const stillPublished = await db.migrator.execute(
+      sql`select status from app.survey_version where id = ${surveyVersionId}::uuid`,
+    );
+    expect((stillPublished.rows[0] as { status: string }).status).toBe("PUBLISHED");
+    expect(await counts()).toEqual(before);
   });
 
   it("answers each command with its own id, so the device can settle its outbox", async () => {
