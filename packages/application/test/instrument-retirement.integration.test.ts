@@ -325,6 +325,45 @@ describe("the eight routes a retired instrument must disappear from", () => {
     expect(loose).toHaveLength(3);
   });
 
+  /*
+   * Found on a real phone on 17 December 2026: *Ficha de levantamiento… · v1* sat directly above
+   * *· v2* in the loose selector, because every published version was offered. Correcting a
+   * questionnaire leaves its predecessor published for ever (ADR-006), so that list grows by one
+   * every time anybody fixes a typo, and a technician choosing between two labels that do not say
+   * which is in force is choosing a denominator by guess.
+   */
+  it("offers one version of each instrument, the current one, and not its predecessors", async () => {
+    const { kept, dropped } = await threeAndOne();
+    const nuevaDeAreas = await secondVersion(kept[0]!.templateId);
+    await retireInstrument(db.runtime, coordinator(), {
+      templateId: dropped.templateId,
+      reason: "El operativo definitivo usa tres fichas.",
+    });
+    const parcel = await synthParcel();
+    const tech = await technician();
+    await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [parcel],
+      assigneeMembershipId: tech.membershipId,
+      note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
+    });
+
+    const pack = await buildWorkPack(db.runtime, technicianCtx(tech.userId), {
+      technician: { email: "tecnico@example.invalid", name: "Técnico sintético" },
+      sessionExpiresAt: new Date(Date.now() + 86_400_000),
+      supports: { looseCapture: true, questionRules: true },
+    });
+    if (pack.kind === "no_work") throw new Error("the technician has work");
+    const loose = pack.pack.looseWork?.surveys ?? [];
+
+    /* Four published versions across four instruments, one of them retired: three offered. */
+    expect(loose).toHaveLength(3);
+    const areas = loose.filter((s) => s.instrumentName === "Ficha areas_afectadas");
+    expect(areas).toHaveLength(1);
+    expect(areas[0]!.surveyVersion.id).toBe(nuevaDeAreas);
+    expect(areas[0]!.surveyVersion.versionLabel).toBe("v2");
+  });
+
   it("refuses a direct request that tries to open a loose capture against it", async () => {
     const { dropped } = await threeAndOne();
     const tech = await technician();

@@ -147,3 +147,18 @@ reabrirlo.
   escribe ni se publica. Volver al operativo es **restaurar**, que es un acto con su propio
   permiso y su propia entrada de auditoría.
 
+## Enmienda · 17 de diciembre de 2026 · una versión por instrumento en el selector suelto
+
+Comprobando la ruta 6 en un teléfono real — APK *Pruebas*, versionCode 24 — *Ficha de
+levantamiento… · v1* aparecía justo encima de *· v2*. El selector ofrecía **todas** las versiones
+publicadas de cada instrumento, no la vigente.
+
+Una ficha corregida conserva su predecesora publicada para siempre (ADR-006, ADR-037), de modo que
+esa lista crece cada vez que alguien arregla una errata, y ninguna de las dos etiquetas dice cuál
+rige. Un técnico que elige entre ellas está eligiendo un denominador a ciegas, y la tabulación
+después tiene que vivir con esa elección.
+
+Una entrevista suelta es una captura nueva: no hay historia que respetar, así que la última
+versión publicada es la única respuesta honesta. Las anteriores conservan intactas las respuestas
+que ya se dieron contra ellas, que es lo que ADR-006 protege y lo que esto no toca.
+
