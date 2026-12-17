@@ -6,12 +6,12 @@ import {
 } from "../../src/field/official-survey-definition";
 
 /**
- * A delivery that is not the delivery: three sheets invented here, built to the sizes this product
+ * A delivery that is not the delivery: four sheets invented here, built to the sizes this product
  * declares for the real ones.
  *
  * ## Why it exists, and what it is not
  *
- * The consultancy's specification of the three delivered sheets is **never committed**
+ * The consultancy's specification of the delivered sheets is **never committed**
  * (`docs/SURVEY_AUTHORING.md` §11): the sheets it describes are completed and signed, and the
  * questions themselves are the client's document. So the positive path — preview, approve, publish,
  * read the selector back — cannot be proved in CI against the real file, and a test that skipped it
@@ -22,10 +22,11 @@ import {
  * nothing here is a transcription of anything. What it does reproduce exactly is the *shape* the
  * import path cares about:
  *
- * - the three document ids, keys and printed titles this product declares (`OFFICIAL_SURVEYS`);
+ * - the four document ids, keys and printed titles this product declares (`OFFICIAL_SURVEYS`);
  * - the field identifiers every operating rule is keyed to, so the adaptations fire: the required
  *   minimums, the evaluation sets, the one split blank and the one added question;
- * - the declared counts — 79, 38 and 57 questions, 5/8/5 required and 8/4/1 personal — reached by
+ * - the declared counts — 79, 128, 57 and 38 questions, 5/2/5/8 required and 8/40/1/4 personal —
+ *   reached by
  *   padding with plainly-named filler fields, because `planOfficialSurveyDefinitions` refuses a
  *   build that disagrees with the declared table and a fixture that came to 22 questions would be
  *   testing a path the product does not allow.
@@ -135,6 +136,103 @@ const SHEETS: Record<string, ReadonlyArray<Section>> = {
       fields: [text("c_crop_type")],
     },
   ],
+  /*
+   * The socioeconomic sheet, reduced to the identifiers its rules are keyed to.
+   *
+   * Every field here exists because a control, a minimum or a printed condition names it; the
+   * remaining hundred-odd questions are filler. The four conditions need their parent to be a
+   * choice carrying the option the sheet prints, and to come first, so each pair is written in
+   * printed order rather than grouped by kind.
+   */
+  socioeconomic_household_survey: [
+    {
+      heading: "IDENTIFICACIÓN SINTÉTICA",
+      fields: [
+        date("s_date"),
+        text("s_informant_id"),
+        text("s_phone"),
+        text("s_neighbourhood"),
+        text("s_parish"),
+        text("s_canton"),
+        text("s_coordinates"),
+        amount("s_altitude"),
+        amount("s_household_size"),
+        amount("s_people_under_12"),
+        amount("s_people_12_17"),
+        amount("s_people_18_64"),
+        amount("s_people_over_65"),
+        amount("s_age"),
+        choice("s_single_head", ["SI", "NO"]),
+        choice("s_single_head_sex", ["Mujer", "Hombre"]),
+        choice("s_ethnicity", ["Mestizo", "Indígena"]),
+        text("s_ethnic_group"),
+        choice("s_elderly_self", ["SI", "NO"]),
+        amount("s_elderly_self_age"),
+        amount("s_parcel_size"),
+        amount("s_transport_cost"),
+        amount("s_expense_rank_food"),
+        amount("s_expense_rank_housing"),
+        amount("s_expense_rank_clothing"),
+        amount("s_expense_rank_education"),
+        amount("s_expense_rank_transport"),
+        amount("s_expense_rank_medicine"),
+        choice("s_knows_programme", ["SI", "NO"]),
+        text("s_knows_programme_detail"),
+        choice("s_affected_area", ["Especifique", "Ninguna"]),
+        text("s_affected_area_specify"),
+      ],
+    },
+    /*
+     * One field per evaluation pattern the sheet declares, so none of the 45 matches nothing.
+     *
+     * `EVALUATION_QUESTIONS` is what decides whether a capture has observed anything at all, and
+     * the build refuses a pattern that matches no question — which is the check that would catch a
+     * renamed field before a campaign did. Keeping one named field per pattern here is therefore
+     * not padding: it is the list under test.
+     */
+    {
+      heading: "OBSERVACIÓN SINTÉTICA",
+      fields: [
+        text("s_education"),
+        text("s_family_type"),
+        text("s_work_activity_1"),
+        text("s_income_part_1"),
+        text("s_household_income"),
+        text("s_wall_material"),
+        text("s_roof_material"),
+        text("s_housing_legal"),
+        text("s_services_other"),
+        text("s_sewerage"),
+        text("s_phone_service"),
+        text("s_internet"),
+        text("s_public_transport"),
+        text("s_waste"),
+        text("s_property_use"),
+        text("s_disability_self"),
+        text("s_illness_permanent_self"),
+        text("s_malnutrition"),
+        text("s_pregnant"),
+        text("s_tenure"),
+        text("s_infrastructure_affected"),
+        text("s_frontage_description"),
+        text("s_cover_type_1"),
+        text("s_religion"),
+        text("s_native_language"),
+        text("s_heritage_affected"),
+        text("s_refugee_self"),
+        text("s_political_opinion"),
+        text("s_resource_dependency"),
+        text("s_influence"),
+        text("s_conflicts_known"),
+        text("s_payment_agreement"),
+        text("s_concerns"),
+        text("s_gender_equal_opportunities"),
+        text("s_gender_why"),
+        text("s_gender_changes"),
+      ],
+    },
+    { heading: PADDED, fields: [] },
+  ],
   ecosystem_services: [
     /*
      * The three questions the split produces declare this heading for themselves, so the printed
@@ -221,7 +319,7 @@ export function syntheticOfficialDocument(documentId: string, sha256?: string): 
   return documentOf(documentId, padding, hash);
 }
 
-/** The three, in the delivery's own order. */
+/** The four, in the delivery's own order. */
 export function syntheticOfficialDelivery(sha256?: string): Json {
   return {
     documents: OFFICIAL_SURVEYS.map((survey) =>

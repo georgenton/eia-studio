@@ -16,6 +16,7 @@ import { describe, expect, it } from "vitest";
 
 import { packQuestions } from "../src/field/field-pack";
 import { planOfficialSurveyClarifications } from "../src/field/official-survey-clarifications";
+import { CONFIRMED_FIELD_CLARIFICATIONS } from "../src/field/official-survey-controls";
 import {
   buildOfficialSurveyDefinition,
   expectationMismatches,
@@ -263,6 +264,14 @@ describe("the confirmed corrections on a copied questionnaire", () => {
 });
 
 describe("the import and the copied-draft path agree", () => {
+  /**
+   * The sheets Alexys clarified after delivery, and therefore the ones a copied draft can be
+   * planned against. The socioeconomic sheet is deliberately absent: nothing about it was
+   * corrected after it was handed over, so there is no clarification to apply and
+   * `planOfficialSurveyClarifications` says `unsupported_template` rather than inventing one.
+   */
+  const CLARIFIED = Object.keys(CONFIRMED_FIELD_CLARIFICATIONS);
+
   it.each(OFFICIAL_SURVEYS)(
     "keeps $questions questions for $templateKey and recognises a second application",
     (survey) => {
@@ -271,10 +280,18 @@ describe("the import and the copied-draft path agree", () => {
       const definition = authoredDefinitionSchema.parse({ questions: built.questions });
       expect(() => assertAuthoredVersionPublishable(definition)).not.toThrow();
       expect(planOfficialSurveyClarifications(survey.templateKey, definition).status).toBe(
-        "already_applied",
+        CLARIFIED.includes(survey.templateKey) ? "already_applied" : "unsupported_template",
       );
     },
   );
+
+  it("has a clarification table for every sheet that was clarified, and for no other", () => {
+    expect(CLARIFIED.sort()).toEqual([
+      "levantamiento_areas_afectadas",
+      "precio_comercial_predios",
+      "servicios_ecosistemicos",
+    ]);
+  });
 });
 
 describe("an installed client receives a definition it can enforce", () => {

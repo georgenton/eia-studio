@@ -443,3 +443,84 @@ sin caché; las celdas son texto y no ejecutan expresiones que comiencen con sig
 El rol de coordinación de campo y cartografía puede descargarlo sin recibir permisos para
 leer respuestas ni publicar fichas. Véase `REVISION-ALEXIS-2026-12-14.md` para la entrega y sus
 pasos de publicación.
+
+## 16. La cuarta ficha, y el conjunto definitivo (17 de diciembre de 2026)
+
+Visión Ambiental aclaró que el operativo de Bramadora – La Alegría se levanta con **tres**
+instrumentos, y que el tercero no era el que estaba cargado: donde el proyecto tenía *Análisis de
+precio comercial de predios afectados* debía ir una **encuesta socioeconómica** de siete páginas
+que nunca se había digitalizado.
+
+### 16.1 El conjunto, en el orden de la entrega
+
+| # | Documento | Plantilla | Preguntas | Mínimo | Personales |
+|---|---|---|---|---|---|
+| 1 | `affected_areas_land_acquisition` | `levantamiento_areas_afectadas` | 79 | 5 | 8 |
+| 2 | `socioeconomic_household_survey` | `encuesta_socioeconomica` | **128** | **2** | **40** |
+| 3 | `ecosystem_services` | `servicios_ecosistemicos` | 57 | 5 | 1 |
+| 4 | `commercial_value_affected_parcels` | `precio_comercial_predios` | 38 | 8 | 4 |
+
+`OFFICIAL_SURVEYS` sigue teniendo **cuatro** entradas y no tres, y eso es deliberado: precio
+comercial se capturó, sus respuestas existen y su versión publicada no se edita (ADR-037). Lo que
+lo retira del operativo no es borrarlo de una tabla —que dejaría sin leer lo ya capturado— sino
+**cerrar su campaña** y moverlo al último lugar de la entrega, que es lo que decide qué ofrece el
+creador de campañas. Su historial queda íntegro y legible.
+
+Las **128** preguntas son las 128 casillas escalares impresas. La hoja no se adapta en nada: no hay
+pregunta añadida ni espacio dividido, así que no hay nada en ella que pueda adaptarse dos veces.
+Las tres zonas gráficas —una fotografía del frente y dos firmas— se cuentan aparte, como en las
+demás fichas.
+
+El **mínimo operativo es dos**: la fecha y el cantón. Todo lo demás en esas siete páginas es lo que
+dijo un hogar, y un cuestionario que se niega a enviarse hasta que alguien haya contestado por él
+es un cuestionario que invita a inventar la respuesta. Lo que sí exige el envío es *algo observado*:
+45 patrones de `EVALUATION_QUESTIONS` cubren de la sección 2 a la 15, y la identificación, el perfil
+demográfico y las firmas quedan fuera a propósito.
+
+### 16.2 Las 40 preguntas personales, y por qué no bastaba el criterio anterior
+
+El constructor clasificaba como personal cuatro categorías: nombre, identificador, teléfono y
+dirección. Esta hoja pregunta por **salud, discapacidad, desnutrición, gestación, etnia, religión,
+idioma originario, condición de refugiado y opinión política**, y con el criterio anterior cada una
+habría quedado `NON_PERSONAL` —es decir, su valor se habría guardado en `app.survey_answer` junto al
+resto, fuera del esquema `pii`.
+
+`SENSITIVITY_OF_PERSONAL_DATA` sustituye ese conjunto por un mapa explícito de categoría a
+sensibilidad, y `sensitivityOf` **lanza** ante una categoría que nadie declaró, en vez de devolver
+`NON_PERSONAL` por omisión. Una categoría nueva en una entrega futura detiene la importación y pide
+una decisión; no se cuela como dato no personal.
+
+Las 40 se reparten en 11 `PERSONAL` (nombres, cédula, teléfono, coordenadas, ingresos del hogar y
+tercera edad) y 29 `SENSITIVE`. Ninguna es de opción múltiple, y eso importa: una respuesta personal
+de opción múltiple no tiene destino protegido (TD-137), de modo que el caso que el producto rechaza
+no aparece en esta ficha.
+
+Comprobado en staging con datos ficticios: de 52 respuestas de una ficha enviada, **las 29
+personales guardan su valor en `pii.survey_answer_value` y dejan `app.survey_answer` con todas sus
+columnas de valor en nulo**, conservando ahí sólo la constancia de que la pregunta fue respondida.
+Lo mismo por el camino del teléfono: una encuesta suelta capturada sin conexión y sincronizada
+después deja el nombre y la cédula del informante en `pii` y nada en `app`.
+
+### 16.3 Lo que esta hoja no cierra, y lo dice
+
+Cuatro preguntas quedan con base `pending` y su razón escrita en la propia pregunta:
+
+- **Parroquia y barrio** quedan como texto. La hoja imprime *Barrio*, luego *Parroquia*, luego
+  *Cantón* —la parroquia **antes** que el cantón, y ninguna provincia—, y el catálogo oficial lee
+  una parroquia bajo su cantón. Cerrarla exigiría invertir el orden impreso de un instrumento
+  ajeno, que no es una decisión de este producto. El cantón sí es catálogo: la lista nacional, sin
+  padre.
+- **Coordenadas** quedan en un solo campo de texto, porque la hoja imprime un solo espacio para el
+  par y no dice en qué sistema.
+- **Dimensión del predio** queda sin unidad declarada, hasta que Visión Ambiental diga si son
+  metros cuadrados o hectáreas. Ponerla sería inventarla.
+
+Y dos cosas de la hoja se conservan tal como se imprimieron, por ser hallazgos y no defectos: seis
+gastos que se ordenan *«del 1 al 5»*, y una casilla de género que dice *(M – F - Otro)*.
+
+### 16.4 El tope de preguntas por versión
+
+`MAX_QUESTIONS_PER_VERSION` pasa de **120 a 200**. 120 era un número redondo, no una restricción del
+motor ni del contrato de sincronización; la hoja entregada pregunta 128, y recortarla o partirla en
+dos cuestionarios —con dos denominadores y dos respuestas por hogar— no es una decisión que le
+corresponda tomar a este producto.

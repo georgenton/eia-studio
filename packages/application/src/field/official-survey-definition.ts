@@ -27,7 +27,7 @@ import {
  * ------------------------------------------------------------------------------------------ */
 
 /**
- * The three delivered instruments, in the delivery's own order, with what each must come to.
+ * The four delivered instruments, in the delivery's own order, with what each must come to.
  *
  * ## Why the counts are declared here and not only measured
  *
@@ -46,8 +46,9 @@ import {
  * | Instrument | printed scalar fields | engine | why |
  * |---|---|---|---|
  * | `levantamiento_areas_afectadas` | 79 | 79 | nothing added, nothing split |
- * | `precio_comercial_predios` | 37 | 38 | `c_crops_apply` — the sheet prints the condition *CULTIVOS (SI APLICA)* and never prints the question that decides it (`OPERATIONAL_ADDITIONS`) |
+ * | `encuesta_socioeconomica` | 128 | 128 | nothing added, nothing split |
  * | `servicios_ecosistemicos` | 55 | 57 | one printed blank *«Provincia – Cantón – Parroquia»* becomes the three dependent selectors of the state's catalogue (`SPLIT_FIELDS`): −1 + 3 |
+ * | `precio_comercial_predios` | 37 | 38 | `c_crops_apply` — the sheet prints the condition *CULTIVOS (SI APLICA)* and never prints the question that decides it (`OPERATIONAL_ADDITIONS`) |
  *
  * Each adaptation is keyed by the identifier of a **printed** field, and the build fails when that
  * field is absent. So an import can only ever start from the printed sheet: a definition that has
@@ -92,12 +93,14 @@ export const OFFICIAL_SURVEYS: ReadonlyArray<OfficialSurveyExpectation> = [
     personal: 8,
   },
   {
-    documentId: "commercial_value_affected_parcels",
-    templateKey: "precio_comercial_predios",
-    title: "ANÁLISIS DE PRECIO COMERCIAL DE PREDIOS AFECTADOS",
-    questions: 38,
-    requiredForOperation: 8,
-    personal: 4,
+    documentId: "socioeconomic_household_survey",
+    templateKey: "encuesta_socioeconomica",
+    title:
+      "ENCUESTA PARA EL LEVANTAMIENTO DE INFORMACIÓN SOCIOECONÓMICA DEL PROYECTO CONSULTORÍA " +
+      "DE APOYO AMBIENTAL Y SOCIAL",
+    questions: 128,
+    requiredForOperation: 2,
+    personal: 40,
   },
   {
     documentId: "ecosystem_services",
@@ -106,6 +109,25 @@ export const OFFICIAL_SURVEYS: ReadonlyArray<OfficialSurveyExpectation> = [
     questions: 57,
     requiredForOperation: 5,
     personal: 1,
+  },
+  {
+    /*
+     * Delivered, and **not** part of the December 2026 operation.
+     *
+     * Visión Ambiental's clarification of 17 December names three sheets for Bramadora – La
+     * Alegría, and the commercial-value sheet is not one of them: the socioeconomic survey takes
+     * its place. It stays in this table because it stays in the project — its version, its
+     * questions and whatever was ever captured against it are read exactly as before (ADR-006,
+     * ADR-037), and a sheet removed from this table would be reported as one the delivery does
+     * not contain. What retires it from the operation is its **campaign**, closed in the product,
+     * and its delivery position, which is now last.
+     */
+    documentId: "commercial_value_affected_parcels",
+    templateKey: "precio_comercial_predios",
+    title: "ANÁLISIS DE PRECIO COMERCIAL DE PREDIOS AFECTADOS",
+    questions: 38,
+    requiredForOperation: 8,
+    personal: 4,
   },
 ];
 
@@ -220,11 +242,70 @@ const QUESTION_TYPE_OF: Record<
   checkbox_group: "MULTI_CHOICE",
   checkbox_options_unspecified_cardinality: "MULTI_CHOICE",
 };
-/** Not answers. A sketch and a signature are photographed evidence of a visit (ADR-032). */
-const GRAPHIC_KINDS = new Set(["drawing_area", "signature_area"]);
+/**
+ * Not answers. A sketch, a signature and a photograph are evidence of a visit (ADR-032).
+ *
+ * The socioeconomic sheet prints *«Fotografía del frente del predio»* above a blank, and the thing
+ * it asks for is a photograph. Representing it as a question would give the product a text box
+ * where a technician would type a description of a photograph nobody took; `field_media` is where
+ * a photograph of a visit goes, and the printed *«Código fotografía»* beside it stays a question
+ * because it is a line somebody writes on.
+ */
+const GRAPHIC_KINDS = new Set(["drawing_area", "signature_area", "photograph_area"]);
 /** Labels whose answer is a paragraph rather than a line. */
 const LONG_LABEL = /observaci|comentari|caracter[íi]stic|descripci/i;
-const PERSONAL_KINDS = new Set(["name", "identity_or_tax_identifier", "phone", "home_address"]);
+/**
+ * What a printed field's declared category means for where its value is stored (TD-137, ADR-056).
+ *
+ * Until the socioeconomic survey arrived this was a set of four names, and everything else fell to
+ * `NON_PERSONAL` by default — which was right while the three sheets asked only for a name, a
+ * C. I. or RUC, a telephone and an address. That sheet asks about **health, disability, ethnic
+ * self-identification, religion, migratory status and political opinion**, and a default of
+ * `NON_PERSONAL` would have written all of it into `app.survey_answer` beside the parcel codes.
+ *
+ * So the mapping is now explicit in both directions and a category this table does not name is an
+ * **error** rather than a silent `NON_PERSONAL`: the next sheet somebody transcribes cannot
+ * introduce a personal category by omission.
+ *
+ * Two deliberate absences:
+ *
+ * - `signature` is not here, because a signature is never a question (`GRAPHIC_KINDS`).
+ * - `age` is `NON_PERSONAL`, as it already was on the ecosystem sheet. An age on its own
+ *   identifies nobody, and the moment it does — *«Edad»* under *tercera edad* — it is asked as a
+ *   vulnerability indicator and carries that category instead.
+ */
+const SENSITIVITY_OF_PERSONAL_DATA: Record<string, "NON_PERSONAL" | "PERSONAL" | "SENSITIVE"> = {
+  age: "NON_PERSONAL",
+  name: "PERSONAL",
+  identity_or_tax_identifier: "PERSONAL",
+  phone: "PERSONAL",
+  home_address: "PERSONAL",
+  /** Where a household is, to the metre. `docs/SECURITY.md` §10 lists it with the names. */
+  dwelling_coordinates: "PERSONAL",
+  /** What a household lives on. §10 lists individual income. */
+  household_income: "PERSONAL",
+  /** Belonging to a group §10 calls an individual vulnerability indicator. */
+  vulnerability_indicator: "PERSONAL",
+  health: "SENSITIVE",
+  disability: "SENSITIVE",
+  ethnic_origin: "SENSITIVE",
+  religion: "SENSITIVE",
+  political_opinion: "SENSITIVE",
+  migratory_status: "SENSITIVE",
+};
+
+function sensitivityOf(field: SourceField): "NON_PERSONAL" | "PERSONAL" | "SENSITIVE" {
+  if (typeof field.personal_data !== "string") return "NON_PERSONAL";
+  const declared = SENSITIVITY_OF_PERSONAL_DATA[field.personal_data];
+  if (declared === undefined) {
+    throw new Error(
+      `printed field ${field.id} declares the personal category "${field.personal_data}", ` +
+        "which this engine does not classify: add it to SENSITIVITY_OF_PERSONAL_DATA rather " +
+        "than letting it fall to NON_PERSONAL",
+    );
+  }
+  return declared;
+}
 
 export function asArray(value: unknown): ReadonlyArray<Json> {
   return Array.isArray(value) ? (value as ReadonlyArray<Json>) : [];
@@ -616,10 +697,7 @@ export function buildOfficialSurveyDefinition(document: Json): Built {
        */
       required: field.required_in_source === true,
       countsAsEvaluation: false,
-      sensitivity:
-        typeof field.personal_data === "string" && PERSONAL_KINDS.has(field.personal_data)
-          ? "PERSONAL"
-          : "NON_PERSONAL",
+      sensitivity: sensitivityOf(field),
       section,
       options,
       translations: {},
