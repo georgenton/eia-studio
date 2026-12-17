@@ -5,7 +5,8 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { authClient } from "./src/auth/client";
 import { decideDeviceOwner, sessionUserId } from "./src/core/device-owner";
-import { countPendingWork, retryableNow } from "./src/core/project-switch";
+import { retryableNow } from "./src/core/project-switch";
+import { syncTabLabel } from "./src/core/sync-tab";
 import { AssignmentScreen } from "./src/screens/assignment";
 import { InvitationDeliveryScreen } from "./src/screens/invitation-delivery";
 import { LooseCaptureScreen } from "./src/screens/loose-capture";
@@ -87,21 +88,17 @@ function Routed({ session, sessionPending }: { session: unknown; sessionPending:
     syncPause,
   } = useField();
   /*
-   * The fifth place this was counted differently.
-   *
-   * The badge read `sync_outbox` alone, so on 19 November 2026 the bar said
-   * *Sincronizar ahora (1)* on the same screen whose chip said *2 por sincronizar*. One
-   * arithmetic for all of them — the chip, Ajustes, the Centro de sincronización, the
-   * sign-out refusal and this (`core/project-switch.ts`).
-   */
-  const pending = countPendingWork(pendingWork);
-  /*
    * **A different number for the trigger**, and the difference is the point.
    *
-   * `pending` is what this phone is holding, which is what the badge shows and what the sign-out
-   * refusal protects. `deliverable` is what a request could actually move — a queued command, a
-   * photograph, a delivery photograph. A refused order and an unsubmitted draft are in the first
-   * and not the second (`core/project-switch.ts`).
+   * What this phone is *holding* is `countPendingWork`, which is what the chip shows and what the
+   * sign-out refusal protects. `deliverable` is what a request could actually move — a queued
+   * command, a photograph, a delivery photograph. A refused order and an unsubmitted draft are in
+   * the first and not the second (`core/project-switch.ts`).
+   *
+   * The tab's own label is composed in `core/sync-tab.ts` rather than here, because joining the
+   * promise *sincronizar* to the held total is exactly the defect a brigade photographed on
+   * 17 December 2026, and a composition nobody could test is how it survived the correction of
+   * every string it uses.
    *
    * Triggering on the first made the trigger permanent: the attempt ran, changed nothing, ended,
    * and ending re-ran it. Observed on the emulator on 19 November 2026 with one saved draft.
@@ -304,7 +301,7 @@ function Routed({ session, sessionPending }: { session: unknown; sessionPending:
           tone={route.name === "my-work" ? "primary" : "secondary"}
         />
         <Button
-          label={pending > 0 ? `${t("mobile.syncNow")} (${pending})` : t("mobile.syncNow")}
+          label={syncTabLabel(pendingWork, t)}
           onPress={() => setRoute({ name: "sync" })}
           tone={route.name === "sync" ? "primary" : "secondary"}
         />

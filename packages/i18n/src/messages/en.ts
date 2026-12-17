@@ -3054,6 +3054,7 @@ export const messages: Messages = {
     neverSynced: "This device has not synced yet.",
     /* Not "to sync": the number includes drafts, which no connection finishes (TD-187). */
     pendingCount: "{count} not closed",
+    syncTabHeld: "Not closed ({count})",
     pendingOfTotal: "{pending} of {total} to complete",
     allSynced: "Everything synced",
     noPending: "Nothing pending",

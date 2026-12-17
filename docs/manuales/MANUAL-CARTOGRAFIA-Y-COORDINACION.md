@@ -154,10 +154,20 @@ Editar el Excel no cambia automáticamente la aplicación. Las correcciones debe
 
 # 9. Salida y cierre de cada jornada
 
-Antes de la salida, pide a cada técnico que confirme su cuenta, Bramadora, los predios del día, las tres fichas correctas y la vigencia del trabajo descargado. La aplicación de referencia para el operativo real es **EIA Field (Producción), código 13**; una versión posterior debe confirmarse con Jorge. Si el teléfono todavía lleva la de Pruebas, no sirve: el servidor del operativo rechaza lo que envía y se lo dice.
+Antes de la salida, pide a cada técnico que confirme su cuenta, Bramadora, los predios del día, las tres fichas correctas y la vigencia del trabajo descargado. La aplicación de referencia para el operativo real es **EIA Field (Producción), código 14**; una versión posterior debe confirmarse con Jorge. Si el teléfono todavía lleva la de Pruebas, no sirve: el servidor del operativo rechaza lo que envía y se lo dice.
 
 Para trabajar sin señal, el técnico debe haber iniciado sesión y descargado previamente. **Sincronizar ahora** respalda lo capturado; **Actualizar trabajo asignado** recibe el reparto. Explica ambos botones al equipo.
 
 Al terminar, revisa los avisos de sincronización y las fotografías pendientes. Distingue una ficha todavía incompleta de una terminada que no llegó. No pidas enviar respuestas incompletas sólo para dejar un contador en cero.
+
+**Cuando un teléfono viene del ensayo y no queda en cero.** No lo dejes desinstalar. Sincronizar entrega la cola y las fotografías; no termina una ficha a medio escribir, no deshace una orden rechazada y no resuelve lo apartado. El **Centro de sincronización** del teléfono dice cuál es cada cosa, y a cada una le corresponde una decisión tuya:
+
+| Lo que queda                            | Qué haces                                                                                                                                   |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fichas por completar                    | Decide si se terminan o se descartan. Si son del ensayo y no interesan, basta con saberlo; **no pidas inventar respuestas para cerrarlas**. |
+| Órdenes rechazadas · Requieren revisión | Anótalas con predio, técnico y fecha antes de nada. Esperar no las arregla y volver a sincronizar tampoco.                                  |
+| Trabajo de otra base de datos           | Avisa a Jorge antes de que ese teléfono siga capturando.                                                                                    |
+
+**Desinstalar Pruebas borra de verdad su base y sus fotografías.** Antes de pedirlo, comprueba con Jorge que lo que haya dentro está recuperado o es ensayo que nadie necesita. Si hay o puede haber información real, se recupera primero.
 
 Durante el corte y las primeras pruebas, registra cualquier diferencia con captura, hora, predio o folio y cuenta afectada. **El inicio de entrevistas reales lo confirma Jorge**, una vez que el entorno y el operativo estén habilitados; hasta entonces, utiliza datos ficticios.

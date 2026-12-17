@@ -480,7 +480,7 @@ paquete: un volumen montado en `/app/apps/web/public/descargas` se sirve en `/de
 | | |
 |---|---|
 | Volumen | `szmfpjqopn9h4pbhb4lkxato-descargas-apk`, montado en el contenedor `web` de Pruebas |
-| Direcciones | `/descargas/eia-field-pruebas-24.apk` (Pruebas) y `/descargas/eia-field-produccion-13.apk` (Producción, servida desde su propio servidor desde el 17 de diciembre) |
+| Direcciones | `/descargas/eia-field-pruebas-25.apk` (Pruebas) y `/descargas/eia-field-produccion-13.apk` (Producción, servida desde su propio servidor desde el 17 de diciembre) |
 | Fuera del repositorio | 99 MB cada uno; un binario de ese tamaño en Git es permanente y se arrastra en cada clonación y en cada imagen |
 | Lo que la página promete | el código de versión, el SHA-256 del fichero y la huella del certificado, los tres comprobados contra el APK que está en el volumen |
 | El QR | regenerado. El emisor que lo escribe se verificó primero reproduciendo **byte a byte** el QR que ya estaba en la página, y cada código nuevo se vuelve a leer de su propio trazado para comprobar que da la matriz de su dirección |
@@ -577,13 +577,12 @@ De ahí sale el orden de despliegue, que no es el obvio: **primero la APK, despu
 | Certificado de firma | `635d20f2…ccd5`, **el mismo que el 11** |
 | Tamaño | `103 811 666` bytes |
 
-En **Pruebas no se compiló el 25**. El número queda declarado en `app.config.ts` con su comentario y
-**no está consumido**, igual que ocurrió con el 8 de producción: reservarlo no es compilarlo. La
-razón es la misma regla al revés — staging se queda en la imagen anterior (`c10f4644`) hasta que
-exista ese binario, porque ahí el almacenamiento **sí** funciona y desplegar antes le rompería la
-subida de fotografías a la 24 que el equipo lleva instalada. En producción da igual: el
-almacenamiento responde `BLOCKED_EXTERNAL_CONFIG` mientras falte el par de credenciales, así que hoy
-no sube ninguna fotografía por ninguna versión.
+En **Pruebas el 25 se compiló unas horas después**, y el motivo es §10.6: la página de descargas de
+Pruebas era la única que seguía apuntando la tarjeta de Producción al servidor equivocado, arreglarla
+exige desplegar ese entorno, y desplegarlo sin un binario nuevo le habría roto la subida de
+fotografías a la 24 que el equipo lleva instalada — porque ahí el almacenamiento **sí** funciona. En
+producción eso da igual: responde `BLOCKED_EXTERNAL_CONFIG` mientras falte la credencial que §10.7
+precisa, así que hoy no sube ninguna fotografía por ninguna versión.
 
 ### 10.5 Y el binario del corte acabó siendo el 13 (17 diciembre 2026)
 
@@ -616,3 +615,64 @@ dos viejas están en el 12 y no en el 13. Seis comprobaciones, seis en el sentid
 
 La 12 **se queda publicada** y la página conserva su huella: es el binario con el que se verificó el
 camino de la fotografía, y retirarla rompería el contraste.
+
+### 10.6 El 25 de Pruebas, y la página que nadie había mirado (17 diciembre 2026)
+
+Con producción ya servida y comprobada, quedaba una página: la de **Pruebas**. Sigue siendo la imagen
+anterior, así que su tarjeta de Producción **todavía apuntaba al servidor de pruebas** — el defecto
+original, en la página que el equipo venía usando. Los manuales ya mandan a la de producción, pero un
+marcador guardado o un QR fotografiado de la vieja sigue llevando a la aplicación equivocada.
+
+| | Pruebas |
+|---|---|
+| Fichero | `eia-field-pruebas-25.apk` — compilada, publicada en el servidor y **nunca anunciada**: ver §10.7 |
+| `versionCode` | 24 → **25** |
+| Identidad | `ec.eiastudio.field` · rótulo *EIA Field Pruebas* · destino `staging` |
+| SHA-256 | `7f83656915688ce56c0d02d1586195bdb1b44de2c16e7ec5cde211758fdc8477` |
+| Certificado de firma | `8d307589…f4c5`, **el mismo que el 24, el 23 y el 22** |
+| Tamaño | `103 812 454` bytes |
+
+**Y una corrección sobre cómo se comprueba un QR.** `cv2.QRCodeDetector` no leyó el código de esta
+dirección a ninguna de las escalas que venían funcionando, y la tentación era darlo por bueno porque
+«el de producción sí se lee». Se comprobó de dos maneras independientes en su lugar: el trazado SVG
+se **vuelve a leer** como lo leería un navegador y reconstruye la matriz de la biblioteca celda por
+celda, y la matriz, ampliada con una zona de silencio mayor, **sí** decodifica —a escala 20 y con
+borde de 10 módulos— a exactamente esa dirección. El fallo era del detector, no del código; sin la
+segunda comprobación habría sido imposible saberlo.
+
+### 10.7 El botón de la fotografía, y por qué los definitivos son el 14 y el 26 (17 diciembre 2026)
+
+Una auditoría del código integrado encontró lo que tres compilaciones de ese día no arreglaron.
+`apps/field/App.tsx` componía el rótulo de la pestaña inferior así:
+
+```tsx
+const pending = countPendingWork(pendingWork);
+label={pending > 0 ? `${t("mobile.syncNow")} (${pending})` : t("mobile.syncNow")}
+```
+
+Es decir: **«Sincronizar ahora» + el total que incluye borradores**. El botón exacto de la fotografía
+de la brigada. La corrección del 17 por la mañana (#184) arregló las cadenas del catálogo —el chip,
+Ajustes, el centro, las negativas de cierre de sesión y cambio de vía— y dejó intacta la única
+*composición*, que ningún test cubría.
+
+**Y por eso la comprobación que se hizo no podía encontrarlo.** Verificar la 13 buscando cadenas
+dentro del paquete dio seis de seis en el sentido esperado, porque todas las cadenas que ese botón
+usa ya eran correctas. El defecto no estaba en ninguna palabra: estaba en unirlas a un número. Una
+búsqueda de texto no puede ver una concatenación, y presentar «seis de seis» como prueba de que la
+incidencia estaba resuelta fue una conclusión más amplia que la evidencia.
+
+La corrección vive ahora en `apps/field/src/core/sync-tab.ts`, junto a los dos contadores, y tiene su
+propio archivo de pruebas con control negativo —que reproduce literalmente `Sincronizar ahora (13)`
+en los dos idiomas—. La regla: la pestaña promete **sólo lo que una petición entregaría**
+(`retryableNow`), y cuando no hay nada que entregar pero el teléfono sigue guardando trabajo dice
+*Sin cerrar (n)*, sin verbo. `countPendingWork` no se tocó: es lo que protege el trabajo local.
+
+| | Producción | Pruebas |
+|---|---|---|
+| Fichero | `eia-field-produccion-14.apk` | `eia-field-pruebas-26.apk` |
+| `versionCode` | 13 → **14** | 25 → **26** |
+
+**Por qué no se reemplazan el 13 y el 25.** El 13 está publicado y descargado; el 25 está en el
+servidor bajo ese nombre. Volver a compilar bajo el mismo código y sustituir los bytes dejaría dos
+binarios distintos llamándose igual, y la huella publicada dejaría de identificar nada. El siguiente
+código cuesta un minuto; deshacer esa confusión, no.
