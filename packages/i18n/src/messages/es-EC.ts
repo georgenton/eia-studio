@@ -2975,12 +2975,19 @@ export const messages = {
     changeProject: "Cambiar de vía",
     noProjects: "No tienes trabajo asignado en ninguna vía.",
     noProjectsBody: "Habla con la coordinación si crees que deberías tenerlo.",
-    switchBlocked: "Primero hay que sincronizar lo que tienes guardado:",
+    /*
+     * «Sincronizar» no vacía esta lista cuando lo que queda es un borrador, y entonces el técnico
+     * pulsa sincronizar, no cambia nada y se queda sin poder cambiar de vía. La frase nombra las
+     * dos acciones, porque las dos son necesarias y ninguna sustituye a la otra.
+     */
+    switchBlocked:
+      "Primero hay que cerrar lo que tienes guardado: sincroniza lo que esté en cola y termina " +
+      "las fichas a medias.",
     switchOffline: "Cambiar de vía necesita conexión: hay que descargar la vía nueva entera.",
     switchDone: "Vía cambiada.",
     pendingOutboxPending: "órdenes por enviar",
     pendingOutboxFailed: "órdenes rechazadas",
-    pendingUnsyncedSurveys: "encuestas sin sincronizar",
+    pendingUnsyncedSurveys: "encuestas sin cerrar",
     pendingPendingMedia: "fotografías de visita",
     pendingUnsettledDeliveries: "entregas sin cerrar",
     pendingPendingEvidence: "fotografías de entrega",
@@ -3135,7 +3142,17 @@ export const messages = {
       "Tu trabajo local se conservó completo. La coordinación del proyecto debe resolver estos casos.",
     lastSync: "Última sincronización: {when}",
     neverSynced: "Todavía no se ha sincronizado desde este dispositivo.",
-    pendingCount: "{count} por sincronizar",
+    /*
+     * No dice «por sincronizar», y ésa es la corrección.
+     *
+     * El número es `countPendingWork`: todo lo que este teléfono todavía tiene sin cerrar, con los
+     * borradores dentro, porque un borrador es trabajo (TD-187). «Por sincronizar» prometía que
+     * pulsar el botón lo movería, y a un borrador a medio escribir no lo mueve ninguna conexión:
+     * el 17 de diciembre una brigada leyó «13 elementos por sincronizar», sincronizó, vio el mismo
+     * 13 y dedujo que había trabajo atascado. El número era honesto; la palabra no. El desglose
+     * de abajo sigue diciendo, línea por línea, cuál de las situaciones es cada cual.
+     */
+    pendingCount: "{count} sin cerrar",
     pendingOfTotal: "{pending} de {total} por completar",
     allSynced: "Todo sincronizado",
     noPending: "Sin pendientes",
@@ -3144,7 +3161,7 @@ export const messages = {
     appVersion: "Versión de la aplicación: {version}",
     environment: "Entorno: {environment}",
     localSchema: "Esquema local: v{version}",
-    pendingToSync: "Pendientes de sincronizar: {count}",
+    pendingToSync: "Sin cerrar en este teléfono: {count}",
     downloadedWork: "Trabajo descargado",
     syncPendingMedia: "{count} fotografía(s) todavía en el teléfono.",
     syncUnsentSurveys: "{count} ficha(s) terminada(s) y sin enviar. Se van en la próxima conexión.",
@@ -3168,11 +3185,14 @@ export const messages = {
     diagnosticsPrivacy:
       "Este diagnóstico no incluye respuestas, identificadores de personas ni credenciales.",
     signOutBlocked:
-      "Hay {count} elemento(s) sin sincronizar. Sincroniza antes de cerrar sesión: al cerrarla se borra el trabajo guardado en este dispositivo.",
+      "Hay {count} elemento(s) sin cerrar. Sincroniza lo que esté en cola y termina las fichas a " +
+      "medias antes de cerrar sesión: al cerrarla se borra el trabajo guardado en este dispositivo.",
     signOutHint: "Borra la sesión y los datos guardados en este dispositivo.",
     otherTechnicianTitle: "Este teléfono tiene trabajo de otra persona",
     otherTechnicianBlocked:
-      "Quedan {count} elemento(s) sin enviar del técnico anterior. Esa persona debe entrar con su cuenta y sincronizar antes de que este teléfono pueda usarse con otra. Nada se ha borrado.",
+      "Quedan {count} elemento(s) sin cerrar del técnico anterior. Esa persona debe entrar con su " +
+      "cuenta y cerrarlos —sincronizar la cola, terminar las fichas a medias— antes de que este " +
+      "teléfono pueda usarse con otra. Nada se ha borrado.",
     otherTechnicianClearable:
       "Todo lo que había ya está en el servidor, así que puedes empezar limpio. Al continuar se borra la descarga anterior de este dispositivo.",
     otherTechnicianClear: "Empezar limpio",

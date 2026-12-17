@@ -78,7 +78,7 @@ export function MyWorkScreen({
    *
    * `countPendingWork` is the same arithmetic the sign-out guard uses, so the two cannot drift.
    */
-  const undelivered = countPendingWork(pendingWork);
+  const stillHeld = countPendingWork(pendingWork);
 
   const [query, setQuery] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -144,11 +144,11 @@ export function MyWorkScreen({
             />
             <Chip
               text={
-                undelivered === 0
+                stillHeld === 0
                   ? t("mobile.allSynced")
-                  : t("mobile.pendingCount", { count: undelivered })
+                  : t("mobile.pendingCount", { count: stillHeld })
               }
-              tone={undelivered === 0 ? "ok" : "warn"}
+              tone={stillHeld === 0 ? "ok" : "warn"}
             />
           </View>
         </View>
