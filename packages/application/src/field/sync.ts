@@ -6,7 +6,7 @@ import {
   DomainError,
   FieldMediaDeclaredWithOtherBytes,
   invitationStatusAfter,
-  isStaleDataGeneration,
+  pushRefusalFor,
   NotFound,
   PermissionDenied,
   SurveyAlreadySubmittedElsewhere,
@@ -728,15 +728,20 @@ export async function processWorkSyncCommands(
   const now = options.now ?? new Date();
 
   /*
-   * **A queue from a base that is gone is refused before anything is written** (TD-166).
+   * **A queue that cannot say which base it belongs to is refused before anything is written**
+   * (TD-166).
    *
    * Checked here, once, ahead of the loop, because the property that matters is *nothing was
    * written*: a batch refused halfway would leave a visit started in a base the rest of the day's
    * work does not belong to, which is worse than either outcome on its own.
    *
-   * Every command is answered `rejected` with the same closed reason, which is the shape the five
-   * outcomes already have — the device then sets the batch aside as `REFUSED_SCOPE`, **keeps every
-   * answer and every photograph**, and says so on the synchronisation screen. Nothing here deletes
+   * Two reasons, both closed words: an old base named, or **no token at all** — a build from before
+   * the token existed, whose local database is the one a reset emptied on the server and not on the
+   * phone. `pushRefusalFor` decides which; neither is a sentence and neither is improvised here.
+   *
+   * Every command is answered `rejected` with that reason, which is the shape the five outcomes
+   * already have — the device then sets the batch aside as `REFUSED_SCOPE`, **keeps every answer
+   * and every photograph**, and says so on the synchronisation screen. Nothing here deletes
    * anything, and nothing here tells a phone to.
    *
    * It is the **push** that carries the token rather than only the pull, because a device sends
@@ -744,14 +749,15 @@ export async function processWorkSyncCommands(
    * into it and learn afterwards.
    */
   const currentGeneration = await readProjectDataGeneration(db, ctx);
-  if (isStaleDataGeneration(options.dataGeneration, currentGeneration)) {
+  const refusal = pushRefusalFor(options.dataGeneration, currentGeneration);
+  if (refusal !== null) {
     return {
       protocolVersion: FIELD_SYNC_PROTOCOL_VERSION_V4,
       results: commands.map((raw) => ({
         ...EMPTY_V4,
         commandId: commandIdOf(raw),
         outcome: "rejected" as const,
-        message: "stale_data_generation",
+        message: refusal,
       })),
       cursor: encodeCursor(now),
     };

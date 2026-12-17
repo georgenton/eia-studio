@@ -14,6 +14,7 @@ import {
   setLooseState,
 } from "../db/loose-repo";
 import { enqueue, pendingCommandExists, recordSyncError } from "../db/repo";
+import { readWorkScope } from "../db/work-scope-repo";
 import { finalizeMediaUpload, putFileToProvider, requestMediaIntent } from "./api";
 
 /**
@@ -76,6 +77,8 @@ export async function uploadPendingLooseMedia(
    * photograph they watched themselves take was rejected. The other scope's rows are not skipped:
    * they are advanced by that scope's own pass (`sync/engine.ts`).
    */
+  /* La base que este dispositivo conoce (TD-166), declarada antes de que viajen los bytes. */
+  const baseHeld = (await readWorkScope(db))?.generation ?? null;
   const rows = await listLooseMediaForScope(db, scope);
   let uploaded = 0;
   let queued = 0;
@@ -101,6 +104,7 @@ export async function uploadPendingLooseMedia(
          */
         const intent = await requestMediaIntent({
           ...scope,
+          dataGeneration: baseHeld,
           // The server chooses the key and the namespace; the client never proposes one
           // (ADR-031 §7a). `filename` carries no person: the local id and the honest extension.
           filename: `${row.localId}${row.mimeType === "image/png" ? ".png" : ".jpg"}`,

@@ -303,7 +303,11 @@ export type {
 } from "./field/temporary-parcels";
 export { readsAllFieldResponses, withFieldContext } from "./field/context";
 /* Which generation of a project's operational rows a device is talking about (TD-166). */
-export { readProjectDataGeneration, rotateProjectDataGeneration } from "./field/data-generation";
+export {
+  assertFieldUploadGeneration,
+  readProjectDataGeneration,
+  rotateProjectDataGeneration,
+} from "./field/data-generation";
 /* Own-capture authorization: granting, revoking, reading and resolving one (ADR-043). */
 export {
   CAPTURE_AUTHORIZATION_EFFECT,

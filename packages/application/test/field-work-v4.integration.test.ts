@@ -44,6 +44,23 @@ import {
   resolveFieldScope,
   resolveFieldWorkScope,
 } from "../src/index";
+/**
+ * A push from an application that **declares which base it was minted against** (TD-166), which is
+ * what every build this operation hands out does.
+ *
+ * The tests about command semantics go through here. The tests about the token itself — further
+ * down, under «the generation token» — call the use-case directly, because what they are checking
+ * is exactly what this helper fills in.
+ */
+async function pushCommands(
+  database: Parameters<typeof processWorkSyncCommands>[0],
+  ctx: Parameters<typeof processWorkSyncCommands>[1],
+  commands: Parameters<typeof processWorkSyncCommands>[2],
+  options: Parameters<typeof processWorkSyncCommands>[3] = {},
+) {
+  const dataGeneration = options.dataGeneration ?? (await readProjectDataGeneration(database, ctx));
+  return processWorkSyncCommands(database, ctx, commands, { ...options, dataGeneration });
+}
 
 /**
  * Protocol v4, and the v3 it must not break (block 3, §G–§K).
@@ -428,11 +445,11 @@ describe("socialization.delivery.record", () => {
       storedObjectId: await evidence(),
     };
 
-    const first = await processWorkSyncCommands(db.runtime, ctx, [command(payload, commandId)]);
+    const first = await pushCommands(db.runtime, ctx, [command(payload, commandId)]);
     expect(first.results[0]).toMatchObject({ outcome: "applied", invitationStatus: "DELIVERED" });
     expect(first.protocolVersion).toBe(FIELD_SYNC_PROTOCOL_VERSION_V4);
 
-    const retry = await processWorkSyncCommands(db.runtime, ctx, [command(payload, commandId)]);
+    const retry = await pushCommands(db.runtime, ctx, [command(payload, commandId)]);
     expect(retry.results[0]?.outcome).toBe("duplicate");
 
     const rows = await db.migrator.execute<{ n: number }>(sql`
@@ -449,7 +466,7 @@ describe("socialization.delivery.record", () => {
     if (pack.kind !== "pack") throw new Error("expected a pack");
     const invitation = pack.pack.socializationWork.invitations.find((i) => i.eventId === eventId)!;
 
-    const result = await processWorkSyncCommands(db.runtime, ctx, [
+    const result = await pushCommands(db.runtime, ctx, [
       command({
         invitationId: invitation.invitationId,
         invitationRevision: invitation.revision,
@@ -477,7 +494,7 @@ describe("socialization.delivery.record", () => {
       assigneeMembershipId: other.membershipId,
     });
 
-    const result = await processWorkSyncCommands(db.runtime, ctx, [
+    const result = await pushCommands(db.runtime, ctx, [
       command({
         invitationId: invitation.invitationId,
         invitationRevision: invitation.revision,
@@ -574,12 +591,33 @@ describe("the generation of a project's operational rows", () => {
     });
     /*
      * The assignment is invented, so the command itself fails — which is the point: it was
-     * *processed*. A stale batch is refused with one closed reason instead.
+     * *processed*. A refused batch carries one of two closed reasons instead.
      */
     expect(response.results[0]!.message).not.toBe("stale_data_generation");
+    expect(response.results[0]!.message).not.toBe("data_generation_not_declared");
   });
 
-  it("lets a batch through when the device could not say", async () => {
+  /*
+   * The case the renewed operation changed. A build from before the token existed declares
+   * nothing, and after a base is re-created that is precisely the build whose local database may
+   * still hold the work the reset removed — so silence is refused, **by its own reason**, and
+   * nothing is written.
+   */
+  it("refuses the whole batch when the device declares no base at all, and writes nothing", async () => {
+    const ctx = await contextFor(technician);
+    const before = await db.runtime.execute(sql`select count(*)::int as n from app.field_visit`);
+    const response = await processWorkSyncCommands(db.runtime, ctx, [anyCommand(), anyCommand()]);
+
+    expect(response.results).toHaveLength(2);
+    for (const result of response.results) {
+      expect(result.outcome).toBe("rejected");
+      expect(result.message).toBe("data_generation_not_declared");
+    }
+    const after = await db.runtime.execute(sql`select count(*)::int as n from app.field_visit`);
+    expect((after.rows[0] as { n: number }).n).toBe((before.rows[0] as { n: number }).n);
+  });
+
+  it("does not report silence as an old base, because they send a technician elsewhere", async () => {
     const ctx = await contextFor(technician);
     const response = await processWorkSyncCommands(db.runtime, ctx, [anyCommand()]);
     expect(response.results[0]!.message).not.toBe("stale_data_generation");

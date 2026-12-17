@@ -500,12 +500,9 @@ export async function synchronise(
        * carries the new generation, `reconcileWorkScope` sets the queue aside in
        * `local_quarantined_work`, and the technician reads one sentence rather than nine.
        */
-      if (isStaleGenerationResponse(response)) {
-        await recordSyncError(
-          db,
-          "push",
-          "el servidor dice que estas órdenes pertenecen a otra base de datos; se apartan sin borrarse",
-        );
+      const refusal = wholeBatchRefusalOf(response);
+      if (refusal !== null) {
+        await recordSyncError(db, "push", REFUSAL_COPY[refusal]);
         staleGeneration = true;
         break;
       }
@@ -840,18 +837,35 @@ export async function synchronise(
  * shape the five outcomes already have and needs no sixth.
  *
  * `every` rather than `some`, deliberately: one rejected command is an ordinary rejection of that
- * command, and reading it as a stale base would stop a whole sync over a single malformed intent.
+ * command, and reading it as a refused batch would stop a whole sync over a single malformed
+ * intent. The reason is read from the first result and then required of all of them, so a mixed
+ * response is not a batch refusal either.
  */
-function isStaleGenerationResponse(response: {
+function wholeBatchRefusalOf(response: {
   results: ReadonlyArray<{ outcome: string; message: string | null }>;
-}): boolean {
-  return (
-    response.results.length > 0 &&
-    response.results.every(
-      (result) => result.outcome === "rejected" && result.message === "stale_data_generation",
-    )
+}): "stale_data_generation" | "data_generation_not_declared" | null {
+  if (response.results.length === 0) return null;
+  const first = response.results[0]!.message;
+  if (first !== "stale_data_generation" && first !== "data_generation_not_declared") return null;
+  const whole = response.results.every(
+    (result) => result.outcome === "rejected" && result.message === first,
   );
+  return whole ? first : null;
 }
+
+/**
+ * What the technician is told, per refusal.
+ *
+ * Two sentences rather than one, because they send a person to different places: an old base is
+ * coordination's to explain, an application that cannot say which base it means is a download.
+ * Neither sentence says anything was lost, because nothing was.
+ */
+const REFUSAL_COPY = {
+  stale_data_generation:
+    "el servidor dice que estas órdenes pertenecen a otra base de datos; se apartan sin borrarse",
+  data_generation_not_declared:
+    "esta versión de la aplicación es anterior al operativo actual y el servidor no acepta lo que envía; nada se borra, instala la versión nueva y vuelve a sincronizar",
+} as const;
 
 function pushFailureOf(cause: unknown): PushFailure {
   if (cause instanceof ServerError) {
@@ -1022,20 +1036,18 @@ async function pushLooseScope(
       });
 
       /*
-       * Refused whole: these interviews belong to a base that is gone, and **nothing was written**.
+       * Refused whole: these interviews belong to a base that is gone, or this build cannot say
+       * which base it means at all — and either way **nothing was written**.
        *
        * They are not settled as failures and not retried. A loose capture is somebody's day of
        * interviews, it belongs to no assignment, and nothing in this application deletes one — the
        * reconciliation that follows the next pack sets the queue aside in `local_quarantined_work`,
        * where it stays until a person reads it.
        */
-      if (isStaleGenerationResponse(response)) {
-        await recordSyncError(
-          db,
-          "push",
-          "el servidor dice que estas órdenes pertenecen a otra base de datos; se apartan sin borrarse",
-        );
-        return { ...nothing, error: "stale_data_generation" };
+      const refusal = wholeBatchRefusalOf(response);
+      if (refusal !== null) {
+        await recordSyncError(db, "push", REFUSAL_COPY[refusal]);
+        return { ...nothing, error: refusal };
       }
 
       pushed = queue.length;

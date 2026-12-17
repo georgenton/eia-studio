@@ -1,5 +1,5 @@
 import { appSchema, type Database, type DbTx } from "@eia/db";
-import { requirePermission, type RequestContext } from "@eia/domain";
+import { DomainError, pushRefusalFor, requirePermission, type RequestContext } from "@eia/domain";
 import { and, eq, sql } from "drizzle-orm";
 
 import { recordAudit } from "../audit/record";
@@ -87,4 +87,34 @@ export async function rotateProjectDataGeneration(
     );
     return { dataGeneration: row.dataGeneration };
   });
+}
+
+/**
+ * **A device may not be given somewhere to put a file until it can say which base it means.**
+ *
+ * The bytes of a photograph never travel on the command channel (ADR-032): the device asks for an
+ * upload intent, PUTs straight to the provider, finalizes, and only then sends the command that
+ * declares what the photograph is of. Refusing only the command therefore refuses it *after* the
+ * file is already in the bucket — and a stored object nothing points at is exactly the orphan this
+ * product has had to clean up once before.
+ *
+ * So the same two refusals apply one step earlier, before a URL is signed. The device keeps the
+ * photograph either way; what changes is that an out-of-date application leaves nothing behind in
+ * storage while it waits to be replaced.
+ *
+ * The declaration stays **optional on the wire** so an old build's request still parses and still
+ * gets a reason it can show, rather than a validation error it cannot.
+ */
+export async function assertFieldUploadGeneration(
+  db: Database,
+  ctx: RequestContext,
+  declared: string | undefined | null,
+): Promise<void> {
+  const current = await readProjectDataGeneration(db, ctx);
+  const refusal = pushRefusalFor(declared, current);
+  /*
+   * The refusal word is the `message`, because the device matches on it exactly as it matches
+   * on the push response's: one closed vocabulary, read the same way on both channels.
+   */
+  if (refusal !== null) throw new DomainError("INVALID_INPUT", refusal);
 }

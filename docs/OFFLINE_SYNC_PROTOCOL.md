@@ -271,9 +271,30 @@ staging de ese día. La regla no es una precaución teórica.
 
 `v4SyncPushRequest` lleva `dataGeneration` **opcional**, que es seguro en esa dirección porque el
 esquema lo analiza el servidor: una compilación que ya está en el bolsillo de alguien no envía nada y
-se la sigue entendiendo. **La ausencia se lee como *este aparato no puede saberlo*, jamás como *la
-base coincide***: un servidor que leyera el silencio como conformidad estaría respondiendo la
-pregunta con una suposición.
+su petición se sigue entendiendo, lo que le permite recibir **un motivo** en vez de un error de
+validación que no sabría leer.
+
+**El silencio ya no pasa.** `isStaleDataGeneration` sigue leyendo la ausencia como *este aparato no
+puede saberlo* —responde la pregunta por la que se llama, y el silencio no es una respuesta a esa
+pregunta—, pero la **política** que decide si el lote puede escribirse es ahora `pushRefusalFor`, y
+refusa las dos cosas:
+
+| lo que el aparato declaró | razón cerrada | qué significa |
+|---|---|---|
+| nada | `data_generation_not_declared` | la aplicación es anterior al operativo actual, o todavía no ha descargado paquete |
+| otra base | `stale_data_generation` | la cola pertenece a una base que ya no es ésta |
+| esta base | — | se procesa |
+
+El porqué del cambio (17 dic 2026): mientras convivían legítimamente compilaciones viejas y nuevas,
+rechazar por no poder decir habría detenido la jornada de toda aplicación instalada, así que lo
+desconocido pasaba. **Después de re-crear la base para un operativo renovado ese razonamiento se
+invierte**: toda compilación que el operativo reparte declara el testigo, de modo que un aparato que
+no declara nada es una compilación *anterior* al corte — y su base local es exactamente la que el
+corte vació en el servidor y no en el teléfono. Dejarla pasar dejó de ser la opción prudente; es la
+que escribe trabajo de ensayo dentro de un estudio real.
+
+Son **dos razones y no una** porque mandan a la persona a sitios distintos: *tu aplicación está
+anticuada o aún no has descargado tu trabajo* no es *la coordinación re-creó la base*.
 
 Va en el empuje y no sólo en el pull por el orden en que un aparato sincroniza —**envía antes de
 traer**—, así que un teléfono que todavía no sabe que la base se re-creó entregaría la jornada y se
@@ -284,6 +305,20 @@ medias dejaría una visita abierta en una base a la que el resto de la jornada n
 
 No hay una sexta salida. La negativa viaja en las cinco que ya existen, con una razón cerrada que el
 aparato compara por igualdad.
+
+### 12.3b La autorización de subida va antes que los bytes
+
+Las fotografías no viajan por el canal de órdenes (ADR-032): el aparato pide un intento de subida,
+hace el PUT contra el proveedor, finaliza y **sólo entonces** manda la orden que declara de qué es la
+fotografía. Rechazar únicamente la orden la rechaza cuando el fichero ya está en el depósito, y un
+objeto almacenado al que nada apunta es justamente el huérfano que este producto ya tuvo que limpiar
+una vez.
+
+Por eso las dos rutas de intento —`POST /api/field/media/intent` y
+`POST /api/field/v4/evidence/intent`— aplican las mismas dos negativas **antes de firmar una URL**
+(`assertFieldUploadGeneration`). La declaración es opcional también en esos cuerpos, por la misma
+razón que en el empuje. El teléfono conserva la fotografía en los dos casos; lo que cambia es que una
+aplicación anticuada no deja nada atrás en el almacenamiento mientras espera a ser sustituida.
 
 ### 12.4 Qué le pasa al trabajo
 

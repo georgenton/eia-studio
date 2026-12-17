@@ -18,17 +18,31 @@
  * invited ordering would be read as a version of the study, and a device would start deciding
  * which of two bases is *right* — a decision nothing on a phone is in a position to take.
  *
- * ## Silence is not agreement
+ * ## Silence was unknown, and is now refused
  *
- * A build already in somebody's pocket sends no token at all, so the push schema makes it optional
- * and this function reads absence as **unknown**. Refusing a batch because a device could not say
- * would stop every installed application from delivering a day's work; concluding the base matches
- * because it said nothing would be answering the question with an assumption. Unknown is neither,
- * and it is the honest reading of silence.
+ * A build from before the token existed sends none at all, so the push schema makes it optional and
+ * `isStaleDataGeneration` still reads absence as **unknown**: it answers the question it is named
+ * for, and silence is not an answer to it.
+ *
+ * What changed is the **policy** built on top. While old and new builds were both legitimately in
+ * use, refusing a batch because a device could not say would have stopped every installed
+ * application from delivering a day's work, so unknown was let through. After a base is re-created
+ * for a renewed operation that reasoning inverts: every build the operation hands out declares the
+ * token, so a device that declares nothing is a build from **before** the reset, and its local
+ * database is exactly the one that may still hold the work the reset removed. Letting it through is
+ * no longer the cautious option; it is the one that writes rehearsal work into a real study.
+ *
+ * So `pushRefusalFor` refuses both — an old base by name, and silence as silence — and the two are
+ * different reasons rather than one, because *your application is out of date* and *this queue
+ * belongs to a base that is gone* send a technician to different places.
+ *
+ * Neither refusal deletes anything. Both take the path that was already there: nothing is written,
+ * every command is answered `rejected`, and the device sets its undelivered queue aside, keeping
+ * every answer and every photograph.
  */
 
 /** Why a batch was refused before anything was written. A closed vocabulary, never a sentence. */
-export const PUSH_REFUSALS = ["stale_data_generation"] as const;
+export const PUSH_REFUSALS = ["stale_data_generation", "data_generation_not_declared"] as const;
 export type PushRefusal = (typeof PUSH_REFUSALS)[number];
 
 /**
@@ -44,4 +58,27 @@ export function isStaleDataGeneration(
 ): boolean {
   if (declared === undefined || declared === null) return false;
   return declared !== current;
+}
+
+/**
+ * The refusal a push earns before any of it is parsed, or `null` when it may proceed.
+ *
+ * Two refusals, in this order, because the more specific fact is the more useful one to report: a
+ * device that said nothing cannot also be said to name an old base.
+ *
+ * - `data_generation_not_declared` — the device sent no token. It is a build from before the token
+ *   existed, so what it holds locally was captured against a base this project no longer is, and
+ *   the application has to be replaced before it may write.
+ * - `stale_data_generation` — the device named a base, and it is not this one.
+ *
+ * Equality only. This function never compares two tokens for order, because neither it nor the
+ * device is in a position to say which base is newer (see the note above).
+ */
+export function pushRefusalFor(
+  declared: string | undefined | null,
+  current: string,
+): PushRefusal | null {
+  if (declared === undefined || declared === null) return "data_generation_not_declared";
+  if (declared !== current) return "stale_data_generation";
+  return null;
 }

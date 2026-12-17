@@ -665,6 +665,13 @@ export const mediaIntentRequestSchema = z
     filename: z.string().min(1).max(255),
     mimeType: z.string().min(3).max(200),
     sizeBytes: z.number().int().positive(),
+    /*
+     * Which base this device was minted against (TD-166). **Optional on the wire**, because a build
+     * from before the token existed must still receive a reason it can show rather than a
+     * validation error it cannot — and the server refuses silence by name, one step before it signs
+     * a URL, so an out-of-date application leaves no orphan object in the bucket.
+     */
+    dataGeneration: uuid.optional(),
   })
   .strict();
 export type MediaIntentRequest = z.infer<typeof mediaIntentRequestSchema>;
