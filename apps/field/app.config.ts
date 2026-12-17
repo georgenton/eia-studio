@@ -162,8 +162,14 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // capturar en un proyecto autorizado y el servidor se lo dice por su nombre; esta sí.
     // Migración local 15: añade una tabla y no toca sesión, borradores, fotografías ni cola
     // (16 dic 2026).
-    // 25: una escritura que no dice a qué base pertenece se rechaza, y la aplicación lo
-    // explica con sus palabras: «esta versión es anterior al operativo actual». También
+    // 25: compilada la tarde del 17 de diciembre, después de que la página de descargas de
+    // Pruebas resultara ser la única que seguía apuntando la tarjeta de Producción al
+    // servidor equivocado. Arreglar esa página exige desplegar Pruebas, y desplegar Pruebas
+    // sin este binario le habría roto la subida de fotografías a la 24. Lleva además las
+    // palabras del contador de pendientes, que a la aplicación de entrenamiento también le
+    // hacen falta. Una escritura que no dice a qué base pertenece se rechaza, y la
+    // aplicación lo explica con sus palabras: «esta versión es anterior al operativo
+    // actual». También
     // declara la base al pedir la autorización de subida de una fotografía, antes de que
     // viajen los bytes, para no dejar un objeto huérfano en el almacenamiento. La 24 no
     // declara nada en ese momento, así que contra el servidor nuevo sus fotografías se

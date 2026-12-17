@@ -480,7 +480,7 @@ paquete: un volumen montado en `/app/apps/web/public/descargas` se sirve en `/de
 | | |
 |---|---|
 | Volumen | `szmfpjqopn9h4pbhb4lkxato-descargas-apk`, montado en el contenedor `web` de Pruebas |
-| Direcciones | `/descargas/eia-field-pruebas-24.apk` (Pruebas) y `/descargas/eia-field-produccion-13.apk` (Producción, servida desde su propio servidor desde el 17 de diciembre) |
+| Direcciones | `/descargas/eia-field-pruebas-25.apk` (Pruebas) y `/descargas/eia-field-produccion-13.apk` (Producción, servida desde su propio servidor desde el 17 de diciembre) |
 | Fuera del repositorio | 99 MB cada uno; un binario de ese tamaño en Git es permanente y se arrastra en cada clonación y en cada imagen |
 | Lo que la página promete | el código de versión, el SHA-256 del fichero y la huella del certificado, los tres comprobados contra el APK que está en el volumen |
 | El QR | regenerado. El emisor que lo escribe se verificó primero reproduciendo **byte a byte** el QR que ya estaba en la página, y cada código nuevo se vuelve a leer de su propio trazado para comprobar que da la matriz de su dirección |
@@ -577,13 +577,12 @@ De ahí sale el orden de despliegue, que no es el obvio: **primero la APK, despu
 | Certificado de firma | `635d20f2…ccd5`, **el mismo que el 11** |
 | Tamaño | `103 811 666` bytes |
 
-En **Pruebas no se compiló el 25**. El número queda declarado en `app.config.ts` con su comentario y
-**no está consumido**, igual que ocurrió con el 8 de producción: reservarlo no es compilarlo. La
-razón es la misma regla al revés — staging se queda en la imagen anterior (`c10f4644`) hasta que
-exista ese binario, porque ahí el almacenamiento **sí** funciona y desplegar antes le rompería la
-subida de fotografías a la 24 que el equipo lleva instalada. En producción da igual: el
-almacenamiento responde `BLOCKED_EXTERNAL_CONFIG` mientras falte el par de credenciales, así que hoy
-no sube ninguna fotografía por ninguna versión.
+En **Pruebas el 25 se compiló unas horas después**, y el motivo es §10.6: la página de descargas de
+Pruebas era la única que seguía apuntando la tarjeta de Producción al servidor equivocado, arreglarla
+exige desplegar ese entorno, y desplegarlo sin un binario nuevo le habría roto la subida de
+fotografías a la 24 que el equipo lleva instalada — porque ahí el almacenamiento **sí** funciona. En
+producción eso da igual: responde `BLOCKED_EXTERNAL_CONFIG` mientras falte el par de credenciales,
+así que hoy no sube ninguna fotografía por ninguna versión.
 
 ### 10.5 Y el binario del corte acabó siendo el 13 (17 diciembre 2026)
 
@@ -616,3 +615,27 @@ dos viejas están en el 12 y no en el 13. Seis comprobaciones, seis en el sentid
 
 La 12 **se queda publicada** y la página conserva su huella: es el binario con el que se verificó el
 camino de la fotografía, y retirarla rompería el contraste.
+
+### 10.6 El 25 de Pruebas, y la página que nadie había mirado (17 diciembre 2026)
+
+Con producción ya servida y comprobada, quedaba una página: la de **Pruebas**. Sigue siendo la imagen
+anterior, así que su tarjeta de Producción **todavía apuntaba al servidor de pruebas** — el defecto
+original, en la página que el equipo venía usando. Los manuales ya mandan a la de producción, pero un
+marcador guardado o un QR fotografiado de la vieja sigue llevando a la aplicación equivocada.
+
+| | Pruebas |
+|---|---|
+| Fichero | `eia-field-pruebas-25.apk` |
+| `versionCode` | 24 → **25** |
+| Identidad | `ec.eiastudio.field` · rótulo *EIA Field Pruebas* · destino `staging` |
+| SHA-256 | `7f83656915688ce56c0d02d1586195bdb1b44de2c16e7ec5cde211758fdc8477` |
+| Certificado de firma | `8d307589…f4c5`, **el mismo que el 24, el 23 y el 22** |
+| Tamaño | `103 812 454` bytes |
+
+**Y una corrección sobre cómo se comprueba un QR.** `cv2.QRCodeDetector` no leyó el código de esta
+dirección a ninguna de las escalas que venían funcionando, y la tentación era darlo por bueno porque
+«el de producción sí se lee». Se comprobó de dos maneras independientes en su lugar: el trazado SVG
+se **vuelve a leer** como lo leería un navegador y reconstruye la matriz de la biblioteca celda por
+celda, y la matriz, ampliada con una zona de silencio mayor, **sí** decodifica —a escala 20 y con
+borde de 10 módulos— a exactamente esa dirección. El fallo era del detector, no del código; sin la
+segunda comprobación habría sido imposible saberlo.
