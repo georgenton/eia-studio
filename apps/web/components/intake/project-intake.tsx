@@ -609,6 +609,9 @@ function SurveysStage({ view }: { view: ProjectIntakeView }) {
       <PanelHeader label={t("intake.stageSurveys")} />
       <PanelBody>
         <p className={styles.note}>{t("intake.surveysNote")}</p>
+        {view.surveys.some((survey) => survey.retired) ? (
+          <p className={styles.note}>{t("intake.surveyRetiredNote")}</p>
+        ) : null}
         {view.surveys.length === 0 ? (
           <p className={styles.empty}>{t("intake.surveysEmpty")}</p>
         ) : (
@@ -627,13 +630,22 @@ function SurveysStage({ view }: { view: ProjectIntakeView }) {
                   <td>{survey.templateName}</td>
                   <td className={styles.code}>{survey.versionLabel}</td>
                   <td>
+                    {/*
+                     * A retired instrument says so here and nowhere else. Every surface that
+                     * creates work has dropped it (migration 0085); this page is where somebody
+                     * preparing the project learns that a delivered sheet is no longer asked.
+                     */}
                     <StatusChip
                       label={t(
-                        survey.status === "PUBLISHED"
-                          ? "intake.surveyPublished"
-                          : "intake.surveyDraft",
+                        survey.retired
+                          ? "intake.surveyRetired"
+                          : survey.status === "PUBLISHED"
+                            ? "intake.surveyPublished"
+                            : "intake.surveyDraft",
                       )}
-                      tone={survey.status === "PUBLISHED" ? "ok" : "neutral"}
+                      tone={
+                        survey.retired ? "warn" : survey.status === "PUBLISHED" ? "ok" : "neutral"
+                      }
                     />
                   </td>
                   <td>{t("intake.surveyLanguages", { languages: survey.locales.join(" · ") })}</td>

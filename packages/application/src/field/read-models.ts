@@ -54,7 +54,16 @@ export interface FieldCampaignSummary {
   readonly surveyVersionId: string;
   readonly surveyVersionLabel: string;
   readonly surveyVersionStatus: SurveyVersionStatus;
+  readonly surveyTemplateId: string;
   readonly surveyTemplateName: string;
+  /**
+   * The instrument has been taken out of the operation (migration 0085).
+   *
+   * Carried on the campaign because the page that shows the campaigns is where the decision is
+   * taken and where it has to be visible: a closed campaign whose instrument is retired reads
+   * differently from one that simply ended.
+   */
+  readonly surveyTemplateRetired: boolean;
   readonly startsOn: string | null;
   readonly targetOn: string | null;
   readonly progress: CampaignProgress;
@@ -127,9 +136,10 @@ export async function loadFieldOverview(db: Database, ctx: RequestContext): Prom
              c.provenance_id,
              v.id as version_id,
              v.version_label,
+             st.id as template_id,
+             (st.retired_at is not null) as template_retired,
              st.name as template_name,
              v.status as version_status,
-             t.name as template_name,
              coalesce(a.pending, 0)::int as pending,
              coalesce(a.in_progress, 0)::int as in_progress,
              coalesce(a.completed, 0)::int as completed,
@@ -139,7 +149,6 @@ export async function loadFieldOverview(db: Database, ctx: RequestContext): Prom
       from app.survey_campaign c
       join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
       join app.survey_template st on st.tenant_id = v.tenant_id and st.id = v.template_id
-      join app.survey_template t on t.tenant_id = v.tenant_id and t.id = v.template_id
       /*
        * The four states, the corrections and the submitted responses all come from one privileged
        * counter (migration 0059) rather than from aggregates this caller may not see rows for. It
@@ -164,6 +173,8 @@ export async function loadFieldOverview(db: Database, ctx: RequestContext): Prom
       version_id: string;
       version_label: string;
       version_status: SurveyVersionStatus;
+      template_id: string;
+      template_retired: boolean;
       template_name: string;
       pending: number;
       in_progress: number;
@@ -191,7 +202,9 @@ export async function loadFieldOverview(db: Database, ctx: RequestContext): Prom
         surveyVersionId: row.version_id,
         surveyVersionLabel: row.version_label,
         surveyVersionStatus: row.version_status,
+        surveyTemplateId: row.template_id,
         surveyTemplateName: row.template_name,
+        surveyTemplateRetired: row.template_retired === true,
         startsOn: row.starts_on,
         targetOn: row.target_on,
         progress: campaignProgress({

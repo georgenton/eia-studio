@@ -41,6 +41,15 @@ export const AUDIT_ACTIONS = [
   "field.campaign.activated",
   "field.campaign.closed",
   /*
+   * Taking a delivered instrument out of the operation, and putting it back (migration 0085).
+   * Audited beside the campaign events because it is the stronger statement of the two: a closed
+   * campaign is a round of work that ended, a retired instrument is a questionnaire this study
+   * stops asking. The reason somebody gave is part of the record — it is about the study, and the
+   * only honest answer a reader will find in a year to «why does this sheet stop here?».
+   */
+  "field.instrument.retired",
+  "field.instrument.restored",
+  /*
    * Deciding who goes where. `reassigned` has existed since Slice 3; `created` joins it now that
    * assigning a parcel is a product act rather than a seeder's doing. Both carry identifiers and
    * nothing a person wrote: an assignment's note is free text about a household.

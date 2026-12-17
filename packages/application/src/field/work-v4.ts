@@ -34,7 +34,7 @@ import { readEffectivePersonalCaptureAuthorization } from "./personal-capture-au
 import { buildSurveyWorks, packQuestions } from "./field-pack";
 import { loadSurveyQuestions } from "./read-models";
 import { pullWorkSurveyChanges } from "./sync";
-import { instrumentDeliveryOrder } from "./instrument-order";
+import { instrumentDeliveryOrder, operationalInstrument } from "./instrument-order";
 
 /**
  * Protocol v4: a technician's work is surveys **and** invitations, in any number of projects.
@@ -423,6 +423,7 @@ async function readLooseSurveys(
        where v.tenant_id = ${ctx.tenantId}
          and v.project_id = ${projectId}
          and v.status = 'PUBLISHED'
+         and ${operationalInstrument("t")}
        order by ${instrumentDeliveryOrder("t")}, v.id asc
        limit 20
     `);

@@ -524,3 +524,48 @@ gastos que se ordenan *«del 1 al 5»*, y una casilla de género que dice *(M �
 motor ni del contrato de sincronización; la hoja entregada pregunta 128, y recortarla o partirla en
 dos cuestionarios —con dos denominadores y dos respuestas por hogar— no es una decisión que le
 corresponda tomar a este producto.
+
+## 17. Retirar un instrumento del operativo (17 de diciembre de 2026)
+
+La entrega de Visión Ambiental trae cuatro fichas; el operativo usa tres. Esta sección dice qué
+significa eso en el producto, y la decisión completa está en
+`docs/DECISIONS/ADR-058-un-instrumento-se-retira-del-operativo.md`.
+
+### 17.1 Qué cambia y qué no
+
+Un instrumento **retirado** conserva todo: su plantilla, todas sus versiones, sus preguntas, sus
+traducciones, sus respuestas, sus asignaciones, sus visitas, su linaje de correcciones, los
+hallazgos del control de consistencia que lo mencionan y lo que citen los informes ya generados.
+Cambia una sola cosa: **no se crea trabajo nuevo contra él**.
+
+| Ruta | Antes de retirar | Después |
+|---|---|---|
+| Preparar proyecto › Formularios | aparece | **aparece, marcada «Retirada del operativo»** |
+| Asignar un predio | genera su ficha | no la genera; las demás sí |
+| Abrir campaña | ofrece sus versiones publicadas | no ofrece ninguna de ellas |
+| Mi trabajo (web) | lista sus asignaciones vigentes | su campaña está cerrada, así que no hay vigentes |
+| Paquete del teléfono | la trae | no la trae |
+| Encuestas sueltas (web y Android) | la ofrece | no la ofrece |
+| Petición directa al servidor | abre la captura | la rechaza |
+| Excel de preguntas del operativo | la incluye | no la incluye |
+
+### 17.2 Cómo se hace
+
+En *Trabajo de campo*, sobre la campaña vigente del instrumento: **Retirar del operativo**. Pide una
+razón de al menos 12 caracteres, que queda en el registro de auditoría, y cierra en el mismo acto
+las campañas que el instrumento tuviera abiertas. Lo decide quien tiene
+`field.instruments.publish` — un `COORDINATOR`; un *Gestor de información* no.
+
+Las asignaciones pendientes de las campañas cerradas quedan **retiradas** del trabajo de cada
+teléfono, con el comportamiento que ADR-028 ya define: lo capturado en el dispositivo se conserva y
+se marca, nunca se borra ni se anuncia como enviado.
+
+*Volver a ofrecerla* existe y no reabre ninguna campaña: el instrumento vuelve a estar disponible y
+su campaña la abre otra vez el flujo ordinario.
+
+### 17.3 Qué no es
+
+No es un borrado, ni un archivo aparte, ni un estado por versión —un cuestionario se retira como
+cuestionario, y retirar la v2 dejando ofrecida la v1 sería el mismo defecto una versión más abajo—,
+ni una lista de claves del piloto dentro del motor. El producto no sabe qué fichas entregó una
+consultoría (regla 3 de CLAUDE.md): alguien lo decide y la fila lo registra.

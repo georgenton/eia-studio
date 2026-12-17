@@ -42,3 +42,21 @@ export function instrumentDeliveryOrder(alias: InstrumentAlias): SQL {
     `coalesce(${alias}.delivery_ordinal, ${UNDECLARED_DELIVERY_ORDINAL}), ${alias}.name, ${alias}.key`,
   );
 }
+
+/**
+ * `where ${operationalInstrument("t")}` — the instrument has not been retired from the operation.
+ *
+ * One fragment, in the same module as the ordering, because the two answer the halves of the same
+ * question: *which instruments does this study operate, and in what order?* The audit of
+ * 17 December 2026 found the second answered in one place and the first answered nowhere — the
+ * campaign opener, the joint assignment from a parcel, the loose-survey selector, the Field Pack
+ * and the questionnaire export each decided for themselves, and they disagreed. Closing a
+ * campaign took the sheet out of three of them and left it in the other four.
+ *
+ * Reading history is deliberately **not** governed by this: a finding, a report citation, a
+ * correction lineage and a submitted response of a retired instrument all read exactly as before.
+ * What this predicate guards is the creation of new work.
+ */
+export function operationalInstrument(alias: InstrumentAlias): SQL {
+  return sql.raw(`${alias}.retired_at is null`);
+}
