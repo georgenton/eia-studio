@@ -148,6 +148,15 @@ export default async function FieldPage({
               <Link href={`${basePath}/socializations`}>{t("field.socializations.title")}</Link>
             ) : null}
             {/*
+             * Lo que el servidor ha recibido: abrir una encuesta, leer sus preguntas y sus
+             * respuestas, y bajarlas (ADR-059). Se ofrece a quien puede leer una respuesta
+             * individual, que es de quien es la pantalla; **descargar** es la llave aparte
+             * `field.responses.export`, y la propia pantalla dice cuándo falta.
+             */}
+            {can(ctx, "field.responses.read") ? (
+              <Link href={`${basePath}/responses`}>{t("field.responses.title")}</Link>
+            ) : null}
+            {/*
               The interviews captured before their destination existed (migración 0066). Offered to
               whoever may read an individual response, because that is who the inbox is for; what
               they may *do* there is a separate grant and the detail says so.

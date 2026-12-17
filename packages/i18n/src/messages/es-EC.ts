@@ -609,6 +609,50 @@ export const messages = {
       filterByTechnician: "Técnico",
     },
     /* ---- Encuestas por vincular (migración 0066) ---- */
+    /**
+     * *Encuestas y respuestas* — abrir lo recibido y bajarlo (ADR-059).
+     *
+     * `readOnlyNotice` está en la pantalla y no sólo en el código porque la ausencia de botones no
+     * explica nada: quien abre una encuesta para revisarla tiene que leer que no la va a modificar.
+     */
+    responses: {
+      title: "Encuestas y respuestas",
+      description:
+        "Lo que el servidor ha recibido de campo: encuestas enviadas y borradores ya sincronizados, con la versión de la ficha con la que se contestó cada una.",
+      empty: "Sin captura recibida",
+      emptyHint:
+        "Cuando un técnico envíe una ficha, o su teléfono sincronice un borrador, aparecerá aquí.",
+      refresh: "Actualizar",
+      view: "Ver respuestas",
+      downloadXlsx: "Descargar Excel",
+      downloadCsv: "Descargar CSV",
+      downloadSet: "Descargar el conjunto filtrado",
+      filters: "Filtros",
+      filterInstrument: "Ficha",
+      filterSearch: "Predio o folio",
+      filterTechnician: "Técnico",
+      filterStatus: "Estado",
+      filterFrom: "Desde (fecha de envío, o de inicio si es borrador)",
+      filterTo: "Hasta (fecha de envío, o de inicio si es borrador)",
+      filterAll: "Todas",
+      includeDrafts: "Incluir borradores recibidos",
+      apply: "Aplicar filtros",
+      clear: "Quitar filtros",
+      draftNotice:
+        "Borrador recibido: el teléfono ya lo sincronizó y el técnico aún no lo ha enviado. No es una encuesta terminada.",
+      readOnlyNotice:
+        "Vista de lectura. Desde aquí no se modifica ninguna respuesta: para corregir lo levantado se solicita una revisita.",
+      correctionOf: "Corrige a una encuesta anterior",
+      supersededBy: "Sustituida por una captura posterior",
+      attachments: "Adjuntos",
+      noAttachments: "Sin adjuntos",
+      answers: "Respuestas",
+      resultCount: "{shown} de {total} encuesta(s)",
+      truncated:
+        "Se muestran las {shown} más recientes. La descarga incluye todas las que cumplen el filtro.",
+      exportDenied:
+        "Tu rol consulta las respuestas y no las exporta. La descarga la hace coordinación o revisión.",
+    },
     looseCaptures: {
       title: "Encuestas por vincular",
       lead: "Entrevistas levantadas antes de que existiera su destino. Vincular una es decir a qué vía y, si corresponde, a qué predio pertenece; no entrega nada y no acredita que alguien visitara un domicilio.",
@@ -1562,6 +1606,66 @@ export const messages = {
     findingContentUnchecked:
       "Esta corrida no leyó «{key}», así que nadie ha cotejado el contenido de lo que ofrece.",
   },
+  /**
+   * *Encuestas y respuestas*: el visor de lo recibido y sus descargas (ADR-059).
+   *
+   * Tres estados y no dos. «Sin responder» dice que nadie contestó; «Respondida · dato reservado»
+   * dice que sí hay respuesta y que quien lee no puede verla. Un cero, un «No» y una opción
+   * *Ninguna* son respuestas y se escriben; ninguno de los tres es una celda vacía.
+   */
+  responsesExport: {
+    title: "Respuestas de trabajo de campo",
+    project: "Proyecto",
+    tenant: "Organización",
+    exportedAt: "Descargado el (UTC)",
+    filters: "Filtros aplicados",
+    statesIncluded: "Estados incluidos",
+    responseCount: "{count} encuesta(s)",
+    withDrafts: "Incluye borradores recibidos",
+    withoutDrafts: "Sólo encuestas enviadas",
+    personalIncluded: "Incluye valores personales",
+    personalWithheld: "Los valores personales se reservan: tu rol no los exporta",
+    sheetResponses: "Encuestas",
+    sheetAnswers: "Respuestas",
+    sheetAttachments: "Adjuntos",
+    reference: "Folio o identificador",
+    kind: "Origen",
+    parcel: "Predio",
+    temporaryParcel: "Predio provisional",
+    instrument: "Ficha",
+    version: "Versión",
+    technician: "Técnico",
+    status: "Estado de la encuesta",
+    startedAt: "Inicio de captura (UTC)",
+    submittedAt: "Envío (UTC)",
+    lastReceivedAt: "Última información recibida (UTC)",
+    answeredCount: "Respuestas recibidas",
+    corrects: "Corrige a la encuesta",
+    supersededBy: "Sustituida por",
+    section: "Sección",
+    questionCode: "Código de pregunta",
+    questionPrompt: "Pregunta",
+    answer: "Respuesta",
+    answerStateColumn: "Estado de la respuesta",
+    optionCodes: "Códigos de opción",
+    sensitivity: "Clasificación",
+    attachmentKind: "Tipo de adjunto",
+    capturedAt: "Capturado el (UTC)",
+    sizeBytes: "Tamaño (bytes)",
+    mimeType: "Formato",
+    note: "Nota",
+    link: "Ruta en el producto",
+    none: "Sin adjuntos",
+    answerState: {
+      ANSWERED: "Respondida",
+      RESERVED: "Respondida · dato reservado",
+      UNANSWERED: "Sin responder",
+    },
+    responseKind: {
+      ASSIGNED: "Asignada",
+      LOOSE: "Suelta",
+    },
+  },
   questionnaireExport: {
     title: "Preguntas de trabajo de campo",
     index: "Índice",
@@ -2474,6 +2578,7 @@ export const messages = {
       field_capture: "el levantamiento de fichas en campo",
       field_capture_authorized: "el levantamiento autorizado de fichas propias",
       field_responses_read: "las respuestas individuales de campo",
+      field_responses_export: "la descarga de las respuestas de campo",
       field_validate: "la validación de lo levantado en campo",
       field_write: "la edición del trabajo de campo",
       field_instruments_author: "la redacción de formularios",

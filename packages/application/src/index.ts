@@ -207,6 +207,29 @@ export type {
 export { loadQuestionnaireExport } from "./field/questionnaire-export";
 export type { ExportedQuestionnaire, QuestionnaireExport } from "./field/questionnaire-export";
 export { renderQuestionnaireWorkbook } from "./field/questionnaire-xlsx";
+export {
+  buildResponsesExport,
+  loadSurveyResponseDetail,
+  loadSurveyResponses,
+  readableAnswer,
+} from "./field/responses";
+export type {
+  AnswerState,
+  ResponseAnswerLine,
+  ResponseAttachment,
+  ResponseKind,
+  ResponsesExport,
+  SurveyResponseDetail,
+  SurveyResponseFilters,
+  SurveyResponseList,
+  SurveyResponseRow,
+} from "./field/responses";
+export { renderResponsesCsv, renderResponsesWorkbook } from "./field/responses-xlsx";
+export type {
+  RenderedResponsesFile,
+  ResponsesWorkbookMessage,
+  ResponsesWorkbookTranslator,
+} from "./field/responses-xlsx";
 export type {
   QuestionnaireWorkbookMessage,
   QuestionnaireWorkbookTranslator,
