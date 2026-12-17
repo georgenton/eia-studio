@@ -480,7 +480,7 @@ paquete: un volumen montado en `/app/apps/web/public/descargas` se sirve en `/de
 | | |
 |---|---|
 | Volumen | `szmfpjqopn9h4pbhb4lkxato-descargas-apk`, montado en el contenedor `web` de Pruebas |
-| Direcciones | `/descargas/eia-field-pruebas-24.apk` y `/descargas/eia-field-produccion-11.apk` |
+| Direcciones | `/descargas/eia-field-pruebas-24.apk` (Pruebas) y `/descargas/eia-field-produccion-12.apk` (Producción, servida desde su propio servidor desde el 17 de diciembre) |
 | Fuera del repositorio | 99 MB cada uno; un binario de ese tamaño en Git es permanente y se arrastra en cada clonación y en cada imagen |
 | Lo que la página promete | el código de versión, el SHA-256 del fichero y la huella del certificado, los tres comprobados contra el APK que está en el volumen |
 | El QR | regenerado. El emisor que lo escribe se verificó primero reproduciendo **byte a byte** el QR que ya estaba en la página, y cada código nuevo se vuelve a leer de su propio trazado para comprobar que da la matriz de su dirección |
@@ -553,3 +553,34 @@ Cada código QR se comprobó **descodificándolo**, no mirándolo: se reconstruy
 `path` del SVG de la página y se lee con un descodificador independiente. Los tres leen exactamente
 la dirección de su propio enlace, incluida la tarjeta de demostración, que no se tocó.
 
+### 10.4 El binario del corte es el 12 (17 diciembre 2026)
+
+El 11 **precede** a la obligación de declarar la base al pedir una subida. Lo comprobé en el propio
+binario descargado desde producción: su paquete lleva `dataGeneration` y `stale_data_generation`
+—así que **sincroniza bien** contra el servidor de este corte, porque el testigo sí viaja en el
+empuje— y **no** lleva `data_generation_not_declared`, porque esa palabra es de hoy. Lo que le falta
+es declarar la base en el **intento de subida**, que es un campo nuevo: contra el servidor nuevo sus
+fotografías se rechazan con la razón que no sabe nombrar. **No pierde nada** —conserva el fichero y
+la fila— pero no puede entregar una fotografía.
+
+De ahí sale el orden de despliegue, que no es el obvio: **primero la APK, después el servidor.**
+
+| | Producción |
+|---|---|
+| Fichero | `eia-field-produccion-12.apk` |
+| `versionCode` | 11 → **12** |
+| `versionName` | 1.1.0 |
+| Identidad | `ec.eiastudio.field.prod` |
+| Rótulo | EIA Field |
+| Destino declarado en el manifiesto | **`production`** |
+| SHA-256 | `7f7599d0250ed8485fd120aa108acca1e3855ff514f9cb3044d5ea2eaaa4dfe8` |
+| Certificado de firma | `635d20f2…ccd5`, **el mismo que el 11** |
+| Tamaño | `103 811 666` bytes |
+
+En **Pruebas no se compiló el 25**. El número queda declarado en `app.config.ts` con su comentario y
+**no está consumido**, igual que ocurrió con el 8 de producción: reservarlo no es compilarlo. La
+razón es la misma regla al revés — staging se queda en la imagen anterior (`c10f4644`) hasta que
+exista ese binario, porque ahí el almacenamiento **sí** funciona y desplegar antes le rompería la
+subida de fotografías a la 24 que el equipo lleva instalada. En producción da igual: el
+almacenamiento responde `BLOCKED_EXTERNAL_CONFIG` mientras falte el par de credenciales, así que hoy
+no sube ninguna fotografía por ninguna versión.

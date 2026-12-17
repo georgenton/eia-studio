@@ -30,13 +30,15 @@ Son **264 preguntas en el conjunto**. No significa que tengas que contestar toda
 
 ## Abre la aplicación correcta
 
-Para este corte se ha elegido provisionalmente **EIA Field Pruebas**. Abre la página que te entregue coordinación:
+El trabajo real se hace con **EIA Field (Producción)**:
 
-[Descargas de EIA Field en Pruebas](https://eia-staging.syntavera.dev/android.html)
+[Descargas de EIA Field](https://eia.syntavera.dev/android.html)
 
-La referencia de esta guía es **Pruebas, código 24**. Comprueba en **Ajustes** qué versión tienes. Si ya tienes una posterior, no instales una anterior: consulta cuál está habilitada para el equipo.
+La referencia de esta guía es **Producción, código 12**. Comprueba en **Ajustes → Diagnóstico** que diga **Producción**. Si ya tienes una versión posterior, no instales una anterior: consulta cuál está habilitada para el equipo.
 
-La aplicación de Producción es otra instalación. No cambies de aplicación ni de entorno por tu cuenta: el trabajo guardado en una no aparece automáticamente en la otra.
+**Producción y Pruebas son dos aplicaciones distintas**, con el mismo nombre en el lanzador y datos separados por el propio Android: instalar una no toca la otra, y el trabajo guardado en una no aparece en la otra. Para distinguirlas, ábrelas y mira el diagnóstico.
+
+Si tu teléfono participó en el ensayo, el orden es: **1)** en Pruebas, _Sincronizar ahora_ y comprobar que no queda nada pendiente —si queda algo, o si sale una negativa, **para y avisa**—; **2)** instalar Producción; **3)** sólo entonces desinstalar Pruebas, que es lo que borra de verdad su base y sus fotografías; **4)** entrar en Producción con tu correo y tu contraseña **de siempre** y descargar tu vía.
 
 ![Entrada a EIA Field Pruebas. Escribe el correo y la contraseña de tu propia cuenta.](capturas/tecnico/01-entrar.jpg){width=48%}
 
