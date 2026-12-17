@@ -148,8 +148,13 @@ async function main() {
       approvedFingerprint: plan.approval.fingerprint,
       newVersion: false,
     });
-    if (published.instruments.length !== 3 || published.instruments.some((i) => !i.applied)) {
-      throw new Error("the isolated project did not publish exactly three questionnaires");
+    /* However many sheets the delivery carries: four since 17 December 2026, and not a literal. */
+    const delivered = (specification as { documents: ReadonlyArray<unknown> }).documents.length;
+    if (
+      published.instruments.length !== delivered ||
+      published.instruments.some((i) => !i.applied)
+    ) {
+      throw new Error(`the isolated project did not publish exactly ${delivered} questionnaires`);
     }
 
     const provenance = await createProvenanceRecord(migrator, {
@@ -178,8 +183,8 @@ async function main() {
       assigneeMembershipId,
       declaredRegime: "DEMO_SIMULATION",
     });
-    if (assignment.kind !== "assigned" || assignment.accesses.length !== 3) {
-      throw new Error("the isolated parcel did not receive all three questionnaires");
+    if (assignment.kind !== "assigned" || assignment.accesses.length !== delivered) {
+      throw new Error("the isolated parcel did not receive every delivered questionnaire");
     }
     console.log(
       JSON.stringify({

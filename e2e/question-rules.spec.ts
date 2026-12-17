@@ -58,7 +58,9 @@ test("the four requested rules work and persist in the real mobile web form", as
     { cwd: process.cwd(), env: process.env, timeout: 90_000 },
   );
   const fixture = JSON.parse(stdout.trim().split("\n").at(-1) ?? "null") as RulesFixture;
-  expect(fixture.assignments).toHaveLength(3);
+  /* However many sheets the delivery carries, not a literal: it was three until 17 Dec 2026. */
+  const fichas = fixture.assignments.length;
+  expect(fichas).toBeGreaterThanOrEqual(3);
   const field = `/t/${fixture.tenantSlug}/p/${fixture.projectSlug}/field`;
 
   // A new synthetic identity, ordinary login and ordinary technician permissions. No auth mocks
@@ -66,7 +68,7 @@ test("the four requested rules work and persist in the real mobile web form", as
   await signIn(page, { email: fixture.technicianEmail });
   await page.goto(field);
   await expect(page.getByTestId("my-work-parcel")).toHaveCount(1);
-  await expect(page.getByTestId("my-work-ficha")).toHaveCount(3);
+  await expect(page.getByTestId("my-work-ficha")).toHaveCount(fichas);
   await expect(page.getByTestId("my-work-parcel")).toContainText(fixture.parcelCode);
 
   async function open(templateKey: string) {

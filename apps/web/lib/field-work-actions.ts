@@ -10,6 +10,8 @@ import {
   reassignInvitation,
   reassignParcelResponsible,
   releaseParcelResponsible,
+  restoreInstrument,
+  retireInstrument,
   transitionSocializationEvent,
   updateSocializationEvent,
 } from "@eia/application";
@@ -131,6 +133,59 @@ export async function closeCampaignAction(raw: unknown): Promise<FieldWorkResult
     await closeCampaign(getDb(), access.ctx, input.campaignId);
     revalidateField(input.tenant, input.project);
     return { ok: true, message: t("field.campaign.closed") };
+  } catch (error) {
+    return toResult(error, t) ?? throwIt(error);
+  }
+}
+
+/**
+ * Taking a delivered instrument out of the operation, and putting it back.
+ *
+ * Beside the campaign actions because the page that shows the campaigns is where somebody decides
+ * what the operation consists of — but it is a different and stronger act: closing a campaign ends
+ * a round of work, and this stops the questionnaire being asked at all. The use-case closes
+ * whatever campaigns are still open on the way, requires `field.instruments.publish`, and demands a
+ * reason in somebody's own words.
+ */
+export async function retireInstrumentAction(raw: unknown): Promise<FieldWorkResult> {
+  const input = scope
+    .extend({ templateId: z.uuid(), reason: z.string().trim().min(1).max(500) })
+    .strict()
+    .parse(raw);
+  const t = await getTranslator();
+  const access = await resolveSurfaceAccess(input.tenant, input.project, "field");
+  if (access.kind !== "ok") return { ok: false, error: t("actions.noSurfaceAccess") };
+  try {
+    const retired = await retireInstrument(getDb(), access.ctx, {
+      templateId: input.templateId,
+      reason: input.reason,
+    });
+    revalidateField(input.tenant, input.project);
+    revalidatePath(`/t/${input.tenant}/p/${input.project}/prepare`, "layout");
+    return {
+      ok: true,
+      message: t("field.instrument.retired", {
+        name: retired.templateName,
+        campaigns: String(retired.closedCampaigns.length),
+      }),
+    };
+  } catch (error) {
+    return toResult(error, t) ?? throwIt(error);
+  }
+}
+
+export async function restoreInstrumentAction(raw: unknown): Promise<FieldWorkResult> {
+  const input = scope.extend({ templateId: z.uuid() }).strict().parse(raw);
+  const t = await getTranslator();
+  const access = await resolveSurfaceAccess(input.tenant, input.project, "field");
+  if (access.kind !== "ok") return { ok: false, error: t("actions.noSurfaceAccess") };
+  try {
+    const restored = await restoreInstrument(getDb(), access.ctx, {
+      templateId: input.templateId,
+    });
+    revalidateField(input.tenant, input.project);
+    revalidatePath(`/t/${input.tenant}/p/${input.project}/prepare`, "layout");
+    return { ok: true, message: t("field.instrument.restored", { name: restored.templateName }) };
   } catch (error) {
     return toResult(error, t) ?? throwIt(error);
   }

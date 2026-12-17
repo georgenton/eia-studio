@@ -8,7 +8,7 @@ import {
 } from "@eia/domain";
 import { sql } from "drizzle-orm";
 
-import { instrumentDeliveryOrder } from "./instrument-order";
+import { instrumentDeliveryOrder, operationalInstrument } from "./instrument-order";
 import { loadSurveyQuestions, type SurveyQuestionView } from "./read-models";
 
 export interface ExportedQuestionnaire {
@@ -83,6 +83,7 @@ export async function loadQuestionnaireExport(
         join app.survey_version v on v.tenant_id = t.tenant_id and v.template_id = t.id
        where t.tenant_id = ${ctx.tenantId} and t.project_id = ${projectId}
          and v.project_id = ${projectId} and v.status = 'PUBLISHED'
+         and ${operationalInstrument("t")}
        order by ${instrumentDeliveryOrder("t")}, v.published_at, v.version_label, v.id
     `);
 

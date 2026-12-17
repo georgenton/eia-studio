@@ -101,6 +101,11 @@ const phone = (because: string): FieldControls => ({
   because,
 });
 
+/** Why every count of people is floored at zero. */
+const COUNT_OF_PEOPLE =
+  "La hoja imprime un recuadro para un número de personas y ningún límite. Un número negativo " +
+  "de personas no es un dato; se avisa en el momento y no al revisar.";
+
 /** A sheet filled during a visit is not dated after the visit. */
 const notInTheFuture: FieldControls = {
   constraints: { maxDateIsToday: true },
@@ -306,6 +311,151 @@ export const OFFICIAL_SURVEY_CONTROLS: Record<string, Record<string, FieldContro
     a_6_date: notInTheFuture,
   },
 
+  /*
+   * The socioeconomic survey (`Formato_encuesta.pdf`, seven pages, fifteen sections).
+   *
+   * Everything here is either a format the printed label itself states — an identity number, a
+   * telephone — or a product decision about a blank the paper leaves open, and each says which.
+   * Nothing adds an option the sheet does not print, and nothing makes a question conditional
+   * that the sheet does not make conditional: where the paper writes *«en caso la respuesta sea
+   * afirmativa»* or *«Si selecciono indígena»*, the condition is printed and is applied; where it
+   * only leaves a blank beside a SI/NO, the blank stays available whatever was answered.
+   */
+  socioeconomic_household_survey: {
+    s_date: notInTheFuture,
+    s_informant_id: identifier(
+      "«Número de cedula del Informante»: un identificador con ceros iniciales, nunca un número.",
+    ),
+    s_phone: phone("Un teléfono se conserva como texto."),
+
+    /*
+     * The canton comes from the state's catalogue; the parish cannot.
+     *
+     * The sheet prints *«Barrio…Parroquia… Cantón:…»* in that order, and the catalogue reads a
+     * parish **under** its canton — a dependent selector whose parent the sheet asks later is
+     * refused at publication, and rightly so. Closing the parish would mean reordering the
+     * printed line. The canton is closed, from the national list, because the sheet prints no
+     * province to narrow it by.
+     */
+    s_canton: {
+      catalog: { kind: "ec_canton", parentQuestionCode: null },
+      basis: "product",
+      because:
+        "CANTÓN es uno de los cantones del Estado. La hoja no imprime la provincia, así que la " +
+        "lista no se estrecha; aun así es una lista y no un texto libre.",
+    },
+    s_parish: {
+      basis: "pending",
+      because:
+        "PARROQUIA queda como texto: la hoja la pide antes que el cantón y el catálogo oficial " +
+        "lee una parroquia bajo su cantón. Cerrarla exigiría invertir el orden impreso, que no " +
+        "es una decisión de este producto.",
+    },
+    s_neighbourhood: {
+      basis: "pending",
+      because:
+        "BARRIO no tiene catálogo verificable, igual que SECTOR en la ficha de afectaciones.",
+    },
+    s_coordinates: {
+      basis: "pending",
+      because:
+        "La hoja imprime un solo espacio para el par de coordenadas, sin orden ni sistema de " +
+        "referencia. Separarlo en dos números exigiría decidir cuál va primero, que es un dato " +
+        "de la consultora y no del producto.",
+    },
+    s_altitude: {
+      constraints: { unit: "m s. n. m.", minNumber: 0 },
+      basis: "product",
+      because:
+        "La hoja no imprime la unidad de «Altitud». Metros sobre el nivel del mar es la única " +
+        "lectura compatible con el resto de la ficha; se enuncia en pantalla en lugar de " +
+        "suponerse al revisar.",
+    },
+
+    /* Counts of people. Whole, and never negative. */
+    s_household_size: { constraints: { minNumber: 0 }, basis: "product", because: COUNT_OF_PEOPLE },
+    s_people_under_12: {
+      constraints: { minNumber: 0 },
+      basis: "product",
+      because: COUNT_OF_PEOPLE,
+    },
+    s_people_12_17: { constraints: { minNumber: 0 }, basis: "product", because: COUNT_OF_PEOPLE },
+    s_people_18_64: { constraints: { minNumber: 0 }, basis: "product", because: COUNT_OF_PEOPLE },
+    s_people_over_65: { constraints: { minNumber: 0 }, basis: "product", because: COUNT_OF_PEOPLE },
+    s_age: {
+      constraints: { minNumber: 0, maxNumber: 120 },
+      basis: "product",
+      because:
+        "La hoja imprime un recuadro para la edad y ningún límite. Un número fuera de 0 a 120 " +
+        "es un error de tecleo y se avisa en el momento.",
+    },
+    s_elderly_self_age: {
+      constraints: { minNumber: 0, maxNumber: 120 },
+      basis: "product",
+      because: "Mismo criterio que «Edad» del perfil demográfico.",
+    },
+    s_parcel_size: {
+      constraints: { minNumber: 0 },
+      basis: "pending",
+      because:
+        "«¿Qué dimensión tiene su predio?» no trae unidad impresa. Queda sin unidad declarada " +
+        "hasta que Visión Ambiental diga si son metros cuadrados o hectáreas; poner una sería " +
+        "inventarla.",
+    },
+    s_transport_cost: {
+      constraints: { minNumber: 0 },
+      basis: "printed",
+      because: "«Costo:» de la fila «Transporte público».",
+    },
+
+    /*
+     * The six expenses, which the sheet asks to rank *«del 1 al 5»* over six printed items.
+     *
+     * The range is the sheet's own and is applied as it is printed. That six items are ranked on
+     * a scale of five is a finding to report, not a defect to repair: the sheet is quoted in the
+     * help text and nothing here reconciles it.
+     */
+    ...Object.fromEntries(
+      [
+        "s_expense_rank_food",
+        "s_expense_rank_housing",
+        "s_expense_rank_clothing",
+        "s_expense_rank_education",
+        "s_expense_rank_transport",
+        "s_expense_rank_medicine",
+      ].map((code) => [
+        code,
+        {
+          constraints: { minNumber: 1, maxNumber: 5 },
+          basis: "printed" as const,
+          because: "«poner del 1 al 5 según su calificación»",
+        },
+      ]),
+    ),
+
+    /* The conditions the sheet prints, and only those. */
+    s_single_head_sex: {
+      appliesWhen: { whenQuestionCode: "s_single_head", anyOfOptionCodes: ["si"] },
+      basis: "printed",
+      because: "«en caso la respuesta sea afirmativa indicar si es mujer u hombre»",
+    },
+    s_ethnic_group: {
+      appliesWhen: { whenQuestionCode: "s_ethnicity", anyOfOptionCodes: ["indigena"] },
+      basis: "printed",
+      because: "«Si selecciono indígena, a que grupo étnico pertenece?»",
+    },
+    s_knows_programme_detail: {
+      appliesWhen: { whenQuestionCode: "s_knows_programme", anyOfOptionCodes: ["si"] },
+      basis: "printed",
+      because: "«Si su respuesta es SI, detalle brevemente ¿Qué y por qué conoce?»",
+    },
+    s_affected_area_specify: {
+      appliesWhen: { whenQuestionCode: "s_affected_area", anyOfOptionCodes: ["especifique"] },
+      basis: "printed",
+      because: "«Especifique ( )» es una de las casillas impresas de esa misma fila.",
+    },
+  },
+
   commercial_value_affected_parcels: {
     ...CONFIRMED_FIELD_CLARIFICATIONS["precio_comercial_predios"],
     c_date: notInTheFuture,
@@ -464,6 +614,18 @@ export const REQUIRED_FOR_OPERATION: Record<string, ReadonlyArray<string>> = {
     "a_parcel_canton",
     "a_parcel_parish",
   ],
+  /*
+   * Two names, and that is the whole minimum.
+   *
+   * Every other sheet's list is *date + the unit of work + a valid territorial location*, and
+   * this one has no unit of its own to name: the household is the parcel the assignment already
+   * opened against, and the sheet prints no parcel number to retype. What is left is the date and
+   * the canton, which is the only territorial field here the product can check at all (the parish
+   * and the barrio are text, §3 of the controls above). Nothing from the interview itself is
+   * required, because a household may decline any part of it and a half-answered survey is still
+   * what happened.
+   */
+  socioeconomic_household_survey: ["s_date", "s_canton"],
   commercial_value_affected_parcels: [
     "c_date",
     "c_parcel_parcel_number",
@@ -526,6 +688,61 @@ export const EVALUATION_QUESTIONS: Record<string, ReadonlyArray<string>> = {
     "a_trees_*",
     "a_crops_*",
     "a_other_*",
+  ],
+  /*
+   * The survey itself, which is everything after the identification block.
+   *
+   * It is a wide set on purpose: fifteen sections, and a household that answers any one of them
+   * has been interviewed. The identification block (§1), the demographic profile (§3) and the
+   * signatures are outside it, because each can be filled from what the technician already knows
+   * on arriving.
+   */
+  socioeconomic_household_survey: [
+    "s_education",
+    "s_household_size",
+    "s_family_type",
+    "s_single_head*",
+    "s_people_*",
+    "s_work_activity*",
+    "s_income_part_*",
+    "s_household_income*",
+    "s_expense_*",
+    "s_wall_material*",
+    "s_roof_material*",
+    "s_housing_legal*",
+    "s_services_*",
+    "s_sewerage",
+    "s_phone_service",
+    "s_internet",
+    "s_public_transport",
+    "s_transport_*",
+    "s_waste",
+    "s_property_use*",
+    "s_disability_*",
+    "s_illness_*",
+    "s_malnutrition*",
+    "s_pregnant*",
+    "s_tenure",
+    "s_parcel_size",
+    "s_affected_*",
+    "s_infrastructure_*",
+    "s_frontage_*",
+    "s_cover_*",
+    "s_religion*",
+    "s_native_language",
+    "s_heritage_*",
+    "s_refugee_*",
+    "s_elderly_*",
+    "s_political_*",
+    "s_resource_*",
+    "s_knows_programme*",
+    "s_influence*",
+    "s_conflicts_known",
+    "s_payment_agreement",
+    "s_concerns",
+    "s_gender_equal_opportunities",
+    "s_gender_why",
+    "s_gender_changes",
   ],
   ecosystem_services: [
     "eco_provision_*",

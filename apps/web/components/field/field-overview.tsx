@@ -4,6 +4,7 @@ import { Chip, Panel, PanelBody, PanelHeader, ProgressBar, ProvenanceBadge } fro
 
 import { ProvenanceLink } from "@/components/navigation";
 import { CampaignCloser } from "./campaign-closer";
+import { InstrumentRetirement } from "./instrument-retirement";
 import { campaignStatusLabel, captureChannelLabel, offlineModeLabel } from "@/lib/labels";
 import type { I18n } from "@/lib/locale";
 
@@ -79,6 +80,21 @@ function CampaignPanel({
             campaignId={campaign.id}
             project={closable.project}
             submitted={campaign.submittedCount}
+            tenant={closable.tenant}
+          />
+        )}
+
+        {/*
+         * And the stronger decision beside it: this study stops asking the questionnaire at all
+         * (migration 0085). Offered on the current operation, and on a closed one whose instrument
+         * is already retired so the state is readable and reversible from the same place.
+         */}
+        {closable !== null && (campaign.isCurrent || campaign.surveyTemplateRetired) && (
+          <InstrumentRetirement
+            project={closable.project}
+            retired={campaign.surveyTemplateRetired}
+            templateId={campaign.surveyTemplateId}
+            templateName={campaign.surveyTemplateName}
             tenant={closable.tenant}
           />
         )}

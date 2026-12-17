@@ -165,6 +165,8 @@ export {
   listPublishableSurveyVersions,
 } from "./field/create-campaign";
 export type { CreatedSurveyCampaign, CreateSurveyCampaignInput } from "./field/create-campaign";
+export { retireInstrument, restoreInstrument } from "./field/retire-instrument";
+export type { InstrumentRetirement, RetireInstrumentInput } from "./field/retire-instrument";
 export {
   activateCampaign,
   closeCampaign,

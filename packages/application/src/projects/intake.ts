@@ -80,6 +80,15 @@ export interface IntakeSurvey {
   readonly status: string;
   /** Locales this version was published in, canonical first (ADR-029). */
   readonly locales: ReadonlyArray<string>;
+  /**
+   * Taken out of the operation (migration 0085), and therefore **shown here rather than hidden**.
+   *
+   * This is the one surface where a retired instrument must still appear. Everywhere work is
+   * created it is gone; here somebody preparing the project needs to see that a delivered sheet
+   * is no longer asked, because the alternative is a questionnaire that vanishes from the project
+   * it belongs to with nothing anywhere saying what happened to it.
+   */
+  readonly retired: boolean;
 }
 
 export interface IntakeDocument {
@@ -277,8 +286,10 @@ export async function loadProjectIntake(
       version_label: string;
       status: string;
       locales: string[] | null;
+      retired: boolean;
     }>(sql`
       select t.name as template_name, v.version_label, v.status::text as status,
+             (t.retired_at is not null) as retired,
              (select array_agg(distinct tr.locale order by tr.locale)
                 from app.survey_question_translation tr
                 join app.survey_question q on q.id = tr.question_id
@@ -372,6 +383,7 @@ export async function loadProjectIntake(
       })),
       surveys: surveys.rows.map((row) => ({
         templateName: row.template_name,
+        retired: row.retired === true,
         versionLabel: row.version_label,
         status: row.status,
         locales: ["es-EC", ...(row.locales ?? [])],

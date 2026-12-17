@@ -35,7 +35,7 @@ import { withFieldContext } from "./context";
 import { readEffectivePersonalCaptureAuthorization } from "./personal-capture-authorization";
 import { captureRoleList } from "./capture-roles";
 import { lockProjectForOperationChange } from "./project-operation-lock";
-import { instrumentDeliveryOrder } from "./instrument-order";
+import { instrumentDeliveryOrder, operationalInstrument } from "./instrument-order";
 
 /**
  * «Abro el predio 1, lo asigno una vez a una sola persona, y esa persona encuentra el predio 1 con
@@ -518,6 +518,7 @@ async function readInstruments(
     select t.id, t.key, t.name
       from app.survey_template t
      where t.tenant_id = ${tenantId} and t.project_id = ${projectId}
+       and ${operationalInstrument("t")}
      order by ${instrumentDeliveryOrder("t")}
   `);
   if ((templates.rows ?? []).length === 0) return { plans: [], blocked: [] };

@@ -169,6 +169,22 @@ export const surveyTemplate = app.table(
      * guessing on behalf of whoever printed them.
      */
     deliveryOrdinal: smallint("delivery_ordinal"),
+    /*
+     * Taken out of the operation, without being taken out of the record (migration 0085).
+     *
+     * An instrument a consultancy delivered and then stopped using keeps everything it already
+     * has — versions, questions, answers, assignments, findings, report citations — and gains one
+     * restriction: **no new work may be created against it**. Which is why this is a column and
+     * not a delete, and why it is on the template rather than on a version: a questionnaire is
+     * retired as a questionnaire, and retiring v2 while v1 stayed on offer would be the same
+     * defect one version lower.
+     *
+     * The three columns are written together or not at all, and the reason is somebody's own
+     * words with a minimum length, both by CHECK.
+     */
+    retiredAt: timestamp("retired_at", { withTimezone: true, mode: "date" }),
+    retiredByUserId: uuid("retired_by_user_id"),
+    retiredReason: text("retired_reason"),
     createdAt: createdAt(),
   },
   (t) => [

@@ -51,6 +51,7 @@ let technician: { id: string; email: string; tenantMembershipId: string };
 
 const CAPABILITIES = ["core.projects", "gis.maps", "gis.parcels", "field.surveys"] as const;
 const KEY_AFECTACIONES = "levantamiento_areas_afectadas";
+const KEY_SOCIO = "encuesta_socioeconomica";
 const KEY_PRECIO = "precio_comercial_predios";
 const KEY_SERVICIOS = "servicios_ecosistemicos";
 
@@ -287,12 +288,14 @@ describe("1 · the delivery is previewed, approved and published once", () => {
     });
     expect(outcomes(plan)).toEqual({
       [KEY_AFECTACIONES]: "would_create",
-      [KEY_PRECIO]: "would_create",
+      [KEY_SOCIO]: "would_create",
       [KEY_SERVICIOS]: "would_create",
+      [KEY_PRECIO]: "would_create",
     });
     expect(plan.approval?.action).toBe("publish");
-    expect(plan.instruments.map((i) => i.questions)).toEqual([79, 38, 57]);
+    expect(plan.instruments.map((i) => i.questions)).toEqual([79, 128, 57, 38]);
     expect(plan.selector.findings.map((f) => f.code).sort()).toEqual([
+      "missing",
       "missing",
       "missing",
       "missing",
@@ -315,12 +318,13 @@ describe("1 · the delivery is previewed, approved and published once", () => {
       newVersion: false,
     });
     expect(applied.instruments.every((i) => i.applied)).toBe(true);
-    expect(applied.instruments.map((i) => i.publishedAs)).toEqual(["v1", "v1", "v1"]);
+    expect(applied.instruments.map((i) => i.publishedAs)).toEqual(["v1", "v1", "v1", "v1"]);
     /* No finding at all: three questionnaires, one published version each, each asking the
        delivery's questions — which is the claim the count-only selector could not make. */
     expect(applied.selector.findings).toEqual([]);
     expect(await selectorOf(project)).toBe(
-      `${KEY_AFECTACIONES}:v1/PUBLISHED | ${KEY_PRECIO}:v1/PUBLISHED | ${KEY_SERVICIOS}:v1/PUBLISHED`,
+      `${KEY_SOCIO}:v1/PUBLISHED | ${KEY_AFECTACIONES}:v1/PUBLISHED | ` +
+        `${KEY_PRECIO}:v1/PUBLISHED | ${KEY_SERVICIOS}:v1/PUBLISHED`,
     );
   });
 
@@ -333,8 +337,9 @@ describe("1 · the delivery is previewed, approved and published once", () => {
     });
     expect(outcomes(second)).toEqual({
       [KEY_AFECTACIONES]: "already_published",
-      [KEY_PRECIO]: "already_published",
+      [KEY_SOCIO]: "already_published",
       [KEY_SERVICIOS]: "already_published",
+      [KEY_PRECIO]: "already_published",
     });
     expect(second.approval).toBeNull();
     expect(second.selector.findings).toEqual([]);
@@ -379,8 +384,9 @@ describe("2 · a conflict on one sheet refuses the whole run", () => {
     });
     expect(outcomes(plan)).toEqual({
       [KEY_AFECTACIONES]: "would_create",
-      [KEY_PRECIO]: "needs_new_version",
+      [KEY_SOCIO]: "would_create",
       [KEY_SERVICIOS]: "would_create",
+      [KEY_PRECIO]: "needs_new_version",
     });
     expect(plan.approval?.action).toBe("publish_next_version");
     expect(plan.selector.findings).toEqual(
@@ -426,8 +432,8 @@ describe("2 · a conflict on one sheet refuses the whole run", () => {
     });
     expect(applied.instruments.every((i) => i.applied)).toBe(true);
     expect(await selectorOf(project)).toBe(
-      `${KEY_AFECTACIONES}:v1/PUBLISHED | ${KEY_PRECIO}:v1/PUBLISHED,v2/PUBLISHED | ` +
-        `${KEY_SERVICIOS}:v1/PUBLISHED`,
+      `${KEY_SOCIO}:v1/PUBLISHED | ${KEY_AFECTACIONES}:v1/PUBLISHED | ` +
+        `${KEY_PRECIO}:v1/PUBLISHED,v2/PUBLISHED | ${KEY_SERVICIOS}:v1/PUBLISHED`,
     );
     /*
      * The old version is still there and still published: a correction is the next version, and
@@ -727,7 +733,8 @@ describe("6 · two publications at the same instant", () => {
     );
 
     expect(await selectorOf(project)).toBe(
-      `${KEY_AFECTACIONES}:v1/PUBLISHED | ${KEY_PRECIO}:v1/PUBLISHED | ${KEY_SERVICIOS}:v1/PUBLISHED`,
+      `${KEY_SOCIO}:v1/PUBLISHED | ${KEY_AFECTACIONES}:v1/PUBLISHED | ` +
+        `${KEY_PRECIO}:v1/PUBLISHED | ${KEY_SERVICIOS}:v1/PUBLISHED`,
     );
   });
 });
@@ -802,7 +809,7 @@ describe("7 · previewing is not publishing", () => {
  * chainage and parcel code alike. `survey_template.delivery_ordinal` (migration 0071) is what the
  * import declares and what every surface now sorts by.
  */
-describe("8 · the three are offered in the order they are filled in", () => {
+describe("8 · the delivery is offered in the order it is filled in", () => {
   let project: { id: string; slug: string };
 
   beforeAll(async () => {
@@ -834,8 +841,9 @@ describe("8 · the three are offered in the order they are filled in", () => {
       ),
     ).toEqual([
       [KEY_AFECTACIONES, 1],
-      [KEY_PRECIO, 2],
+      [KEY_SOCIO, 2],
       [KEY_SERVICIOS, 3],
+      [KEY_PRECIO, 4],
     ]);
   });
 
@@ -843,8 +851,9 @@ describe("8 · the three are offered in the order they are filled in", () => {
     const view = await loadSurveyAuthoring(db.runtime, await contextFor(coordinator, project));
     expect(view.templates.map((template) => template.key)).toEqual([
       KEY_AFECTACIONES,
-      KEY_PRECIO,
+      KEY_SOCIO,
       KEY_SERVICIOS,
+      KEY_PRECIO,
     ]);
   });
 
@@ -860,8 +869,9 @@ describe("8 · the three are offered in the order they are filled in", () => {
     /* First by name, and still last: an undeclared position is not «the first one». */
     expect(view.templates.map((template) => template.key)).toEqual([
       KEY_AFECTACIONES,
-      KEY_PRECIO,
+      KEY_SOCIO,
       KEY_SERVICIOS,
+      KEY_PRECIO,
       "aa_primera_alfabeticamente",
     ]);
   });
@@ -880,7 +890,7 @@ describe("8 · the three are offered in the order they are filled in", () => {
 describe("9 · a project loaded before a position could be declared", () => {
   let project: { id: string; slug: string };
 
-  /** The three positions this project's instruments carry, by key, as the database holds them. */
+  /** The positions this project's instruments carry, by key, as the database holds them. */
   async function ordinals(): Promise<Record<string, number | null>> {
     const rows = await db.migrator.execute(sql`
       select key, delivery_ordinal from app.survey_template where project_id = ${project.id}
@@ -930,8 +940,9 @@ describe("9 · a project loaded before a position could be declared", () => {
     /* Every instrument is already here, identical: there is nothing to publish and it says so. */
     expect(outcomes(plan)).toEqual({
       [KEY_AFECTACIONES]: "already_published",
-      [KEY_PRECIO]: "already_published",
+      [KEY_SOCIO]: "already_published",
       [KEY_SERVICIOS]: "already_published",
+      [KEY_PRECIO]: "already_published",
     });
     expect(plan.approval?.action).toBe("complete_order");
   });
@@ -942,8 +953,9 @@ describe("9 · a project loaded before a position could be declared", () => {
 
     expect(await ordinals()).toEqual({
       [KEY_AFECTACIONES]: 1,
-      [KEY_PRECIO]: 2,
+      [KEY_SOCIO]: 2,
       [KEY_SERVICIOS]: 3,
+      [KEY_PRECIO]: 4,
     });
     /* No version was created, none was published, and no label moved. */
     expect(await selectorOf(project)).toBe(before);
@@ -952,7 +964,12 @@ describe("9 · a project loaded before a position could be declared", () => {
       Object.fromEntries(
         result.instruments.map((i) => [i.templateKey, i.deliveryOrdinalCompleted]),
       ),
-    ).toEqual({ [KEY_AFECTACIONES]: 1, [KEY_PRECIO]: 2, [KEY_SERVICIOS]: 3 });
+    ).toEqual({
+      [KEY_AFECTACIONES]: 1,
+      [KEY_SOCIO]: 2,
+      [KEY_SERVICIOS]: 3,
+      [KEY_PRECIO]: 4,
+    });
   });
 
   it("then offers nothing at all, and a repeat changes nothing", async () => {
@@ -1001,6 +1018,6 @@ describe("9 · a project loaded before a position could be declared", () => {
     expect(
       result.instruments.find((i) => i.templateKey === KEY_AFECTACIONES)?.deliveryOrdinalCompleted,
     ).toBeNull();
-    expect(await ordinals()).toMatchObject({ [KEY_PRECIO]: 2, [KEY_SERVICIOS]: 3 });
+    expect(await ordinals()).toMatchObject({ [KEY_SERVICIOS]: 3, [KEY_PRECIO]: 4 });
   });
 });

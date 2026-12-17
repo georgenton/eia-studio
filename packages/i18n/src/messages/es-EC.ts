@@ -325,6 +325,23 @@ export const messages = {
       notApplicable: "No aplica según la respuesta anterior; se conserva lo que ya escribiste.",
     },
     /* ---- Abrir la operación de campo ---- */
+    instrument: {
+      retireTitle: "Retirar del operativo",
+      retireLead:
+        "Retirar una ficha es decir que este estudio deja de preguntarla. Conserva todo lo que ya respondió —sus versiones, sus respuestas, sus hallazgos y lo que citen los informes— y deja de abrirse trabajo nuevo contra ella: no se ofrece al asignar un predio, no aparece en encuestas sueltas y el teléfono deja de traerla.",
+      retireWarning:
+        "Si tiene campañas abiertas se cierran en el mismo acto. Las asignaciones pendientes de esas campañas quedan retiradas del trabajo de cada teléfono, y lo capturado en el dispositivo se conserva y se marca.",
+      retireReason: "Por qué se retira",
+      retireReasonHint:
+        "Queda en el registro. Alguien que abra este estudio dentro de un año leerá esto para entender por qué una ficha entregada se detiene aquí.",
+      retireAsk: "Retirar «{name}» del operativo",
+      retireConfirm: "Sí, retirarla",
+      retired: "«{name}» quedó fuera del operativo. Campañas cerradas: {campaigns}.",
+      restore: "Volver a ofrecerla",
+      restored:
+        "«{name}» vuelve a estar disponible. No se reabrió ninguna campaña: eso se decide aparte.",
+      retiredBadge: "Retirada del operativo",
+    },
     campaign: {
       createTitle: "Abrir campaña",
       createLead:
@@ -1368,6 +1385,11 @@ export const messages = {
     surveysEmpty: "Todavía no hay cuestionarios en este proyecto.",
     surveyPublished: "Publicada",
     surveyDraft: "Borrador",
+    surveyRetired: "Retirada del operativo",
+    surveyRetiredNote:
+      "Una ficha retirada conserva todo lo que ya respondió: sus versiones, sus respuestas y sus " +
+      "hallazgos siguen leyéndose igual. Lo único que cambia es que no se abre trabajo nuevo " +
+      "contra ella.",
     surveyLanguages: "Idiomas: {languages}",
     templatesNote:
       "Lo que el perfil del proyecto trae consigo: los instrumentos que declara y el conjunto de reglas de consistencia que se ejecutará.",

@@ -447,8 +447,16 @@ export function assertLooseLinkAllowed(input: {
  */
 export function mayCaptureLoosely(input: {
   readonly surveyVersion: { readonly status: string };
+  /*
+   * Whether the instrument this version belongs to is still part of the operation (migration
+   * 0085). A published version of a retired instrument is a questionnaire this study no longer
+   * asks, and a device that was holding an older pack must be refused here rather than trusted to
+   * have refreshed: the selector it chose from may be days old.
+   */
+  readonly instrument?: { readonly retiredAt: Date | null };
 }): boolean {
-  return input.surveyVersion.status === "PUBLISHED";
+  if (input.surveyVersion.status !== "PUBLISHED") return false;
+  return input.instrument === undefined || input.instrument.retiredAt === null;
 }
 
 /* ------------------------------------------------------------------------------------------------

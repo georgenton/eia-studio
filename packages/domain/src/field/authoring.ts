@@ -68,8 +68,20 @@ export type SurveyLocale = (typeof SURVEY_LOCALES)[number];
  */
 export const CANONICAL_SURVEY_LOCALE: SurveyLocale = "es-EC";
 
-/** A questionnaire a person can hold in their head, and a phone can render without paging. */
-export const MAX_QUESTIONS_PER_VERSION = 120;
+/**
+ * How many questions one version may carry.
+ *
+ * It was 120 while the largest delivered sheet asked 79, and 120 was a round number rather than a
+ * measurement. Visión Ambiental's socioeconomic survey asks **128** — seven printed pages, fifteen
+ * sections — so the round number was the first thing a real delivery met. Truncating it, splitting
+ * it into two questionnaires or dropping a section would each change what the consultancy asks a
+ * household, which is not this product's decision to make.
+ *
+ * A limit still exists, because a version is rendered whole on a phone and travels whole in a
+ * field pack. 200 is the delivered sheet with room above it, and it is still small enough that
+ * `assertNoApplicabilityCycle` can walk every chain to its end on each save.
+ */
+export const MAX_QUESTIONS_PER_VERSION = 200;
 export const MAX_OPTIONS_PER_QUESTION = 30;
 export const MAX_SECTION_LENGTH = 80;
 export const MAX_PROMPT_LENGTH = 400;
@@ -497,7 +509,7 @@ function assertControlsResolve(definition: AuthoredDefinition): void {
 
   /*
    * A cycle would hang whatever evaluates it, and nothing downstream has a depth limit. Walking
-   * each chain to its end is cheap at 120 questions and says which questions are in the loop.
+   * each chain to its end is cheap at a couple of hundred questions and says which are in the loop.
    */
   for (const question of definition.questions) {
     const seen = new Set<string>([question.code]);

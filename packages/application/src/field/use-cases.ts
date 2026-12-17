@@ -1290,12 +1290,28 @@ export async function createLooseCapture(
     }
 
     const version = await tx.execute(sql`
-      select status from app.survey_version
-       where tenant_id = ${ctx.tenantId} and id = ${input.surveyVersionId} limit 1
+      select v.status, t.retired_at
+        from app.survey_version v
+        join app.survey_template t on t.tenant_id = v.tenant_id and t.id = v.template_id
+       where v.tenant_id = ${ctx.tenantId} and v.id = ${input.surveyVersionId} limit 1
     `);
-    const versionRow = version.rows[0] as unknown as { status: SurveyVersionStatus } | undefined;
+    const versionRow = version.rows[0] as unknown as
+      { status: SurveyVersionStatus; retired_at: Date | string | null } | undefined;
     if (!versionRow) throw new NotFound("survey version");
-    if (!mayCaptureLoosely({ surveyVersion: { status: versionRow.status } })) {
+    /*
+     * The server-side refusal migration 0085 exists for: a direct request that tries to open a
+     * new capture of a retired instrument. The selectors no longer offer it, but a phone holding
+     * a pack from before the retirement still has its version id, and "it is not on the menu any
+     * more" is not a control.
+     */
+    if (
+      !mayCaptureLoosely({
+        surveyVersion: { status: versionRow.status },
+        instrument: {
+          retiredAt: versionRow.retired_at === null ? null : new Date(versionRow.retired_at),
+        },
+      })
+    ) {
       throw new PermissionDenied({
         role: ctx.projectRole,
         restrictedData: "a loose capture answers a published questionnaire",

@@ -24,7 +24,7 @@ import {
 } from "../src/field/official-survey-import";
 
 /**
- * The three delivered instruments, and the arithmetic that turns printed sheets into them.
+ * The four delivered instruments, and the arithmetic that turns printed sheets into them.
  *
  * ## Why this test builds from a sheet it invents
  *
@@ -32,7 +32,7 @@ import {
  * committed** (`docs/SURVEY_AUTHORING.md` §11): the sheets it describes are completed and signed.
  * So this file cannot open it, and that shapes what is proved here and how.
  *
- * - **The three numbers are pinned as a declared table**, `OFFICIAL_SURVEYS`. The command builds the
+ * - **The counts are pinned as a declared table**, `OFFICIAL_SURVEYS`. The command builds the
  *   real specification and refuses to import a definition that disagrees with it, so a change to
  *   the engine that moved a count would have to move this table in the same commit — which is a
  *   diff a reviewer reads, rather than a number nobody compared.
@@ -133,8 +133,8 @@ const ecosystemSheet = (fields: ReadonlyArray<Field> = ECOSYSTEM_FIELDS): Json =
  * the three, as declared
  * ------------------------------------------------------------------------------------------ */
 
-describe("the three delivered instruments", () => {
-  it("is exactly three, in the delivery's order, with the keys and titles delivered", () => {
+describe("the four delivered instruments", () => {
+  it("is exactly four, in the delivery's order, with the keys and titles delivered", () => {
     expect(
       OFFICIAL_SURVEYS.map((survey) => [survey.documentId, survey.templateKey, survey.title]),
     ).toEqual([
@@ -144,14 +144,20 @@ describe("the three delivered instruments", () => {
         "FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS / ADQUISICIÓN DE TIERRAS",
       ],
       [
-        "commercial_value_affected_parcels",
-        "precio_comercial_predios",
-        "ANÁLISIS DE PRECIO COMERCIAL DE PREDIOS AFECTADOS",
+        "socioeconomic_household_survey",
+        "encuesta_socioeconomica",
+        "ENCUESTA PARA EL LEVANTAMIENTO DE INFORMACIÓN SOCIOECONÓMICA DEL PROYECTO " +
+          "CONSULTORÍA DE APOYO AMBIENTAL Y SOCIAL",
       ],
       [
         "ecosystem_services",
         "servicios_ecosistemicos",
         "FORMULARIO DE IDENTIFICACIÓN Y VALORACIÓN DE SERVICIOS ECOSISTÉMICOS",
+      ],
+      [
+        "commercial_value_affected_parcels",
+        "precio_comercial_predios",
+        "ANÁLISIS DE PRECIO COMERCIAL DE PREDIOS AFECTADOS",
       ],
     ]);
   });
@@ -159,10 +165,18 @@ describe("the three delivered instruments", () => {
   /**
    * The numbers, pinned.
    *
-   * 79 · 38 · 57 questions, measured against the delivered specification on 11 December 2026 with
-   * this engine, and 5 · 8 · 5 operating minimums and 8 · 4 · 1 personal questions with them. A
-   * change to the engine that moves one of these has to change this line, and a change to this line
-   * is a question a reviewer asks.
+   * 79 · 128 · 57 · 38 questions, measured against the delivered specification with this engine —
+   * the first, third and fourth on 11 December 2026, the socioeconomic sheet on 17 December 2026 —
+   * and 5 · 2 · 5 · 8 operating minimums and 8 · 40 · 1 · 4 personal questions with them. A change
+   * to the engine that moves one of these has to change this line, and a change to this line is a
+   * question a reviewer asks.
+   *
+   * The socioeconomic sheet's two figures are the ones worth reading twice. Its minimum is **two**
+   * — the date and the canton — because everything else on those seven pages is what a household
+   * said, and a questionnaire that refuses to be sent until somebody has answered for them is a
+   * questionnaire that invites an invented answer. Its 40 personal questions are health,
+   * disability, ethnicity, religion, political opinion, migratory status, income and the
+   * identifiers, each classified from the category the sheet declares rather than from a default.
    */
   it("declares how many questions, minimums and personal fields each must come to", () => {
     expect(
@@ -174,16 +188,18 @@ describe("the three delivered instruments", () => {
       ]),
     ).toEqual([
       ["levantamiento_areas_afectadas", 79, 5, 8],
-      ["precio_comercial_predios", 38, 8, 4],
+      ["encuesta_socioeconomica", 128, 2, 40],
       ["servicios_ecosistemicos", 57, 5, 1],
+      ["precio_comercial_predios", 38, 8, 4],
     ]);
   });
 
   it("maps every document to its key and nothing else", () => {
     expect(TEMPLATE_KEYS).toEqual({
       affected_areas_land_acquisition: "levantamiento_areas_afectadas",
-      commercial_value_affected_parcels: "precio_comercial_predios",
+      socioeconomic_household_survey: "encuesta_socioeconomica",
       ecosystem_services: "servicios_ecosistemicos",
+      commercial_value_affected_parcels: "precio_comercial_predios",
     });
   });
 
@@ -191,12 +207,16 @@ describe("the three delivered instruments", () => {
    * Where the counts come apart from the paper, and where they do not.
    *
    * The affectations sheet declares no addition and no split, so its 79 questions are its 79
-   * printed scalar fields and there is nothing in it that could be adapted twice. The other two
-   * are +1 and −1+3, and those are the numbers the next test holds to one application.
+   * printed scalar fields and there is nothing in it that could be adapted twice. The socioeconomic
+   * sheet declares neither either: 128 questions, 128 printed scalar fields, and no blank this
+   * product decided to divide. The other two are +1 and −1+3, and those are the numbers the next
+   * test holds to one application.
    */
-  it("adapts two of the three and leaves the first alone", () => {
+  it("adapts two of the four and leaves the other two alone", () => {
     expect(SPLIT_FIELDS["affected_areas_land_acquisition"]).toBeUndefined();
     expect(OPERATIONAL_ADDITIONS["affected_areas_land_acquisition"]).toBeUndefined();
+    expect(SPLIT_FIELDS["socioeconomic_household_survey"]).toBeUndefined();
+    expect(OPERATIONAL_ADDITIONS["socioeconomic_household_survey"]).toBeUndefined();
 
     expect(Object.keys(SPLIT_FIELDS["ecosystem_services"] ?? {})).toEqual(["eco_location"]);
     expect(SPLIT_FIELDS["ecosystem_services"]?.["eco_location"]).toHaveLength(3);
@@ -362,7 +382,14 @@ describe("what the command compares a build against", () => {
  * ------------------------------------------------------------------------------------------ */
 
 describe("the territorial catalogue", () => {
-  /** Every catalogued question of the three instruments, from the overlay and from the split. */
+  /** The sheets that print all three territorial levels, and can therefore chain them. */
+  const CHAINED_DOCUMENTS = [
+    "affected_areas_land_acquisition",
+    "ecosystem_services",
+    "commercial_value_affected_parcels",
+  ];
+
+  /** Every catalogued question of the four instruments, from the overlay and from the split. */
   const catalogued = [
     ...Object.entries(OFFICIAL_SURVEY_CONTROLS).flatMap(([document, fields]) =>
       Object.entries(fields)
@@ -396,10 +423,11 @@ describe("the territorial catalogue", () => {
     for (const entry of catalogued) {
       byDocument.set(entry.document, [...(byDocument.get(entry.document) ?? []), entry]);
     }
-    // All three instruments ask where the parcel or the community is.
+    // Every instrument asks where the parcel or the community is.
     expect([...byDocument.keys()].sort()).toEqual(Object.keys(TEMPLATE_KEYS).sort());
 
     for (const [document, entries] of byDocument) {
+      if (!CHAINED_DOCUMENTS.includes(document)) continue;
       const of = (kind: string) => entries.find((entry) => entry.catalog?.kind === kind);
       const province = of("ec_province");
       const canton = of("ec_canton");
@@ -413,6 +441,34 @@ describe("the territorial catalogue", () => {
       expect(canton?.catalog?.parentQuestionCode).toBe(province?.code);
       expect(parish?.catalog?.parentQuestionCode).toBe(canton?.code);
     }
+  });
+
+  /**
+   * The socioeconomic sheet is the one that cannot be chained, and says so rather than pretending.
+   *
+   * Its first page prints *Barrio*, then *Parroquia*, then *Cantón* — the parish **before** the
+   * canton, and no province at all. A dependent catalogue needs the parent answered first, so
+   * hanging this parish off this canton would mean either reordering the delivered sheet or
+   * offering a box that is empty until the technician scrolls down and back. Neither is a decision
+   * a questionnaire importer gets to take about somebody else's instrument.
+   *
+   * So the canton is the national list — one catalogue, no parent — and the parish stays the free
+   * text the sheet prints, with its reason recorded on the question rather than in a comment.
+   */
+  it("gives the socioeconomic sheet the national canton list, and no parish catalogue", () => {
+    const entries = catalogued.filter(
+      (entry) => entry.document === "socioeconomic_household_survey",
+    );
+
+    expect(entries.map((entry) => [entry.code, entry.catalog?.kind])).toEqual([
+      ["s_canton", "ec_canton"],
+    ]);
+    expect(entries[0]?.catalog?.parentQuestionCode).toBeNull();
+
+    const parish = OFFICIAL_SURVEY_CONTROLS["socioeconomic_household_survey"]?.["s_parish"];
+    expect(parish?.catalog).toBeUndefined();
+    expect(parish?.basis).toBe("pending");
+    expect(parish?.because).toBeTruthy();
   });
 });
 

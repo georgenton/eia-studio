@@ -308,6 +308,23 @@ export const messages: Messages = {
       notApplicable: "Does not apply given the previous answer; what you wrote is kept.",
     },
     /* ---- Survey assignment (block 3) ---- */
+    instrument: {
+      retireTitle: "Retire from the operation",
+      retireLead:
+        "Retiring a sheet says this study stops asking it. It keeps everything already answered — its versions, its responses, its findings and whatever the reports cite — and no new work is created against it: it is not offered when a parcel is assigned, it is gone from loose surveys, and the phone stops bringing it.",
+      retireWarning:
+        "Any campaign still open is closed in the same act. Pending assignments of those campaigns are withdrawn from each phone's work, and what was captured on the device is kept and marked.",
+      retireReason: "Why it is being retired",
+      retireReasonHint:
+        "This goes on the record. Somebody opening this study in a year will read it to understand why a delivered sheet stops here.",
+      retireAsk: "Retire \u00ab{name}\u00bb from the operation",
+      retireConfirm: "Yes, retire it",
+      retired: "\u00ab{name}\u00bb is out of the operation. Campaigns closed: {campaigns}.",
+      restore: "Offer it again",
+      restored:
+        "\u00ab{name}\u00bb is available again. No campaign was reopened: that is a separate decision.",
+      retiredBadge: "Retired from the operation",
+    },
     campaign: {
       createTitle: "Open a campaign",
       createLead:
@@ -1319,6 +1336,11 @@ export const messages: Messages = {
     surveysEmpty: "There are no questionnaires on this project yet.",
     surveyPublished: "Published",
     surveyDraft: "Draft",
+    surveyRetired: "Retired from the operation",
+    surveyRetiredNote:
+      "A retired sheet keeps everything already answered: its versions, its responses and its " +
+      "findings read exactly as before. The one thing that changes is that no new work is " +
+      "created against it.",
     surveyLanguages: "Languages: {languages}",
     templatesNote:
       "What the project's profile brings with it: the instruments it declares and the consistency rule set that will run.",

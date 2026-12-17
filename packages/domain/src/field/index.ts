@@ -19,3 +19,4 @@ export * from "./capture-authorization";
 export * from "./parcel-work";
 export * from "./personal-capture";
 export * from "./personal-capture-authorization";
+export * from "./instrument-retirement";
