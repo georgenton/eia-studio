@@ -22,14 +22,14 @@ lang: es-EC
 
 # Antes de salir, con señal
 
-1. Abre **EIA Field (Producción)**. Referencia de esta guía: **código 12**. Si tienes una posterior, confirma con Jorge; no regreses a una anterior.
+1. Abre **EIA Field (Producción)**. Referencia de esta guía: **código 13**. Si tienes una posterior, confirma con Jorge; no regreses a una anterior.
 2. Entra con **tu propia cuenta**. La primera entrada necesita internet.
 3. Sin vía descargada: **Elegir vía y descargar trabajo → Bramadora – La Alegría → Trabajar en esta vía**.
 4. Con la vía ya descargada: **Mi trabajo → Actualizar trabajo asignado**.
 5. Abre tu predio y comprueba las **tres fichas** de la tabla.
 6. En **Ajustes → Diagnóstico**, comprueba que el trabajo esté **vigente** y revisa su fecha límite.
 
-Descarga: [eia.syntavera.dev/android.html](https://eia.syntavera.dev/android.html) — **EIA Field (Producción), código 12**. Si tu teléfono viene del ensayo: sincroniza en Pruebas, instala Producción y sólo entonces desinstala Pruebas. En **Ajustes → Diagnóstico** tiene que decir **Producción**.
+Descarga: [eia.syntavera.dev/android.html](https://eia.syntavera.dev/android.html) — **EIA Field (Producción), código 13**. Si tu teléfono viene del ensayo: sincroniza en Pruebas, instala Producción y sólo entonces desinstala Pruebas. En **Ajustes → Diagnóstico** tiene que decir **Producción**.
 
 # En campo, aunque no haya señal
 

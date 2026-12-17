@@ -480,7 +480,7 @@ paquete: un volumen montado en `/app/apps/web/public/descargas` se sirve en `/de
 | | |
 |---|---|
 | Volumen | `szmfpjqopn9h4pbhb4lkxato-descargas-apk`, montado en el contenedor `web` de Pruebas |
-| Direcciones | `/descargas/eia-field-pruebas-24.apk` (Pruebas) y `/descargas/eia-field-produccion-12.apk` (Producción, servida desde su propio servidor desde el 17 de diciembre) |
+| Direcciones | `/descargas/eia-field-pruebas-24.apk` (Pruebas) y `/descargas/eia-field-produccion-13.apk` (Producción, servida desde su propio servidor desde el 17 de diciembre) |
 | Fuera del repositorio | 99 MB cada uno; un binario de ese tamaño en Git es permanente y se arrastra en cada clonación y en cada imagen |
 | Lo que la página promete | el código de versión, el SHA-256 del fichero y la huella del certificado, los tres comprobados contra el APK que está en el volumen |
 | El QR | regenerado. El emisor que lo escribe se verificó primero reproduciendo **byte a byte** el QR que ya estaba en la página, y cada código nuevo se vuelve a leer de su propio trazado para comprobar que da la matriz de su dirección |
@@ -584,3 +584,35 @@ exista ese binario, porque ahí el almacenamiento **sí** funciona y desplegar a
 subida de fotografías a la 24 que el equipo lleva instalada. En producción da igual: el
 almacenamiento responde `BLOCKED_EXTERNAL_CONFIG` mientras falte el par de credenciales, así que hoy
 no sube ninguna fotografía por ninguna versión.
+
+### 10.5 Y el binario del corte acabó siendo el 13 (17 diciembre 2026)
+
+Dos compilaciones el mismo día, y la segunda es una decisión más que una corrección.
+
+La 12 se compiló por la mañana para que una fotografía pudiera entregarse (§10.4). Por la tarde,
+mirando el teléfono de ensayo para reproducir lo que la brigada reportó, apareció lo que de verdad
+había pasado: el contador de pendientes **suma los borradores** —a propósito, porque un borrador es
+trabajo y por eso bloquea cerrar sesión— y la etiqueta prometía que sincronizar lo bajaría. Ninguna
+conexión termina una ficha a medias. El número era honesto; la promesa no. Peor en los dos sitios
+que **bloquean** —cambiar de vía, cerrar sesión—, donde la frase mandaba hacer lo único que no
+desbloquea.
+
+Compilar otra vez el mismo día cuesta doce minutos. Entregarle a la brigada, el día que sale, un
+binario con el defecto que ella misma reportó, teniendo la corrección integrada, costaba otro día de
+campo.
+
+| | Producción |
+|---|---|
+| Fichero | `eia-field-produccion-13.apk` |
+| `versionCode` | 12 → **13** |
+| Identidad | `ec.eiastudio.field.prod` · destino `production` |
+| SHA-256 | `f72d95ae675fefa8dd388178d36f47c33dc228ff28dd50c8d5437c419c16e82b` |
+| Certificado de firma | `635d20f2…ccd5`, **el mismo que el 12, el 11 y el 10** |
+| Tamaño | `103 812 462` bytes |
+
+Comprobado dentro del paquete, con la 12 como **control negativo** y buscando en UTF-16 porque
+Hermes guarda así toda cadena acentuada: las tres frases nuevas están en el 13 y no en el 12, y las
+dos viejas están en el 12 y no en el 13. Seis comprobaciones, seis en el sentido esperado.
+
+La 12 **se queda publicada** y la página conserva su huella: es el binario con el que se verificó el
+camino de la fotografía, y retirarla rompería el contraste.

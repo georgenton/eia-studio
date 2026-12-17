@@ -200,7 +200,12 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // paquete, su propio certificado y su propio contador. La 11 se compiló y se publicó el
     // 16 de diciembre y no declara la base al pedir una subida, así que contra el servidor
     // de este corte no puede entregar una fotografía (17 dic 2026).
-    versionCode: 12,
+    // 13: la 12 se compiló por la mañana y todavía rotula «por sincronizar» un número que
+    // cuenta borradores, y da el callejón sin salida al cambiar de vía o cerrar sesión. Se
+    // compila el mismo día porque entregarle ese defecto a la brigada el día que sale, con la
+    // corrección ya integrada, sería entregarle exactamente la confusión que reportó. Mismo
+    // certificado, así que se instala encima de la 12 sin perder nada (17 dic 2026).
+    versionCode: 13,
   },
 };
 
