@@ -34,7 +34,7 @@ El trabajo real se hace con **EIA Field (Producción)**:
 
 [Descargas de EIA Field](https://eia.syntavera.dev/android.html)
 
-La referencia de esta guía es **Producción, código 11**. Comprueba en **Ajustes → Diagnóstico** que diga **Producción**. Si ya tienes una versión posterior, no instales una anterior: consulta cuál está habilitada para el equipo.
+La referencia de esta guía es **Producción, código 12**. Comprueba en **Ajustes → Diagnóstico** que diga **Producción**. Si ya tienes una versión posterior, no instales una anterior: consulta cuál está habilitada para el equipo.
 
 **Producción y Pruebas son dos aplicaciones distintas**, con el mismo nombre en el lanzador y datos separados por el propio Android: instalar una no toca la otra, y el trabajo guardado en una no aparece en la otra. Para distinguirlas, ábrelas y mira el diagnóstico.
 

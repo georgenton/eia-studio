@@ -162,7 +162,13 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // capturar en un proyecto autorizado y el servidor se lo dice por su nombre; esta sí.
     // Migración local 15: añade una tabla y no toca sesión, borradores, fotografías ni cola
     // (16 dic 2026).
-    versionCode: 24,
+    // 25: una escritura que no dice a qué base pertenece se rechaza, y la aplicación lo
+    // explica con sus palabras: «esta versión es anterior al operativo actual». También
+    // declara la base al pedir la autorización de subida de una fotografía, antes de que
+    // viajen los bytes, para no dejar un objeto huérfano en el almacenamiento. La 24 no
+    // declara nada en ese momento, así que contra el servidor nuevo sus fotografías se
+    // rechazan: conserva el fichero y la fila, y hay que instalar ésta (17 dic 2026).
+    versionCode: 25,
   },
   production: {
     applicationId: "ec.eiastudio.field.prod",
@@ -190,7 +196,11 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // su propio certificado y su propio contador. La 10 se compiló y se publicó el 16 de diciembre
     // sin el régimen efectivo en el paquete, así que no puede capturar en un proyecto con
     // autorización vigente (16 dic 2026).
-    versionCode: 11,
+    // 12: la contraparte de producción de la 25 de pruebas — mismo contenido, su propio
+    // paquete, su propio certificado y su propio contador. La 11 se compiló y se publicó el
+    // 16 de diciembre y no declara la base al pedir una subida, así que contra el servidor
+    // de este corte no puede entregar una fotografía (17 dic 2026).
+    versionCode: 12,
   },
 };
 

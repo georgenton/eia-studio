@@ -154,7 +154,7 @@ Editar el Excel no cambia automáticamente la aplicación. Las correcciones debe
 
 # 9. Salida y cierre de cada jornada
 
-Antes de la salida, pide a cada técnico que confirme su cuenta, Bramadora, los predios del día, las tres fichas correctas y la vigencia del trabajo descargado. La aplicación de referencia para este corte es **EIA Field Pruebas, código 24**; una versión posterior debe confirmarse con Jorge.
+Antes de la salida, pide a cada técnico que confirme su cuenta, Bramadora, los predios del día, las tres fichas correctas y la vigencia del trabajo descargado. La aplicación de referencia para el operativo real es **EIA Field (Producción), código 12**; una versión posterior debe confirmarse con Jorge. Si el teléfono todavía lleva la de Pruebas, no sirve: el servidor del operativo rechaza lo que envía y se lo dice.
 
 Para trabajar sin señal, el técnico debe haber iniciado sesión y descargado previamente. **Sincronizar ahora** respalda lo capturado; **Actualizar trabajo asignado** recibe el reparto. Explica ambos botones al equipo.
 
