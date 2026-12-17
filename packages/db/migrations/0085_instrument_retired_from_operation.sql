@@ -71,7 +71,7 @@ CREATE OR REPLACE FUNCTION app.survey_campaign_refuses_retired_instrument()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY INVOKER
-SET search_path = pg_catalog, app
+SET search_path = pg_catalog, app, pg_temp
 AS $$
 DECLARE
   retired timestamptz;
@@ -111,7 +111,7 @@ CREATE OR REPLACE FUNCTION app.survey_template_retires_with_no_open_campaign()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY INVOKER
-SET search_path = pg_catalog, app
+SET search_path = pg_catalog, app, pg_temp
 AS $$
 DECLARE
   open_name text;
