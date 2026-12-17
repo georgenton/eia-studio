@@ -373,7 +373,9 @@ describe("the eight routes a retired instrument must disappear from", () => {
     });
 
     // A phone holding yesterday's pack still has the version id. «It is not on the menu» is not
-    // a control, so the server says no.
+    // a control, so the server says no — and says *why*. The version it names is published, so
+    // answering "a loose capture answers a published questionnaire" would send the reader looking
+    // for a publication problem that does not exist.
     await expect(
       createLooseCapture(db.runtime, technicianCtx(tech.userId), {
         captureId: randomUUID(),
@@ -381,7 +383,7 @@ describe("the eight routes a retired instrument must disappear from", () => {
         declaredRegime: "DEMO_SIMULATION" as const,
         context: {},
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/retired from the operation/);
   });
 
   it("stops carrying it in the questionnaire export of the current operation", async () => {
