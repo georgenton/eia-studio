@@ -51,7 +51,7 @@ export function SyncCenterScreen({ onBack }: { onBack: () => void }) {
   }, [db, pending, syncing]);
 
   /** The same arithmetic as Mi trabajo, Ajustes and the sign-out refusal. */
-  const undelivered = countPendingWork(pendingWork);
+  const stillHeld = countPendingWork(pendingWork);
 
   /*
    * Deliveries a person has to look at. They stay here after another sync, because
@@ -80,11 +80,11 @@ export function SyncCenterScreen({ onBack }: { onBack: () => void }) {
             />
             <Chip
               text={
-                undelivered === 0
+                stillHeld === 0
                   ? t("mobile.noPending")
-                  : t("mobile.pendingCount", { count: undelivered })
+                  : t("mobile.pendingCount", { count: stillHeld })
               }
-              tone={undelivered === 0 ? "ok" : "warn"}
+              tone={stillHeld === 0 ? "ok" : "warn"}
             />
           </View>
           <Body muted>
@@ -186,7 +186,7 @@ export function SyncCenterScreen({ onBack }: { onBack: () => void }) {
           <Heading>{copy.deviceVsServerHeading}</Heading>
           <Body muted>{copy.deviceVsServerBody}</Body>
           <Body>
-            {undelivered} {copy.deviceStillHas}
+            {stillHeld} {copy.deviceStillHas}
           </Body>
           <Body muted>{copy.serverClearingNote}</Body>
           {setAside.length > 0 ? (

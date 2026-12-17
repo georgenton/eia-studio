@@ -349,6 +349,54 @@ describe("the words a technician reads offline", () => {
       ).toBe(true);
     }
   });
+
+  it("never promises that syncing will clear a number that counts drafts", () => {
+    /*
+     * `mobile.pendingCount` and `mobile.pendingToSync` both label `countPendingWork`, which
+     * includes a draft nobody submitted — deliberately, because a draft is work (TD-187). Saying
+     * *por sincronizar* over that number promised an action it cannot perform: on 17 December a
+     * crew read "13 elementos por sincronizar", synchronised, read 13 again and concluded work was
+     * stuck. The number was honest; the word was not. The per-line breakdown underneath still says
+     * which situation each item is in, and `mobile.syncDraftSurveys` still names where to finish
+     * one.
+     */
+    for (const locale of LOCALES) {
+      const t = createTranslator(locale);
+      for (const key of ["mobile.pendingCount", "mobile.pendingToSync"] as const) {
+        const text = t(key, { count: 13 }).toLowerCase();
+        expect(text, `${locale} ${key}`).toContain("13");
+        expect(
+          /sincroniz|\bsync/.test(text),
+          `${locale}: ${key} must not promise a sync over a number that counts drafts`,
+        ).toBe(false);
+      }
+    }
+  });
+
+  it("never blocks an action by naming only the half of it that cannot unblock it", () => {
+    /*
+     * Worse than the chip, because these two **stop** something. A draft is what blocks changing
+     * road and signing out, and *«sincroniza antes»* is an instruction that cannot work on a
+     * draft: the technician presses sync, nothing moves, and the screen keeps refusing with the
+     * same sentence. Both actions have to be named — synchronise the queue **and** finish the
+     * half-written sheets — because neither substitutes for the other.
+     */
+    for (const locale of LOCALES) {
+      const t = createTranslator(locale);
+      for (const text of [
+        t("mobile.switchBlocked"),
+        t("mobile.signOutBlocked", { count: 13 }),
+        t("mobile.otherTechnicianBlocked", { count: 13 }),
+      ]) {
+        const lower = text.toLowerCase();
+        expect(/sincroniz|\bsync/.test(lower), `${locale}: must name synchronising`).toBe(true);
+        expect(
+          /termin|finish/.test(lower),
+          `${locale}: a blocking sentence must also say a half-written sheet has to be finished`,
+        ).toBe(true);
+      }
+    }
+  });
 });
 
 describe("choosing a locale", () => {

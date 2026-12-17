@@ -2895,12 +2895,14 @@ export const messages: Messages = {
     changeProject: "Change road",
     noProjects: "You have no work assigned in any road.",
     noProjectsBody: "Talk to coordination if you think you should have some.",
-    switchBlocked: "First you have to sync what you have saved:",
+    switchBlocked:
+      "First you have to close what you have saved: sync what is queued and finish the " +
+      "half-written sheets.",
     switchOffline: "Changing road needs a connection: the new road is downloaded in full.",
     switchDone: "Road changed.",
     pendingOutboxPending: "commands to send",
     pendingOutboxFailed: "commands refused",
-    pendingUnsyncedSurveys: "unsynced surveys",
+    pendingUnsyncedSurveys: "surveys not closed",
     pendingPendingMedia: "visit photographs",
     pendingUnsettledDeliveries: "deliveries not settled",
     pendingPendingEvidence: "delivery photographs",
@@ -3050,7 +3052,8 @@ export const messages: Messages = {
       "Your local work was kept in full. The project coordinator has to resolve these.",
     lastSync: "Last sync: {when}",
     neverSynced: "This device has not synced yet.",
-    pendingCount: "{count} pending",
+    /* Not "to sync": the number includes drafts, which no connection finishes (TD-187). */
+    pendingCount: "{count} not closed",
     pendingOfTotal: "{pending} of {total} to complete",
     allSynced: "Everything synced",
     noPending: "Nothing pending",
@@ -3059,7 +3062,7 @@ export const messages: Messages = {
     appVersion: "Application version: {version}",
     environment: "Environment: {environment}",
     localSchema: "Local schema: v{version}",
-    pendingToSync: "Pending sync: {count}",
+    pendingToSync: "Not closed on this phone: {count}",
     downloadedWork: "Downloaded work",
     syncPendingMedia: "{count} photograph(s) still on the phone.",
     syncUnsentSurveys: "{count} finished sheet(s) not yet sent. They go on the next connection.",
@@ -3079,11 +3082,14 @@ export const messages: Messages = {
     diagnosticsPrivacy:
       "These diagnostics contain no answers, no identifiers of people and no credentials.",
     signOutBlocked:
-      "{count} item(s) have not been synced. Sync before signing out: signing out erases the work stored on this device.",
+      "{count} item(s) are not closed. Sync what is queued and finish the half-written sheets " +
+      "before signing out: signing out erases the work stored on this device.",
     signOutHint: "Erases the session and the data stored on this device.",
     otherTechnicianTitle: "This phone is holding somebody else's work",
     otherTechnicianBlocked:
-      "{count} item(s) of the previous technician have not been sent. That person must sign in and sync before this phone can be used by anybody else. Nothing has been erased.",
+      "{count} item(s) of the previous technician are not closed. That person must sign in and " +
+      "close them — sync the queue, finish the half-written sheets — before this phone can be " +
+      "used by anybody else. Nothing has been erased.",
     otherTechnicianClearable:
       "Everything that was here is already on the server, so you can start clean. Continuing erases the previous download from this device.",
     otherTechnicianClear: "Start clean",
