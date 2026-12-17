@@ -34,7 +34,7 @@ import { readEffectivePersonalCaptureAuthorization } from "./personal-capture-au
 import { buildSurveyWorks, packQuestions } from "./field-pack";
 import { loadSurveyQuestions } from "./read-models";
 import { pullWorkSurveyChanges } from "./sync";
-import { instrumentDeliveryOrder, operationalInstrument } from "./instrument-order";
+import { UNDECLARED_DELIVERY_ORDINAL, operationalInstrument } from "./instrument-order";
 
 /**
  * Protocol v4: a technician's work is surveys **and** invitations, in any number of projects.
@@ -408,6 +408,15 @@ function usesTerritoryQuestions(
  * `RETIRED` is excluded, `DRAFT` is excluded, and the order is the one a person would expect to
  * see on a phone. Nothing here reads an answer, a respondent or a parcel: a definition is the form,
  * not anybody's responses (SECURITY.md §10b).
+ *
+ * **One version per instrument**, and that is the current one. A questionnaire corrected once has
+ * two published versions for ever (ADR-006, ADR-037), and until 17 December 2026 this selector
+ * offered both: on the phone *Ficha de levantamiento… · v1* sat directly above *· v2*, and the
+ * technician choosing between them was choosing a denominator. Neither label says which is in
+ * force, so the choice was a coin toss that the tabulation then has to live with. A loose
+ * interview is a new capture with no history to respect, so the newest published version is the
+ * only honest answer; the older ones keep every answer already given against them, which is what
+ * ADR-006 protects and what this does not touch.
  */
 async function readLooseSurveys(
   db: Database,
@@ -417,14 +426,26 @@ async function readLooseSurveys(
 ): Promise<PackLooseSurvey[]> {
   return withFieldContext(db, ctx, async (tx) => {
     const rows = await tx.execute(sql`
-      select v.id as version_id, v.version_label, t.name as template_name
-        from app.survey_version v
-        join app.survey_template t on t.tenant_id = v.tenant_id and t.id = v.template_id
-       where v.tenant_id = ${ctx.tenantId}
-         and v.project_id = ${projectId}
-         and v.status = 'PUBLISHED'
-         and ${operationalInstrument("t")}
-       order by ${instrumentDeliveryOrder("t")}, v.id asc
+      with current_version as (
+        /* One row per instrument, the one published last. */
+        select distinct on (t.id)
+               t.id as template_id,
+               t.delivery_ordinal,
+               t.name as template_name,
+               v.id as version_id,
+               v.version_label
+          from app.survey_version v
+          join app.survey_template t on t.tenant_id = v.tenant_id and t.id = v.template_id
+         where v.tenant_id = ${ctx.tenantId}
+           and v.project_id = ${projectId}
+           and v.status = 'PUBLISHED'
+           and ${operationalInstrument("t")}
+         order by t.id, v.published_at desc nulls last, v.version_label desc
+      )
+      select version_id, version_label, template_name
+        from current_version
+       order by coalesce(delivery_ordinal, ${UNDECLARED_DELIVERY_ORDINAL}), template_name,
+                version_id asc
        limit 20
     `);
     const versions = (rows.rows ?? []) as unknown as ReadonlyArray<{

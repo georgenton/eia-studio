@@ -130,6 +130,9 @@ export function SurveyAuthoring({
                               )}
                               tone={version.status === "PUBLISHED" ? "ok" : "neutral"}
                             />{" "}
+                            {template.retiredAt !== null ? (
+                              <StatusChip label={t("intake.surveyRetired")} tone="warn" />
+                            ) : null}{" "}
                             {version.usedByCampaign ? (
                               <Chip>{t("authoring.usedByCampaign")}</Chip>
                             ) : null}
@@ -144,7 +147,9 @@ export function SurveyAuthoring({
                                 ? t("authoring.edit")
                                 : t("authoring.preview")}
                             </a>
-                            {view.canAuthor && version.status === "PUBLISHED" ? (
+                            {view.canAuthor &&
+                            version.status === "PUBLISHED" &&
+                            template.retiredAt === null ? (
                               <>
                                 {" · "}
                                 <NewVersionButton

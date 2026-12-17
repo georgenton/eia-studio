@@ -14,6 +14,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   createSurveyDraft,
   createSurveyTemplate,
+  loadSurveyAuthoring,
   publishSurveyVersion,
   saveSurveyDefinition,
 } from "../src/field/authoring";
@@ -324,6 +325,45 @@ describe("the eight routes a retired instrument must disappear from", () => {
     expect(loose).toHaveLength(3);
   });
 
+  /*
+   * Found on a real phone on 17 December 2026: *Ficha de levantamiento… · v1* sat directly above
+   * *· v2* in the loose selector, because every published version was offered. Correcting a
+   * questionnaire leaves its predecessor published for ever (ADR-006), so that list grows by one
+   * every time anybody fixes a typo, and a technician choosing between two labels that do not say
+   * which is in force is choosing a denominator by guess.
+   */
+  it("offers one version of each instrument, the current one, and not its predecessors", async () => {
+    const { kept, dropped } = await threeAndOne();
+    const nuevaDeAreas = await secondVersion(kept[0]!.templateId);
+    await retireInstrument(db.runtime, coordinator(), {
+      templateId: dropped.templateId,
+      reason: "El operativo definitivo usa tres fichas.",
+    });
+    const parcel = await synthParcel();
+    const tech = await technician();
+    await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [parcel],
+      assigneeMembershipId: tech.membershipId,
+      note: null,
+      declaredRegime: "DEMO_SIMULATION" as const,
+    });
+
+    const pack = await buildWorkPack(db.runtime, technicianCtx(tech.userId), {
+      technician: { email: "tecnico@example.invalid", name: "Técnico sintético" },
+      sessionExpiresAt: new Date(Date.now() + 86_400_000),
+      supports: { looseCapture: true, questionRules: true },
+    });
+    if (pack.kind === "no_work") throw new Error("the technician has work");
+    const loose = pack.pack.looseWork?.surveys ?? [];
+
+    /* Four published versions across four instruments, one of them retired: three offered. */
+    expect(loose).toHaveLength(3);
+    const areas = loose.filter((s) => s.instrumentName === "Ficha areas_afectadas");
+    expect(areas).toHaveLength(1);
+    expect(areas[0]!.surveyVersion.id).toBe(nuevaDeAreas);
+    expect(areas[0]!.surveyVersion.versionLabel).toBe("v2");
+  });
+
   it("refuses a direct request that tries to open a loose capture against it", async () => {
     const { dropped } = await threeAndOne();
     const tech = await technician();
@@ -366,6 +406,54 @@ describe("the eight routes a retired instrument must disappear from", () => {
     expect(row).toBeDefined();
     expect(row!.retired).toBe(true);
     expect(intake.surveys.filter((s) => !s.retired)).toHaveLength(3);
+  });
+
+  /*
+   * The authoring table of *Preparar proyecto · Formularios* is a different read model from the
+   * readiness report above, and on 17 December 2026 it was the one route that still showed the
+   * retired instrument as an ordinary published questionnaire, offering to copy it into a new
+   * draft. Listed and marked is the requirement; unmarked is a defect.
+   */
+  it("marks it in the authoring table too, which is a different read model", async () => {
+    const { dropped } = await threeAndOne();
+    await retireInstrument(db.runtime, coordinator(), {
+      templateId: dropped.templateId,
+      reason: "El operativo definitivo usa tres fichas.",
+    });
+    const view = await loadSurveyAuthoring(db.runtime, coordinator());
+    const row = view.templates.find((template) => template.id === dropped.templateId);
+    expect(row).toBeDefined();
+    expect(row!.retiredAt).toBeInstanceOf(Date);
+    expect(view.templates.filter((template) => template.retiredAt === null)).toHaveLength(3);
+  });
+
+  it("refuses a new draft of it, because hiding the button is not the control", async () => {
+    const { dropped } = await threeAndOne();
+    await retireInstrument(db.runtime, coordinator(), {
+      templateId: dropped.templateId,
+      reason: "El operativo definitivo usa tres fichas.",
+    });
+    await expect(
+      createSurveyDraft(db.runtime, coordinator(), {
+        templateId: dropped.templateId,
+        copyFromVersionId: dropped.versionId,
+      }),
+    ).rejects.toThrow(/retired from the operation/);
+  });
+
+  it("refuses to write or publish a draft it already had", async () => {
+    const { dropped } = await threeAndOne();
+    const draft = await createSurveyDraft(db.runtime, coordinator(), {
+      templateId: dropped.templateId,
+      copyFromVersionId: dropped.versionId,
+    });
+    await retireInstrument(db.runtime, coordinator(), {
+      templateId: dropped.templateId,
+      reason: "El operativo definitivo usa tres fichas.",
+    });
+    await expect(
+      publishSurveyVersion(db.runtime, coordinator(), { versionId: draft.versionId }),
+    ).rejects.toThrow(/retired from the operation/);
   });
 });
 
