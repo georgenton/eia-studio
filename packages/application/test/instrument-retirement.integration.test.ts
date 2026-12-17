@@ -14,6 +14,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   createSurveyDraft,
   createSurveyTemplate,
+  loadSurveyAuthoring,
   publishSurveyVersion,
   saveSurveyDefinition,
 } from "../src/field/authoring";
@@ -366,6 +367,54 @@ describe("the eight routes a retired instrument must disappear from", () => {
     expect(row).toBeDefined();
     expect(row!.retired).toBe(true);
     expect(intake.surveys.filter((s) => !s.retired)).toHaveLength(3);
+  });
+
+  /*
+   * The authoring table of *Preparar proyecto · Formularios* is a different read model from the
+   * readiness report above, and on 17 December 2026 it was the one route that still showed the
+   * retired instrument as an ordinary published questionnaire, offering to copy it into a new
+   * draft. Listed and marked is the requirement; unmarked is a defect.
+   */
+  it("marks it in the authoring table too, which is a different read model", async () => {
+    const { dropped } = await threeAndOne();
+    await retireInstrument(db.runtime, coordinator(), {
+      templateId: dropped.templateId,
+      reason: "El operativo definitivo usa tres fichas.",
+    });
+    const view = await loadSurveyAuthoring(db.runtime, coordinator());
+    const row = view.templates.find((template) => template.id === dropped.templateId);
+    expect(row).toBeDefined();
+    expect(row!.retiredAt).toBeInstanceOf(Date);
+    expect(view.templates.filter((template) => template.retiredAt === null)).toHaveLength(3);
+  });
+
+  it("refuses a new draft of it, because hiding the button is not the control", async () => {
+    const { dropped } = await threeAndOne();
+    await retireInstrument(db.runtime, coordinator(), {
+      templateId: dropped.templateId,
+      reason: "El operativo definitivo usa tres fichas.",
+    });
+    await expect(
+      createSurveyDraft(db.runtime, coordinator(), {
+        templateId: dropped.templateId,
+        copyFromVersionId: dropped.versionId,
+      }),
+    ).rejects.toThrow(/retired from the operation/);
+  });
+
+  it("refuses to write or publish a draft it already had", async () => {
+    const { dropped } = await threeAndOne();
+    const draft = await createSurveyDraft(db.runtime, coordinator(), {
+      templateId: dropped.templateId,
+      copyFromVersionId: dropped.versionId,
+    });
+    await retireInstrument(db.runtime, coordinator(), {
+      templateId: dropped.templateId,
+      reason: "El operativo definitivo usa tres fichas.",
+    });
+    await expect(
+      publishSurveyVersion(db.runtime, coordinator(), { versionId: draft.versionId }),
+    ).rejects.toThrow(/retired from the operation/);
   });
 });
 

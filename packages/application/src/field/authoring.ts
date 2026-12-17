@@ -97,6 +97,16 @@ export interface AuthoringTemplateSummary {
    * registered before the column existed.
    */
   readonly deliveryOrdinal: number | null;
+  /**
+   * When this instrument was taken out of the operation, or null while it is in it (ADR-058).
+   *
+   * This surface is the one place a retired instrument must still be listed — it is where its
+   * versions are read, and a questionnaire that disappeared from the only screen that can show it
+   * would be a questionnaire nobody could check again. So it is listed **and marked**, and the
+   * action that would copy it into a new draft is not offered: a retired instrument is not edited
+   * back into the operation, it is restored.
+   */
+  readonly retiredAt: Date | null;
   readonly versions: ReadonlyArray<AuthoringVersionSummary>;
 }
 
@@ -139,6 +149,7 @@ export async function loadSurveyAuthoringInTx(
       name: fieldSchema.surveyTemplate.name,
       description: fieldSchema.surveyTemplate.description,
       deliveryOrdinal: fieldSchema.surveyTemplate.deliveryOrdinal,
+      retiredAt: fieldSchema.surveyTemplate.retiredAt,
     })
     .from(fieldSchema.surveyTemplate)
     .where(eq(fieldSchema.surveyTemplate.projectId, projectId))
@@ -225,6 +236,7 @@ export async function loadSurveyAuthoringInTx(
       name: template.name,
       description: template.description,
       deliveryOrdinal: template.deliveryOrdinal,
+      retiredAt: template.retiredAt,
       versions: byTemplate.get(template.id) ?? [],
     })),
     selected,
@@ -567,7 +579,11 @@ export async function createSurveyDraftInTx(
   const input = createSurveyDraftInputSchema.parse(raw);
 
   const [template] = await tx
-    .select({ id: fieldSchema.surveyTemplate.id, key: fieldSchema.surveyTemplate.key })
+    .select({
+      id: fieldSchema.surveyTemplate.id,
+      key: fieldSchema.surveyTemplate.key,
+      retiredAt: fieldSchema.surveyTemplate.retiredAt,
+    })
     .from(fieldSchema.surveyTemplate)
     .where(
       and(
@@ -576,6 +592,18 @@ export async function createSurveyDraftInTx(
       ),
     );
   if (!template) throw new NotFound("survey template");
+
+  /*
+   * A retired instrument is not written back into the operation one draft at a time (ADR-058).
+   * The table stops offering the action, and this stops the action: hiding a control is not
+   * authorization, and a draft of a retired questionnaire is the first half of reopening it.
+   */
+  if (template.retiredAt !== null) {
+    throw new InvalidInput(
+      "this questionnaire was retired from the operation. Restore it before writing a new " +
+        "version of it: a draft is not how a retired instrument comes back.",
+    );
+  }
 
   const existing = await tx
     .select({
@@ -777,8 +805,13 @@ async function loadDraft(
       id: fieldSchema.surveyVersion.id,
       versionLabel: fieldSchema.surveyVersion.versionLabel,
       status: fieldSchema.surveyVersion.status,
+      retiredAt: fieldSchema.surveyTemplate.retiredAt,
     })
     .from(fieldSchema.surveyVersion)
+    .innerJoin(
+      fieldSchema.surveyTemplate,
+      eq(fieldSchema.surveyTemplate.id, fieldSchema.surveyVersion.templateId),
+    )
     .where(
       and(
         eq(fieldSchema.surveyVersion.id, versionId),
@@ -786,6 +819,13 @@ async function loadDraft(
       ),
     );
   if (!version) throw new NotFound("survey version");
+  /* The same rule as the draft: a retired instrument is restored, never edited back in (ADR-058). */
+  if (version.retiredAt !== null) {
+    throw new InvalidInput(
+      "this questionnaire was retired from the operation and its draft cannot be written or " +
+        "published. Restore the instrument first.",
+    );
+  }
   if (version.status !== "DRAFT") {
     throw new InvalidInput(
       `version ${version.versionLabel} is ${version.status.toLowerCase()} and cannot be edited. ` +

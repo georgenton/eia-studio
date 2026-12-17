@@ -127,3 +127,23 @@ también desde donde se deshace.
   claves del piloto dentro del motor genérico, y un filtro por el texto del título en el navegador.
   Los dos últimos están explícitamente prohibidos por la orden que originó este cambio, y los dos
   primeros habrían sido entidades que el documento entregado no contiene.
+
+## Enmienda · 17 de diciembre de 2026 · la octava ruta
+
+La primera comprobación sobre el servidor desplegado encontró que *Preparar proyecto ·
+Formularios* lee **dos** modelos distintos: el informe de preparación (`loadProjectIntake`), que
+ya marcaba el retiro, y la tabla de autoría (`loadSurveyAuthoring`), que no. La tabla mostraba el
+instrumento retirado como un cuestionario publicado cualquiera y ofrecía *Nueva versión a partir
+de v2*.
+
+Listarlo es correcto y deliberado — es la única pantalla donde sus versiones se pueden volver a
+leer. Mostrarlo **sin marca** no lo es, y ofrecer copiarlo en un borrador es la primera mitad de
+reabrirlo.
+
+- `AuthoringTemplateSummary` lleva `retiredAt`.
+- La tabla pone *Retirada del operativo* y no ofrece la versión siguiente.
+- `createSurveyDraftInTx` y `loadDraft` lo rechazan en el servidor, porque esconder un control no
+  es autorizar: un borrador de un instrumento retirado no existe, y uno que ya existía no se
+  escribe ni se publica. Volver al operativo es **restaurar**, que es un acto con su propio
+  permiso y su propia entrada de auditoría.
+
