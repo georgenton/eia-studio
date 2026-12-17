@@ -174,7 +174,14 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // viajen los bytes, para no dejar un objeto huérfano en el almacenamiento. La 24 no
     // declara nada en ese momento, así que contra el servidor nuevo sus fotografías se
     // rechazan: conserva el fichero y la fila, y hay que instalar ésta (17 dic 2026).
-    versionCode: 25,
+    // 26: la 25 se quedó sin anunciar. Una auditoría encontró que `App.tsx` seguía componiendo
+    // el rótulo de la pestaña inferior con el total que incluye borradores, así que ese botón
+    // seguía diciendo «Sincronizar ahora (13)» —el de la fotografía de la brigada— aunque todas
+    // las cadenas que usa ya estuvieran corregidas. El defecto no estaba en ninguna palabra sino
+    // en unirlas a un número; por eso buscar cadenas dentro del paquete no podía encontrarlo. La
+    // 25 ya está en el servidor con ese nombre y no se reemplaza con otros bytes: la compatible
+    // es ésta (17 dic 2026).
+    versionCode: 26,
   },
   production: {
     applicationId: "ec.eiastudio.field.prod",
@@ -211,7 +218,12 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // compila el mismo día porque entregarle ese defecto a la brigada el día que sale, con la
     // corrección ya integrada, sería entregarle exactamente la confusión que reportó. Mismo
     // certificado, así que se instala encima de la 12 sin perder nada (17 dic 2026).
-    versionCode: 13,
+    // 14: la 13 corrigió las palabras del contador y no el sitio donde se componen. El rótulo de
+    // la pestaña inferior seguía siendo «Sincronizar ahora» + el total con borradores dentro, que
+    // es exactamente el botón que la brigada fotografió. La 13 ya está publicada y descargada, así
+    // que no se reemplaza bajo su propio código: la solución completa de esa incidencia es la 14
+    // (17 dic 2026).
+    versionCode: 14,
   },
 };
 

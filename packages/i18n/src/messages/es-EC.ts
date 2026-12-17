@@ -3153,6 +3153,12 @@ export const messages = {
      * de abajo sigue diciendo, línea por línea, cuál de las situaciones es cada cual.
      */
     pendingCount: "{count} sin cerrar",
+    /*
+     * El rótulo de la pestaña, cuando no hay nada que una petición pueda mover y el teléfono sigue
+     * guardando trabajo. Es un estado, sin verbo: *sincronizar* prometía algo que la conexión no
+     * cumple, y ésa es la frase que una brigada fotografió el 17 de diciembre (`core/sync-tab.ts`).
+     */
+    syncTabHeld: "Sin cerrar ({count})",
     pendingOfTotal: "{pending} de {total} por completar",
     allSynced: "Todo sincronizado",
     noPending: "Sin pendientes",

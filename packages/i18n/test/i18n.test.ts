@@ -362,7 +362,12 @@ describe("the words a technician reads offline", () => {
      */
     for (const locale of LOCALES) {
       const t = createTranslator(locale);
-      for (const key of ["mobile.pendingCount", "mobile.pendingToSync"] as const) {
+      for (const key of [
+        "mobile.pendingCount",
+        "mobile.pendingToSync",
+        // El rótulo de la pestaña, que es donde el defecto sobrevivió a la corrección de los otros dos.
+        "mobile.syncTabHeld",
+      ] as const) {
         const text = t(key, { count: 13 }).toLowerCase();
         expect(text, `${locale} ${key}`).toContain("13");
         expect(

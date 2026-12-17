@@ -34,15 +34,23 @@ El trabajo real se hace con **EIA Field (Producción)**:
 
 [Descargas de EIA Field](https://eia.syntavera.dev/android.html)
 
-La referencia de esta guía es **Producción, código 13**. Comprueba en **Ajustes → Diagnóstico** que diga **Producción**. Si ya tienes una versión posterior, no instales una anterior: consulta cuál está habilitada para el equipo.
+La referencia de esta guía es **Producción, código 14**. Comprueba en **Ajustes → Diagnóstico** que diga **Producción**. Si ya tienes una versión posterior, no instales una anterior: consulta cuál está habilitada para el equipo.
 
 **Producción y Pruebas son dos aplicaciones distintas**, con el mismo nombre en el lanzador y datos separados por el propio Android: instalar una no toca la otra, y el trabajo guardado en una no aparece en la otra. Para distinguirlas, ábrelas y mira el diagnóstico.
 
-Si tu teléfono participó en el ensayo, el orden es: **1)** en Pruebas, _Sincronizar ahora_ y comprobar que no queda nada pendiente —si queda algo, o si sale una negativa, **para y avisa**—; **2)** instalar Producción; **3)** sólo entonces desinstalar Pruebas, que es lo que borra de verdad su base y sus fotografías; **4)** entrar en Producción con tu correo y tu contraseña **de siempre** y descargar tu vía.
+Si tu teléfono participó en el ensayo, el orden es: **1)** en Pruebas, _Sincronizar ahora_; **2)** instalar Producción; **3)** sólo entonces desinstalar Pruebas, que es lo que borra de verdad su base y sus fotografías; **4)** entrar en Producción con tu correo y tu contraseña **de siempre** y descargar tu vía.
 
-![Entrada a EIA Field Pruebas. Escribe el correo y la contraseña de tu propia cuenta.](capturas/tecnico/01-entrar.jpg){width=48%}
+**No esperes a que el contador llegue a cero: puede que no llegue, y no es culpa tuya.** Sincronizar entrega lo que está en cola y las fotografías; no termina una ficha a medio escribir, no deshace una orden que el servidor rechazó y no resuelve lo que quedó apartado. Mira el **Centro de sincronización**, que dice línea por línea cuál es cada cosa:
 
-Abajo aparece **STAGING · Entorno de pruebas**. Ese es el destino elegido para este corte. **El nombre del entorno no autoriza por sí solo entrevistas reales**: espera la confirmación de Jorge.
+- **Fichas por completar** — ábrelas en _Mi trabajo_ y acábalas, o avisa para que coordinación decida qué hacer con ellas.
+- **Órdenes que el servidor rechazó** y **requieren revisión** — **no las toques**: avisa a coordinación. Esperar no las arregla, y volver a sincronizar tampoco.
+- **Trabajo de otra base de datos** — avisa antes de seguir capturando.
+
+**Mientras quede algo de eso, no desinstales Pruebas.** Coordinación tiene que recuperarlo primero: una vez desinstalada, lo que hubiera dentro no vuelve.
+
+![Pantalla de entrada de EIA Field. La de arriba es una captura tomada en **Pruebas** durante el ensayo; en la aplicación del trabajo real, abajo dice **Producción**.](capturas/tecnico/01-entrar.jpg){width=48%}
+
+**Mira esa línea de abajo antes de escribir nada.** En la aplicación del trabajo real dice **Producción**. Si dice **STAGING · Entorno de pruebas**, has abierto la de entrenamiento: ciérrala y abre la otra. **El nombre del entorno no autoriza por sí solo entrevistas reales**: espera la confirmación de Jorge.
 
 ## Entra con tu cuenta
 
