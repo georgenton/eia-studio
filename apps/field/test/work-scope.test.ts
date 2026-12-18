@@ -22,7 +22,7 @@ import {
   saveAnswer,
   upsertSurvey,
 } from "../src/db/repo";
-import { saveWorkPack, summarisePendingWork } from "../src/db/repo-v4";
+import { readWorkPack, saveWorkPack, summarisePendingWork } from "../src/db/repo-v4";
 import {
   listQuarantinedWork,
   readQuarantinedDetail,
@@ -291,6 +291,44 @@ describe("a device pointed at a re-created base", () => {
   });
 
   afterEach(() => database.close());
+
+  it("trae de nuevo los formularios sin perder el día de trabajo (TD-192)", async () => {
+    /*
+     * La afirmación que la pantalla de Ajustes hace al ofrecer *Traer los formularios de nuevo*:
+     * «No borra borradores, capturas sin enviar ni fotografías». Aquí se mide, no se promete.
+     *
+     * El caso es el que encontró el emulador: coordinación corrige el título operativo de la ficha,
+     * el nombre no está en la definición ni en su hash, así que el teléfono no recibe trabajo de
+     * ninguna versión nueva y `needsDefinitions` es falso — el título antiguo se queda. Volver a
+     * guardar el **mismo** paquete con el nombre corregido es lo que hace el botón.
+     */
+    const antes = await summarisePendingWork(database.db);
+    const corregido = {
+      ...packA,
+      surveyWork: {
+        ...packA.surveyWork,
+        campaign: {
+          ...packA.surveyWork.campaign,
+          surveyVersion: {
+            ...packA.surveyWork.campaign.surveyVersion,
+            templateName: "FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS (corregida)",
+          },
+        },
+      },
+    };
+
+    // La misma base: no se adopta nada ni se aparta nada.
+    expect(await saveWorkPack(database.db, corregido as never)).toBe("same");
+
+    const pack = await readWorkPack(database.db);
+    expect(pack?.surveyWork?.campaign.surveyVersion.templateName).toBe(
+      "FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS (corregida)",
+    );
+
+    // Y el día sigue entero: el borrador con su respuesta, la orden en cola y la fotografía.
+    expect(await summarisePendingWork(database.db)).toEqual(antes);
+    expect(await pendingCommands(database.db, 10)).toHaveLength(1);
+  });
 
   it("stamps a command with the base it was minted against", async () => {
     const queued = await pendingCommands(database.db, 10);

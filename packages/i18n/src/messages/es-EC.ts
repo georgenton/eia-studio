@@ -3356,6 +3356,14 @@ export const messages = {
     localSchema: "Esquema local: v{version}",
     pendingToSync: "Sin cerrar en este teléfono: {count}",
     downloadedWork: "Trabajo descargado",
+    formsCard: "Formularios de este teléfono",
+    formsCardHint:
+      "Los cuestionarios se descargan cuando llega trabajo de una versión que este teléfono todavía no tiene. Si coordinación corrigió el nombre de una ficha, tráelos de nuevo para verlo. No borra borradores, capturas sin enviar ni fotografías.",
+    formsRefresh: "Traer los formularios de nuevo",
+    formsRefreshing: "Trayendo los formularios…",
+    formsRefreshed: "Formularios al día con el servidor.",
+    formsRefreshFailed:
+      "No se pudieron traer los formularios. No se cambió nada en este teléfono; inténtalo con señal.",
     syncPendingMedia: "{count} fotografía(s) todavía en el teléfono.",
     syncUnsentSurveys: "{count} ficha(s) terminada(s) y sin enviar. Se van en la próxima conexión.",
     /*

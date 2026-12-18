@@ -3239,6 +3239,14 @@ export const messages: Messages = {
     localSchema: "Local schema: v{version}",
     pendingToSync: "Not closed on this phone: {count}",
     downloadedWork: "Downloaded work",
+    formsCard: "This phone's forms",
+    formsCardHint:
+      "Questionnaires are downloaded when work arrives for a version this phone does not yet hold. If coordination corrected a sheet's name, fetch them again to see it. It deletes no draft, no unsent capture and no photograph.",
+    formsRefresh: "Fetch the forms again",
+    formsRefreshing: "Fetching the forms…",
+    formsRefreshed: "Forms up to date with the server.",
+    formsRefreshFailed:
+      "The forms could not be fetched. Nothing on this phone was changed; try again with signal.",
     syncPendingMedia: "{count} photograph(s) still on the phone.",
     syncUnsentSurveys: "{count} finished sheet(s) not yet sent. They go on the next connection.",
     syncDraftSurveys:

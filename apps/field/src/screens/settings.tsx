@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import type { OfflineAccessState } from "@eia/domain/mobile";
 
 import { authClient } from "../auth/client";
+import { downloadWorkPack } from "../sync/api";
 import { fieldConfig } from "../config";
 import { useT } from "../i18n";
 import { LanguageToggle } from "../language-toggle";
@@ -24,7 +25,8 @@ const OFFLINE_WINDOW_LABEL = {
   expired: "mobile.offlineWindowExpired",
 } as const satisfies Record<OfflineAccessState, string>;
 import { LOCAL_SCHEMA_VERSION, wipeLocalData } from "../db/open";
-import { summarisePendingWork } from "../db/repo-v4";
+import { setCursor } from "../db/repo";
+import { saveWorkPack, summarisePendingWork } from "../db/repo-v4";
 import { useField } from "../store";
 import { theme } from "../theme";
 import { Body, Button, Card, Heading, Label, Notice, Screen, Title } from "../ui";
@@ -49,9 +51,11 @@ export function SettingsScreen({
   onBack: () => void;
 }) {
   const t = useT();
-  const { db, pack, pendingWork, lastSyncAt, offlineState } = useField();
+  const { db, pack, pendingWork, lastSyncAt, offlineState, refresh } = useField();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [refreshingForms, setRefreshingForms] = useState(false);
+  const [formsMessage, setFormsMessage] = useState<string | null>(null);
   const config = fieldConfig();
 
   const signOut = async () => {
@@ -88,6 +92,57 @@ export function SettingsScreen({
       setError(cause instanceof Error ? cause.message : t("auth.signOutFailed"));
     } finally {
       setBusy(false);
+    }
+  };
+
+  /**
+   * Traer los formularios de nuevo.
+   *
+   * ## Por qué hace falta un botón
+   *
+   * El paquete sólo se vuelve a descargar cuando el teléfono recibe trabajo de una versión que no
+   * tiene (`reconcileWorks` → `needsDefinitions`). Es la regla correcta para no descargar 128
+   * preguntas en cada sincronización, y deja un hueco: lo que cambia **fuera** de la definición —el
+   * título operativo de la ficha, que no está en ella ni en su hash— no llega nunca a un teléfono
+   * que ya la tiene. Lo encontró el propio emulador: la web ya leía
+   * *FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS* y el teléfono seguía enseñando el
+   * título largo (TD-192).
+   *
+   * La alternativa era mandar el nombre en cada sincronización ordinaria, y eso es un campo nuevo
+   * en un objeto `.strict()`: una versión de protocolo, y un 426 para todos los teléfonos ya
+   * instalados con trabajo sin entregar (el precedente es TD-189). Esto no cambia el protocolo: pide
+   * el mismo paquete que se pide la primera vez.
+   *
+   * ## Qué no hace
+   *
+   * No borra trabajo. `saveWorkPack` reemplaza la instantánea del paquete —asignaciones, campaña,
+   * cuestionarios— y no toca borradores, capturas sin enviar, fotografías ni la cola de órdenes;
+   * quien sí las descarta es `replaceActiveProject`, que es otra operación y vive detrás de otra
+   * guarda. Y es lo mismo que la sincronización hace sola cuando llega una versión nueva: aquí lo
+   * decide la persona.
+   */
+  const refreshForms = async () => {
+    if (!db || !pack) return;
+    setRefreshingForms(true);
+    setFormsMessage(null);
+    setError(null);
+    try {
+      const response = await downloadWorkPack({
+        tenantSlug: pack.project.tenantSlug,
+        projectSlug: pack.project.projectSlug,
+      });
+      if (response.kind !== "pack") {
+        setError(t("mobile.formsRefreshFailed"));
+        return;
+      }
+      await saveWorkPack(db, response.pack, "download");
+      await setCursor(db, response.pack.cursor);
+      await refresh();
+      setFormsMessage(t("mobile.formsRefreshed"));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("mobile.formsRefreshFailed"));
+    } finally {
+      setRefreshingForms(false);
     }
   };
 
@@ -132,6 +187,18 @@ export function SettingsScreen({
               : t("common.missing")}
           </Body>
           <Body muted>{t("mobile.diagnosticsPrivacy")}</Body>
+        </Card>
+
+        <Card>
+          <Heading>{t("mobile.formsCard")}</Heading>
+          <Body muted>{t("mobile.formsCardHint")}</Body>
+          {formsMessage ? <Notice text={formsMessage} tone="ok" /> : null}
+          <Button
+            disabled={refreshingForms || busy || !pack}
+            label={refreshingForms ? t("mobile.formsRefreshing") : t("mobile.formsRefresh")}
+            onPress={() => void refreshForms()}
+            tone="secondary"
+          />
         </Card>
 
         {error ? <Notice text={error} tone="crit" /> : null}
