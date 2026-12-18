@@ -21,6 +21,14 @@ export interface ParsedResponseFilters {
     readonly includeDrafts: boolean;
   };
   readonly description: string;
+  /**
+   * Qué campos se filtraron, **sin sus valores**, para el rastro de auditoría.
+   *
+   * `description` lleva los valores y viaja en la cabecera del archivo, donde sirve y donde su
+   * lector ya tiene permiso para leerlos. Un filtro por predio o por folio nombra un sitio y a veces
+   * a una familia, así que `audit.log` se queda con los nombres de los campos (SECURITY.md §9).
+   */
+  readonly fields: ReadonlyArray<string>;
 }
 
 const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
@@ -70,5 +78,14 @@ export function parseResponseFilters(
     },
     values: { instrumentKey, search, technicianUserId, status, from, to, includeDrafts },
     description: parts.join(" · "),
+    fields: [
+      ...(instrumentKey ? ["instrument"] : []),
+      ...(search ? ["search"] : []),
+      ...(technicianUserId ? ["technician"] : []),
+      ...(status ? ["status"] : []),
+      ...(from ? ["from"] : []),
+      ...(to ? ["to"] : []),
+      includeDrafts ? "drafts_included" : "drafts_excluded",
+    ],
   };
 }

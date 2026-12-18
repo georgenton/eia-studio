@@ -149,6 +149,7 @@ export default async function ParcelWorkspacePage({
         canReadResponses={can(ctx, "field.responses.read")}
         explorerPath={explorerPath}
         i18n={i18n}
+        responsesBasePath={projectPath(tenant, project, "field/responses")}
         tab={tab}
         view={view}
         media={media}

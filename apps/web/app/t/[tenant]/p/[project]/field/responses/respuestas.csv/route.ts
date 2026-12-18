@@ -22,9 +22,11 @@ export async function GET(
   try {
     return await respondWithResponsesExport(
       access.ctx,
+      tenant,
       project,
       parsed.filters,
       parsed.description,
+      parsed.fields,
       "csv",
     );
   } catch (error) {

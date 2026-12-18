@@ -620,6 +620,7 @@ export const messages = {
       description:
         "Lo que el servidor ha recibido de campo: encuestas enviadas y borradores ya sincronizados, con la versión de la ficha con la que se contestó cada una.",
       empty: "Sin captura recibida",
+      open: "Ver respuestas",
       emptyHint:
         "Cuando un técnico envíe una ficha, o su teléfono sincronice un borrador, aparecerá aquí.",
       refresh: "Actualizar",
@@ -1615,6 +1616,13 @@ export const messages = {
    */
   responsesExport: {
     title: "Respuestas de trabajo de campo",
+    environment: "Entorno",
+    regime: "Régimen del dato",
+    instanceId: "Identificador de la encuesta",
+    currency: "Vigencia",
+    applicable: "¿La pregunta aplicaba?",
+    attachmentOrigin: "Procedencia del archivo",
+    fileName: "Nombre del archivo",
     project: "Proyecto",
     tenant: "Organización",
     exportedAt: "Descargado el (UTC)",
@@ -1638,7 +1646,7 @@ export const messages = {
     status: "Estado de la encuesta",
     startedAt: "Inicio de captura (UTC)",
     submittedAt: "Envío (UTC)",
-    lastReceivedAt: "Última información recibida (UTC)",
+    lastAnswerReceivedAt: "Última respuesta recibida (UTC)",
     answeredCount: "Respuestas recibidas",
     corrects: "Corrige a la encuesta",
     supersededBy: "Sustituida por",
@@ -1660,10 +1668,15 @@ export const messages = {
       ANSWERED: "Respondida",
       RESERVED: "Respondida · dato reservado",
       UNANSWERED: "Sin responder",
+      NOT_APPLICABLE: "No aplica",
     },
     responseKind: {
       ASSIGNED: "Asignada",
       LOOSE: "Suelta",
+    },
+    currencyState: {
+      CURRENT: "Vigente",
+      SUPERSEDED: "Sustituida por una corrección",
     },
   },
   questionnaireExport: {

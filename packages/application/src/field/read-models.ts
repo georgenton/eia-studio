@@ -756,6 +756,18 @@ export async function loadInstanceAnswers(
   tx: DbTx,
   ctx: RequestContext,
   instanceId: string,
+  options: {
+    /**
+     * No leer el valor personal, ni siquiera cuando la política lo permitiría (ADR-059 §3).
+     *
+     * Existe para la exportación de quien tiene `pii.read` y **no** `pii.export`. La alternativa
+     * —leerlo y tacharlo después— deja el valor en memoria y a un `JSON.stringify` de distancia de
+     * una traza, un registro o una respuesta HTTP. Al quitar el `left join`, el cascarón de la
+     * respuesta personal queda con todas sus columnas en NULL y la rama de abajo lo nombra
+     * `reserved`, que es exactamente lo que hay que decir: hay respuesta y aquí no se lee.
+     */
+    readonly withholdPersonalValues?: boolean;
+  } = {},
 ): Promise<Record<string, AnswerView>> {
   /*
    * The value of an answer to a personal question is **not in `app.survey_answer`** (TD-137,
@@ -787,7 +799,15 @@ export async function loadInstanceAnswers(
            ) as option_codes
     from app.survey_answer a
     join app.survey_question q on q.tenant_id = a.tenant_id and q.id = a.question_id
-    left join pii.survey_answer_value p on p.tenant_id = a.tenant_id and p.answer_id = a.id
+    ${
+      options.withholdPersonalValues
+        ? sql`left join (select null::uuid as tenant_id, null::uuid as answer_id,
+                                null::text as text_value, null::numeric as number_value,
+                                null::boolean as boolean_value, null::date as date_value,
+                                null::uuid as option_id) p
+                on p.tenant_id = a.tenant_id and p.answer_id = a.id`
+        : sql`left join pii.survey_answer_value p on p.tenant_id = a.tenant_id and p.answer_id = a.id`
+    }
     left join app.survey_option o on o.tenant_id = a.tenant_id and o.id = a.option_id
     left join app.survey_option po on po.tenant_id = a.tenant_id and po.id = p.option_id
     left join app.survey_answer_option sao
@@ -906,6 +926,13 @@ export interface ParcelVisitEntry {
   /** The questionnaire by the name the sheet carries, so a technician knows which they are in. */
   readonly surveyTemplateName: string;
   readonly instanceStatus: InstanceStatus | null;
+  /**
+   * La ficha recibida, para abrirla desde el propio predio (ADR-059 §8).
+   *
+   * `null` cuando la visita existe y todavía no hay captura: entonces no hay nada que leer y la
+   * pantalla no ofrece un enlace que terminaría en 404.
+   */
+  readonly instanceId: string | null;
   readonly provenanceId: string;
   readonly provenance: ProvenanceFacets;
 }
@@ -965,6 +992,7 @@ export async function loadParcelVisits(
       version_label: string;
       template_name: string;
       instance_status: InstanceStatus | null;
+      instance_id: string | null;
     }>;
 
     const provenance = await loadProvenanceRecords(
@@ -989,6 +1017,7 @@ export async function loadParcelVisits(
         surveyVersionLabel: row.version_label,
         surveyTemplateName: row.template_name,
         instanceStatus: row.instance_status,
+        instanceId: row.instance_id ?? null,
         provenanceId: row.provenance_id,
         provenance: facetsOf(record),
       };

@@ -114,10 +114,10 @@ export function ResponseDetailSurface({
               {h.submittedAt === null ? "—" : fmt.dateTime(h.submittedAt)}
             </div>
             <div>
-              <span className={styles.metaLabel}>{t("responsesExport.lastReceivedAt")}</span>
-              {h.lastReceivedAt === null
+              <span className={styles.metaLabel}>{t("responsesExport.lastAnswerReceivedAt")}</span>
+              {h.lastAnswerReceivedAt === null
                 ? t("field.responses.empty")
-                : fmt.dateTime(h.lastReceivedAt)}
+                : fmt.dateTime(h.lastAnswerReceivedAt)}
             </div>
           </div>
         </PanelBody>
@@ -133,22 +133,42 @@ export function ResponseDetailSurface({
               <thead>
                 <tr>
                   <th>{t("responsesExport.attachmentKind")}</th>
+                  <th>{t("responsesExport.fileName")}</th>
                   <th>{t("responsesExport.capturedAt")}</th>
                   <th>{t("responsesExport.mimeType")}</th>
                   <th>{t("responsesExport.sizeBytes")}</th>
                   <th>{t("responsesExport.note")}</th>
+                  <th>{t("common.actions")}</th>
                 </tr>
               </thead>
               <tbody>
                 {detail.attachments.map((attachment) => (
                   <tr key={attachment.id}>
                     <td>{attachment.kind}</td>
+                    <td>{attachment.originalFilename ?? "—"}</td>
                     <td>{fmt.dateTime(attachment.capturedAt)}</td>
                     <td className={styles.mono}>{attachment.mimeType ?? "—"}</td>
                     <td className={styles.mono}>
                       {attachment.sizeBytes === null ? "—" : fmt.bytes(attachment.sizeBytes)}
                     </td>
                     <td>{attachment.note ?? ""}</td>
+                    <td>
+                      {/*
+                        La ruta privada que ya existe para abrir una fotografía de campo
+                        (`…/media/:id?from=field`), no una URL firmada guardada en la página. Quien
+                        la siga vuelve a pasar por su sesión y por la política de fila de
+                        `field_media`: un técnico llega a la suya, coordinación a la del proyecto, y
+                        cualquier otro recibe el mismo 404 que un adjunto inexistente.
+                      */}
+                      <a
+                        data-testid="attachment-open"
+                        href={`${basePath}/media/${attachment.id}?from=field`}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        {t("common.open")}
+                      </a>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -185,6 +205,16 @@ export function ResponseDetailSurface({
                       {t(`responsesExport.answerState.${line.state}`)}
                     </span>
                   )}
+                  {/*
+                    Contestada y hoy ya no aplica. Son dos hechos distintos y los dos se escriben:
+                    borrar de la lectura un valor que el técnico sí escribió —porque una condición
+                    cambió después— sería ocultar trabajo hecho.
+                  */}
+                  {line.state === "ANSWERED" && !line.applicable ? (
+                    <span className={styles.answerAbsent} data-answer-applicable="false">
+                      {t("responsesExport.answerState.NOT_APPLICABLE")}
+                    </span>
+                  ) : null}
                 </div>
               ))}
             </section>

@@ -364,7 +364,11 @@ it and with their trail; an export copies it into a file that afterwards travels
 there is no RLS, no audit and no expiry. It is deliberately **not** `project.intake.read`, which
 protects the questions workbook — a document with not one answer inside — and it is not inferred from
 `pii.read`: a personal value additionally needs `pii.export`, and a caller without it reads
-*Respondida · dato reservado* in that cell rather than a blank that looks like loss.
+*Respondida · dato reservado* in that cell rather than a blank that looks like loss. The exclusion
+is applied **in the read**, not afterwards: `loadInstanceAnswers` replaces the `pii.survey_answer_value`
+join with a row of nulls when the caller cannot export, so the value never reaches the process. An
+earlier draft of this work read with the original context and masked the result, which made the
+guarantee hold for a caller without `pii.read` and not for one who held it without `pii.export`.
 
 `COORDINATOR` gains `pii.export`, which until now only `SOCIAL_SPECIALIST` held. That is a real
 widening and it is written down rather than slipped in: a role that allocates the parcels and answers

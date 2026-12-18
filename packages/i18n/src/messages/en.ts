@@ -592,6 +592,7 @@ export const messages: Messages = {
       description:
         "What the server has received from the field: submitted surveys and already-synchronised drafts, each with the questionnaire version it was answered against.",
       empty: "No capture received",
+      open: "View answers",
       emptyHint:
         "When a technician submits an instrument, or their phone synchronises a draft, it appears here.",
       refresh: "Refresh",
@@ -1555,6 +1556,13 @@ export const messages: Messages = {
   /** *Surveys and answers*: the viewer over what the server received, and its downloads (ADR-059). */
   responsesExport: {
     title: "Field work answers",
+    environment: "Environment",
+    regime: "Data regime",
+    instanceId: "Survey identifier",
+    currency: "Currency",
+    applicable: "Did the question apply?",
+    attachmentOrigin: "File origin",
+    fileName: "File name",
     project: "Project",
     tenant: "Organisation",
     exportedAt: "Downloaded at (UTC)",
@@ -1578,7 +1586,7 @@ export const messages: Messages = {
     status: "Survey state",
     startedAt: "Capture started (UTC)",
     submittedAt: "Submitted (UTC)",
-    lastReceivedAt: "Last information received (UTC)",
+    lastAnswerReceivedAt: "Last answer received (UTC)",
     answeredCount: "Answers received",
     corrects: "Corrects survey",
     supersededBy: "Superseded by",
@@ -1600,10 +1608,15 @@ export const messages: Messages = {
       ANSWERED: "Answered",
       RESERVED: "Answered · value withheld",
       UNANSWERED: "Not answered",
+      NOT_APPLICABLE: "Does not apply",
     },
     responseKind: {
       ASSIGNED: "Assigned",
       LOOSE: "Loose",
+    },
+    currencyState: {
+      CURRENT: "Current",
+      SUPERSEDED: "Superseded by a correction",
     },
   },
   questionnaireExport: {

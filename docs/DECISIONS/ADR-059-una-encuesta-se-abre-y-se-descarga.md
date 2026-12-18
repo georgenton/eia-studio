@@ -61,6 +61,16 @@ archivo que después viaja por correo, donde ya no hay RLS, ni auditoría, ni ca
   recibe en esa celda *Respondida · dato reservado*. No se lee y luego se tacha: sencillamente no se
   pide, porque un valor que no está en memoria no se escapa por un camino que nadie revisó.
 
+  Dónde se cumple eso, para que sea comprobable y no una intención: `loadInstanceAnswers` recibe
+  `withholdPersonalValues` y, cuando es cierto, **sustituye el `left join` a
+  `pii.survey_answer_value` por una fila de nulos**. La primera versión de este trabajo leía con el
+  contexto original y enmascaraba después, de modo que la garantía valía para quien no tuviera
+  `pii.read` y no para quien lo tuviera sin `pii.export`; una revisión independiente lo señaló y la
+  exclusión pasó a la lectura. Dos pruebas de integración lo sostienen desde los dos lados: la del
+  revisor comprueba que el número de teléfono sintético y la observación de salud **no aparecen en
+  el objeto serializado**, y la de coordinación comprueba que sí aparecen enteros, con su cero a la
+  izquierda.
+
 | Rol | Abre | Descarga | Valores personales en el archivo |
 |---|---|---|---|
 | `COORDINATOR` (y `COORDINATOR_GIS`, `COORDINATOR_REVIEWER`) | sí | sí | sí |

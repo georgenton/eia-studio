@@ -24,9 +24,11 @@ export async function GET(
   try {
     return await respondWithResponsesExport(
       access.ctx,
+      tenant,
       project,
       { instanceId, includeDrafts: true },
       `encuesta=${instanceId}`,
+      ["instance"],
       "xlsx",
     );
   } catch (error) {

@@ -1,0 +1,158 @@
+import type { AuthoredDefinition, AuthoredQuestion } from "@eia/domain";
+
+/**
+ * La tercera edición de la ficha de áreas afectadas, en los términos en que la encargaron.
+ *
+ * Tres cambios, y ninguno de ellos toca una versión publicada: lo que esto produce es el borrador
+ * de la **siguiente** versión, que se publica por la ruta de autoría como cualquier otra (ADR-006,
+ * ADR-037). Las respuestas ya entregadas conservan el cuestionario que se les preguntó.
+ *
+ * 1. **El título operativo pierde `/ ADQUISICIÓN DE TIERRAS`.** El documento entregado lo lleva, y
+ *    esa palabra es del consultor, así que el documento sigue diciéndolo: lo que cambia es cómo
+ *    nombra el producto el instrumento en pantalla, en el selector del teléfono y en las
+ *    descargas. `TITLE_BEFORE` se conserva aquí precisamente para poder comprobar que lo que se
+ *    renombra es la ficha que se cree y no otra con un nombre parecido.
+ * 2. **TIPO DE AFECTACIÓN gana `Ninguna`.** Es una respuesta explícita, no un valor por defecto y
+ *    no un borrador de nada: marcarla no vacía ningún otro campo.
+ * 3. **Se retiran los seis campos de V5 y V6** del área afectada — V, Y y X de cada fila. V1 a V4
+ *    y las demás secciones de coordenadas se conservan, y la geometría cartográfica del predio no
+ *    la escribe este cuestionario, así que no se toca.
+ */
+export const AFFECTED_AREAS_TITLE_BEFORE =
+  "FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS / ADQUISICIÓN DE TIERRAS";
+
+/** El título exacto que pidió la coordinación. No se traduce y no se abrevia. */
+export const AFFECTED_AREAS_TITLE = "FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS";
+
+/**
+ * El encabezado del croquis, donde la coordinación pidió leerlo.
+ *
+ * El documento entregado lo imprime como *2.4*; la ficha operativa lo coloca tras *2.3 ACTIVIDAD
+ * ECONÓMICA DEL PREDIO* con el número que la coordinación usa al hablar de ella. Una sección es un
+ * encabezado y nada más (ADR-037): moverla no cambia ningún código, ninguna opción, ningún
+ * denominador y ni siquiera el hash de la definición.
+ */
+export const SKETCH_SECTION = "3.4 CROQUIS DEL PREDIO – ÁREA DE TERRENO Y CONSTRUCCIÓN AFECTADOS";
+
+/** La pregunta tras la cual se lee el croquis, para no fijar un ordinal que cualquier edición mueve. */
+export const SKETCH_SECTION_AFTER_CODE = "a_economic_activity";
+
+/**
+ * Lo que se retira, con el enunciado que debe tener para retirarse.
+ *
+ * El enunciado es la guarda: si otra edición reusó `a_vertex_5_y` para otra cosa, el plan se
+ * **niega** en lugar de borrar una pregunta distinta de la encargada. Es la misma cautela que
+ * `CONFIRMED_FIELD_CLARIFICATIONS` aplica para corregir una.
+ */
+export const RETIRED_FIELDS: Readonly<Record<string, ReadonlyArray<RetiredField>>> = {
+  levantamiento_areas_afectadas: [
+    { code: "a_vertex_5_label", expectedPrompt: "V · fila 5" },
+    { code: "a_vertex_5_y", expectedPrompt: "Y · fila 5" },
+    { code: "a_vertex_5_x", expectedPrompt: "X · fila 5" },
+    { code: "a_vertex_6_label", expectedPrompt: "V · fila 6" },
+    { code: "a_vertex_6_y", expectedPrompt: "Y · fila 6" },
+    { code: "a_vertex_6_x", expectedPrompt: "X · fila 6" },
+  ],
+};
+
+export interface RetiredField {
+  readonly code: string;
+  readonly expectedPrompt: string;
+}
+
+export type RetirementFindingReason =
+  "missing_question" | "duplicate_question" | "unexpected_prompt" | "referenced_by_condition";
+
+export interface FieldRetirementPlan {
+  readonly status: "ready" | "already_applied" | "refused" | "unsupported_template";
+  readonly definition: AuthoredDefinition;
+  readonly retired: ReadonlyArray<string>;
+  readonly findings: ReadonlyArray<{
+    readonly questionCode: string;
+    readonly reason: RetirementFindingReason;
+  }>;
+}
+
+/**
+ * Quitar del borrador las preguntas retiradas, o negarse entero.
+ *
+ * Puro: ni base de datos, ni reloj, ni fichero. Un hallazgo devuelve la definición original y no
+ * una retirada a medias, porque media retirada deja un apartado con una sola coordenada de tres y
+ * nadie sabría si falta por error o por decisión.
+ */
+export function planFieldRetirement(
+  templateKey: string,
+  definition: AuthoredDefinition,
+): FieldRetirementPlan {
+  const rules = RETIRED_FIELDS[templateKey];
+  if (rules === undefined) {
+    return { status: "unsupported_template", definition, retired: [], findings: [] };
+  }
+
+  const findings: Array<FieldRetirementPlan["findings"][number]> = [];
+  const retiring = new Set<string>();
+
+  for (const rule of rules) {
+    const found = definition.questions.filter((question) => question.code === rule.code);
+    const question = found[0];
+    if (question === undefined) continue; // Ya retirada: no es un hallazgo, es el estado final.
+    if (found.length !== 1) {
+      findings.push({ questionCode: rule.code, reason: "duplicate_question" });
+      continue;
+    }
+    if (normalise(question.prompt) !== normalise(rule.expectedPrompt)) {
+      findings.push({ questionCode: rule.code, reason: "unexpected_prompt" });
+      continue;
+    }
+    retiring.add(rule.code);
+  }
+
+  /*
+   * Una pregunta que gobierna la aplicabilidad de otra no se retira en silencio: dejaría una
+   * condición apuntando a un código que ya no existe, y `isApplicable` trata una condición cuya
+   * pregunta no respondió nadie como **aplicable** — es decir, la pregunta dependiente volvería a
+   * aparecer siempre, que es justo lo contrario de lo que su autor quiso.
+   */
+  for (const question of definition.questions) {
+    const when = question.appliesWhen?.whenQuestionCode;
+    if (when !== undefined && retiring.has(when) && !retiring.has(question.code)) {
+      findings.push({ questionCode: when, reason: "referenced_by_condition" });
+    }
+  }
+
+  if (findings.length > 0) return { status: "refused", definition, retired: [], findings };
+  if (retiring.size === 0) {
+    return { status: "already_applied", definition, retired: [], findings: [] };
+  }
+
+  const kept = definition.questions.filter((question) => !retiring.has(question.code));
+  return {
+    status: "ready",
+    // El ordinal se recompone: dejar huecos haría que un renderizador ordenara por un número que
+    // ya no es consecutivo, y el ordinal no identifica nada — el código sí.
+    definition: { questions: kept.map((question, index) => renumber(question, index)) },
+    retired: [...retiring],
+    findings: [],
+  };
+}
+
+/**
+ * Colocar el encabezado del croquis tras la actividad económica del predio.
+ *
+ * No añade pregunta ninguna: el croquis es un adjunto, y un adjunto no es una respuesta escrita.
+ * Lo que esto hace es dejar el encabezado escrito en la definición para que web y teléfono lo
+ * rendericen en el mismo sitio y en el mismo orden.
+ */
+export function sectionAfter(definition: AuthoredDefinition, code: string): string | null {
+  const at = definition.questions.findIndex((question) => question.code === code);
+  if (at === -1) return null;
+  return definition.questions[at]?.section ?? null;
+}
+
+function renumber(question: AuthoredQuestion, ordinal: number): AuthoredQuestion {
+  return question.ordinal === ordinal ? question : { ...question, ordinal };
+}
+
+function normalise(text: string): string {
+  return text.replace(/\s+/gu, " ").trim().toLocaleUpperCase("es-EC");
+}

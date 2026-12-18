@@ -192,7 +192,7 @@ export function ResponsesSurface({
                     <th>{t("responsesExport.version")}</th>
                     <th>{t("responsesExport.technician")}</th>
                     <th>{t("responsesExport.status")}</th>
-                    <th>{t("responsesExport.lastReceivedAt")}</th>
+                    <th>{t("responsesExport.lastAnswerReceivedAt")}</th>
                     <th />
                   </tr>
                 </thead>
@@ -216,9 +216,9 @@ export function ResponsesSurface({
                         )}
                       </td>
                       <td>
-                        {row.lastReceivedAt === null
+                        {row.lastAnswerReceivedAt === null
                           ? t("field.responses.empty")
-                          : fmt.dateTime(row.lastReceivedAt)}
+                          : fmt.dateTime(row.lastAnswerReceivedAt)}
                       </td>
                       <td>
                         <Link

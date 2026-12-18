@@ -118,8 +118,10 @@ function detail(lines: ReadonlyArray<ReturnType<typeof readableAnswer>>): Survey
       status: "SUBMITTED",
       startedAt: new Date("2026-12-17T10:00:00Z"),
       submittedAt: new Date("2026-12-17T11:00:00Z"),
-      lastReceivedAt: new Date("2026-12-17T11:00:00Z"),
+      lastAnswerReceivedAt: new Date("2026-12-17T11:00:00Z"),
+      regime: "DEMO_SIMULATION",
       answeredCount: lines.length,
+      attachmentCount: 0,
       correctsInstanceId: null,
       supersededByInstanceId: null,
     },
@@ -134,10 +136,15 @@ function exported(responses: ReadonlyArray<SurveyResponseDetail>): ResponsesExpo
   return {
     tenantName: "Organización",
     projectName: "Proyecto de prueba",
+    projectSlug: "proyecto",
+    workspaceBasePath: "/t/acme/p/proyecto",
+    environment: "test",
+    regimes: ["DEMO_SIMULATION"],
     generatedAt: new Date("2026-12-17T12:00:00Z"),
     filtersDescription: "borradores=incluidos",
     includesDrafts: true,
     exportsPersonalValues: true,
+    matched: responses.length,
     responses,
   };
 }
@@ -148,7 +155,6 @@ describe("renderResponsesWorkbook", () => {
       export: exported([
         detail([readableAnswer(question({}), { kind: "text", value: "Sí" }, decimal)]),
       ]),
-      projectSlug: "proyecto",
       t,
     });
     expect(file.fileName).toMatch(/\.xlsx$/u);
@@ -184,7 +190,6 @@ describe("renderResponsesWorkbook", () => {
           ),
         ]),
       ]),
-      projectSlug: "proyecto",
       t,
     });
     const entries = unzipSync(file.bytes);
@@ -209,7 +214,6 @@ describe("renderResponsesCsv", () => {
           readableAnswer(question({ code: "s_f" }), { kind: "text", value: "=1+1" }, decimal),
         ]),
       ]),
-      projectSlug: "proyecto",
       t,
     });
     const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(file.bytes);
@@ -230,7 +234,6 @@ describe("renderResponsesCsv", () => {
           readableAnswer(question({ code: "c" }), { kind: "reserved" }, decimal),
         ]),
       ]),
-      projectSlug: "proyecto",
       t,
     });
     const text = new TextDecoder().decode(file.bytes);
