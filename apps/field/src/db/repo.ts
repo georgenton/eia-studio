@@ -8,6 +8,8 @@ import type {
 import { MEDIA_LOCATION_WAIT_LIMIT_MS } from "@eia/domain/mobile";
 import type * as SQLite from "expo-sqlite";
 
+import { enCola } from "./write-queue";
+
 import { stateForOutcome } from "../core/survey-state";
 import { currentScopeToken } from "./work-scope-repo";
 
@@ -551,6 +553,18 @@ export async function saveAnswer(
   questionCode: string,
   answer: WireAnswer,
   editText: string | null = null,
+): Promise<void> {
+  await enCola(`survey:${surveyId}`, () =>
+    escribirRespuesta(db, surveyId, questionCode, answer, editText),
+  );
+}
+
+async function escribirRespuesta(
+  db: SQLite.SQLiteDatabase,
+  surveyId: string,
+  questionCode: string,
+  answer: WireAnswer,
+  editText: string | null,
 ): Promise<void> {
   await db.runAsync(
     `insert into local_answer (survey_id, question_code, answer_json, edit_text, updated_at)
