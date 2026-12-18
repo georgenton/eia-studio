@@ -1760,6 +1760,19 @@ export const messages = {
       unexpected_prompt: "el enunciado no es el esperado",
       referenced_by_condition: "otra pregunta depende de ella",
     },
+    integersTitle: "Personas y edades, en números enteros",
+    integersHint:
+      "Siete preguntas que cuentan personas o años admiten decimales. Nadie ha vivido 2,5 años ni ha contado media persona: mientras sea así, el teléfono abre un teclado con coma y la tabulación suma un hogar y medio. Es un defecto de cómo se importó la ficha, no del documento entregado. Cambia el tipo de esas siete y no toca el enunciado, el código, el orden, ninguna opción ni ninguna respuesta ya enviada.",
+    integersApply: "Pasar las siete a número entero",
+    integersApplied: "Las siete piden ahora un número entero. Guarda el borrador y publícalo.",
+    integersCurrent: "Las siete piden ya un número entero.",
+    integersRefused:
+      "Alguna de las siete no es la que se espera en esta copia de la ficha. Revísala antes de cambiar el tipo: media corrección dejaría el mismo apartado contando de dos maneras.",
+    integersReason: {
+      duplicate_question: "aparece más de una vez",
+      unexpected_prompt: "el enunciado no es el esperado",
+      unexpected_type: "no pide hoy un número con decimales",
+    },
     captureReviewRefused:
       "Las preguntas u opciones de esta copia no coinciden con las de la revisión. Revisa el formulario antes de aplicar los ajustes.",
     saveBeforePublish: "Guarda los cambios del borrador antes de publicar esta versión.",

@@ -2,7 +2,7 @@
 
 import type { SurveyAuthoringView } from "@eia/application";
 import { planOfficialSurveyClarifications } from "@eia/application/survey-clarifications";
-import { planFieldRetirement } from "@eia/application/survey-v3";
+import { planFieldRetirement, planIntegerCounts } from "@eia/application/survey-v3";
 import {
   acceptsOptions,
   CANONICAL_SURVEY_LOCALE,
@@ -481,6 +481,7 @@ function VersionEditor({
   const currentDefinition = { questions: renumbered(draft.questions) };
   const hasUnsavedChanges = JSON.stringify(currentDefinition) !== savedDefinition;
   const retirement = editable ? planFieldRetirement(templateKey ?? "", currentDefinition) : null;
+  const integers = editable ? planIntegerCounts(templateKey ?? "", currentDefinition) : null;
   const clarification = editable
     ? planOfficialSurveyClarifications(templateKey ?? "", currentDefinition)
     : null;
@@ -604,6 +605,70 @@ function VersionEditor({
                       <li key={`${finding.questionCode}-${finding.reason}`}>
                         {`${finding.questionCode} · ${t(
                           `authoring.retirementReason.${finding.reason}`,
+                        )}`}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </section>
+        ) : null}
+
+        {/*
+         * Personas y edades, con números enteros.
+         *
+         * Tercer bloque, y el más pequeño de los tres, porque no añade ni quita pregunta ninguna:
+         * cambia el tipo de siete que piden personas o años y admiten decimales. Es un defecto del
+         * importe y no del documento entregado, así que lo que se corrige es cómo lo pregunta este
+         * producto. El plan comprueba enunciado y tipo de partida de las siete antes de tocar nada:
+         * media corrección dejaría el mismo apartado contando de dos maneras.
+         */}
+        {integers && integers.status !== "unsupported_template" ? (
+          <section aria-label={t("authoring.integersTitle")} className={styles.stack}>
+            <h3>{t("authoring.integersTitle")}</h3>
+            <p className={styles.note}>{t("authoring.integersHint")}</p>
+            {integers.status === "ready" ? (
+              <>
+                <ul>
+                  {integers.corrected.map((code) => (
+                    <li key={code}>
+                      {currentDefinition.questions.find((question) => question.code === code)
+                        ?.prompt ?? code}
+                    </li>
+                  ))}
+                </ul>
+                <div className={styles.actions}>
+                  <button
+                    className={styles.primary}
+                    data-testid="integers-apply"
+                    disabled={pending}
+                    onClick={() => {
+                      setDraft({ questions: [...integers.definition.questions] });
+                      setFailed(false);
+                      setMessage(t("authoring.integersApplied"));
+                    }}
+                    type="button"
+                  >
+                    {t("authoring.integersApply")}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className={styles.note}>
+                  {t(
+                    integers.status === "already_applied"
+                      ? "authoring.integersCurrent"
+                      : "authoring.integersRefused",
+                  )}
+                </p>
+                {integers.findings.length === 0 ? null : (
+                  <ul>
+                    {integers.findings.map((finding) => (
+                      <li key={`${finding.questionCode}-${finding.reason}`}>
+                        {`${finding.questionCode} · ${t(
+                          `authoring.integersReason.${finding.reason}`,
                         )}`}
                       </li>
                     ))}

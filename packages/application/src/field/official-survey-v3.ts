@@ -136,6 +136,113 @@ export function planFieldRetirement(
   };
 }
 
+/* ---------------------------------------------------------------------------------------------
+ * Personas y edades se cuentan con números enteros
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * Siete preguntas de la encuesta socioeconómica que piden personas o años y admiten decimales.
+ *
+ * El defecto es del importe, no del documento: la ficha entregada pregunta *# personas entre 12 y
+ * 17 años* y nadie ha vivido 2,5 años ni ha contado media persona. Mientras el tipo sea `DECIMAL`
+ * el teléfono abre un teclado con coma, el formulario web admite `2,5`, y la tabulación acaba
+ * sumando un hogar y medio.
+ *
+ * **No se corrige sobre la versión publicada.** Esto produce el borrador de la siguiente, que se
+ * publica por la ruta de autoría como cualquier otra (ADR-006, ADR-037): las respuestas ya dadas
+ * conservan el cuestionario que se les preguntó, incluido su tipo, y el que lea una respuesta
+ * antigua sabrá contra qué se capturó.
+ *
+ * Lo que **no** entra aquí, y por qué: `s_altitude` son metros, `s_transport_cost` es dinero y
+ * `s_parcel_size` es superficie — las tres admiten decimales con razón. Los seis `s_expense_rank_*`
+ * son posiciones de un orden y en rigor son enteros, pero nadie lo encargó y cambiar un rango es
+ * una decisión sobre la ficha, no la corrección de un error de importe.
+ */
+export const INTEGER_COUNT_FIELDS: Readonly<Record<string, ReadonlyArray<RetiredField>>> = {
+  encuesta_socioeconomica: [
+    { code: "s_age", expectedPrompt: "Edad" },
+    { code: "s_household_size", expectedPrompt: "Nº de individuos" },
+    { code: "s_people_under_12", expectedPrompt: "# personas menores 12 años" },
+    { code: "s_people_12_17", expectedPrompt: "# personas entre 12 y 17 años" },
+    { code: "s_people_18_64", expectedPrompt: "# personas entre 18 y 64 años" },
+    { code: "s_people_over_65", expectedPrompt: "Mayores a 65 años" },
+    { code: "s_elderly_self_age", expectedPrompt: "Edad (tercera edad)" },
+  ],
+};
+
+export type IntegerCountFindingReason =
+  "duplicate_question" | "unexpected_prompt" | "unexpected_type";
+
+export interface IntegerCountPlan {
+  readonly status: "ready" | "already_applied" | "refused" | "unsupported_template";
+  readonly definition: AuthoredDefinition;
+  readonly corrected: ReadonlyArray<string>;
+  readonly findings: ReadonlyArray<{
+    readonly questionCode: string;
+    readonly reason: IntegerCountFindingReason;
+  }>;
+}
+
+/**
+ * Pasar de `DECIMAL` a `INTEGER` las siete, o negarse entero.
+ *
+ * Puro: ni base de datos, ni reloj, ni fichero. El enunciado y el tipo de partida son la guarda —
+ * si otra edición reusó `s_age` para otra cosa, o la dejó como texto, el plan se **niega** en vez de
+ * cambiar el tipo de una pregunta distinta de la encargada. Media corrección dejaría dos preguntas
+ * del mismo apartado contando de maneras distintas, que es peor que ninguna: la tabla de
+ * composición del hogar sumaría enteros con decimales sin que nada en pantalla lo dijera.
+ *
+ * `already_applied` no es un fallo: es el estado final, y es lo que contesta una segunda ejecución.
+ */
+export function planIntegerCounts(
+  templateKey: string,
+  definition: AuthoredDefinition,
+): IntegerCountPlan {
+  const rules = INTEGER_COUNT_FIELDS[templateKey];
+  if (rules === undefined) {
+    return { status: "unsupported_template", definition, corrected: [], findings: [] };
+  }
+
+  const findings: Array<IntegerCountPlan["findings"][number]> = [];
+  const correcting = new Set<string>();
+
+  for (const rule of rules) {
+    const found = definition.questions.filter((question) => question.code === rule.code);
+    const question = found[0];
+    if (question === undefined) continue; // Ausente: no es un hallazgo, es otra edición de la ficha.
+    if (found.length !== 1) {
+      findings.push({ questionCode: rule.code, reason: "duplicate_question" });
+      continue;
+    }
+    if (normalise(question.prompt) !== normalise(rule.expectedPrompt)) {
+      findings.push({ questionCode: rule.code, reason: "unexpected_prompt" });
+      continue;
+    }
+    if (question.type === "INTEGER") continue; // Ya corregida.
+    if (question.type !== "DECIMAL") {
+      findings.push({ questionCode: rule.code, reason: "unexpected_type" });
+      continue;
+    }
+    correcting.add(rule.code);
+  }
+
+  if (findings.length > 0) return { status: "refused", definition, corrected: [], findings };
+  if (correcting.size === 0) {
+    return { status: "already_applied", definition, corrected: [], findings: [] };
+  }
+
+  return {
+    status: "ready",
+    definition: {
+      questions: definition.questions.map((question) =>
+        correcting.has(question.code) ? { ...question, type: "INTEGER" as const } : question,
+      ),
+    },
+    corrected: [...correcting],
+    findings: [],
+  };
+}
+
 /**
  * Colocar el encabezado del croquis tras la actividad económica del predio.
  *
