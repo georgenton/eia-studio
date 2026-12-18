@@ -6,6 +6,8 @@ import {
 import type { WireAnswer } from "@eia/field-sync-contract";
 import type * as SQLite from "expo-sqlite";
 
+import { enCola } from "./write-queue";
+
 import type { LooseContextWire } from "../core/loose-commands";
 import { decideMediaAck, type MediaAckDecision, type MediaDeclaration } from "../core/media-ack";
 import { readLiveLooseLink } from "./temporary-repo";
@@ -260,6 +262,19 @@ export interface LooseAnswers {
  * refused for it.
  */
 export async function saveLooseAnswer(
+  db: SQLite.SQLiteDatabase,
+  captureId: string,
+  questionCode: string,
+  answer: WireAnswer,
+  editText: string | null,
+): Promise<void> {
+  // La misma cola que `saveAnswer`, por la misma razón: la última pulsación es la que queda.
+  await enCola(`loose:${captureId}`, () =>
+    escribirRespuestaSuelta(db, captureId, questionCode, answer, editText),
+  );
+}
+
+async function escribirRespuestaSuelta(
   db: SQLite.SQLiteDatabase,
   captureId: string,
   questionCode: string,
