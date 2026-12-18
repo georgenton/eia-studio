@@ -34,15 +34,31 @@ Si no aparece el proyecto o una sección muestra acceso restringido, informa a J
 
 El trabajo nuevo debe ofrecer exactamente estas tres fichas:
 
-| Orden | Ficha                   | Versión | Preguntas |
-| ----- | ----------------------- | ------- | --------: |
-| 1     | Áreas afectadas         | v2      |        79 |
-| 2     | Encuesta socioeconómica | v1      |       128 |
-| 3     | Servicios ecosistémicos | v2      |        57 |
+Los dos destinos no llevan hoy la misma edición, y conviene saber cuál estás mirando.
 
-**Total: 264 preguntas.** Precio comercial no debe aparecer como ficha disponible para el operativo, ni al asignar, ni al abrir trabajo nuevo, ni al crear una encuesta sin predio.
+| Orden | Ficha                   | Pruebas (edición del 18 de diciembre) | Producción (primera edición) |
+| ----- | ----------------------- | ------------------------------------: | ---------------------------: |
+| 1     | Áreas afectadas         |                               v1 · 73 |                      v2 · 79 |
+| 2     | Encuesta socioeconómica |                              v1 · 130 |                     v1 · 128 |
+| 3     | Servicios ecosistémicos |                               v1 · 57 |                      v2 · 57 |
 
-Antes de repartir al equipo, revisa un predio disponible y el selector de encuestas sin predio. Si aparecen cuatro fichas, si sigue Precio comercial o si la socioeconómica no tiene 128 preguntas, informa a Jorge y no continúes el reparto de esa entrega.
+**Pruebas suma 260 preguntas; Producción, 264.** La diferencia no es un error de cuenta: la
+socioeconómica ganó una coordenada separada y un _Otras (especifique)_, y las áreas afectadas
+perdieron las preguntas que el equipo aclaró que no se formulan. **Comprueba el total contra el
+destino que tengas delante**, no contra una cifra de un informe anterior.
+
+> **Si capturaste con los códigos 30 o 18.** Esas dos versiones podían perder las dos últimas
+> pulsaciones de un campo escrito deprisa: en la pantalla se veía bien y al estudio llegaba
+> recortado. Está corregido en el **31** y el **19**. Si escribiste una coordenada con decimales con
+> una de aquellas, **revísala en la web** antes de dar la ficha por buena. No hace falta repetir la
+> entrevista: basta con comprobar el número.
+
+**Precio comercial no debe aparecer** como ficha disponible para el operativo, ni al asignar, ni al
+abrir trabajo nuevo, ni al crear una encuesta sin predio.
+
+Antes de repartir al equipo, revisa un predio disponible y el selector de encuestas sin predio. Si
+aparecen cuatro fichas, si sigue Precio comercial o si la socioeconómica no trae el número que
+corresponde a ese destino, informa a Jorge y no continúes el reparto de esa entrega.
 
 La socioeconómica tiene **15 apartados de contenido**: datos del informante, educación, perfil demográfico, descripción de la familia, actividad económica, vivienda y servicios, salud, características del predio, aspectos culturales, migración, tercera edad, opinión política, dependencia de recursos naturales, percepción social y brechas de género.
 
@@ -136,7 +152,7 @@ El archivo contiene las preguntas, sus opciones, las reglas y las versiones publ
 
 1. Abre **Índice**.
 2. Localiza las versiones del operativo: Áreas v2, Socioeconómica v1 y Servicios v2.
-3. Revisa los conteos 79, 128 y 57 y sus nombres.
+3. Revisa los conteos y los nombres contra la tabla de arriba, según el destino.
 4. Escribe las observaciones en **Observaciones de revisión**.
 5. Envía a Jorge la ficha, la pregunta, lo que aparece y la corrección propuesta.
 
@@ -150,7 +166,7 @@ Editar el Excel no cambia automáticamente la aplicación. Las correcciones debe
 - **ABS I / ABS F:** dos campos de lado diferenciados.
 - **Cambios en el ambiente → No:** desactiva **¿Cuáles?** y conserva el texto anterior.
 - **Impactos → Ninguna:** no se combina con Positivos o Negativos; estos dos sí pueden marcarse juntos.
-- **Socioeconómica:** segundo lugar, 128 preguntas. Confirma con Jorge la unidad para la dimensión del predio y la forma de anotar las coordenadas antes de salir.
+- **Socioeconómica:** segundo lugar. Confirma con Jorge la unidad para la dimensión del predio antes de salir. Las **coordenadas son ahora dos campos**, X e Y, que se guardan y se exportan por separado: no hay conversión ni redondeo, y la columna de la exportación muestra exactamente lo que el técnico escribió.
 
 # 9. Lee lo que contestó un hogar y descárgalo
 
@@ -172,7 +188,7 @@ Los códigos con ceros a la izquierda se conservan como texto. **Compruébalo ab
 
 # 10. Salida y cierre de cada jornada
 
-Antes de la salida, pide a cada técnico que confirme su cuenta, Bramadora, los predios del día, las tres fichas correctas y la vigencia del trabajo descargado. La aplicación de referencia para el operativo real es **EIA Field (Producción), código 17**; una versión posterior debe confirmarse con Jorge. Si el teléfono todavía lleva la de Pruebas, no sirve: el servidor del operativo rechaza lo que envía y se lo dice.
+Antes de la salida, pide a cada técnico que confirme su cuenta, Bramadora, los predios del día, las tres fichas correctas y la vigencia del trabajo descargado. La aplicación de referencia para el operativo real es **EIA Field (Producción), código 19**; una versión posterior debe confirmarse con Jorge. Si el teléfono todavía lleva la de Pruebas, no sirve: el servidor del operativo rechaza lo que envía y se lo dice.
 
 Para trabajar sin señal, el técnico debe haber iniciado sesión y descargado previamente. **Sincronizar ahora** respalda lo capturado; **Actualizar trabajo asignado** recibe el reparto. Explica ambos botones al equipo.
 
