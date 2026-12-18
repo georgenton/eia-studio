@@ -285,6 +285,15 @@ export const messages: Messages = {
         "The server did not accept the sheet. Answers and photographs are kept; fix what is listed and send it again.",
     },
     /* ---- Section navigation ---- */
+    sketch: {
+      hint: "Attach the parcel sketch: a photograph of the drawing, an image of the survey, or the plan as a PDF. There is no drawing editor: what is stored is the sketch that already exists.",
+      none: "No sketch attached yet.",
+      choose: "Choose an image or PDF",
+      uploading: "Uploading…",
+      saveFirst: "Save the draft before attaching the sketch: an attachment hangs from the sheet.",
+      uploadFailed: "The file could not be uploaded. Try again.",
+      storageUnavailable: "This deployment's store does not accept uploads from the browser.",
+    },
     sections: {
       index: "Sections",
       indexHint: "Tap a section to go to it. Answers are kept as you move.",
@@ -586,6 +595,46 @@ export const messages: Messages = {
       filterByTechnician: "Technician",
     },
     /* ---- Interviews awaiting a destination (migration 0066) ---- */
+    /** *Surveys and answers* — open what was received, and download it (ADR-059). */
+    responses: {
+      title: "Surveys and answers",
+      description:
+        "What the server has received from the field: submitted surveys and already-synchronised drafts, each with the questionnaire version it was answered against.",
+      empty: "No capture received",
+      open: "View answers",
+      emptyHint:
+        "When a technician submits an instrument, or their phone synchronises a draft, it appears here.",
+      refresh: "Refresh",
+      view: "View answers",
+      downloadXlsx: "Download Excel",
+      downloadCsv: "Download CSV",
+      downloadSet: "Download the filtered set",
+      filters: "Filters",
+      filterInstrument: "Instrument",
+      filterSearch: "Parcel or folio",
+      filterTechnician: "Technician",
+      filterStatus: "State",
+      filterFrom: "From (submission date, or start date for a draft)",
+      filterTo: "To (submission date, or start date for a draft)",
+      filterAll: "All",
+      includeDrafts: "Include received drafts",
+      apply: "Apply filters",
+      clear: "Clear filters",
+      draftNotice:
+        "Received draft: the phone has synchronised it and the technician has not submitted it yet. It is not a finished survey.",
+      readOnlyNotice:
+        "Read-only view. Nothing is edited from here: correcting what was captured is requested as a revisit.",
+      correctionOf: "Corrects an earlier survey",
+      supersededBy: "Superseded by a later capture",
+      attachments: "Attachments",
+      noAttachments: "No attachments",
+      answers: "Answers",
+      resultCount: "{shown} of {total} survey(s)",
+      truncated:
+        "The {shown} most recent are shown. The download includes every survey matching the filter.",
+      exportDenied:
+        "Your role reads the answers and does not export them. Coordination or review does the download.",
+    },
     looseCaptures: {
       title: "Interviews awaiting a destination",
       lead: "Interviews captured before their destination existed. Linking one says which road and, where it applies, which parcel it belongs to; it delivers nothing and it is no evidence that anybody visited a home.",
@@ -1513,6 +1562,73 @@ export const messages: Messages = {
     findingContentUnchecked:
       "This run did not read \u201c{key}\u201d, so nothing has compared the content of what it offers.",
   },
+  /** *Surveys and answers*: the viewer over what the server received, and its downloads (ADR-059). */
+  responsesExport: {
+    title: "Field work answers",
+    environment: "Environment",
+    regime: "Data regime",
+    instanceId: "Survey identifier",
+    currency: "Currency",
+    applicable: "Did the question apply?",
+    attachmentSection: "Questionnaire section",
+    attachmentOrigin: "File origin",
+    fileName: "File name",
+    project: "Project",
+    tenant: "Organisation",
+    exportedAt: "Downloaded at (UTC)",
+    filters: "Filters applied",
+    statesIncluded: "States included",
+    responseCount: "{count} survey(s)",
+    withDrafts: "Includes received drafts",
+    withoutDrafts: "Submitted surveys only",
+    personalIncluded: "Includes personal values",
+    personalWithheld: "Personal values are withheld: your role does not export them",
+    sheetResponses: "Surveys",
+    sheetAnswers: "Answers",
+    sheetAttachments: "Attachments",
+    reference: "Folio or identifier",
+    kind: "Origin",
+    parcel: "Parcel",
+    temporaryParcel: "Provisional parcel",
+    instrument: "Instrument",
+    version: "Version",
+    technician: "Technician",
+    status: "Survey state",
+    startedAt: "Capture started (UTC)",
+    submittedAt: "Submitted (UTC)",
+    lastAnswerReceivedAt: "Last answer received (UTC)",
+    answeredCount: "Answers received",
+    corrects: "Corrects survey",
+    supersededBy: "Superseded by",
+    section: "Section",
+    questionCode: "Question code",
+    questionPrompt: "Question",
+    answer: "Answer",
+    answerStateColumn: "Answer state",
+    optionCodes: "Option codes",
+    sensitivity: "Classification",
+    attachmentKind: "Attachment kind",
+    capturedAt: "Captured at (UTC)",
+    sizeBytes: "Size (bytes)",
+    mimeType: "Format",
+    note: "Note",
+    link: "Path in the product",
+    none: "No attachments",
+    answerState: {
+      ANSWERED: "Answered",
+      RESERVED: "Answered · value withheld",
+      UNANSWERED: "Not answered",
+      NOT_APPLICABLE: "Does not apply",
+    },
+    responseKind: {
+      ASSIGNED: "Assigned",
+      LOOSE: "Loose",
+    },
+    currencyState: {
+      CURRENT: "Current",
+      SUPERSEDED: "Superseded by a correction",
+    },
+  },
   questionnaireExport: {
     title: "Fieldwork questions",
     index: "Index",
@@ -1568,6 +1684,20 @@ export const messages: Messages = {
     captureReviewApply: "Apply adjustments to this draft",
     captureReviewApplied: "Adjustments applied to this copy. Save the changes before publishing.",
     captureReviewCurrent: "This copy already includes the capture adjustments.",
+    retirementTitle: "Third edition: retire V5 and V6",
+    retirementHint:
+      "Coordination retired rows 5 and 6 of the AFFECTED AREA. All six prompts are checked before anything is touched: if one does not match, none is retired. V1 to V4 and the other coordinate sections are kept.",
+    retirementApply: "Retire V5 and V6",
+    retirementApplied: "Retired from the draft. Check the numbering and publish when satisfied.",
+    retirementCurrent: "This draft no longer has V5 or V6.",
+    retirementRefused:
+      "Nothing is retired: the draft does not match what was expected. Check the sections before going on.",
+    retirementReason: {
+      missing_question: "is not in the draft",
+      duplicate_question: "appears more than once",
+      unexpected_prompt: "the prompt is not the expected one",
+      referenced_by_condition: "another question depends on it",
+    },
     captureReviewRefused:
       "This copy's questions or options do not match the reviewed form. Review the questionnaire before applying the adjustments.",
     saveBeforePublish: "Save the draft changes before publishing this version.",
@@ -2352,6 +2482,11 @@ export const messages: Messages = {
     backToManagement: "Back to publication management",
   },
   vocabulary: {
+    mediaSource: {
+      camera: "Photograph taken",
+      gallery: "Image chosen",
+      file: "File attached",
+    },
     tenantRole: {
       OWNER: "Organisation owner",
       ADMIN: "Administration",
@@ -2412,6 +2547,7 @@ export const messages: Messages = {
       field_capture: "capturing responses in the field",
       field_capture_authorized: "the authorized capture of your own responses",
       field_responses_read: "individual field responses",
+      field_responses_export: "downloading field answers",
       field_validate: "validating what the field delivered",
       field_write: "editing the field work",
       field_instruments_author: "writing questionnaires",
@@ -2753,6 +2889,7 @@ export const messages: Messages = {
       affectation: "Affected area",
       access: "Access",
       other: "Other",
+      sketch: "Sketch",
     },
     mediaState: {
       PENDING_UPLOAD: "Pending upload",
@@ -2984,6 +3121,23 @@ export const messages: Messages = {
     photographsNeedVisit:
       "Some photographs cannot be sent because this parcel's visit has not been started. They " +
       "are kept on the phone. Tap “Start visit” and they go out on the next synchronisation.",
+    sketch: {
+      hint: "Attach the sketch: photograph it, choose an image from the phone, or attach the plan as a PDF. There is no drawing editor.",
+      none: "No sketch attached yet.",
+      camera: "Take a photograph",
+      gallery: "Choose an image from the phone",
+      pdf: "Attach a PDF",
+      saved: "Sketch saved on the phone. It will be sent on the next synchronisation.",
+      pending: "Saved on the phone · pending send",
+      synced: "Received by the server",
+      retry: "Could not be sent · it will be retried",
+      unsupported:
+        "That file is not JPG, PNG or PDF. Nothing was saved: choose another or photograph it.",
+      galleryDenied:
+        "No permission to open the phone's images. The questionnaire was kept: you can photograph the sketch or attach a PDF.",
+      failed: "The sketch could not be attached. The questionnaire was kept: try again.",
+      startVisitFirst: "Start the visit to attach the sketch.",
+    },
     cameraDenied:
       "Camera permission was not granted. You can continue the visit without photographs.",
     captureFailed: "The photograph could not be saved. Try again.",

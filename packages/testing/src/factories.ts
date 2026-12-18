@@ -11,6 +11,7 @@ import {
   qualitySchema,
   socialSchema,
   type Database,
+  piiSchema,
 } from "@eia/db";
 
 /**
@@ -437,6 +438,24 @@ export async function createPublishedSurvey(
      */
     numericCode?: string;
     /**
+     * Preguntas **personales** y **sensibles** de verdad, antes de publicar.
+     *
+     * Sin ellas, una prueba que afirma proteger valores personales se cumple sola: un cuestionario
+     * cuyas preguntas son todas `NON_PERSONAL` no tiene ningún valor que `pii.survey_answer_value`
+     * pueda guardar, de modo que «el archivo no trae datos personales» es cierto porque no hay
+     * ninguno, no porque algo los retenga (ADR-056, ADR-059 §3).
+     *
+     * `personalCode` es un `SHORT_TEXT` clasificado `PERSONAL` —una cédula con cero inicial, el caso
+     * que §9.2 obliga a conservar como texto— y `sensitiveCode` uno clasificado `SENSITIVE`.
+     */
+    personalCode?: string;
+    sensitiveCode?: string;
+    /**
+     * Una pregunta **condicionada** a la booleana `has_concern`, para que *No aplica* se pueda
+     * distinguir de *Sin responder* con el mismo evaluador que valida una ficha (ADR-059 §8.1).
+     */
+    conditionalCode?: string;
+    /**
      * Publish the same questions in a second language. Also before the flip: a translation is part
      * of the definition (ADR-029), so the same trigger refuses it afterwards.
      */
@@ -565,6 +584,60 @@ export async function createPublishedSurvey(
     });
   }
 
+  const personalId = input.personalCode ? randomUUID() : null;
+  if (personalId && input.personalCode) {
+    await db.insert(fieldSchema.surveyQuestion).values({
+      id: personalId,
+      tenantId: input.tenantId,
+      projectId: input.projectId,
+      versionId,
+      code: input.personalCode,
+      ordinal: 40,
+      type: "SHORT_TEXT",
+      prompt: "Cédula del informante",
+      helpText: null,
+      required: false,
+      sensitivity: "PERSONAL",
+    });
+  }
+
+  const sensitiveId = input.sensitiveCode ? randomUUID() : null;
+  if (sensitiveId && input.sensitiveCode) {
+    await db.insert(fieldSchema.surveyQuestion).values({
+      id: sensitiveId,
+      tenantId: input.tenantId,
+      projectId: input.projectId,
+      versionId,
+      code: input.sensitiveCode,
+      ordinal: 41,
+      type: "SHORT_TEXT",
+      prompt: "Observación de salud declarada por el informante",
+      helpText: null,
+      required: false,
+      sensitivity: "SENSITIVE",
+    });
+  }
+
+  const conditionalId = input.conditionalCode ? randomUUID() : null;
+  if (conditionalId && input.conditionalCode) {
+    await db.insert(fieldSchema.surveyQuestion).values({
+      id: conditionalId,
+      tenantId: input.tenantId,
+      projectId: input.projectId,
+      versionId,
+      code: input.conditionalCode,
+      ordinal: 42,
+      type: "LONG_TEXT",
+      prompt: "¿Cuáles?",
+      helpText: null,
+      required: false,
+      sensitivity: "NON_PERSONAL",
+      // Se hace sólo si la booleana obligatoria se contestó que sí. Un «No» en aquélla deja ésta
+      // fuera de la ficha, y entonces el vacío no es una omisión del técnico.
+      appliesWhen: { whenQuestionCode: "has_concern", anyOfOptionCodes: ["true"] },
+    });
+  }
+
   const openText = input.openTextCode
     ? await addOpenTextQuestion(db, {
         tenantId: input.tenantId,
@@ -580,6 +653,9 @@ export async function createPublishedSurvey(
     services_present: multiId,
     ...(openText && input.openTextCode ? { [input.openTextCode]: openText.questionId } : {}),
     ...(numericId && input.numericCode ? { [input.numericCode]: numericId } : {}),
+    ...(personalId && input.personalCode ? { [input.personalCode]: personalId } : {}),
+    ...(sensitiveId && input.sensitiveCode ? { [input.sensitiveCode]: sensitiveId } : {}),
+    ...(conditionalId && input.conditionalCode ? { [input.conditionalCode]: conditionalId } : {}),
   };
 
   if (input.translations) {
@@ -652,6 +728,43 @@ export async function createTextAnswer(
   const answerId = randomUUID();
   await db.insert(fieldSchema.surveyAnswer).values({
     id: answerId,
+    tenantId: input.tenantId,
+    projectId: input.projectId,
+    instanceId: input.instanceId,
+    questionId: input.questionId,
+    textValue: input.text,
+  });
+  return { answerId };
+}
+
+/**
+ * Una respuesta a una pregunta **personal o sensible**, por el camino que de verdad la separa.
+ *
+ * Dos filas, y el reparto es la prueba: el cascarón va a `app.survey_answer` con **todas** sus
+ * columnas de valor en NULL, y el valor a `pii.survey_answer_value` (TD-137, ADR-056). Una fixture
+ * que escribiera el texto en `app` probaría un modelo que esta base no tiene, y la aserción «el
+ * archivo no trae datos personales» se cumpliría porque el dato nunca estuvo donde se protege.
+ */
+export async function createPersonalTextAnswer(
+  db: Database,
+  input: {
+    tenantId: string;
+    projectId: string;
+    instanceId: string;
+    questionId: string;
+    text: string;
+  },
+): Promise<{ answerId: string }> {
+  const answerId = randomUUID();
+  await db.insert(fieldSchema.surveyAnswer).values({
+    id: answerId,
+    tenantId: input.tenantId,
+    projectId: input.projectId,
+    instanceId: input.instanceId,
+    questionId: input.questionId,
+  });
+  await db.insert(piiSchema.surveyAnswerPersonalValue).values({
+    answerId,
     tenantId: input.tenantId,
     projectId: input.projectId,
     instanceId: input.instanceId,

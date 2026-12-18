@@ -126,7 +126,7 @@ project:   project.configure, project.members.manage,
            field.assignments.read_own, field.responses.read,
            field.capture, field.validate, field.write,
            field.instruments.author, field.instruments.publish,
-           field.corrections.request,
+           field.corrections.request, field.responses.export,
            media.upload, documents.read, documents.write, social.read, social.write,
            social.ai.run, social.coding.review,
            taxonomy.approve, quality.read, quality.write, quality.review,
@@ -159,6 +159,7 @@ place in the product where project access is deliberately not enough.
 | `field.instruments.author` | write a **draft** questionnaire: questions, order, options, the second language | COORDINATOR, PROJECT_DATA_MANAGER |
 | `field.instruments.publish` | publish it, so a campaign may resolve answers against it for ever | COORDINATOR |
 | `field.corrections.request` | ask for a submitted response to be captured again, and withdraw the request | COORDINATOR, SOCIAL_SPECIALIST |
+| `field.responses.export` | download the responses received, as a workbook or as CSV | COORDINATOR, SOCIAL_SPECIALIST, REVIEWER |
 
 A `FIELD_TECHNICIAN` holds neither `field.read` nor `field.responses.read`: they see their own
 work and no one else's. A `GIS_SPECIALIST` holds `field.read` but not `field.responses.read`: they
@@ -346,6 +347,44 @@ policy, and now carries it itself.
 
 The answers are therefore refused by the database and not trimmed by a read model, and the count is
 rendered as *not included in your role* rather than as the zero the query would produce.
+
+### 3.8 Reading a response is not taking it out of the product (ADR-059)
+
+The product could receive an interview and had no screen that showed it, and no way to hand it over
+that was not a SQL query outside RLS. *Encuestas y respuestas* is that screen, and it is **two**
+grants rather than one.
+
+| Key | Grants | Held by |
+|---|---|---|
+| `field.responses.read` | **reused, not duplicated**: open an interview and read its questions and answers (§3.1) | COORDINATOR, SOCIAL_SPECIALIST, REVIEWER |
+| `field.responses.export` | download that set as a real `.xlsx` or a UTF-8 CSV | COORDINATOR, SOCIAL_SPECIALIST, REVIEWER |
+
+The split is not ceremony. A viewer leaves the datum where it was, under the session of whoever read
+it and with their trail; an export copies it into a file that afterwards travels by email, where
+there is no RLS, no audit and no expiry. It is deliberately **not** `project.intake.read`, which
+protects the questions workbook — a document with not one answer inside — and it is not inferred from
+`pii.read`: a personal value additionally needs `pii.export`, and a caller without it reads
+*Respondida · dato reservado* in that cell rather than a blank that looks like loss. The exclusion
+is applied **in the read**, not afterwards: `loadInstanceAnswers` replaces the `pii.survey_answer_value`
+join with a row of nulls when the caller cannot export, so the value never reaches the process. An
+earlier draft of this work read with the original context and masked the result, which made the
+guarantee hold for a caller without `pii.read` and not for one who held it without `pii.export`.
+
+`COORDINATOR` gains `pii.export`, which until now only `SOCIAL_SPECIALIST` held. That is a real
+widening and it is written down rather than slipped in: a role that allocates the parcels and answers
+for what the study received, and that cannot export the respondent's name, hands over a file full of
+gaps that read as missing data.
+
+A `REVIEWER` exports and does **not** gain `pii.export`: checking completeness and coherence does not
+require knowing whose sheet each one is.
+
+`FIELD_GIS_COORDINATOR` and `COORDINATOR_GIS` are different roles and do not receive the same thing
+here. The first coordinates territory and never held `field.responses.read`; the second is the union
+that includes project coordination. A role without the download key **does not see the button**,
+rather than seeing one that fails.
+
+Neither key authorizes writing. The surface offers no *Guardar*, no *Enviar* and no *Iniciar visita*,
+mounts no form and autosaves nothing on open; correcting what was captured is still a revisit (§3.7).
 
 ### 3.7 Asking for a response to be captured again (ADR-038)
 

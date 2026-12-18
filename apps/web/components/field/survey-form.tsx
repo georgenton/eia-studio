@@ -7,6 +7,13 @@ import {
   isApplicable,
   isChoiceQuestion,
   isInactiveQuestionLocked,
+  /*
+   * Del dominio y no de la capa de aplicación: éste es un componente de cliente, y un valor
+   * importado de `@eia/application` arrastra el controlador de PostgreSQL al paquete del
+   * navegador. La constante vive en `@eia/domain` precisamente porque la leen tres clientes.
+   */
+  holdsSketchAnchor,
+  SKETCH_SECTION,
   toggleMultiChoiceOption,
   type LocationOutcome,
   type TerritoryCatalogue,
@@ -38,6 +45,7 @@ import {
   type RawState,
   type ResolvedIssue,
 } from "./survey-answer-state";
+import { SketchAttachment } from "./sketch-attachment";
 import { IssueSummary, SectionIndex, TerritorySelect } from "./survey-sections";
 import styles from "./survey-form.module.css";
 
@@ -469,6 +477,27 @@ export function SurveyForm({
                   );
                 })}
               </ol>
+              {holdsSketchAnchor(section.questions) ? (
+                /*
+                 * El croquis se dibuja **después** del apartado al que pertenece la pregunta de
+                 * actividad económica, con su propio encabezado. No es un apartado de la
+                 * definición: un apartado viaja en las preguntas (ADR-037), el croquis no es una
+                 * pregunta, y un encabezado sin preguntas debajo no existe en este modelo.
+                 * `sketchAfterSectionOf` lo deriva, así que los dos clientes lo colocan igual sin
+                 * un campo nuevo en el paquete de campo.
+                 */
+                <SketchAttachment
+                  assignmentId={detail.assignment.id}
+                  basePath={`/t/${tenant}/p/${project}`}
+                  editable={!submitted && !pending && !visitDone}
+                  project={project}
+                  section={SKETCH_SECTION}
+                  sketches={detail.sketches}
+                  surveyInstanceId={detail.assignment.instanceId}
+                  tenant={tenant}
+                  visitId={detail.assignment.openVisitId}
+                />
+              ) : null}
             </section>
           ))}
         </>

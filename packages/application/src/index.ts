@@ -149,6 +149,7 @@ export {
 export type {
   AnswerView,
   AssignmentDetail,
+  AssignmentSketch,
   FieldCampaignSummary,
   FieldOverview,
   FieldProgressSummary,
@@ -193,6 +194,8 @@ export {
   loadSurveyAuthoring,
   publishSurveyVersion,
   saveSurveyDefinition,
+  renameOpenCampaignsOfTemplate,
+  renameSurveyTemplate,
 } from "./field/authoring";
 export type {
   AuthoringSelection,
@@ -207,6 +210,29 @@ export type {
 export { loadQuestionnaireExport } from "./field/questionnaire-export";
 export type { ExportedQuestionnaire, QuestionnaireExport } from "./field/questionnaire-export";
 export { renderQuestionnaireWorkbook } from "./field/questionnaire-xlsx";
+export {
+  buildResponsesExport,
+  loadSurveyResponseDetail,
+  loadSurveyResponses,
+  readableAnswer,
+} from "./field/responses";
+export type {
+  AnswerState,
+  ResponseAnswerLine,
+  ResponseAttachment,
+  ResponseKind,
+  ResponsesExport,
+  SurveyResponseDetail,
+  SurveyResponseFilters,
+  SurveyResponseList,
+  SurveyResponseRow,
+} from "./field/responses";
+export { renderResponsesCsv, renderResponsesWorkbook } from "./field/responses-xlsx";
+export type {
+  RenderedResponsesFile,
+  ResponsesWorkbookMessage,
+  ResponsesWorkbookTranslator,
+} from "./field/responses-xlsx";
 export type {
   QuestionnaireWorkbookMessage,
   QuestionnaireWorkbookTranslator,
@@ -244,6 +270,15 @@ export {
   TEMPLATE_KEYS,
 } from "./field/official-survey-definition";
 export { planOfficialSurveyClarifications } from "./field/official-survey-clarifications";
+export {
+  AFFECTED_AREAS_TITLE,
+  AFFECTED_AREAS_TITLE_BEFORE,
+  planFieldRetirement,
+  RETIRED_FIELDS,
+  SKETCH_SECTION,
+  SKETCH_SECTION_AFTER_CODE,
+  type FieldRetirementPlan,
+} from "./field/official-survey-v3";
 export type {
   OfficialClarificationFindingReason,
   OfficialSurveyClarificationPlan,

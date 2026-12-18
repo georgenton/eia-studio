@@ -185,28 +185,47 @@ describe("the confirmed corrections on a copied questionnaire", () => {
     ["levantamiento_areas_afectadas", "a"],
     ["precio_comercial_predios", "c"],
   ])("keeps both independent side answers in %s", (templateKey, prefix) => {
+    const sides = ["initial", "final"].map((side, ordinal) => ({
+      ...question(`${prefix}_parcel_side_${side}`, "LADO: DER/IZQ", "SINGLE_CHOICE", [
+        ["der", "DER"],
+        ["izq", "IZQ"],
+      ]),
+      ordinal,
+    }));
+    /*
+     * La ficha de afectaciones declara además la tercera opción de TIPO DE AFECTACIÓN, y una
+     * pregunta declarada que falta es una **negativa** y no un silencio: reusar su código para otra
+     * cosa tiene que verse. Así que aquí va, para que lo que esta prueba mide sigan siendo los dos
+     * lados.
+     */
     const original: AuthoredDefinition = {
-      questions: ["initial", "final"].map((side, ordinal) => ({
-        ...question(`${prefix}_parcel_side_${side}`, "LADO: DER/IZQ", "SINGLE_CHOICE", [
-          ["der", "DER"],
-          ["izq", "IZQ"],
-        ]),
-        ordinal,
-      })),
+      questions:
+        templateKey === "levantamiento_areas_afectadas"
+          ? [
+              ...sides,
+              {
+                ...question("a_impact_type", "TIPO DE AFECTACIÓN", "SINGLE_CHOICE", [
+                  ["o_1_total", "1. TOTAL"],
+                  ["o_2_parcial", "2 PARCIAL"],
+                ]),
+                ordinal: 2,
+              },
+            ]
+          : sides,
     };
     const plan = planOfficialSurveyClarifications(templateKey, original);
     expect(plan.status).toBe("ready");
-    expect(plan.definition.questions.map((entry) => entry.prompt)).toEqual([
+    expect(plan.definition.questions.slice(0, 2).map((entry) => entry.prompt)).toEqual([
       "LADO: DER/IZQ · ABS I",
       "LADO: DER/IZQ · ABS F",
     ]);
     expect(plan.definition.questions.map((entry) => entry.code)).toEqual(
       original.questions.map((entry) => entry.code),
     );
-    expect(plan.definition.questions.map((entry) => entry.options)).toEqual(
-      original.questions.map((entry) => entry.options),
+    expect(plan.definition.questions.slice(0, 2).map((entry) => entry.options)).toEqual(
+      sides.map((entry) => entry.options),
     );
-    expect(original.questions.every((entry) => entry.prompt === "LADO: DER/IZQ")).toBe(true);
+    expect(sides.every((entry) => entry.prompt === "LADO: DER/IZQ")).toBe(true);
   });
 
   it("does not reinterpret another template or a similar label on an unrelated question", () => {

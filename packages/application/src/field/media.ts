@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { appSchema, fieldSchema, storageSchema, type Database } from "@eia/db";
 import {
+  assertSketchNamesItsSheet,
   assertVisitMediaWithinLimit,
   FieldMediaDeclaredWithOtherBytes,
   InvalidInput,
@@ -125,6 +126,71 @@ export async function declareFieldMedia(
       .where(eq(fieldSchema.fieldMedia.visitId, visit.id));
     assertVisitMediaWithinLimit(Number(counted[0]?.count ?? 0));
 
+    /*
+     * Un croquis nombra la ficha que contesta, y el servidor comprueba que esa ficha sea de **esta**
+     * visita antes de atarlos.
+     *
+     * La versión la deduce la instancia y no la propone el cliente: es la instancia la que sabe
+     * contra qué cuestionario se llenó, y un dispositivo que la mandara podría equivocarse de
+     * versión justo donde nadie lo notaría — un croquis colgado de la versión anterior se leería
+     * junto a preguntas que esa ficha nunca tuvo.
+     */
+    /*
+     * Un teléfono no manda la instancia, y es deliberado: no la conoce.
+     *
+     * Lo que el dispositivo sabe es la visita, que es suya, y el apartado, que está en el
+     * cuestionario que tiene delante. La instancia es una fila del servidor, y mandarla al
+     * dispositivo sólo para que la devolviera sería darle un identificador que no necesita para
+     * nada más — y abrir la puerta a que mande el de otra. Así que la deduce esta función: la
+     * ficha de **esta** visita, que es única por construcción (`survey_instance.visit_id`).
+     *
+     * Si todavía no hay ficha, se niega con esas palabras en vez de guardar un croquis suelto: el
+     * técnico guarda el borrador y lo adjunta entonces, que es un paso y no una pérdida.
+     */
+    let resolvedInstanceId = input.surveyInstanceId ?? null;
+    if (input.kind === "sketch" && resolvedInstanceId === null) {
+      const [own] = await tx
+        .select({ id: fieldSchema.surveyInstance.id })
+        .from(fieldSchema.surveyInstance)
+        .where(
+          and(
+            eq(fieldSchema.surveyInstance.visitId, visit.id),
+            eq(fieldSchema.surveyInstance.projectId, projectId),
+          ),
+        );
+      if (!own) throw new InvalidInput("the sheet this sketch answers has not been started yet");
+      resolvedInstanceId = own.id;
+    }
+
+    assertSketchNamesItsSheet({
+      kind: input.kind,
+      surveyInstanceId: resolvedInstanceId,
+      section: input.section ?? null,
+      source: input.source ?? null,
+    });
+    let surveyVersionId: string | null = null;
+    if (resolvedInstanceId != null) {
+      const [instance] = await tx
+        .select({
+          id: fieldSchema.surveyInstance.id,
+          versionId: fieldSchema.surveyInstance.surveyVersionId,
+          visitId: fieldSchema.surveyInstance.visitId,
+        })
+        .from(fieldSchema.surveyInstance)
+        .where(
+          and(
+            eq(fieldSchema.surveyInstance.id, resolvedInstanceId),
+            eq(fieldSchema.surveyInstance.projectId, projectId),
+          ),
+        );
+      // 404 y no una negativa con nombre: una ficha que no es de esta visita no se confirma que
+      // exista, que es lo que querría saber quien edita identificadores (ADR-016).
+      if (!instance || instance.visitId !== visit.id) {
+        throw new NotFound("no such sheet in this visit");
+      }
+      surveyVersionId = instance.versionId;
+    }
+
     const provenanceId = await createMediaProvenance(tx, ctx, projectId, visit.demo);
     const mediaId = randomUUID();
 
@@ -163,6 +229,10 @@ export async function declareFieldMedia(
       locationOutcome: input.locationOutcome ?? null,
       locationMocked: input.locationMocked ?? null,
       locationSource: input.locationSource ?? null,
+      surveyInstanceId: resolvedInstanceId,
+      surveyVersionId,
+      section: input.section ?? null,
+      source: input.source ?? null,
       provenanceId,
     });
 
@@ -480,6 +550,16 @@ export interface LooseMediaDeclaration {
   readonly locationOutcome?: string | null;
   readonly locationMocked?: boolean | null;
   readonly locationSource?: string | null;
+  /**
+   * De dónde salió el archivo: `camera`, `gallery` o `file`.
+   *
+   * **No hay apartado y no hay croquis aquí**, y es una consecuencia y no un olvido: una captura
+   * suelta todavía no tiene ficha — no hay visita y no hay instancia — y un croquis nombra la
+   * ficha que contesta. La base lo dice con un CHECK (`field_media_sketch_names_its_sheet`): un
+   * apartado sin instancia se rechaza. Cuando la captura se ubica, la ficha existe y el croquis se
+   * adjunta entonces, a la ficha, que es donde pertenece.
+   */
+  readonly source?: string | null;
 }
 
 /**
@@ -607,6 +687,7 @@ export async function declareLooseMedia(
       locationOutcome: (input.locationOutcome ?? null) as never,
       locationMocked: input.locationMocked ?? null,
       locationSource: input.locationSource ?? null,
+      source: input.source ?? null,
       /*
        * The folio's own provenance record, reused rather than minted again. The photograph and the
        * answers it accompanies are one act of capture under one regime, and two records would let

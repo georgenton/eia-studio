@@ -4,6 +4,8 @@ import {
   incompatibleTerritorialAnswers,
   isApplicable,
   isInactiveQuestionLocked,
+  holdsSketchAnchor,
+  SKETCH_SECTION,
   toggleMultiChoiceOption,
   type ReviewableQuestion,
   type TerritoryIndex,
@@ -13,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
 
 import { CatalogField } from "../components/catalog-field";
+import { SketchAttachment } from "../components/sketch-attachment";
 import { DateField } from "../components/date-field";
 import { reviewAnswers, toReviewableQuestion, type ReviewedIssue } from "../core/answers";
 import { looseCopy } from "../core/loose-copy";
@@ -446,6 +449,26 @@ export function SurveyScreen({
                 </View>
               );
             })}
+
+            {holdsSketchAnchor(current.questions) && assignment && db ? (
+              /*
+               * El croquis **después** del apartado al que pertenece la pregunta de actividad
+               * económica, con su propio encabezado, y en la misma pantalla: quien está llenando la
+               * ficha lo adjunta donde lo lee. No es un apartado de la definición — un apartado
+               * viaja en las preguntas (ADR-037) y el croquis no es una pregunta —, así que su
+               * posición se deriva con `sketchAfterSectionOf`, el mismo cálculo que hace la web.
+               * Si una versión futura retira esa pregunta, el bloque deja de aparecer en vez de
+               * aparecer donde no toca.
+               */
+              <SketchAttachment
+                assignmentId={assignment.id}
+                db={db}
+                editable={editable}
+                onChanged={() => void refresh()}
+                section={SKETCH_SECTION}
+                visitServerId={assignment.openVisitId ?? null}
+              />
+            ) : null}
 
             <View style={styles.sectionNav}>
               <Button

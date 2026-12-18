@@ -9,6 +9,8 @@ import {
   MAX_MEDIA_PER_VISIT,
   mayDeleteLocalFile,
   parseFieldMediaDeclaration,
+  holdsSketchAnchor,
+  SKETCH_SECTION,
 } from "../src/index";
 import { describe, expect, it } from "vitest";
 
@@ -53,7 +55,14 @@ describe("what a technician may say about a photograph", () => {
    * it — the same argument the classifier's input type makes about respondents.
    */
   it("has no kind for a document, a signature or a person", () => {
-    expect(FIELD_MEDIA_KINDS).toEqual(["parcel", "affectation", "access", "other"]);
+    /*
+     * `sketch` se sumó el 17 de diciembre de 2026 (migración 0086) y no afloja nada de esto: un
+     * croquis es una figura del terreno, no una cédula ni una hoja firmada. Los dos tipos que
+     * siguen sin existir son los que ADR-032 §2 decidió no construir, y siguen sin existir por la
+     * misma razón: son datos personales identificados que la revisión de cumplimiento no ha
+     * autorizado.
+     */
+    expect(FIELD_MEDIA_KINDS).toEqual(["parcel", "affectation", "access", "other", "sketch"]);
     for (const forbidden of ["document", "signature", "identity", "person", "respondent"]) {
       expect(
         fieldMediaDeclarationSchema.safeParse({ ...VALID, kind: forbidden }).success,
@@ -185,4 +194,38 @@ describe("the four places field media must never automatically go", () => {
    * Stated here so the list of four is in one place, and asserted where each one is real.
    */
   it.todo("the document corpus and public maps — asserted in the integration suite");
+});
+
+describe("dónde va el croquis", () => {
+  /*
+   * Lo que esto detecta: comparar el **título** del apartado en vez del código de la pregunta.
+   *
+   * Un título se traduce (ADR-029), así que un bloque colocado por título aparece en español y
+   * desaparece en inglés — un defecto que ninguna prueba en español vería nunca. El código no se
+   * traduce, y es además lo único que las dos pantallas y el paquete de campo comparten con
+   * certeza.
+   */
+  it("reconoce el apartado por el código de la pregunta y no por su encabezado", () => {
+    const enEspanol = [
+      { code: "a_economic_activity", section: "3.3 ACTIVIDAD ECONÓMICA DEL PREDIO" },
+      { code: "a_other", section: "3.3 ACTIVIDAD ECONÓMICA DEL PREDIO" },
+    ];
+    const enIngles = [
+      { code: "a_economic_activity", section: "3.3 ECONOMIC ACTIVITY OF THE PARCEL" },
+    ];
+    expect(holdsSketchAnchor(enEspanol)).toBe(true);
+    expect(holdsSketchAnchor(enIngles)).toBe(true);
+  });
+
+  it("no lo reconoce en otro apartado, ni en una ficha que no lo pide", () => {
+    expect(holdsSketchAnchor([{ code: "a_vertex_1_x" }, { code: "a_impact_type" }])).toBe(false);
+    expect(holdsSketchAnchor([])).toBe(false);
+  });
+
+  /* El encabezado lleva el número con que la coordinación habla de él, y el guion largo del texto. */
+  it("el encabezado dice lo que la coordinación pidió", () => {
+    expect(SKETCH_SECTION).toBe(
+      "3.4 CROQUIS DEL PREDIO – ÁREA DE TERRENO Y CONSTRUCCIÓN AFECTADOS",
+    );
+  });
 });

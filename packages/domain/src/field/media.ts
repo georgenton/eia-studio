@@ -39,8 +39,111 @@ import { InvalidInput } from "../core/errors";
  * there is no export, no attach-to-report and no publish. When one is built it will be an explicit,
  * audited, permission-guarded act, which is the opposite of automatic.
  */
-export const FIELD_MEDIA_KINDS = ["parcel", "affectation", "access", "other"] as const;
+export const FIELD_MEDIA_KINDS = [
+  "parcel",
+  "affectation",
+  "access",
+  "other",
+  /*
+   * El croquis del predio (migración 0086, ADR-059 §4).
+   *
+   * Los cuatro de arriba dicen *qué se fotografió*; éste dice *qué apartado se está contestando*,
+   * y por eso lleva consigo la ficha, su versión y la sección. El apartado 3.4 de la ficha de áreas
+   * afectadas pide un croquis del área de terreno y construcción afectados, y lo que este producto
+   * puede ofrecer con honradez es adjuntar el que ya existe — una fotografía del dibujo a mano, una
+   * imagen del levantamiento, o el PDF del plano — porque no hay editor de dibujo y no lo va a
+   * haber.
+   *
+   * Sigue sin existir `document` y sigue sin existir `signature`, y por la razón de ADR-032: una
+   * cédula o una hoja firmada son datos personales identificados que la revisión de cumplimiento no
+   * ha autorizado. Un croquis es una figura del terreno.
+   */
+  "sketch",
+] as const;
 export type FieldMediaKind = (typeof FIELD_MEDIA_KINDS)[number];
+
+/**
+ * De dónde salió el archivo, con tres valores y ninguno por defecto.
+ *
+ * Una imagen elegida de la galería **no es** una fotografía tomada durante la visita, y un PDF que
+ * el técnico trae del estudio tampoco. Decirlo importa porque el expediente lo lee después alguien
+ * que no estuvo: `camera` es evidencia de haber estado ahí, y los otros dos son material que se
+ * adjunta. La base lo impone — sólo `camera` puede llevar posición — para que no dependa de que
+ * cada cliente se acuerde.
+ */
+export const FIELD_MEDIA_SOURCES = ["camera", "gallery", "file"] as const;
+export type FieldMediaSource = (typeof FIELD_MEDIA_SOURCES)[number];
+
+/**
+ * Un croquis nombra su ficha, su versión y su apartado; una fotografía de visita, ninguna de las
+ * tres. Lo comprueba el dominio además de la base, para que el error diga qué falta y no un nombre
+ * de restricción.
+ */
+export function assertSketchNamesItsSheet(input: {
+  readonly kind: FieldMediaKind;
+  readonly surveyInstanceId: string | null;
+  readonly section: string | null;
+  readonly source: FieldMediaSource | null;
+}): void {
+  if (input.kind === "sketch") {
+    if (input.surveyInstanceId === null || input.section === null) {
+      throw new InvalidInput(
+        "a sketch names the sheet it answers and the section that asks for it",
+      );
+    }
+    if (input.source === null) {
+      throw new InvalidInput(
+        "a sketch says whether it came from the camera, the gallery or a file",
+      );
+    }
+  } else if (input.section !== null) {
+    throw new InvalidInput("only a sketch names a section of the questionnaire");
+  }
+}
+
+/**
+ * El encabezado del apartado que pide el croquis.
+ *
+ * Vive en el dominio y no en la capa de aplicación porque lo leen tres clientes: el caso de uso
+ * que ata el adjunto, el formulario web y el teléfono — y éste último sólo puede importar
+ * `@eia/domain/mobile` (prueba de pureza). Una cadena repetida en tres sitios es la que acaba
+ * divergiendo en uno.
+ *
+ * El documento entregado lo imprime como *2.4*; la ficha operativa lo coloca tras *2.3 ACTIVIDAD
+ * ECONÓMICA DEL PREDIO* con el número que la coordinación usa al hablar de ella. Un apartado es un
+ * encabezado y nada más (ADR-037): moverlo no cambia ningún código, ninguna opción, ningún
+ * denominador y ni siquiera el hash de la definición.
+ */
+export const SKETCH_SECTION = "3.4 CROQUIS DEL PREDIO – ÁREA DE TERRENO Y CONSTRUCCIÓN AFECTADOS";
+
+/**
+ * La pregunta tras la cual va el croquis.
+ *
+ * El apartado del croquis **no está en la definición**, y no puede estarlo: un apartado es un
+ * encabezado que viaja en las preguntas (ADR-037), el croquis no es una pregunta, y un encabezado
+ * sin ninguna pregunta debajo no existe en este modelo. Inventar una casilla para sostenerlo
+ * cambiaría la cuenta a 74 y metería un denominador que nadie pidió.
+ *
+ * Así que su posición **se deriva**: el bloque va después del apartado al que pertenece esta
+ * pregunta. Los dos clientes calculan lo mismo con los datos que ya tienen —el teléfono recibe el
+ * `section` de cada pregunta desde la versión 2 del protocolo— y ninguno necesita un campo nuevo en
+ * el paquete de campo.
+ *
+ * Si una versión futura retira o renombra esta pregunta, el bloque **deja de aparecer** en vez de
+ * aparecer en el sitio equivocado, que es la dirección segura para fallar.
+ */
+export const SKETCH_SECTION_AFTER_CODE = "a_economic_activity";
+
+/**
+ * Si este apartado es aquel tras el cual va el croquis.
+ *
+ * Se pregunta por el **código** y no por el título: un título se traduce (ADR-029) y un código no,
+ * así que comparar títulos colocaría el bloque en español y lo perdería en inglés. El código es
+ * además lo único que las dos pantallas y el paquete de campo comparten con certeza.
+ */
+export function holdsSketchAnchor(questions: ReadonlyArray<{ readonly code: string }>): boolean {
+  return questions.some((question) => question.code === SKETCH_SECTION_AFTER_CODE);
+}
 
 /* A kind's words are `vocabulary.mediaKind.*` in `@eia/i18n` (ADR-029). */
 
@@ -127,6 +230,21 @@ export const fieldMediaDeclarationSchema = z
     /** The platform's own flag. Every position an emulator reports is a mocked one. */
     locationMocked: z.boolean().nullable().optional(),
     locationSource: z.string().trim().min(1).max(40).nullable().optional(),
+    /**
+     * La ficha que el croquis contesta, y el apartado que lo pide (migración 0086).
+     *
+     * Opcionales porque la carga viaja dispositivo → servidor y una compilación anterior no los
+     * manda; `.strict()` rechaza campos desconocidos, no campos ausentes. Para un `sketch` son
+     * obligatorios, y quien lo comprueba es `assertSketchNamesItsSheet` — en el dominio, además de
+     * la base — para que el error diga qué falta.
+     *
+     * La versión no viaja: la deduce el servidor de la instancia, porque es la instancia la que
+     * sabe contra qué cuestionario se llenó y un dispositivo que la propusiera podría equivocarse
+     * de versión justo donde nadie lo notaría.
+     */
+    surveyInstanceId: z.uuid().nullable().optional(),
+    section: z.string().trim().min(1).max(200).nullable().optional(),
+    source: z.enum(FIELD_MEDIA_SOURCES).nullable().optional(),
   })
   .strict();
 export type FieldMediaDeclaration = z.infer<typeof fieldMediaDeclarationSchema>;

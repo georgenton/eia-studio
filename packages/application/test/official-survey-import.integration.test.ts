@@ -293,7 +293,7 @@ describe("1 · the delivery is previewed, approved and published once", () => {
       [KEY_PRECIO]: "would_create",
     });
     expect(plan.approval?.action).toBe("publish");
-    expect(plan.instruments.map((i) => i.questions)).toEqual([79, 128, 57, 38]);
+    expect(plan.instruments.map((i) => i.questions)).toEqual([73, 128, 57, 38]);
     expect(plan.selector.findings.map((f) => f.code).sort()).toEqual([
       "missing",
       "missing",

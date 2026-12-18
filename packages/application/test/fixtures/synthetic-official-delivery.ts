@@ -96,7 +96,10 @@ const SHEETS: Record<string, ReadonlyArray<Section>> = {
         text("a_economic_activity"),
         text("a_boundary_norte"),
         text("a_vertex_1"),
-        text("a_impact_type"),
+        {
+          ...choice("a_impact_type", ["1. TOTAL", "2 PARCIAL"]),
+          source_label: "TIPO DE AFECTACIÓN",
+        },
         text("a_impact_notes"),
         text("a_land_area"),
         text("a_road_length"),

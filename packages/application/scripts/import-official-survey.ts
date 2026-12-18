@@ -29,6 +29,7 @@ import {
 } from "../src/field/official-survey-definition";
 import {
   applyOfficialSurveyImport,
+  blockingSelectorFindings,
   planOfficialSurveyImport,
   type OfficialSurveyImportInstrument,
 } from "../src/field/official-survey-import";
@@ -83,6 +84,18 @@ const mode = process.argv[2];
 function flag(name: string): string | undefined {
   const index = process.argv.indexOf(`--${name}`);
   return index >= 0 ? process.argv[index + 1] : undefined;
+}
+/**
+ * Una bandera sin valor, por su presencia.
+ *
+ * `flag` devuelve *el argumento siguiente*, así que `--new-version` escrito al final de la línea
+ * —que es donde se escribe una bandera— devolvía `undefined` y el importe se comportaba como si
+ * nadie la hubiera pedido. Y entonces se negaba con *«ya hay una versión publicada que difiere, y
+ * una corrección es la versión siguiente»*, que describe exactamente lo que se le estaba pidiendo
+ * hacer: un mensaje correcto para un estado que la propia línea de órdenes había inventado.
+ */
+function boolFlag(name: string): boolean {
+  return process.argv.includes(`--${name}`);
 }
 function required(name: string): string {
   const value = flag(name);
@@ -322,7 +335,7 @@ try {
       : await applyOfficialSurveyImport(db, ctx, {
           ...request,
           approvedFingerprint: approvedFingerprint ?? "",
-          newVersion: flag("new-version") !== undefined,
+          newVersion: boolFlag("new-version"),
         });
 
   const reports = result.instruments.map((instrument) => {
@@ -363,10 +376,26 @@ try {
       );
     }
   }
-  if (mode === "apply" && findings.length > 0) {
+  const correction = result.instruments.some(
+    (instrument) => instrument.publishedAs !== null && instrument.publishedAs !== "v1",
+  );
+  const blocking = blockingSelectorFindings(findings, {
+    covered: new Set(planned.map((p) => p.built.templateKey)),
+    correction,
+  });
+  if (mode === "apply" && blocking.length !== findings.length) {
+    console.error(
+      "survey:import-official: informado, no bloqueante — " +
+        findings
+          .filter((finding) => !blocking.includes(finding))
+          .map((finding) => `${finding.code}=${finding.templateKey}`)
+          .join(" · "),
+    );
+  }
+  if (mode === "apply" && blocking.length > 0) {
     throw new Error(
       "the three instruments were written, but the selector is not yet exactly those three: " +
-        findings
+        blocking
           .map((finding) =>
             Object.entries(finding)
               .map(

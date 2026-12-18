@@ -302,6 +302,16 @@ export const messages = {
         "El servidor no aceptó la ficha. Las respuestas y las fotografías se conservan; corrige lo indicado y vuelve a enviar.",
     },
     /* ---- Navegación por apartados ---- */
+    sketch: {
+      hint: "Adjunta el croquis del predio: una fotografía del dibujo, una imagen del levantamiento o el plano en PDF. No hay editor de dibujo: lo que se guarda es el croquis que ya existe.",
+      none: "Todavía no hay croquis adjunto.",
+      choose: "Elegir imagen o PDF",
+      uploading: "Subiendo…",
+      saveFirst:
+        "Guarda el borrador antes de adjuntar el croquis: el adjunto se cuelga de la ficha.",
+      uploadFailed: "No se pudo subir el archivo. Inténtalo otra vez.",
+      storageUnavailable: "El almacenamiento de este entorno no admite subidas desde el navegador.",
+    },
     sections: {
       index: "Apartados",
       indexHint: "Toca un apartado para ir a él. Las respuestas se conservan al moverte.",
@@ -609,6 +619,51 @@ export const messages = {
       filterByTechnician: "Técnico",
     },
     /* ---- Encuestas por vincular (migración 0066) ---- */
+    /**
+     * *Encuestas y respuestas* — abrir lo recibido y bajarlo (ADR-059).
+     *
+     * `readOnlyNotice` está en la pantalla y no sólo en el código porque la ausencia de botones no
+     * explica nada: quien abre una encuesta para revisarla tiene que leer que no la va a modificar.
+     */
+    responses: {
+      title: "Encuestas y respuestas",
+      description:
+        "Lo que el servidor ha recibido de campo: encuestas enviadas y borradores ya sincronizados, con la versión de la ficha con la que se contestó cada una.",
+      empty: "Sin captura recibida",
+      open: "Ver respuestas",
+      emptyHint:
+        "Cuando un técnico envíe una ficha, o su teléfono sincronice un borrador, aparecerá aquí.",
+      refresh: "Actualizar",
+      view: "Ver respuestas",
+      downloadXlsx: "Descargar Excel",
+      downloadCsv: "Descargar CSV",
+      downloadSet: "Descargar el conjunto filtrado",
+      filters: "Filtros",
+      filterInstrument: "Ficha",
+      filterSearch: "Predio o folio",
+      filterTechnician: "Técnico",
+      filterStatus: "Estado",
+      filterFrom: "Desde (fecha de envío, o de inicio si es borrador)",
+      filterTo: "Hasta (fecha de envío, o de inicio si es borrador)",
+      filterAll: "Todas",
+      includeDrafts: "Incluir borradores recibidos",
+      apply: "Aplicar filtros",
+      clear: "Quitar filtros",
+      draftNotice:
+        "Borrador recibido: el teléfono ya lo sincronizó y el técnico aún no lo ha enviado. No es una encuesta terminada.",
+      readOnlyNotice:
+        "Vista de lectura. Desde aquí no se modifica ninguna respuesta: para corregir lo levantado se solicita una revisita.",
+      correctionOf: "Corrige a una encuesta anterior",
+      supersededBy: "Sustituida por una captura posterior",
+      attachments: "Adjuntos",
+      noAttachments: "Sin adjuntos",
+      answers: "Respuestas",
+      resultCount: "{shown} de {total} encuesta(s)",
+      truncated:
+        "Se muestran las {shown} más recientes. La descarga incluye todas las que cumplen el filtro.",
+      exportDenied:
+        "Tu rol consulta las respuestas y no las exporta. La descarga la hace coordinación o revisión.",
+    },
     looseCaptures: {
       title: "Encuestas por vincular",
       lead: "Entrevistas levantadas antes de que existiera su destino. Vincular una es decir a qué vía y, si corresponde, a qué predio pertenece; no entrega nada y no acredita que alguien visitara un domicilio.",
@@ -1562,6 +1617,79 @@ export const messages = {
     findingContentUnchecked:
       "Esta corrida no leyó «{key}», así que nadie ha cotejado el contenido de lo que ofrece.",
   },
+  /**
+   * *Encuestas y respuestas*: el visor de lo recibido y sus descargas (ADR-059).
+   *
+   * Tres estados y no dos. «Sin responder» dice que nadie contestó; «Respondida · dato reservado»
+   * dice que sí hay respuesta y que quien lee no puede verla. Un cero, un «No» y una opción
+   * *Ninguna* son respuestas y se escriben; ninguno de los tres es una celda vacía.
+   */
+  responsesExport: {
+    title: "Respuestas de trabajo de campo",
+    environment: "Entorno",
+    regime: "Régimen del dato",
+    instanceId: "Identificador de la encuesta",
+    currency: "Vigencia",
+    applicable: "¿La pregunta aplicaba?",
+    attachmentSection: "Apartado del cuestionario",
+    attachmentOrigin: "Procedencia del archivo",
+    fileName: "Nombre del archivo",
+    project: "Proyecto",
+    tenant: "Organización",
+    exportedAt: "Descargado el (UTC)",
+    filters: "Filtros aplicados",
+    statesIncluded: "Estados incluidos",
+    responseCount: "{count} encuesta(s)",
+    withDrafts: "Incluye borradores recibidos",
+    withoutDrafts: "Sólo encuestas enviadas",
+    personalIncluded: "Incluye valores personales",
+    personalWithheld: "Los valores personales se reservan: tu rol no los exporta",
+    sheetResponses: "Encuestas",
+    sheetAnswers: "Respuestas",
+    sheetAttachments: "Adjuntos",
+    reference: "Folio o identificador",
+    kind: "Origen",
+    parcel: "Predio",
+    temporaryParcel: "Predio provisional",
+    instrument: "Ficha",
+    version: "Versión",
+    technician: "Técnico",
+    status: "Estado de la encuesta",
+    startedAt: "Inicio de captura (UTC)",
+    submittedAt: "Envío (UTC)",
+    lastAnswerReceivedAt: "Última respuesta recibida (UTC)",
+    answeredCount: "Respuestas recibidas",
+    corrects: "Corrige a la encuesta",
+    supersededBy: "Sustituida por",
+    section: "Sección",
+    questionCode: "Código de pregunta",
+    questionPrompt: "Pregunta",
+    answer: "Respuesta",
+    answerStateColumn: "Estado de la respuesta",
+    optionCodes: "Códigos de opción",
+    sensitivity: "Clasificación",
+    attachmentKind: "Tipo de adjunto",
+    capturedAt: "Capturado el (UTC)",
+    sizeBytes: "Tamaño (bytes)",
+    mimeType: "Formato",
+    note: "Nota",
+    link: "Ruta en el producto",
+    none: "Sin adjuntos",
+    answerState: {
+      ANSWERED: "Respondida",
+      RESERVED: "Respondida · dato reservado",
+      UNANSWERED: "Sin responder",
+      NOT_APPLICABLE: "No aplica",
+    },
+    responseKind: {
+      ASSIGNED: "Asignada",
+      LOOSE: "Suelta",
+    },
+    currencyState: {
+      CURRENT: "Vigente",
+      SUPERSEDED: "Sustituida por una corrección",
+    },
+  },
   questionnaireExport: {
     title: "Preguntas de trabajo de campo",
     index: "Índice",
@@ -1617,6 +1745,21 @@ export const messages = {
     captureReviewApply: "Aplicar ajustes a este borrador",
     captureReviewApplied: "Ajustes aplicados a esta copia. Guarda los cambios antes de publicar.",
     captureReviewCurrent: "Esta copia ya incluye los ajustes de captura.",
+    retirementTitle: "Tercera edición: retirar V5 y V6",
+    retirementHint:
+      "La coordinación retiró las filas 5 y 6 del ÁREA AFECTADA. Se comprueba el enunciado de las seis antes de tocar nada: si alguno no coincide, no se retira ninguna. V1 a V4 y las demás secciones de coordenadas se conservan.",
+    retirementApply: "Retirar V5 y V6",
+    retirementApplied:
+      "Retiradas del borrador. Revisa la numeración y publica cuando esté conforme.",
+    retirementCurrent: "Este borrador ya no tiene V5 ni V6.",
+    retirementRefused:
+      "No se retira nada: el borrador no coincide con lo que se esperaba. Revisa los apartados antes de seguir.",
+    retirementReason: {
+      missing_question: "no está en el borrador",
+      duplicate_question: "aparece más de una vez",
+      unexpected_prompt: "el enunciado no es el esperado",
+      referenced_by_condition: "otra pregunta depende de ella",
+    },
     captureReviewRefused:
       "Las preguntas u opciones de esta copia no coinciden con las de la revisión. Revisa el formulario antes de aplicar los ajustes.",
     saveBeforePublish: "Guarda los cambios del borrador antes de publicar esta versión.",
@@ -2403,6 +2546,11 @@ export const messages = {
     backToManagement: "Volver a la gestión de publicaciones",
   },
   vocabulary: {
+    mediaSource: {
+      camera: "Fotografía tomada",
+      gallery: "Imagen elegida",
+      file: "Archivo adjuntado",
+    },
     tenantRole: {
       OWNER: "Titular de la organización",
       ADMIN: "Administración",
@@ -2474,6 +2622,7 @@ export const messages = {
       field_capture: "el levantamiento de fichas en campo",
       field_capture_authorized: "el levantamiento autorizado de fichas propias",
       field_responses_read: "las respuestas individuales de campo",
+      field_responses_export: "la descarga de las respuestas de campo",
       field_validate: "la validación de lo levantado en campo",
       field_write: "la edición del trabajo de campo",
       field_instruments_author: "la redacción de formularios",
@@ -2818,6 +2967,7 @@ export const messages = {
       affectation: "Afectación",
       access: "Acceso",
       other: "Otra",
+      sketch: "Croquis",
     },
     mediaState: {
       PENDING_UPLOAD: "Pendiente de subida",
@@ -3069,6 +3219,23 @@ export const messages = {
       "Hay fotografías que no pueden enviarse porque todavía no se inicia la visita de este " +
       "predio. Están guardadas en el teléfono. Pulsa «Iniciar visita» y se entregarán en la " +
       "siguiente sincronización.",
+    sketch: {
+      hint: "Adjunta el croquis: tómale una fotografía, elige una imagen del teléfono o adjunta el plano en PDF. No hay editor de dibujo.",
+      none: "Todavía no hay croquis adjunto.",
+      camera: "Tomar fotografía",
+      gallery: "Elegir imagen del teléfono",
+      pdf: "Adjuntar PDF",
+      saved: "Croquis guardado en el teléfono. Se enviará en la próxima sincronización.",
+      pending: "Guardado en el teléfono · pendiente de enviar",
+      synced: "Recibido por el servidor",
+      retry: "No se pudo enviar · se reintentará",
+      unsupported:
+        "Ese archivo no es JPG, PNG ni PDF. No se guardó nada: elige otro o tómale una fotografía.",
+      galleryDenied:
+        "Sin permiso para abrir las imágenes del teléfono. El cuestionario se conservó: puedes tomar la fotografía o adjuntar un PDF.",
+      failed: "No se pudo adjuntar el croquis. El cuestionario se conservó: inténtalo otra vez.",
+      startVisitFirst: "Empieza la visita para adjuntar el croquis.",
+    },
     cameraDenied:
       "No se concedió el permiso de cámara. Puedes continuar la visita sin fotografías.",
     captureFailed: "No se pudo guardar la fotografía. Inténtalo otra vez.",

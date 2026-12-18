@@ -360,6 +360,17 @@ async function execute(
         ...(command.payload.locationSource === undefined
           ? {}
           : { locationSource: command.payload.locationSource }),
+        /*
+         * El croquis, cuando lo es. Una construcción antigua no manda ninguno de los tres y el
+         * caso de uso guarda null; una que los manda queda sujeta a la misma guarda que el
+         * navegador — la ficha tiene que ser de esta visita, y la versión la deduce el servidor
+         * de la instancia y nunca del teléfono.
+         */
+        ...(command.payload.surveyInstanceId === undefined
+          ? {}
+          : { surveyInstanceId: command.payload.surveyInstanceId }),
+        ...(command.payload.section === undefined ? {} : { section: command.payload.section }),
+        ...(command.payload.source === undefined ? {} : { source: command.payload.source }),
       });
       return {
         ...EMPTY,
@@ -1233,6 +1244,12 @@ async function applyLoose(
           kind: command.payload.kind,
           note: command.payload.note ?? null,
           location: command.payload.location ?? null,
+          /*
+           * El origen sí; el apartado no. Una captura suelta todavía no tiene ficha, y un croquis
+           * nombra la ficha que contesta: el apartado se adjunta cuando la captura se ubica y la
+           * instancia existe. Mandarlo antes lo rechaza la base, no este archivo.
+           */
+          ...(command.payload.source === undefined ? {} : { source: command.payload.source }),
         });
         return {
           ...EMPTY_V4,

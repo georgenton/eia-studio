@@ -141,7 +141,12 @@ const onlyOtherValueSource: QuestionApplicability = {
 };
 
 export type OfficialClarificationKind =
-  "single_choice" | "side_initial" | "side_final" | "conditional_detail" | "exclusive_none";
+  | "single_choice"
+  | "side_initial"
+  | "side_final"
+  | "conditional_detail"
+  | "exclusive_none"
+  | "explicit_none";
 
 export interface ConfirmedFieldClarification extends FieldControls {
   readonly kind: OfficialClarificationKind;
@@ -153,6 +158,11 @@ export interface ConfirmedFieldClarification extends FieldControls {
 const CLARIFICATION_ORIGIN =
   "Aclaración de Alexis en las capturas de WhatsApp del 11 de diciembre de 2026, confirmada " +
   "por Jorge el 14 de diciembre de 2026. Se aplica en una nueva versión, sin alterar respuestas.";
+
+/** La tercera edición de la ficha de afectaciones, encargada el 17 de diciembre de 2026. */
+const CLARIFICATION_ORIGIN_V3 =
+  "Orden de coordinación del 17 de diciembre de 2026 sobre la ficha definitiva de afectaciones. " +
+  "Se aplica en una nueva versión, sin alterar respuestas ya entregadas.";
 
 const sideClarification = (side: "initial" | "final"): ConfirmedFieldClarification => ({
   kind: side === "initial" ? "side_initial" : "side_final",
@@ -187,6 +197,32 @@ export const CONFIRMED_FIELD_CLARIFICATIONS: Readonly<
   levantamiento_areas_afectadas: {
     a_parcel_side_initial: sideClarification("initial"),
     a_parcel_side_final: sideClarification("final"),
+    /*
+     * *Ninguna* es una respuesta, no la ausencia de una.
+     *
+     * La ficha impresa ofrece TOTAL y PARCIAL y nada más, así que un predio que no resulta
+     * afectado se quedaba sin casilla y el técnico lo dejaba en blanco — y en blanco es
+     * exactamente lo mismo que *todavía no se ha preguntado*. Con la tercera opción, *no hay
+     * afectación* se puede decir y se puede contar.
+     *
+     * Es `SINGLE_CHOICE`, así que no hace falta exclusividad: elegir *Ninguna* descarta las otras
+     * dos por construcción. Y no se marca por defecto ni vacía ningún otro campo: un croquis, unas
+     * coordenadas o unas observaciones ya escritas siguen donde estaban, porque quien respondió
+     * *Ninguna* puede estar diciendo que la afectación que se midió antes ya no procede, no que lo
+     * medido nunca ocurrió.
+     */
+    a_impact_type: {
+      kind: "explicit_none",
+      expectedPrompt: "TIPO DE AFECTACIÓN",
+      expectedType: "SINGLE_CHOICE",
+      expectedOptionCodes: ["o_1_total", "o_2_parcial"],
+      helpText:
+        "Selecciona una sola opción. Si el predio no resulta afectado, selecciona Ninguna: es una " +
+        "respuesta y no un campo sin llenar.",
+      additionalOptions: [{ code: "ninguna", label: "Ninguna" }],
+      basis: "operational",
+      because: CLARIFICATION_ORIGIN_V3,
+    },
   },
   precio_comercial_predios: {
     c_parcel_side_initial: sideClarification("initial"),

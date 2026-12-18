@@ -18,6 +18,7 @@ import {
   type Json,
 } from "../src/field/official-survey-definition";
 import {
+  blockingSelectorFindings,
   officialSelectorFindings,
   planOfficialSurveyDefinitions,
   sameOfficialDefinition,
@@ -141,7 +142,7 @@ describe("the four delivered instruments", () => {
       [
         "affected_areas_land_acquisition",
         "levantamiento_areas_afectadas",
-        "FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS / ADQUISICIÓN DE TIERRAS",
+        "FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS",
       ],
       [
         "socioeconomic_household_survey",
@@ -165,11 +166,17 @@ describe("the four delivered instruments", () => {
   /**
    * The numbers, pinned.
    *
-   * 79 · 128 · 57 · 38 questions, measured against the delivered specification with this engine —
+   * 73 · 128 · 57 · 38 questions, measured against the delivered specification with this engine —
    * the first, third and fourth on 11 December 2026, the socioeconomic sheet on 17 December 2026 —
    * and 5 · 2 · 5 · 8 operating minimums and 8 · 40 · 1 · 4 personal questions with them. A change
    * to the engine that moves one of these has to change this line, and a change to this line is a
    * question a reviewer asks.
+   *
+   * The affectations sheet reads **73** and not 79 since 17 December 2026: the six fields of V5 and
+   * V6 of the affected area — V, Y and X of each row — were retired by `RETIRED_FIELDS` because the
+   * coordination found them never filled, and six blanks on every sheet are six chances to wonder
+   * whether the datum is missing or whether there was none. V1 to V4 stay. The printed document is
+   * unchanged and still prints all six rows: what was retired is the product's asking of them.
    *
    * The socioeconomic sheet's two figures are the ones worth reading twice. Its minimum is **two**
    * — the date and the canton — because everything else on those seven pages is what a household
@@ -187,7 +194,7 @@ describe("the four delivered instruments", () => {
         survey.personal,
       ]),
     ).toEqual([
-      ["levantamiento_areas_afectadas", 79, 5, 8],
+      ["levantamiento_areas_afectadas", 73, 5, 8],
       ["encuesta_socioeconomica", 128, 2, 40],
       ["servicios_ecosistemicos", 57, 5, 1],
       ["precio_comercial_predios", 38, 8, 4],
@@ -206,8 +213,9 @@ describe("the four delivered instruments", () => {
   /**
    * Where the counts come apart from the paper, and where they do not.
    *
-   * The affectations sheet declares no addition and no split, so its 79 questions are its 79
-   * printed scalar fields and there is nothing in it that could be adapted twice. The socioeconomic
+   * The affectations sheet declares no addition and no split, so its 73 questions are its 79
+   * printed scalar fields less the six retired, and there is nothing in it that could be adapted
+   * twice. The socioeconomic
    * sheet declares neither either: 128 questions, 128 printed scalar fields, and no blank this
    * product decided to divide. The other two are +1 and −1+3, and those are the numbers the next
    * test holds to one application.
@@ -723,7 +731,10 @@ describe("the same questionnaire, read a second time", () => {
  */
 describe("the selector, read back", () => {
   type View = Parameters<typeof officialSelectorFindings>[0];
-  type Verified = Map<string, { checked: boolean; matching: Set<string> }>;
+  type Verified = Map<
+    string,
+    { checked: boolean; matching: Set<string>; openCampaignNames: ReadonlyArray<string> }
+  >;
 
   function view(
     templates: Array<{
@@ -763,6 +774,7 @@ describe("the selector, read back", () => {
               ? template.versions.filter((x) => x.status === "PUBLISHED").map((x) => x.id)
               : [],
           ),
+          openCampaignNames: [],
         },
       ]),
     );
@@ -783,7 +795,7 @@ describe("the selector, read back", () => {
   it("names a published version whose questions are not the delivered ones", () => {
     const v = view(three);
     const verified = allChecked(v);
-    verified.set(keys[0]!, { checked: true, matching: new Set() });
+    verified.set(keys[0]!, { checked: true, matching: new Set(), openCampaignNames: [] });
     const findings = officialSelectorFindings(v, verified);
     expect(findings).toEqual([{ code: "content_differs", templateKey: keys[0]!, label: "v1" }]);
   });
@@ -792,7 +804,7 @@ describe("the selector, read back", () => {
   it("says it has not checked the content of an instrument this run did not read", () => {
     const v = view(three);
     const verified = allChecked(v);
-    verified.set(keys[2]!, { checked: false, matching: new Set() });
+    verified.set(keys[2]!, { checked: false, matching: new Set(), openCampaignNames: [] });
     expect(officialSelectorFindings(v, verified)).toEqual([
       { code: "content_unchecked", templateKey: keys[2]! },
     ]);
@@ -883,5 +895,61 @@ describe("planning the run", () => {
         documents: ["ficha_inventada"],
       }),
     ).toThrow(/no questionnaire key declared|no expectation is declared/);
+  });
+});
+
+describe("qué hallazgo del selector impide dar por buena una ejecución", () => {
+  const cubiertas = new Set(["levantamiento_areas_afectadas"]);
+
+  /*
+   * Lo que esto detecta: el guardián fallaba sobre **toda** la lista. En una ejecución de un solo
+   * documento eso incluye «no comprobé las otras dos» y «falta una cuarta», que son hechos sobre
+   * instrumentos que la ejecución no leyó — y la corrección quedaba informada como fallo.
+   */
+  it("no bloquea por los instrumentos que esta ejecución no leyó", () => {
+    const findings = [
+      { code: "content_unchecked", templateKey: "encuesta_socioeconomica" },
+      { code: "content_unchecked", templateKey: "servicios_ecosistemicos" },
+      { code: "missing", templateKey: "precio_comercial_predios" },
+    ] as const;
+    expect(blockingSelectorFindings(findings, { covered: cubiertas, correction: false })).toEqual(
+      [],
+    );
+  });
+
+  /*
+   * Y lo que esto detecta: una corrección publicada deja dos versiones y una anterior que difiere.
+   * Es lo que significa publicar la siguiente (ADR-006). Fallar por ello es fallar por haber hecho
+   * exactamente lo aprobado.
+   */
+  it("no bloquea por las dos versiones que una corrección deja", () => {
+    const findings = [
+      {
+        code: "several_published",
+        templateKey: "levantamiento_areas_afectadas",
+        labels: ["v1", "v2"],
+      },
+      { code: "content_differs", templateKey: "levantamiento_areas_afectadas", label: "v1" },
+    ] as const;
+    expect(blockingSelectorFindings(findings, { covered: cubiertas, correction: true })).toEqual(
+      [],
+    );
+    // Sin corrección sí bloquean: dos versiones publicadas que nadie pidió es otra cosa.
+    expect(
+      blockingSelectorFindings(findings, { covered: cubiertas, correction: false }),
+    ).toHaveLength(2);
+  });
+
+  /* Y nada se relaja sobre el documento que sí se leyó. */
+  it("sigue bloqueando por un borrador abierto, por la plantilla que falta y por lo no entregado", () => {
+    const findings = [
+      { code: "draft_open", templateKey: "levantamiento_areas_afectadas", label: "v3" },
+      { code: "missing", templateKey: "levantamiento_areas_afectadas" },
+      { code: "no_published", templateKey: "levantamiento_areas_afectadas" },
+      { code: "not_delivered", templateKey: "levantamiento_areas_afectadas" },
+    ] as const;
+    expect(
+      blockingSelectorFindings(findings, { covered: cubiertas, correction: true }),
+    ).toHaveLength(4);
   });
 });

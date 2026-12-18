@@ -129,14 +129,28 @@ describe("what a surface accepts", () => {
     expect(formatForMimeType("text/csv")).toBeNull();
   });
 
-  it("accepts a PDF as a document and refuses it as field media", () => {
+  /*
+   * El PDF dejó de estar prohibido como material de campo el 17 de diciembre de 2026, y conviene
+   * decir por qué: el apartado 3.4 pide el croquis del área afectada, y el croquis que ya existe en
+   * muchos predios es el plano que levantó un topógrafo. Lo que no cambió es que un `.docx` sigue
+   * fuera de los dos, y que un nombre y un tipo que no concuerdan se siguen rechazando.
+   */
+  it("accepts a PDF both as a document and as field media, and a .docx as neither", () => {
     const declared = { filename: "informe.pdf", mimeType: "application/pdf", sizeBytes: 1024 };
     expect(assertDeclaredUploadAllowed({ ...declared, allowed: DOCUMENT_FORMATS }).format).toBe(
       "pdf",
     );
-    expect(() =>
-      assertDeclaredUploadAllowed({ ...declared, allowed: FIELD_MEDIA_FORMATS }),
-    ).toThrow(UnsupportedUpload);
+    expect(assertDeclaredUploadAllowed({ ...declared, allowed: FIELD_MEDIA_FORMATS }).format).toBe(
+      "pdf",
+    );
+    const word = {
+      filename: "plantilla.docx",
+      mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      sizeBytes: 1024,
+    };
+    expect(() => assertDeclaredUploadAllowed({ ...word, allowed: FIELD_MEDIA_FORMATS })).toThrow(
+      UnsupportedUpload,
+    );
   });
 
   it("refuses a name and a type that disagree", () => {

@@ -57,8 +57,17 @@ export interface CaptureInput {
    * acknowledgement can be checked against the file it claims to be about.
    */
   readonly sha256: string;
-  readonly kind: "parcel" | "affectation" | "access" | "other";
+  readonly kind: "parcel" | "affectation" | "access" | "other" | "sketch";
   readonly note: string | null;
+  /**
+   * El croquis del apartado 3.4, cuando lo es.
+   *
+   * Los tres van juntos. Un croquis sin ficha ni apartado es un archivo colgado de una visita, y
+   * el servidor lo rechaza con esas palabras (`assertSketchNamesItsSheet`).
+   */
+  readonly surveyInstanceId?: string | null;
+  readonly section?: string | null;
+  readonly source?: "camera" | "gallery" | "file";
   /**
    * Whether the caller is going to ask the platform where the device is.
    *
@@ -103,6 +112,9 @@ export async function captureMedia(
     note: input.note,
     locationOutcome: input.locationIntent === "will_ask" ? "pending" : "not_attempted",
     locationSession: LOCATION_SESSION,
+    surveyInstanceId: input.surveyInstanceId ?? null,
+    section: input.section ?? null,
+    source: input.source ?? null,
   });
   return localId;
 }
@@ -113,7 +125,16 @@ export async function captureMedia(
  * The picker's cache is cleared by the operating system on its own schedule, which for a
  * photograph waiting a week for signal is a deleted file and a row pointing at nothing.
  */
-const EXTENSIONS: Readonly<Record<string, string>> = { "image/jpeg": ".jpg", "image/png": ".png" };
+/*
+ * `application/pdf` entró el 17 de diciembre de 2026 por el croquis: el que ya existe en muchos
+ * predios es el plano que levantó un topógrafo, y pedir que lo fotografíen sería pedir una copia
+ * peor de algo que ya está bien. El servidor acepta los tres formatos y ninguno más (ADR-031 §7a).
+ */
+const EXTENSIONS: Readonly<Record<string, string>> = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "application/pdf": ".pdf",
+};
 
 async function keepFile(sourceUri: string, localId: string, mimeType: string): Promise<string> {
   const FileSystem = await import("expo-file-system/legacy");
@@ -283,6 +304,16 @@ export async function uploadPendingMedia(
         locationOutcome: record.locationOutcome,
         ...(record.locationMocked === null ? {} : { locationMocked: record.locationMocked }),
         ...(record.locationSource === null ? {} : { locationSource: record.locationSource }),
+        /*
+         * El croquis, los tres juntos o ninguno. Una fila escrita por una construcción anterior a
+         * la migración local 16 los tiene en `null` y no manda nada, que es exactamente lo que el
+         * servidor lee como *esto no es un croquis*.
+         */
+        ...(record.surveyInstanceId === null ? {} : { surveyInstanceId: record.surveyInstanceId }),
+        ...(record.section === null ? {} : { section: record.section }),
+        ...(record.source === null
+          ? {}
+          : { source: record.source as "camera" | "gallery" | "file" }),
         /*
          * `wireLocationSchema.capturedAt` is the moment the **position** was obtained, which is
          * not the moment the shutter fired. It used to be sent as `record.capturedAt` — the

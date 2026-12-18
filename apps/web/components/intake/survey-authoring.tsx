@@ -2,6 +2,7 @@
 
 import type { SurveyAuthoringView } from "@eia/application";
 import { planOfficialSurveyClarifications } from "@eia/application/survey-clarifications";
+import { planFieldRetirement } from "@eia/application/survey-v3";
 import {
   acceptsOptions,
   CANONICAL_SURVEY_LOCALE,
@@ -386,6 +387,7 @@ function VersionEditor({
 
   const currentDefinition = { questions: renumbered(draft.questions) };
   const hasUnsavedChanges = JSON.stringify(currentDefinition) !== savedDefinition;
+  const retirement = editable ? planFieldRetirement(templateKey ?? "", currentDefinition) : null;
   const clarification = editable
     ? planOfficialSurveyClarifications(templateKey ?? "", currentDefinition)
     : null;
@@ -449,6 +451,72 @@ function VersionEditor({
                     : "authoring.captureReviewRefused",
                 )}
               </p>
+            )}
+          </section>
+        ) : null}
+
+        {retirement && retirement.status !== "unsupported_template" ? (
+          /*
+           * La tercera edición de la ficha de áreas afectadas: retirar V5 y V6.
+           *
+           * Bloque aparte del de aclaraciones a propósito. Aquella **añade** — una ayuda, una
+           * opción explícita — y ésta **quita**, que es la operación que hay que mirar dos veces.
+           * Por eso el plan comprueba el enunciado de cada una de las seis antes de tocar nada: si
+           * una revisión del documento cambiara lo que imprime la fila 5, la retirada se niega
+           * entera en vez de llevarse otra pregunta por delante. Media retirada deja un apartado
+           * con una coordenada de tres y nadie sabría si falta por error o por decisión.
+           */
+          <section aria-label={t("authoring.retirementTitle")} className={styles.stack}>
+            <h3>{t("authoring.retirementTitle")}</h3>
+            <p className={styles.note}>{t("authoring.retirementHint")}</p>
+            {retirement.status === "ready" ? (
+              <>
+                <ul>
+                  {retirement.retired.map((code) => (
+                    <li key={code}>
+                      {currentDefinition.questions.find((question) => question.code === code)
+                        ?.prompt ?? code}
+                    </li>
+                  ))}
+                </ul>
+                <div className={styles.actions}>
+                  <button
+                    className={styles.primary}
+                    data-testid="retirement-apply"
+                    disabled={pending}
+                    onClick={() => {
+                      setDraft({ questions: [...retirement.definition.questions] });
+                      setFailed(false);
+                      setMessage(t("authoring.retirementApplied"));
+                    }}
+                    type="button"
+                  >
+                    {t("authoring.retirementApply")}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className={styles.note}>
+                  {t(
+                    retirement.status === "already_applied"
+                      ? "authoring.retirementCurrent"
+                      : "authoring.retirementRefused",
+                  )}
+                </p>
+                {/* Qué pregunta y por qué, para que quien lo lea sepa dónde mirar. */}
+                {retirement.findings.length === 0 ? null : (
+                  <ul>
+                    {retirement.findings.map((finding) => (
+                      <li key={`${finding.questionCode}-${finding.reason}`}>
+                        {`${finding.questionCode} · ${t(
+                          `authoring.retirementReason.${finding.reason}`,
+                        )}`}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
             )}
           </section>
         ) : null}

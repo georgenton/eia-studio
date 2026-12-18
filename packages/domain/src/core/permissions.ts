@@ -75,6 +75,20 @@ export const PROJECT_PERMISSIONS = [
    */
   "field.capture.authorized",
   "field.responses.read",
+  /*
+   * Descargar las respuestas recibidas, como libro de cálculo o como CSV (ADR-059).
+   *
+   * Es una llave distinta de `field.responses.read` porque leer una entrevista en pantalla, bajo
+   * la sesión de quien la lee y con su rastro, y **sacar el conjunto del producto** en un archivo
+   * que después viaja por correo, no son el mismo acto. Un visor deja el dato donde estaba; una
+   * exportación lo copia a un sitio donde ya no hay RLS, ni auditoría, ni caducidad.
+   *
+   * No se reutiliza `project.intake.read` — que protege el Excel de *preguntas*, un documento sin
+   * una sola respuesta dentro — ni se deduce de `pii.read`: el valor personal exige además
+   * `pii.export`, y quien no lo tenga recibe en esa celda *Respondida · dato reservado*, nunca un
+   * blanco que parezca pérdida.
+   */
+  "field.responses.export",
   "field.validate",
   "field.write",
   /*

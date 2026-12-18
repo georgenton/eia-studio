@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ParcelVisitEntry, ParcelWorkspaceView, VisitMedia } from "@eia/application";
 import { formatChainage, PARCEL_STATUS_PRESENTATION, type BasemapCatalogue } from "@eia/domain";
 import type { MessageKey } from "@eia/i18n";
@@ -54,6 +55,7 @@ export function ParcelWorkspace({
   visits,
   media,
   canReadResponses,
+  responsesBasePath,
   basemap,
   i18n,
 }: {
@@ -69,6 +71,13 @@ export function ParcelWorkspace({
   /** Null when the caller may not read individual responses; empty when there are none. */
   media: ReadonlyArray<VisitMedia> | null;
   canReadResponses: boolean;
+  /**
+   * `/t/…/p/…/field/responses`, para abrir desde el predio la ficha que llegó (ADR-059 §8).
+   *
+   * Va aparte de `basePath` porque aquél es la dirección de este predio y el visor no cuelga de
+   * él: la encuesta pertenece al trabajo de campo del proyecto y el predio es por dónde se entra.
+   */
+  responsesBasePath: string;
   /** What this deployment may draw *underneath* the study's layers, exactly as in the Explorer. */
   basemap: BasemapCatalogue;
   i18n: I18n;
@@ -123,7 +132,12 @@ export function ParcelWorkspace({
         <AffectationsTab basePath={basePath} i18n={i18n} view={view} />
       ) : null}
       {tab === "visitas" ? (
-        <VisitsTab canReadResponses={canReadResponses} i18n={i18n} visits={visits} />
+        <VisitsTab
+          canReadResponses={canReadResponses}
+          i18n={i18n}
+          responsesBasePath={responsesBasePath}
+          visits={visits}
+        />
       ) : null}
       {tab === "instrumentos" ? (
         <PendingModule
@@ -329,10 +343,12 @@ function AffectationsTab({
 function VisitsTab({
   visits,
   canReadResponses,
+  responsesBasePath,
   i18n: { t, fmt },
 }: {
   visits: ReadonlyArray<ParcelVisitEntry> | null;
   canReadResponses: boolean;
+  responsesBasePath: string;
   i18n: I18n;
 }) {
   if (visits === null) {
@@ -364,6 +380,7 @@ function VisitsTab({
               <th scope="col">{t("common.status")}</th>
               <th scope="col">{t("parcel.form")}</th>
               <th scope="col">{t("parcel.provenanceColumn")}</th>
+              <th scope="col">{t("common.actions")}</th>
             </tr>
           </thead>
           <tbody>
@@ -386,6 +403,25 @@ function VisitsTab({
                 </td>
                 <td>
                   <ProvenanceBadge facets={visit.provenance} t={t} />
+                </td>
+                {/*
+                  Desde el predio a la ficha recibida. Sólo cuando hay captura y quien mira puede
+                  leer respuestas: ofrecer el enlace a quien no las lee sería enseñar un botón que
+                  siempre acaba en 404, y ofrecerlo sin captura sería prometer una lectura que no
+                  existe.
+                */}
+                <td>
+                  {visit.instanceId !== null && canReadResponses ? (
+                    <Link
+                      data-testid="parcel-response-open"
+                      href={`${responsesBasePath}/${visit.instanceId}`}
+                      prefetch={false}
+                    >
+                      {t("field.responses.open")}
+                    </Link>
+                  ) : (
+                    <span className={styles.muted}>—</span>
+                  )}
                 </td>
               </tr>
             ))}

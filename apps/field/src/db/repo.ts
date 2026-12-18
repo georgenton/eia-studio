@@ -992,6 +992,10 @@ interface MediaRow {
   server_media_id: string | null;
   attempts: number;
   last_error: string | null;
+  /* El croquis (migración local 16). Null en toda fila escrita antes de ella. */
+  survey_instance_id: string | null;
+  section: string | null;
+  source: string | null;
 }
 
 /**
@@ -1031,13 +1035,24 @@ export async function insertLocalMedia(
      * somebody is still waiting, so it does not settle the row out from under a live request.
      */
     locationSession: string | null;
+    /**
+     * El croquis: qué ficha contesta, qué apartado la pide y de dónde salió el archivo
+     * (migración local 16).
+     *
+     * `surveyInstanceId` es el identificador del **servidor** y puede faltar: un borrador que no
+     * se ha sincronizado todavía no tiene instancia, así que la fila espera — contada, no callada.
+     */
+    surveyInstanceId?: string | null;
+    section?: string | null;
+    source?: string | null;
   },
 ): Promise<void> {
   await db.runAsync(
     `insert into local_media
        (local_id, assignment_local_id, visit_server_id, file_uri, mime_type, size_bytes, sha256,
-        kind, note, captured_at, location_outcome, location_session, state)
-     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_UPLOAD')`,
+        kind, note, captured_at, location_outcome, location_session, state,
+        survey_instance_id, section, source)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_UPLOAD', ?, ?, ?)`,
     input.localId,
     input.assignmentLocalId,
     input.visitServerId,
@@ -1050,6 +1065,9 @@ export async function insertLocalMedia(
     nowIso(),
     input.locationOutcome,
     input.locationOutcome === "pending" ? input.locationSession : null,
+    input.surveyInstanceId ?? null,
+    input.section ?? null,
+    input.source ?? null,
   );
 }
 
@@ -1176,6 +1194,15 @@ export interface LocalMediaRecord {
   /** What the platform reported, not what we concluded. Null when it reported nothing. */
   readonly locationMocked: boolean | null;
   readonly locationSource: string | null;
+  /**
+   * El croquis del apartado 3.4: qué ficha contesta, qué apartado la pide, de dónde salió.
+   *
+   * `null` cuando el adjunto no es un croquis, y también en cualquier fila capturada antes de la
+   * migración local 16 — que es lo mismo que el servidor lee como *esto no es un croquis*.
+   */
+  readonly surveyInstanceId: string | null;
+  readonly section: string | null;
+  readonly source: string | null;
   readonly state: "PENDING_UPLOAD" | "UPLOADING" | "UPLOADED" | "FAILED";
   readonly storedObjectId: string | null;
   readonly serverMediaId: string | null;
@@ -1206,6 +1233,9 @@ function toMediaRecord(row: MediaRow): LocalMediaRecord {
         ? null
         : row.location_mocked === 1,
     locationSource: row.location_source ?? null,
+    surveyInstanceId: row.survey_instance_id ?? null,
+    section: row.section ?? null,
+    source: row.source ?? null,
     state: row.state as LocalMediaRecord["state"],
     storedObjectId: row.stored_object_id,
     serverMediaId: row.server_media_id,

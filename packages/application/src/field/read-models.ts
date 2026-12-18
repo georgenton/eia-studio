@@ -481,6 +481,26 @@ export interface AssignmentDetail {
     readonly longitude: number | null;
     readonly accuracyM: number | null;
   } | null;
+  /**
+   * Los croquis ya adjuntados a esta ficha, para que el formulario enseñe lo que hay antes de
+   * ofrecer adjuntar otro (migración 0086).
+   *
+   * Sólo los de tipo `sketch`: las fotografías de la visita pertenecen a la visita y se ven en su
+   * propia pantalla. Aquí van las del apartado que las pide, con el apartado dentro, porque un
+   * croquis sin su sección es un archivo colgado de una ficha.
+   */
+  readonly sketches: ReadonlyArray<AssignmentSketch>;
+}
+
+export interface AssignmentSketch {
+  readonly id: string;
+  readonly section: string;
+  /** `camera`, `gallery` o `file`. Lo que el lector necesita para no confundir una foto con un plano. */
+  readonly source: string | null;
+  readonly originalFilename: string | null;
+  readonly mimeType: string | null;
+  readonly sizeBytes: number | null;
+  readonly capturedAt: Date;
 }
 
 export type AnswerView =
@@ -611,6 +631,7 @@ export async function loadAssignmentDetail(
     const answers = row.instance_id
       ? await loadInstanceAnswers(tx, ctx, row.instance_id)
       : ({} as Record<string, AnswerView>);
+    const sketches = row.instance_id ? await loadSketches(tx, ctx, row.instance_id) : [];
 
     return {
       assignment: {
@@ -638,6 +659,7 @@ export async function loadAssignmentDetail(
       questions,
       answers,
       editTexts: row.draft_edit_texts ?? {},
+      sketches,
       visit:
         row.open_visit_id && row.visit_status && row.started_at
           ? {
@@ -653,6 +675,48 @@ export async function loadAssignmentDetail(
           : null,
     };
   });
+}
+
+/**
+ * Los croquis de una ficha, bajo la política de fila de `field_media`.
+ *
+ * No lleva `join` a la visita ni a la captura suelta: el croquis nombra la **instancia**, y por eso
+ * el vínculo sobrevive a una suelta que pasa a predio temporal y luego a definitivo — lo que cambia
+ * en ese recorrido es el destino de la captura, no la ficha que se llenó.
+ */
+async function loadSketches(
+  tx: DbTx,
+  ctx: RequestContext,
+  instanceId: string,
+): Promise<ReadonlyArray<AssignmentSketch>> {
+  const rows = (
+    await tx.execute(sql`
+      select fm.id, fm.section, fm.source, fm.captured_at,
+             so.original_filename, so.mime_type, so.size_bytes
+        from app.field_media fm
+        left join app.stored_object so on so.tenant_id = fm.tenant_id and so.id = fm.stored_object_id
+       where fm.tenant_id = ${ctx.tenantId} and fm.survey_instance_id = ${instanceId}
+         and fm.kind = 'sketch'
+       order by fm.captured_at
+    `)
+  ).rows as unknown as Array<{
+    id: string;
+    section: string | null;
+    source: string | null;
+    captured_at: string;
+    original_filename: string | null;
+    mime_type: string | null;
+    size_bytes: string | number | null;
+  }>;
+  return rows.map((row) => ({
+    id: row.id,
+    section: row.section ?? "",
+    source: row.source,
+    originalFilename: row.original_filename,
+    mimeType: row.mime_type,
+    sizeBytes: row.size_bytes === null ? null : Number(row.size_bytes),
+    capturedAt: new Date(row.captured_at),
+  }));
 }
 
 /** The questionnaire definition of one version, in deterministic order. */
@@ -756,6 +820,18 @@ export async function loadInstanceAnswers(
   tx: DbTx,
   ctx: RequestContext,
   instanceId: string,
+  options: {
+    /**
+     * No leer el valor personal, ni siquiera cuando la política lo permitiría (ADR-059 §3).
+     *
+     * Existe para la exportación de quien tiene `pii.read` y **no** `pii.export`. La alternativa
+     * —leerlo y tacharlo después— deja el valor en memoria y a un `JSON.stringify` de distancia de
+     * una traza, un registro o una respuesta HTTP. Al quitar el `left join`, el cascarón de la
+     * respuesta personal queda con todas sus columnas en NULL y la rama de abajo lo nombra
+     * `reserved`, que es exactamente lo que hay que decir: hay respuesta y aquí no se lee.
+     */
+    readonly withholdPersonalValues?: boolean;
+  } = {},
 ): Promise<Record<string, AnswerView>> {
   /*
    * The value of an answer to a personal question is **not in `app.survey_answer`** (TD-137,
@@ -787,7 +863,15 @@ export async function loadInstanceAnswers(
            ) as option_codes
     from app.survey_answer a
     join app.survey_question q on q.tenant_id = a.tenant_id and q.id = a.question_id
-    left join pii.survey_answer_value p on p.tenant_id = a.tenant_id and p.answer_id = a.id
+    ${
+      options.withholdPersonalValues
+        ? sql`left join (select null::uuid as tenant_id, null::uuid as answer_id,
+                                null::text as text_value, null::numeric as number_value,
+                                null::boolean as boolean_value, null::date as date_value,
+                                null::uuid as option_id) p
+                on p.tenant_id = a.tenant_id and p.answer_id = a.id`
+        : sql`left join pii.survey_answer_value p on p.tenant_id = a.tenant_id and p.answer_id = a.id`
+    }
     left join app.survey_option o on o.tenant_id = a.tenant_id and o.id = a.option_id
     left join app.survey_option po on po.tenant_id = a.tenant_id and po.id = p.option_id
     left join app.survey_answer_option sao
@@ -906,6 +990,13 @@ export interface ParcelVisitEntry {
   /** The questionnaire by the name the sheet carries, so a technician knows which they are in. */
   readonly surveyTemplateName: string;
   readonly instanceStatus: InstanceStatus | null;
+  /**
+   * La ficha recibida, para abrirla desde el propio predio (ADR-059 §8).
+   *
+   * `null` cuando la visita existe y todavía no hay captura: entonces no hay nada que leer y la
+   * pantalla no ofrece un enlace que terminaría en 404.
+   */
+  readonly instanceId: string | null;
   readonly provenanceId: string;
   readonly provenance: ProvenanceFacets;
 }
@@ -965,6 +1056,7 @@ export async function loadParcelVisits(
       version_label: string;
       template_name: string;
       instance_status: InstanceStatus | null;
+      instance_id: string | null;
     }>;
 
     const provenance = await loadProvenanceRecords(
@@ -989,6 +1081,7 @@ export async function loadParcelVisits(
         surveyVersionLabel: row.version_label,
         surveyTemplateName: row.template_name,
         instanceStatus: row.instance_status,
+        instanceId: row.instance_id ?? null,
         provenanceId: row.provenance_id,
         provenance: facetsOf(record),
       };

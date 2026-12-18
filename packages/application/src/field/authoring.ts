@@ -550,6 +550,117 @@ export async function completeDeliveryOrdinalInTx(
   return current.ordinal === null ? "position_taken" : "already_declared";
 }
 
+/**
+ * Poner al día el nombre operativo de un instrumento, sin tocar ninguna versión.
+ *
+ * ## Por qué esto no viola la inmutabilidad
+ *
+ * Lo que congela ADR-006 es la **definición**: las preguntas, su orden, sus opciones, su hash.
+ * El nombre del instrumento no está en ella — ni en el hash, ni en el paquete de campo que resuelve
+ * respuestas, ni en ningún denominador — igual que `delivery_ordinal` no lo está (ADR-049). Es cómo
+ * se llama la ficha en una pantalla, y las respuestas ya entregadas siguen apuntando a la misma
+ * versión, con las mismas preguntas, antes y después.
+ *
+ * ## Por qué hace falta
+ *
+ * La ficha de áreas afectadas se cargó con el título que imprime el documento entregado,
+ * *«… PARA ÁREAS AFECTADAS / ADQUISICIÓN DE TIERRAS»*. La coordinación pidió el 17 de diciembre de
+ * 2026 que el producto no repita la segunda mitad, porque en este estudio no hay adquisición de
+ * tierras y leerlo en una pantalla sugiere que la hay. El documento la seguirá imprimiendo — no se
+ * altera lo entregado — y el producto deja de repetirla.
+ *
+ * Un re-importe creaba un borrador y **conservaba el nombre viejo**, así que renombrar era el paso
+ * que faltaba. Se hace aquí, dentro del importe, para que ocurra por la ruta del producto y quede
+ * auditado, y no por una sentencia suelta contra la base.
+ *
+ * Devuelve `renamed` o `unchanged`: un segundo importe idéntico no escribe nada y lo dice.
+ */
+export async function renameSurveyTemplateInTx(
+  tx: DbTx,
+  ctx: RequestContext,
+  raw: { templateId: string; name: string },
+): Promise<"renamed" | "unchanged"> {
+  requireCapability(ctx, "field.surveys");
+  requirePermission(ctx, "field.instruments.author");
+  const projectId = requireProject(ctx);
+  const input = z
+    .object({ templateId: z.string().uuid(), name: z.string().min(1).max(200) })
+    .strict()
+    .parse(raw);
+
+  const updated = await tx.execute(sql`
+    update app.survey_template
+       set name = ${input.name}
+     where tenant_id = ${ctx.tenantId}
+       and project_id = ${projectId}
+       and id = ${input.templateId}
+       and name <> ${input.name}
+    returning id
+  `);
+  return updated.rows.length > 0 ? "renamed" : "unchanged";
+}
+
+/**
+ * El mismo título, en el segundo sitio donde vive: el nombre de la campaña abierta.
+ *
+ * Una campaña se llama como la ficha que reparte, y la web lo muestra en cuatro pantallas — el
+ * Centro de control, *Trabajo de campo*, la cabecera del formulario y el tablero de asignaciones.
+ * Renombrar sólo la plantilla dejaba el título retirado a la vista en todas ellas, diciendo de la
+ * misma ficha dos cosas distintas según la pantalla.
+ *
+ * **Esto no sustituye una campaña ni la mueve de versión.** No toca `survey_version_id`, ni una
+ * asignación, ni una respuesta, ni el estado: adoptar una versión corregida es crear una campaña
+ * nueva y relevar la anterior (`supersedeOtherCampaigns`), que es una decisión de coordinación y
+ * no un renombrado. Sólo se tocan las campañas **sin cerrar** de esa plantilla: una campaña
+ * cerrada es historia, y la historia conserva el nombre con el que se cerró.
+ */
+export async function renameOpenCampaignsOfTemplateInTx(
+  tx: DbTx,
+  ctx: RequestContext,
+  raw: { templateId: string; name: string },
+): Promise<number> {
+  requireCapability(ctx, "field.surveys");
+  requirePermission(ctx, "field.instruments.author");
+  const projectId = requireProject(ctx);
+  const input = z
+    .object({ templateId: z.string().uuid(), name: z.string().min(1).max(200) })
+    .strict()
+    .parse(raw);
+
+  const updated = await tx.execute(sql`
+    update app.survey_campaign c
+       set name = ${input.name}
+      from app.survey_version v
+     where v.tenant_id = c.tenant_id
+       and v.id = c.survey_version_id
+       and c.tenant_id = ${ctx.tenantId}
+       and c.project_id = ${projectId}
+       and v.template_id = ${input.templateId}
+       and c.status <> 'CLOSED'
+       and c.name <> ${input.name}
+    returning c.id
+  `);
+  return updated.rows.length;
+}
+
+/** La misma operación, con su propia transacción, para quien la invoque por separado. */
+export async function renameOpenCampaignsOfTemplate(
+  db: Database,
+  ctx: RequestContext,
+  raw: { templateId: string; name: string },
+): Promise<number> {
+  return withDbContext(db, ctx, (tx) => renameOpenCampaignsOfTemplateInTx(tx, ctx, raw));
+}
+
+/** La misma operación, con su propia transacción, para quien la invoque por separado. */
+export async function renameSurveyTemplate(
+  db: Database,
+  ctx: RequestContext,
+  raw: { templateId: string; name: string },
+): Promise<"renamed" | "unchanged"> {
+  return withDbContext(db, ctx, (tx) => renameSurveyTemplateInTx(tx, ctx, raw));
+}
+
 export async function createSurveyTemplate(
   db: Database,
   ctx: RequestContext,

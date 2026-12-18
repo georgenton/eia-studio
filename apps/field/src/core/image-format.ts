@@ -24,11 +24,21 @@
  *
  * Nothing is re-encoded to make a file acceptable. A device that silently converted a photograph
  * would be producing something the technician did not take (ADR-032, SECURITY.md §10e.1).
+ *
+ * ## El tercer formato
+ *
+ * El 17 de diciembre de 2026 entró `application/pdf`, y sólo por el croquis del apartado 3.4: el
+ * que ya existe en muchos predios es el plano que levantó un topógrafo, y pedir que lo fotografíen
+ * sería pedir una copia peor de algo que ya está bien. Se acepta aquí porque el servidor lo acepta
+ * en este espacio de nombres (`FIELD_MEDIA_FORMATS`), que es el orden correcto: primero allí.
+ *
+ * Un PDF **no es una fotografía**, y nada en este archivo dice que lo sea. Quien lo adjunta lo
+ * declara con `source: "file"`, y la base del servidor impone que un archivo así no lleve posición.
  */
 export interface ImageFormat {
-  readonly mimeType: "image/jpeg" | "image/png";
+  readonly mimeType: "image/jpeg" | "image/png" | "application/pdf";
   /** Including the dot, so a caller cannot forget it. */
-  readonly extension: ".jpg" | ".png";
+  readonly extension: ".jpg" | ".png" | ".pdf";
 }
 
 /** JPEG: `FF D8 FF`. Every JPEG begins with SOI followed by a marker. */
@@ -36,6 +46,9 @@ const JPEG = [0xff, 0xd8, 0xff];
 
 /** PNG: the eight-byte signature, including the CRLF/LF pair that detects text-mode transfers. */
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+/** PDF: `%PDF-`. Los cinco bytes con que empieza todo PDF. */
+const PDF = [0x25, 0x50, 0x44, 0x46, 0x2d];
 
 /** The shortest header that can decide: PNG's signature is eight bytes. */
 export const IMAGE_HEADER_BYTES = 16;
@@ -54,6 +67,7 @@ function startsWith(bytes: Uint8Array, signature: ReadonlyArray<number>): boolea
 export function detectImageFormat(bytes: Uint8Array): ImageFormat | null {
   if (startsWith(bytes, JPEG)) return { mimeType: "image/jpeg", extension: ".jpg" };
   if (startsWith(bytes, PNG)) return { mimeType: "image/png", extension: ".png" };
+  if (startsWith(bytes, PDF)) return { mimeType: "application/pdf", extension: ".pdf" };
   return null;
 }
 

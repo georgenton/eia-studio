@@ -89,7 +89,15 @@ export const FORMAT_DESCRIPTORS: Readonly<Record<UploadFormat, FormatDescriptor>
 
 /** What a document may be. A field photograph is not a document and vice versa. */
 export const DOCUMENT_FORMATS: ReadonlyArray<UploadFormat> = ["pdf", "docx"];
-export const FIELD_MEDIA_FORMATS: ReadonlyArray<UploadFormat> = ["jpeg", "png"];
+/**
+ * Una fotografía, y desde el croquis también un PDF (ADR-059 §4).
+ *
+ * El `pdf` no se añadió para ampliar lo que un técnico puede subir, sino porque el apartado 3.4
+ * pide un croquis y el croquis que ya existe en muchos predios es el plano que levantó un topógrafo,
+ * que es un PDF y a veces de varias páginas. La firma del formato se comprueba igual que las otras
+ * dos, y nada de esto se ejecuta: el adjunto se guarda y se descarga, nunca se abre aquí.
+ */
+export const FIELD_MEDIA_FORMATS: ReadonlyArray<UploadFormat> = ["jpeg", "png", "pdf"];
 /**
  * A template is a `.docx` and nothing else (ADR-036).
  *

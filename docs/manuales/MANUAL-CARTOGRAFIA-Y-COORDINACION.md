@@ -152,9 +152,27 @@ Editar el Excel no cambia automáticamente la aplicación. Las correcciones debe
 - **Impactos → Ninguna:** no se combina con Positivos o Negativos; estos dos sí pueden marcarse juntos.
 - **Socioeconómica:** segundo lugar, 128 preguntas. Confirma con Jorge la unidad para la dimensión del predio y la forma de anotar las coordenadas antes de salir.
 
-# 9. Salida y cierre de cada jornada
+# 9. Lee lo que contestó un hogar y descárgalo
 
-Antes de la salida, pide a cada técnico que confirme su cuenta, Bramadora, los predios del día, las tres fichas correctas y la vigencia del trabajo descargado. La aplicación de referencia para el operativo real es **EIA Field (Producción), código 14**; una versión posterior debe confirmarse con Jorge. Si el teléfono todavía lleva la de Pruebas, no sirve: el servidor del operativo rechaza lo que envía y se lo dice.
+Entra a **Trabajo de campo → Respuestas**. La lista trae las fichas recibidas, con su predio, su ficha, su técnico y la fecha de la última respuesta recibida. Puedes filtrar por ficha, por predio, por técnico y por estado.
+
+Pulsa una para abrirla. La pantalla de detalle es **sólo de lectura**: muestra cada pregunta con lo que se contestó, lo que quedó **sin responder** y lo que **no aplica** porque otra respuesta lo desactivó, que son tres cosas distintas y se distinguen. No hay _Guardar_, no hay _Enviar_ y no hay _Iniciar visita_: desde aquí no se corrige nada. Si una respuesta está mal, se pide una corrección, que es un levantamiento nuevo (sección 10).
+
+Si la ficha trae croquis o fotografías, aparecen al final, cada uno con su clase y su procedencia en palabras —_Croquis_, _Fotografía tomada_, _Imagen elegida_, _Archivo adjuntado_— y con **Abrir**, que lo descarga por la ruta privada del producto. Un enlace abierto caduca en minutos; vuelve a pulsar **Abrir** si expiró.
+
+## Descarga en Excel o CSV
+
+Arriba de la lista están **Descargar Excel** y **Descargar CSV**.
+
+**La descarga trae el conjunto filtrado entero, no la página que estás viendo.** Si filtras por una ficha y hay seiscientas respuestas, el archivo trae las seiscientas aunque en pantalla veas veinte.
+
+El Excel trae tres hojas: **Encuestas** (una fila por ficha recibida), **Respuestas** (una fila por pregunta contestada) y **Adjuntos** (croquis y fotografías, con su clase, su procedencia y su identificador; el archivo en sí no va dentro del libro). La cabecera dice de qué proyecto es, en qué entorno se generó, qué régimen tienen los datos, cuándo se descargó y **qué filtros estaban puestos**, para que un archivo guardado en un disco siga diciendo qué contiene. El CSV trae sólo la tabla de respuestas.
+
+Los códigos con ceros a la izquierda se conservan como texto. **Compruébalo abriendo el archivo**, no reescribas la columna.
+
+# 10. Salida y cierre de cada jornada
+
+Antes de la salida, pide a cada técnico que confirme su cuenta, Bramadora, los predios del día, las tres fichas correctas y la vigencia del trabajo descargado. La aplicación de referencia para el operativo real es **EIA Field (Producción), código 15**; una versión posterior debe confirmarse con Jorge. Si el teléfono todavía lleva la de Pruebas, no sirve: el servidor del operativo rechaza lo que envía y se lo dice.
 
 Para trabajar sin señal, el técnico debe haber iniciado sesión y descargado previamente. **Sincronizar ahora** respalda lo capturado; **Actualizar trabajo asignado** recibe el reparto. Explica ambos botones al equipo.
 

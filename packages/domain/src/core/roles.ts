@@ -82,6 +82,11 @@ const SINGLE_PROJECT_ROLE_PERMISSIONS: Readonly<
     "field.campaigns.manage",
     "field.assignments.manage",
     "field.responses.read",
+    // Y bajarlas (ADR-059). Coordinación es quien responde por lo que el estudio recibió, así que
+    // es quien puede sacar el conjunto; `pii.export` va al lado porque un reparto de predios que
+    // no puede exportar el nombre del entrevistado entrega un archivo con huecos que parecen
+    // pérdida. Leerlos y exportarlos siguen siendo dos llaves.
+    "field.responses.export",
     "field.write",
     "field.validate",
     // Writes the questionnaire *and* decides it may be asked (ADR-037). The second key is the
@@ -103,6 +108,7 @@ const SINGLE_PROJECT_ROLE_PERMISSIONS: Readonly<
     "portal.preview",
     "portal.publish",
     "pii.read",
+    "pii.export",
     "provenance.read",
   ]),
   /**
@@ -181,6 +187,7 @@ const SINGLE_PROJECT_ROLE_PERMISSIONS: Readonly<
     "field.read",
     "field.assignments.manage",
     "field.responses.read",
+    "field.responses.export",
     "field.validate",
     // Reads the individual response, so is the person who notices it is wrong (ADR-038).
     "field.corrections.request",
@@ -239,6 +246,9 @@ const SINGLE_PROJECT_ROLE_PERMISSIONS: Readonly<
     "documents.read",
     "field.read",
     "field.responses.read",
+    // Monitoreo y revisión bajan lo recibido para contrastarlo fuera (ADR-059). Sin `pii.export`:
+    // un revisor comprueba completitud y coherencia, y para eso no necesita el nombre.
+    "field.responses.export",
     // A reviewer decides; that is the role's whole meaning, and settling a coding is the same kind
     // of act as deciding a finding. They do not initiate model runs.
     "social.read",

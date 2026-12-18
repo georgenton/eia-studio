@@ -112,9 +112,18 @@ export function mediaDeclareCommand(
     readonly visitId: string;
     readonly localId: string;
     readonly storedObjectId: string;
-    readonly kind: "parcel" | "affectation" | "access" | "other";
+    readonly kind: "parcel" | "affectation" | "access" | "other" | "sketch";
     readonly note: string | null;
     readonly location: WireLocation | null;
+    /**
+     * El croquis: la ficha que contesta, el apartado que lo pide y de dónde salió el archivo.
+     *
+     * Opcionales, y por eso no hay versión nueva de protocolo: `.strict()` rechaza lo desconocido,
+     * no lo ausente, y una construcción instalada que no los manda sigue funcionando igual.
+     */
+    readonly surveyInstanceId?: string;
+    readonly section?: string;
+    readonly source?: "camera" | "gallery" | "file";
     /**
      * What is known about the position attempt, beyond whether a point arrived.
      *
@@ -139,6 +148,9 @@ export function mediaDeclareCommand(
       ...(input.locationOutcome === undefined ? {} : { locationOutcome: input.locationOutcome }),
       ...(input.locationMocked === undefined ? {} : { locationMocked: input.locationMocked }),
       ...(input.locationSource === undefined ? {} : { locationSource: input.locationSource }),
+      ...(input.surveyInstanceId === undefined ? {} : { surveyInstanceId: input.surveyInstanceId }),
+      ...(input.section === undefined ? {} : { section: input.section }),
+      ...(input.source === undefined ? {} : { source: input.source }),
       // The device's clock at the shutter is the caller's to supply; here it is the moment the
       // intent was formed, which for a photograph is the same instant.
       capturedAt: ctx.occurredAt.toISOString(),

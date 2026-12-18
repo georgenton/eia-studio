@@ -105,6 +105,15 @@ export const AUDIT_ACTIONS = [
    * was wrong; never the old value and never the new one. What changed lives in the two responses,
    * each attributed and each permanent, and a second copy here would be a second place to leak it.
    */
+  /*
+   * Quién bajó las respuestas, cuándo, de qué proyecto, con qué filtro y cuántas (ADR-059 §9.3).
+   *
+   * La línea lleva el formato, el número de encuestas, el número de filas de respuesta, si el
+   * archivo incluyó valores personales y el filtro **descrito**, no sus valores: un filtro por
+   * predio o por folio nombra un sitio y a veces a una familia. Nunca una respuesta, nunca el
+   * nombre de nadie y nunca los bytes.
+   */
+  "field.responses.exported",
   "field.survey.correction_requested",
   "field.survey.correction_applied",
   "field.survey.correction_cancelled",

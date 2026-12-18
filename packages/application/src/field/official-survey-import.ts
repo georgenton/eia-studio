@@ -87,10 +87,13 @@ import {
   type RequestContext,
 } from "@eia/domain";
 import { withDbContext } from "@eia/db";
+import { sql } from "drizzle-orm";
 
 import {
   createSurveyDraftInTx,
   completeDeliveryOrdinalInTx,
+  renameOpenCampaignsOfTemplateInTx,
+  renameSurveyTemplateInTx,
   createSurveyTemplateInTx,
   loadSurveyAuthoringInTx,
   publishSurveyVersionInTx,
@@ -163,6 +166,46 @@ export type OfficialSelectorFinding =
   /** This run did not read that instrument, so nothing here has compared its content. */
   | { readonly code: "content_unchecked"; readonly templateKey: string };
 
+/* ---------------------------------------------------------------------------------------------
+ * qué hallazgo del selector impide dar por buena una ejecución
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * De todo lo que el selector encontró, lo que **impide** dar la ejecución por buena.
+ *
+ * La comprobación del selector pregunta *¿el proyecto tiene exactamente las tres, con una versión
+ * publicada cada una, y cada una pregunta lo entregado?*. Es la pregunta correcta al cargar las
+ * tres de golpe sobre un proyecto vacío, y deja de serlo en dos casos que no son errores:
+ *
+ * - **Una ejecución de un solo documento.** `content_unchecked` de las otras dos y `missing` de
+ *   una cuarta son hechos sobre instrumentos que esta ejecución no leyó. Informarlos es correcto;
+ *   fallar por ellos convierte un importe correcto en un error, y un operador que lee «falló» deja
+ *   de mirar lo que sí se escribió.
+ * - **Una corrección.** `several_published` y `content_differs` sobre la ficha recién corregida son
+ *   lo que *significa* publicar la versión siguiente: la anterior sigue ahí y conserva sus
+ *   palabras, porque las respuestas ya dadas apuntan a ella (ADR-006). Con el guardián anterior
+ *   ninguna corrección podía terminar sin informarse como fallo.
+ *
+ * Nada se relaja sobre el documento que **sí** se leyó: un borrador abierto, una plantilla que no
+ * está, ninguna versión publicada, o un cuestionario que no es de la entrega, siguen parando.
+ */
+export function blockingSelectorFindings(
+  findings: ReadonlyArray<OfficialSelectorFinding>,
+  context: { readonly covered: ReadonlySet<string>; readonly correction: boolean },
+): ReadonlyArray<OfficialSelectorFinding> {
+  return findings.filter((finding) => {
+    if (finding.code === "content_unchecked") return false;
+    if (!context.covered.has(finding.templateKey)) return false;
+    if (
+      context.correction &&
+      (finding.code === "several_published" || finding.code === "content_differs")
+    ) {
+      return false;
+    }
+    return true;
+  });
+}
+
 export interface OfficialSurveyImportInstrument {
   readonly documentId: string;
   readonly templateKey: string;
@@ -201,6 +244,8 @@ export interface OfficialSurveyImportInstrument {
    * instrument, and every re-run over a project whose order is already declared.
    */
   readonly deliveryOrdinalCompleted: number | null;
+  /** Si este importe puso al día el nombre operativo del instrumento. */
+  readonly renamed: boolean;
 }
 
 export interface OfficialSurveySelectorView {
@@ -249,7 +294,8 @@ export class OfficialSurveyRunBlocked extends InvalidInput {
  * repair inside an import that was approved for something else, and it is offered only when there
  * is nothing else to do.
  */
-export type OfficialSurveyApprovedAction = "publish" | "publish_next_version" | "complete_order";
+export type OfficialSurveyApprovedAction =
+  "publish" | "publish_next_version" | "complete_order" | "rename_instruments";
 
 export interface OfficialSurveyApproval {
   /** Binds this project, this delivery, this state and the action below. */
@@ -413,6 +459,15 @@ function canonicalJson(value: unknown): string {
 export interface VerifiedTemplate {
   readonly checked: boolean;
   readonly matching: ReadonlySet<string>;
+  /**
+   * Cómo se llaman hoy las campañas **sin cerrar** de esta plantilla.
+   *
+   * El título operativo vive en dos sitios: la plantilla y el nombre de la campaña que la
+   * reparte, y la web lee el segundo en cuatro pantallas. Comparar sólo la plantilla dejaba la
+   * vista previa diciendo «nada que hacer» con el título retirado a la vista en todas ellas. Las
+   * cerradas no se miran: una campaña cerrada es historia y conserva el nombre con el que cerró.
+   */
+  readonly openCampaignNames: ReadonlyArray<string>;
 }
 
 export type VerifiedPublications = ReadonlyMap<string, VerifiedTemplate>;
@@ -425,7 +480,7 @@ async function verifyPublished(
 ): Promise<VerifiedPublications> {
   const verified = new Map<string, VerifiedTemplate>();
   for (const template of view.templates) {
-    verified.set(template.key, { checked: false, matching: new Set() });
+    verified.set(template.key, { checked: false, matching: new Set(), openCampaignNames: [] });
   }
   for (const plan of planned) {
     const template = view.templates.find((t) => t.key === plan.built.templateKey);
@@ -445,7 +500,20 @@ async function verifyPublished(
         matching.add(version.id);
       }
     }
-    verified.set(template.key, { checked: true, matching });
+    const campaigns = await tx.execute(sql`
+      select c.name
+        from app.survey_campaign c
+        join app.survey_version v on v.tenant_id = c.tenant_id and v.id = c.survey_version_id
+       where c.tenant_id = ${ctx.tenantId}
+         and c.project_id = ${requireProject(ctx)}
+         and v.template_id = ${template.id}
+         and c.status <> 'CLOSED'
+    `);
+    verified.set(template.key, {
+      checked: true,
+      matching,
+      openCampaignNames: campaigns.rows.map((row) => String((row as { name: unknown }).name)),
+    });
   }
   return verified;
 }
@@ -530,6 +598,14 @@ interface Resolved {
   }>;
   readonly alreadyPublishedAs: string | null;
   readonly openDraftLabel: string | null;
+  /**
+   * El título que este proyecto debería llevar, cuando no es el que lleva.
+   *
+   * El nombre no está en la definición ni en su hash, así que puede ponerse al día sobre una
+   * versión ya congelada. Va **en la aprobación** porque es lo que la ejecución escribiría: una
+   * vista previa que no lo nombrase estaría pidiendo permiso para otra cosa.
+   */
+  readonly nameToCorrect: string | null;
   readonly outcome: OfficialSurveyImportOutcome;
 }
 
@@ -556,6 +632,8 @@ function resolveAgainstProject(
       versions: [],
       alreadyPublishedAs: null,
       openDraftLabel: null,
+      // Una plantilla que todavía no existe se creará con su nombre: no hay nada que corregir.
+      nameToCorrect: null,
       outcome: "would_create",
     };
   }
@@ -587,6 +665,13 @@ function resolveAgainstProject(
     versions,
     alreadyPublishedAs,
     openDraftLabel: draft?.versionLabel ?? null,
+    nameToCorrect:
+      template.name === plan.built.name &&
+      (verified.get(template.key)?.openCampaignNames ?? []).every(
+        (name) => name === plan.built.name,
+      )
+        ? null
+        : plan.built.name,
     outcome,
   };
 }
@@ -655,7 +740,16 @@ function actionFor(resolved: ReadonlyArray<Resolved>): OfficialSurveyApprovedAct
      * still be a **position** to declare, and that is an offer rather than a repair nobody asked
      * for: an operator previews it, sees which instruments it names, and approves it.
      */
-    return resolved.some((r) => r.ordinalToDeclare !== null) ? "complete_order" : null;
+    if (resolved.some((r) => r.ordinalToDeclare !== null)) return "complete_order";
+    /*
+     * Y el caso que faltaba: la entrega está, idéntica y en su orden, y el **título** que este
+     * proyecto muestra ya no es el que el producto usa. Coordinación pidió el 17 dic 2026 retirar
+     * «/ ADQUISICIÓN DE TIERRAS» del título operativo; sin esta rama, el importe contestaba «nada
+     * que hacer» y el título retirado seguía en la plantilla y en el nombre de la campaña abierta,
+     * que es lo que cuatro pantallas de la web leen. Es una acción propia porque escribe algo —y
+     * por tanto se aprueba— y porque no publica ninguna versión: la definición no se toca.
+     */
+    return resolved.some((r) => r.nameToCorrect !== null) ? "rename_instruments" : null;
   }
   return toWrite.some((r) => r.outcome === "needs_new_version")
     ? "publish_next_version"
@@ -844,6 +938,35 @@ export async function applyOfficialSurveyImport(
         ordinalCompleted = outcome === "completed" ? ordinal : null;
       }
 
+      /*
+       * El nombre operativo, puesto al día antes de escribir nada más.
+       *
+       * Un instrumento que ya existe conservaba el nombre con que se cargó, así que la ficha de
+       * áreas afectadas seguía leyéndose con *«/ ADQUISICIÓN DE TIERRAS»* en cada pantalla por más
+       * veces que se re-importara. Renombrar no toca ninguna versión publicada: el nombre no está
+       * en la definición ni en su hash (`renameSurveyTemplateInTx` explica por qué).
+       *
+       * Va **antes** de la rama `already_published`, por la misma razón que el ordinal: una
+       * ficha cuya definición no cambió también tiene que dejar de repetir el título viejo, y si
+       * esto estuviera después nunca se renombraría a la única que no necesita versión nueva.
+       */
+      let renamed: "renamed" | "unchanged" = "unchanged";
+      if (state.templateId !== null) {
+        renamed = await renameSurveyTemplateInTx(tx, ctx, {
+          templateId: state.templateId,
+          name: plan.built.name,
+        });
+        /*
+         * Y el mismo título en la campaña abierta, que es donde cuatro pantallas de la web lo
+         * leen. No sustituye la campaña ni la mueve de versión: sólo deja de decir de la misma
+         * ficha dos cosas distintas según dónde se mire.
+         */
+        await renameOpenCampaignsOfTemplateInTx(tx, ctx, {
+          templateId: state.templateId,
+          name: plan.built.name,
+        });
+      }
+
       if (state.outcome === "already_published") {
         instruments.push(
           instrumentOf(plan, state, {
@@ -852,6 +975,7 @@ export async function applyOfficialSurveyImport(
             versionId: null,
             publishedAs: state.alreadyPublishedAs,
             deliveryOrdinalCompleted: ordinalCompleted,
+            renamed: renamed === "renamed",
           }),
         );
         continue;
@@ -901,6 +1025,7 @@ export async function applyOfficialSurveyImport(
           versionId,
           publishedAs: published.versionLabel,
           deliveryOrdinalCompleted: ordinalCompleted,
+          renamed: renamed === "renamed",
         }),
       );
     }
@@ -932,6 +1057,7 @@ function instrumentOf(
     readonly versionId: string | null;
     readonly publishedAs: string | null;
     readonly deliveryOrdinalCompleted?: number | null;
+    readonly renamed?: boolean;
   },
 ): OfficialSurveyImportInstrument {
   const { built, document } = plan;
@@ -965,6 +1091,7 @@ function instrumentOf(
     fingerprint: plan.fingerprint,
     outcome: resolved.outcome,
     deliveryOrdinalCompleted: applied.deliveryOrdinalCompleted ?? null,
+    renamed: applied.renamed ?? false,
     ...applied,
   };
 }
