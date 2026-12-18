@@ -4,6 +4,7 @@ import {
   incompatibleTerritorialAnswers,
   isApplicable,
   isInactiveQuestionLocked,
+  SKETCH_SECTION,
   toggleMultiChoiceOption,
   type ReviewableQuestion,
   type TerritoryIndex,
@@ -13,6 +14,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
 
 import { CatalogField } from "../components/catalog-field";
+import { SketchAttachment } from "../components/sketch-attachment";
 import { DateField } from "../components/date-field";
 import { reviewAnswers, toReviewableQuestion, type ReviewedIssue } from "../core/answers";
 import { looseCopy } from "../core/loose-copy";
@@ -446,6 +448,23 @@ export function SurveyScreen({
                 </View>
               );
             })}
+
+            {current.section === SKETCH_SECTION && assignment && db ? (
+              /*
+               * El croquis en el apartado que lo pide, no en una pantalla aparte: quien está
+               * llenando la ficha lo adjunta donde lo lee. Se reconoce por el título porque un
+               * apartado es un encabezado y no una entidad (ADR-037): si una versión futura lo
+               * titula de otro modo, el bloque deja de aparecer en vez de aparecer donde no toca.
+               */
+              <SketchAttachment
+                assignmentId={assignment.id}
+                db={db}
+                editable={editable}
+                onChanged={() => void refresh()}
+                section={current.section}
+                visitServerId={assignment.openVisitId ?? null}
+              />
+            ) : null}
 
             <View style={styles.sectionNav}>
               <Button

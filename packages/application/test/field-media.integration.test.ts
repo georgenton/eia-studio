@@ -1484,3 +1484,121 @@ describe("el croquis del predio", () => {
     ).rejects.toThrow(NotFound);
   });
 });
+
+/**
+ * Lo que manda un teléfono: la visita y el apartado, nunca la instancia.
+ *
+ * El dispositivo no conoce el identificador de la ficha del servidor y no tiene por qué: lo deduce
+ * el servidor de la visita, que sí es suya. Esta es la forma en que llega un croquis desde la app
+ * de campo, y la que debe seguir funcionando cuando el teléfono no sepa nada nuevo.
+ */
+describe("el croquis que llega del teléfono", () => {
+  it("deduce la ficha de la visita cuando el dispositivo no la nombra", async () => {
+    const { ctx, stored } = await storePhotograph(technician);
+    await db.migrator.execute(sql`
+      update app.field_visit set status = 'IN_PROGRESS', completed_at = null where id = ${visitId}
+    `);
+    await processSyncCommands(db.runtime, ctx, [
+      {
+        commandId: randomUUID(),
+        protocolVersion: FIELD_SYNC_PROTOCOL_VERSION,
+        deviceRevision: 1,
+        occurredAt: new Date().toISOString(),
+        appVersion: "0.1.0",
+        packSchemaVersion: FIELD_PACK_SCHEMA_VERSION,
+        type: "survey.upsert_draft",
+        payload: {
+          assignmentId,
+          visitId,
+          surveyVersionId,
+          answers: { has_concern: { kind: "boolean" as const, value: true } },
+        },
+      },
+    ]);
+
+    const result = await declareFieldMedia(
+      db.runtime,
+      ctx,
+      declaration({
+        storedObjectId: stored.storedObjectId,
+        kind: "sketch",
+        location: null,
+        locationOutcome: "not_attempted",
+        // Sin `surveyInstanceId`: es lo que manda la app.
+        section: "3.4 CROQUIS DEL PREDIO – ÁREA DE TERRENO Y CONSTRUCCIÓN AFECTADOS",
+        source: "file",
+      }),
+    );
+
+    const [row] = await db.migrator
+      .select()
+      .from(fieldSchema.fieldMedia)
+      .where(eq(fieldSchema.fieldMedia.id, result.mediaId));
+    expect(row?.surveyInstanceId).not.toBeNull();
+    expect(row?.surveyVersionId).toBe(surveyVersionId);
+    expect(row?.source).toBe("file");
+  });
+
+  /*
+   * Un paso, no una pérdida: el técnico guarda el borrador y adjunta entonces.
+   *
+   * La visita es **nueva** en vez de vaciar la de arriba, y no por comodidad: ni la fotografía ni
+   * la respuesta se pueden retirar — `field_media_immutable()` y `assert_answer_editable()`
+   * rechazan el DELETE incluso al rol migrador (invariante 9, ADR-032). Lo que hace falta es una
+   * visita que todavía no tenga ficha, que es exactamente el estado del técnico que adjunta antes
+   * de guardar.
+   */
+  it("se niega con esas palabras cuando la ficha todavía no existe", async () => {
+    const { ctx, stored } = await storePhotograph(technician);
+    const [semilla] = (
+      await db.migrator.execute(sql`
+        select fa.campaign_id, fa.assignee_membership_id, fa.assignee_user_id,
+               p.provenance_id, p.side::text as side
+          from app.field_assignment fa
+          join app.parcel p on p.tenant_id = fa.tenant_id and p.id = fa.parcel_id
+         where fa.tenant_id = ${w.tenantA.id} and fa.id = ${assignmentId}
+      `)
+    ).rows as unknown as Array<Record<string, string>>;
+    const otraParcela = randomUUID();
+    const otraAsignacion = randomUUID();
+    const otraVisita = randomUUID();
+    await db.migrator.execute(sql`
+      insert into app.parcel (id, tenant_id, project_id, parcel_code, side, provenance_id)
+      values (${otraParcela}, ${w.tenantA.id}, ${w.projectX.id}, 'PRED-CROQUIS-1',
+              ${semilla!["side"]}::app.parcel_side, ${semilla!["provenance_id"]})
+    `);
+    await db.migrator.execute(sql`
+      insert into app.field_assignment
+        (id, tenant_id, project_id, campaign_id, parcel_id, assignee_membership_id,
+         assignee_user_id, status, provenance_id)
+      values (${otraAsignacion}, ${w.tenantA.id}, ${w.projectX.id}, ${semilla!["campaign_id"]},
+              ${otraParcela}, ${semilla!["assignee_membership_id"]},
+              ${semilla!["assignee_user_id"]}, 'PENDING', ${semilla!["provenance_id"]})
+    `);
+    await db.migrator.execute(sql`
+      insert into app.field_visit
+        (id, tenant_id, project_id, assignment_id, technician_user_id, started_at, status,
+         location_outcome, provenance_id)
+      values (${otraVisita}, ${w.tenantA.id}, ${w.projectX.id}, ${otraAsignacion},
+              ${semilla!["assignee_user_id"]}, now(), 'IN_PROGRESS', 'not_attempted',
+              ${semilla!["provenance_id"]})
+    `);
+
+    await expect(
+      declareFieldMedia(
+        db.runtime,
+        ctx,
+        declaration({
+          assignmentId: otraAsignacion,
+          visitId: otraVisita,
+          storedObjectId: stored.storedObjectId,
+          kind: "sketch",
+          location: null,
+          locationOutcome: "not_attempted",
+          section: "3.4 CROQUIS DEL PREDIO",
+          source: "camera",
+        }),
+      ),
+    ).rejects.toThrow(/has not been started/u);
+  });
+});

@@ -961,6 +961,26 @@ export const LOCAL_MIGRATIONS: ReadonlyArray<LocalMigration> = [
        )`,
     ],
   },
+  {
+    version: 16,
+    name: "sketch_attachment",
+    statements: [
+      /*
+       * El croquis del apartado 3.4: un adjunto de la ficha, no una fotografía de la visita.
+       *
+       * `survey_instance_id` es el identificador **del servidor**, y por eso puede faltar: un
+       * borrador que todavía no se ha sincronizado no tiene instancia. La fila espera, igual que
+       * una fotografía espera a que empiece la visita, y el motivo se cuenta en vez de callarse.
+       *
+       * `source` distingue *fotografía tomada* de *imagen elegida* y de *archivo adjuntado*. Sólo
+       * la primera puede llevar posición — lo impone la base del servidor, y aquí se respeta
+       * guardando `not_attempted` para las otras dos en lugar de preguntar dónde está el teléfono.
+       */
+      `alter table local_media add column survey_instance_id text`,
+      `alter table local_media add column section text`,
+      `alter table local_media add column source text`,
+    ],
+  },
 ];
 
 export const LOCAL_SCHEMA_VERSION = LOCAL_MIGRATIONS[LOCAL_MIGRATIONS.length - 1]!.version;

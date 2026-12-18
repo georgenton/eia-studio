@@ -1,6 +1,5 @@
 "use client";
 
-import { SKETCH_SECTION } from "@eia/application";
 import type { AnswerView, AssignmentDetail, SurveyQuestionView } from "@eia/application";
 import {
   DEFAULT_MAX_LENGTH,
@@ -8,6 +7,12 @@ import {
   isApplicable,
   isChoiceQuestion,
   isInactiveQuestionLocked,
+  /*
+   * Del dominio y no de la capa de aplicación: éste es un componente de cliente, y un valor
+   * importado de `@eia/application` arrastra el controlador de PostgreSQL al paquete del
+   * navegador. La constante vive en `@eia/domain` precisamente porque la leen tres clientes.
+   */
+  SKETCH_SECTION,
   toggleMultiChoiceOption,
   type LocationOutcome,
   type TerritoryCatalogue,

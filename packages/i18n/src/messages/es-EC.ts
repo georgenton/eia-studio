@@ -3204,6 +3204,24 @@ export const messages = {
       "Hay fotografías que no pueden enviarse porque todavía no se inicia la visita de este " +
       "predio. Están guardadas en el teléfono. Pulsa «Iniciar visita» y se entregarán en la " +
       "siguiente sincronización.",
+    sketch: {
+      title: "Croquis del predio",
+      hint: "Adjunta el croquis: tómale una fotografía, elige una imagen del teléfono o adjunta el plano en PDF. No hay editor de dibujo.",
+      none: "Todavía no hay croquis adjunto.",
+      camera: "Tomar fotografía",
+      gallery: "Elegir imagen del teléfono",
+      pdf: "Adjuntar PDF",
+      saved: "Croquis guardado en el teléfono. Se enviará en la próxima sincronización.",
+      pending: "Guardado en el teléfono · pendiente de enviar",
+      synced: "Recibido por el servidor",
+      retry: "No se pudo enviar · se reintentará",
+      unsupported:
+        "Ese archivo no es JPG, PNG ni PDF. No se guardó nada: elige otro o tómale una fotografía.",
+      galleryDenied:
+        "Sin permiso para abrir las imágenes del teléfono. El cuestionario se conservó: puedes tomar la fotografía o adjuntar un PDF.",
+      failed: "No se pudo adjuntar el croquis. El cuestionario se conservó: inténtalo otra vez.",
+      startVisitFirst: "Empieza la visita para adjuntar el croquis.",
+    },
     cameraDenied:
       "No se concedió el permiso de cámara. Puedes continuar la visita sin fotografías.",
     captureFailed: "No se pudo guardar la fotografía. Inténtalo otra vez.",

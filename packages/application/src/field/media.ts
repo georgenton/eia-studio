@@ -135,14 +135,41 @@ export async function declareFieldMedia(
      * versión justo donde nadie lo notaría — un croquis colgado de la versión anterior se leería
      * junto a preguntas que esa ficha nunca tuvo.
      */
+    /*
+     * Un teléfono no manda la instancia, y es deliberado: no la conoce.
+     *
+     * Lo que el dispositivo sabe es la visita, que es suya, y el apartado, que está en el
+     * cuestionario que tiene delante. La instancia es una fila del servidor, y mandarla al
+     * dispositivo sólo para que la devolviera sería darle un identificador que no necesita para
+     * nada más — y abrir la puerta a que mande el de otra. Así que la deduce esta función: la
+     * ficha de **esta** visita, que es única por construcción (`survey_instance.visit_id`).
+     *
+     * Si todavía no hay ficha, se niega con esas palabras en vez de guardar un croquis suelto: el
+     * técnico guarda el borrador y lo adjunta entonces, que es un paso y no una pérdida.
+     */
+    let resolvedInstanceId = input.surveyInstanceId ?? null;
+    if (input.kind === "sketch" && resolvedInstanceId === null) {
+      const [own] = await tx
+        .select({ id: fieldSchema.surveyInstance.id })
+        .from(fieldSchema.surveyInstance)
+        .where(
+          and(
+            eq(fieldSchema.surveyInstance.visitId, visit.id),
+            eq(fieldSchema.surveyInstance.projectId, projectId),
+          ),
+        );
+      if (!own) throw new InvalidInput("the sheet this sketch answers has not been started yet");
+      resolvedInstanceId = own.id;
+    }
+
     assertSketchNamesItsSheet({
       kind: input.kind,
-      surveyInstanceId: input.surveyInstanceId ?? null,
+      surveyInstanceId: resolvedInstanceId,
       section: input.section ?? null,
       source: input.source ?? null,
     });
     let surveyVersionId: string | null = null;
-    if (input.surveyInstanceId != null) {
+    if (resolvedInstanceId != null) {
       const [instance] = await tx
         .select({
           id: fieldSchema.surveyInstance.id,
@@ -152,7 +179,7 @@ export async function declareFieldMedia(
         .from(fieldSchema.surveyInstance)
         .where(
           and(
-            eq(fieldSchema.surveyInstance.id, input.surveyInstanceId),
+            eq(fieldSchema.surveyInstance.id, resolvedInstanceId),
             eq(fieldSchema.surveyInstance.projectId, projectId),
           ),
         );
@@ -202,7 +229,7 @@ export async function declareFieldMedia(
       locationOutcome: input.locationOutcome ?? null,
       locationMocked: input.locationMocked ?? null,
       locationSource: input.locationSource ?? null,
-      surveyInstanceId: input.surveyInstanceId ?? null,
+      surveyInstanceId: resolvedInstanceId,
       surveyVersionId,
       section: input.section ?? null,
       source: input.source ?? null,

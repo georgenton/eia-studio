@@ -32,7 +32,8 @@ export const AFFECTED_AREAS_TITLE = "FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA
  * encabezado y nada más (ADR-037): moverla no cambia ningún código, ninguna opción, ningún
  * denominador y ni siquiera el hash de la definición.
  */
-export const SKETCH_SECTION = "3.4 CROQUIS DEL PREDIO – ÁREA DE TERRENO Y CONSTRUCCIÓN AFECTADOS";
+/* Una sola declaración, en el dominio, porque también la lee el teléfono. */
+export { SKETCH_SECTION } from "@eia/domain";
 
 /** La pregunta tras la cual se lee el croquis, para no fijar un ordinal que cualquier edición mueve. */
 export const SKETCH_SECTION_AFTER_CODE = "a_economic_activity";

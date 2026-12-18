@@ -101,6 +101,21 @@ export function assertSketchNamesItsSheet(input: {
   }
 }
 
+/**
+ * El encabezado del apartado que pide el croquis.
+ *
+ * Vive en el dominio y no en la capa de aplicación porque lo leen tres clientes: el caso de uso
+ * que ata el adjunto, el formulario web y el teléfono — y éste último sólo puede importar
+ * `@eia/domain/mobile` (prueba de pureza). Una cadena repetida en tres sitios es la que acaba
+ * divergiendo en uno.
+ *
+ * El documento entregado lo imprime como *2.4*; la ficha operativa lo coloca tras *2.3 ACTIVIDAD
+ * ECONÓMICA DEL PREDIO* con el número que la coordinación usa al hablar de ella. Un apartado es un
+ * encabezado y nada más (ADR-037): moverlo no cambia ningún código, ninguna opción, ningún
+ * denominador y ni siquiera el hash de la definición.
+ */
+export const SKETCH_SECTION = "3.4 CROQUIS DEL PREDIO – ÁREA DE TERRENO Y CONSTRUCCIÓN AFECTADOS";
+
 /* A kind's words are `vocabulary.mediaKind.*` in `@eia/i18n` (ADR-029). */
 
 /**

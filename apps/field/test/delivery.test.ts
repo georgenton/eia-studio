@@ -239,10 +239,10 @@ describe("a device that was in the field when the application was updated", () =
 });
 
 describe("the local database upgrades forward", () => {
-  it("adds migrations 4 to 15, and drops nothing a handset is holding", () => {
-    expect(LOCAL_SCHEMA_VERSION).toBe(15);
+  it("adds migrations 4 to 16, and drops nothing a handset is holding", () => {
+    expect(LOCAL_SCHEMA_VERSION).toBe(16);
     const upgrade = pendingMigrations(3);
-    expect(upgrade.map((m) => m.version)).toEqual([4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    expect(upgrade.map((m) => m.version)).toEqual([4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
     const sql = upgrade
       .flatMap((m) => m.statements)
       .join("\n")
@@ -261,6 +261,14 @@ describe("the local database upgrades forward", () => {
     expect(sql).toContain("alter table local_media add column location_mocked");
     // 6 adds which run of the application is waiting for that position.
     expect(sql).toContain("alter table local_media add column location_session");
+    /*
+     * 16 añade el croquis, y sólo añade. Un teléfono que viene de la 15 tiene fotografías con
+     * estas tres columnas en null, que es exactamente lo que el servidor lee como *no es un
+     * croquis*: ninguna fila existente cambia de significado al subir.
+     */
+    expect(sql).toContain("alter table local_media add column survey_instance_id");
+    expect(sql).toContain("alter table local_media add column section");
+    expect(sql).toContain("alter table local_media add column source");
     // 7 adds the offline map, as a table of its own: nothing existing is touched.
     expect(sql).toContain("create table if not exists local_map");
     // 9 gives a refused submission somewhere to keep the sentence the server wrote.

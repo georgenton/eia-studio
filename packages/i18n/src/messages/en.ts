@@ -3107,6 +3107,24 @@ export const messages: Messages = {
     photographsNeedVisit:
       "Some photographs cannot be sent because this parcel's visit has not been started. They " +
       "are kept on the phone. Tap “Start visit” and they go out on the next synchronisation.",
+    sketch: {
+      title: "Parcel sketch",
+      hint: "Attach the sketch: photograph it, choose an image from the phone, or attach the plan as a PDF. There is no drawing editor.",
+      none: "No sketch attached yet.",
+      camera: "Take a photograph",
+      gallery: "Choose an image from the phone",
+      pdf: "Attach a PDF",
+      saved: "Sketch saved on the phone. It will be sent on the next synchronisation.",
+      pending: "Saved on the phone · pending send",
+      synced: "Received by the server",
+      retry: "Could not be sent · it will be retried",
+      unsupported:
+        "That file is not JPG, PNG or PDF. Nothing was saved: choose another or photograph it.",
+      galleryDenied:
+        "No permission to open the phone's images. The questionnaire was kept: you can photograph the sketch or attach a PDF.",
+      failed: "The sketch could not be attached. The questionnaire was kept: try again.",
+      startVisitFirst: "Start the visit to attach the sketch.",
+    },
     cameraDenied:
       "Camera permission was not granted. You can continue the visit without photographs.",
     captureFailed: "The photograph could not be saved. Try again.",
