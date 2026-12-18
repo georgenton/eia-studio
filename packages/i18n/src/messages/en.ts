@@ -1618,6 +1618,7 @@ export const messages: Messages = {
     none: "No attachments",
     answerState: {
       ANSWERED: "Answered",
+      ANSWERED_NOT_APPLICABLE: "Answered · no longer applies",
       RESERVED: "Answered · value withheld",
       UNANSWERED: "Not answered",
       NOT_APPLICABLE: "Does not apply",

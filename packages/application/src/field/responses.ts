@@ -370,7 +370,8 @@ async function countMatching(
 }
 
 /** Qué se puede decir de una respuesta. Cuatro cosas, y ninguna es una celda vacía. */
-export type AnswerState = "ANSWERED" | "RESERVED" | "UNANSWERED" | "NOT_APPLICABLE";
+export type AnswerState =
+  "ANSWERED" | "ANSWERED_NOT_APPLICABLE" | "RESERVED" | "UNANSWERED" | "NOT_APPLICABLE";
 
 export interface ResponseAnswerLine {
   readonly code: string;
@@ -386,7 +387,13 @@ export interface ResponseAnswerLine {
    * Va aparte del estado porque son dos hechos distintos: una pregunta puede **no aplicar hoy** y
    * tener de todos modos un valor guardado de cuando sí aplicaba, y borrarlo de la lectura sería
    * ocultar algo que el técnico escribió. Lo inaplicable sin valor es `NOT_APPLICABLE`; lo
-   * inaplicable con valor sigue siendo `ANSWERED` y esta bandera dice que ya no aplica.
+   * inaplicable **con** valor es `ANSWERED_NOT_APPLICABLE`, que es el valor y el aviso a la vez.
+   *
+   * Lo segundo se separó de `ANSWERED` el 18 de diciembre de 2026, con «Otras (especifique)»: al
+   * desmarcar «Otras» el texto se conserva —y debe conservarse, porque volver a marcarla lo
+   * recupera— pero el estado seguía leyéndose «Respondida», que es presentarlo como respuesta
+   * vigente de un campo que ya no aplica. La bandera lo decía en otra columna; quien mirase el
+   * estado, no.
    */
   readonly applicable: boolean;
   readonly state: AnswerState;
@@ -472,34 +479,36 @@ export function readableAnswer(
   if (answer.kind === "reserved") {
     return { ...base, state: "RESERVED", readable: "", optionCodes: [] };
   }
+  /* Hay valor. Si hoy no aplica, el estado lo dice además de mostrarlo. */
+  const respondida = applicable ? ("ANSWERED" as const) : ("ANSWERED_NOT_APPLICABLE" as const);
   const label = (code: string) =>
     question.options.find((option) => option.code === code)?.label ?? code;
   switch (answer.kind) {
     case "text":
-      return { ...base, state: "ANSWERED", readable: answer.value, optionCodes: [] };
+      return { ...base, state: respondida, readable: answer.value, optionCodes: [] };
     case "number":
-      return { ...base, state: "ANSWERED", readable: formatNumber(answer.value), optionCodes: [] };
+      return { ...base, state: respondida, readable: formatNumber(answer.value), optionCodes: [] };
     case "boolean":
       // Un «No» es una respuesta. Nunca una celda vacía.
       return {
         ...base,
-        state: "ANSWERED",
+        state: respondida,
         readable: answer.value ? "boolean.yes" : "boolean.no",
         optionCodes: [],
       };
     case "date":
-      return { ...base, state: "ANSWERED", readable: answer.value, optionCodes: [] };
+      return { ...base, state: respondida, readable: answer.value, optionCodes: [] };
     case "option":
       return {
         ...base,
-        state: "ANSWERED",
+        state: respondida,
         readable: label(answer.optionCode),
         optionCodes: [answer.optionCode],
       };
     case "options":
       return {
         ...base,
-        state: "ANSWERED",
+        state: respondida,
         readable: answer.optionCodes.map(label).join(" · "),
         optionCodes: answer.optionCodes,
       };

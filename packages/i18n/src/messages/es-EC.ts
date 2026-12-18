@@ -1678,6 +1678,8 @@ export const messages = {
     none: "Sin adjuntos",
     answerState: {
       ANSWERED: "Respondida",
+      /* El valor sigue ahí y ya no aplica: las dos cosas, porque las dos son ciertas. */
+      ANSWERED_NOT_APPLICABLE: "Respondida · ya no aplica",
       RESERVED: "Respondida · dato reservado",
       UNANSWERED: "Sin responder",
       NOT_APPLICABLE: "No aplica",

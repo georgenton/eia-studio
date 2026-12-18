@@ -51,6 +51,32 @@ describe("readableAnswer", () => {
     expect(line.readable).toBe("0");
   });
 
+  /*
+   * Un valor guardado de cuando la pregunta sí aplicaba no se lee «Respondida» a secas.
+   *
+   * «Otras (especifique)» conserva su texto al desmarcar «Otras» —volver a marcarla lo recupera, y
+   * perderlo por un toque sería peor— y la columna «¿Aplica?» ya decía que no. Quien mirase el
+   * estado, no: lo veía vigente. Ahora el estado lo dice él mismo, y el texto sigue ahí: ocultarlo
+   * sería esconder lo que el técnico escribió.
+   */
+  it("says a kept value no longer applies, and keeps showing it", () => {
+    const line = readableAnswer(
+      question({ type: "SHORT_TEXT" }),
+      { kind: "text", value: "Esposo y una nieta" },
+      decimal,
+      false,
+    );
+    expect(line.state).toBe("ANSWERED_NOT_APPLICABLE");
+    expect(line.applicable).toBe(false);
+    expect(line.readable).toBe("Esposo y una nieta");
+  });
+
+  it("says nothing was answered when nothing applied and nothing was written", () => {
+    const line = readableAnswer(question({ type: "SHORT_TEXT" }), undefined, decimal, false);
+    expect(line.state).toBe("NOT_APPLICABLE");
+    expect(line.readable).toBe("");
+  });
+
   it("writes a No rather than leaving the cell empty", () => {
     const line = readableAnswer(
       question({ type: "BOOLEAN" }),
