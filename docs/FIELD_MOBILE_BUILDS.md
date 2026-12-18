@@ -763,3 +763,33 @@ La página de descarga apunta ahora al 29 y al 17, con sus huellas y sus dos có
 **decodificados**. El 28 y el 16 siguen servidos bajo su propio nombre: un binario publicado no se
 sustituye.
 
+
+### 10.11 El 30 y el 18: el cliente aprende a leer una pareja (18 diciembre 2026)
+
+Esta compilación **no es rutina**: el cliente cambió. La socioeconómica declara ahora una pareja de
+preguntas —la coordenada X y la Y, que se responden juntas o no se responden— y el paquete de campo
+**niega la descarga** a un binario que no sepa leer esa regla, con *actualización requerida*, en vez
+de entregarle una definición a la que le falta en silencio una condición. El 29 y el 17 no la
+declaran: `supports.pairRules` es nuevo.
+
+| | Pruebas | Producción |
+|---|---|---|
+| Paquete | `ec.eiastudio.field` | `ec.eiastudio.field.prod` |
+| Código | **30** | **18** |
+| Versión | 1.1.0 | 1.1.0 |
+| SHA-256 | `30c131c30888ca6e985a9df4bd150415a3ee2160010a5b54249445e914dbc548` | `b9e817ca6141ec421c951caaacc01081a11576a4093ce01cab81e1c1b1dc6a6d` |
+| Firma (SHA-256) | `8d307589ccd07f4a93cef7353272ec2224ff2ab482a95df68abaad4fe398f4c5` | `635d20f2000e23a4f36b761ea78fc88b73c0f6e7327defc7e85cf41e3ef8ccd5` |
+
+Compiladas en local —la cuota de compilación en la nube del plan gratuito está agotada hasta el 1 de
+enero de 2027—, con JDK 17, y verificadas una a una con `pnpm field:verify-apk`: paquete, código,
+versión, URL del servidor y huella del certificado, **8 comprobaciones cada una, las 8 en verde**.
+
+**Conserva el trabajo.** El 30 se instaló encima del 29 en `emulator-5558` con `install -r`, sin
+desinstalar. Al abrirlo seguían la sesión, Bramadora – La Alegría, el predio 33 con su borrador y
+sus dos fichas disponibles, *Nada pendiente de envío* y *1 sin cerrar*; el diagnóstico lee *Esquema
+local: v16* y *Entorno: STAGING*. Actualizar conservando los datos **no equivale a limpiarlos**, y
+este apartado no afirma lo contrario: la limpieza del emulador se registra aparte.
+
+La página de descarga apunta ahora al 30 y al 18, con sus huellas y sus dos códigos QR regenerados y
+**decodificados de vuelta desde el propio HTML**. El 29 y el 17 siguen servidos bajo su propio
+nombre: un binario publicado no se sustituye.
