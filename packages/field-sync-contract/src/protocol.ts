@@ -103,6 +103,15 @@ export const packQuestionConstraintsSchema = z
     format: z.enum(["plain", "identifier", "phone", "chainage"]),
     unit: z.string().min(1).max(20).nullable(),
     exclusiveOptionCodes: z.array(z.string().min(1).max(40)).max(30).optional(),
+    /**
+     * The other half of a pair answered together or not at all; see `QuestionConstraints`.
+     *
+     * Optional for the reason `exclusiveOptionCodes` is: an installed build parses this object
+     * strictly, so the key must be **absent** — not null — from a pack sent to one that has never
+     * heard of it. `supports.pairRules` is how a build says it has, and a definition that actually
+     * uses a pair refuses an old client rather than being quietly stripped of the rule.
+     */
+    pairedWithQuestionCode: z.string().min(1).max(40).nullish(),
   })
   .strict();
 

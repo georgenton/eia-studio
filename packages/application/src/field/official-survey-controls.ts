@@ -396,8 +396,11 @@ export const OFFICIAL_SURVEY_CONTROLS: Record<string, Record<string, FieldContro
       basis: "pending",
       because:
         "La hoja imprime un solo espacio para el par de coordenadas, sin orden ni sistema de " +
-        "referencia. Separarlo en dos números exigiría decidir cuál va primero, que es un dato " +
-        "de la consultora y no del producto.",
+        "referencia. Separarlo en dos números exigía decidir cuál va primero, que es un dato " +
+        "de la consultora y no del producto. El 18 de diciembre de 2026 la coordinación lo " +
+        "decidió — X y luego Y — y `planCoordinateSplit` escribe esa decisión en la versión " +
+        "siguiente. Lo que sigue sin declararse, y por tanto sin inventarse, es el sistema de " +
+        "referencia, la zona, el datum y la unidad.",
     },
     s_altitude: {
       constraints: { unit: "m s. n. m.", minNumber: 0 },

@@ -273,14 +273,23 @@ export { planOfficialSurveyClarifications } from "./field/official-survey-clarif
 export {
   AFFECTED_AREAS_TITLE,
   AFFECTED_AREAS_TITLE_BEFORE,
+  COORDINATE_SPLIT,
   INTEGER_COUNT_FIELDS,
+  PARTICIPATION_OTHER,
+  planCoordinateSplit,
   planFieldRetirement,
   planIntegerCounts,
+  planParticipationOther,
+  planStayReasonMultiple,
   RETIRED_FIELDS,
   SKETCH_SECTION,
   SKETCH_SECTION_AFTER_CODE,
+  STAY_REASON_MULTIPLE,
+  type CoordinateSplitPlan,
   type FieldRetirementPlan,
   type IntegerCountPlan,
+  type ParticipationOtherPlan,
+  type StayReasonPlan,
 } from "./field/official-survey-v3";
 export type {
   OfficialClarificationFindingReason,

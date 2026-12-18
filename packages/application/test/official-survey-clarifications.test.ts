@@ -14,6 +14,8 @@ import {
 } from "@eia/field-sync-contract";
 import { describe, expect, it } from "vitest";
 
+import { PairRulesUpdateRequired } from "@eia/domain";
+
 import { packQuestions } from "../src/field/field-pack";
 import { planOfficialSurveyClarifications } from "../src/field/official-survey-clarifications";
 import { CONFIRMED_FIELD_CLARIFICATIONS } from "../src/field/official-survey-controls";
@@ -376,6 +378,48 @@ describe("an installed client receives a definition it can enforce", () => {
     expect(
       packed.find((entry) => entry.code === "eco_changes_detail")?.appliesWhen
         ?.disableWhenNotApplicable,
+    ).toBe(true);
+  });
+
+  /*
+   * The pair rule follows exactly the same contract, and is asked for separately.
+   *
+   * Separately because understanding exclusive choices is not understanding pairs: codes 29 and 17
+   * declare `questionRules` and know nothing about `pairedWithQuestionCode`, so sending them one
+   * would have them reject the whole pack with nothing on screen saying why.
+   */
+  it("strips the pair key from a pack for a build that did not ask, and keeps it for one that did", () => {
+    const plain = asView(
+      ecosystem().questions.find((entry) => entry.code === "eco_changes_detail")!,
+    );
+    /* A question that declares no pair: nothing to refuse, and the key must be absent. */
+    const sinPar = packQuestions([plain], true, true, false)[0]!;
+    expect(sinPar.constraints ?? {}).not.toHaveProperty("pairedWithQuestionCode");
+
+    const x: SurveyQuestionView = {
+      ...plain,
+      code: "s_coordinates_x",
+      type: "DECIMAL",
+      constraints: { ...DEFAULT_CONSTRAINTS, pairedWithQuestionCode: "s_coordinates_y" },
+      appliesWhen: null,
+    };
+
+    /* A build that did not ask is told to update, never handed half the rule. */
+    expect(() => packQuestions([x], true, true, false)).toThrow(PairRulesUpdateRequired);
+    expect(() => packQuestions([x], false, false, false)).toThrow(PairRulesUpdateRequired);
+
+    const conPar = packQuestions([x], true, true, true)[0]!;
+    expect(packQuestionSchema.safeParse(conPar).success).toBe(true);
+    expect(conPar.constraints?.pairedWithQuestionCode).toBe("s_coordinates_y");
+  });
+
+  it("accepts the pair capability on the pull request", () => {
+    expect(
+      workPullRequestSchema.safeParse({
+        tenantSlug: "tenant",
+        projectSlug: "project",
+        supports: { controls: true, questionRules: true, pairRules: true },
+      }).success,
     ).toBe(true);
   });
 

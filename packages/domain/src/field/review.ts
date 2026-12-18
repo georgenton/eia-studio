@@ -81,6 +81,23 @@ export const questionConstraintsSchema = z
     unit: z.string().trim().min(1).max(20).nullable().default(null),
     /** These alternatives may be chosen alone, never alongside another alternative. */
     exclusiveOptionCodes: z.array(surveyOptionCodeSchema).max(30).optional(),
+    /**
+     * The other half of a pair that is answered together or not at all.
+     *
+     * The sheet prints *Coordenadas* as one blank; the operative asks for X and Y. Either both are
+     * blank — the question is optional and a technician who did not take a reading says so by
+     * leaving it — or both carry a number. **One alone is the dangerous state**: a northing with no
+     * easting is not a partial location, it is a number nobody can place, and a reader three months
+     * later cannot tell whether the other half was never taken or was lost.
+     *
+     * Deliberately not an expression language (ADR-037). It is one named relation, declared on both
+     * halves, read by the one validator the browser, the phone and the server already share — so no
+     * renderer has to agree about anything new, and the layout can pair the two controls from the
+     * same declaration rather than from a list of codes somebody has to keep in step.
+     *
+     * It never makes an answer *required*: a blank pair stays legal. It only refuses half of one.
+     */
+    pairedWithQuestionCode: surveyQuestionCodeSchema.nullish(),
   })
   .strict();
 export type QuestionConstraints = z.infer<typeof questionConstraintsSchema>;
@@ -94,6 +111,14 @@ export const DEFAULT_CONSTRAINTS: QuestionConstraints = {
   maxDateIsToday: false,
   format: "plain",
   unit: null,
+  /*
+   * `pairedWithQuestionCode` is deliberately absent rather than null.
+   *
+   * Absent is what a question with no pair carries, and it is what must travel to a build that has
+   * never heard of pairs — `null` is itself a key an installed strict parser rejects. Putting it
+   * here would also add the key to every clarified question through the spread in
+   * `official-survey-clarifications`, which would make a definition differ from itself.
+   */
 };
 
 /**
@@ -204,6 +229,7 @@ export const ANSWER_ISSUE_CODES = [
   "unknown_question",
   "evaluation_answer_missing",
   "exclusive_option",
+  "pair_incomplete",
 ] as const;
 export const answerIssueCodeSchema = z.enum(ANSWER_ISSUE_CODES);
 export type AnswerIssueCode = z.infer<typeof answerIssueCodeSchema>;
@@ -282,6 +308,27 @@ export function requiresQuestionRules(
     (question.constraints?.exclusiveOptionCodes?.length ?? 0) > 0 ||
     question.appliesWhen?.disableWhenNotApplicable === true
   );
+}
+
+/**
+ * Does this question declare a pair, and therefore need a build that knows what a pair is?
+ *
+ * Separate from `requiresQuestionRules` on purpose. That flag means *exclusive choices and locked
+ * inactive questions*; this one means *two questions answered together*. A build that understands
+ * the first does not thereby understand the second, and conflating them would send a pair to codes
+ * 29 and 17 — which declare `questionRules` — and have them reject the pack with nothing on screen
+ * saying why.
+ */
+export function requiresPairRules(question: Pick<ReviewableQuestion, "constraints">): boolean {
+  const partner = question.constraints?.pairedWithQuestionCode;
+  return partner !== null && partner !== undefined && partner !== "";
+}
+
+export class PairRulesUpdateRequired extends InvalidInput {
+  constructor() {
+    super("field_application_update_required: paired questions are not supported by this client");
+    this.name = "PairRulesUpdateRequired";
+  }
 }
 
 export class QuestionRulesUpdateRequired extends InvalidInput {
@@ -540,6 +587,23 @@ export function reviewSubmission(
               ? "required_blank"
               : "required",
         });
+      }
+      /*
+       * Half a pair, which is a different fault from a missing answer.
+       *
+       * This fires on the blank half and names it, because that is the field somebody has to go and
+       * fill. It is checked only when the question applies and only on submission: a draft may sit
+       * with one coordinate typed and the other pending, which is exactly how a technician works.
+       */
+      if (requireComplete && applicable) {
+        const partner = constraints.pairedWithQuestionCode;
+        if (partner !== null && partner !== undefined && !isBlankAnswer(answers.get(partner))) {
+          issues.push({
+            questionCode: question.code,
+            code: "pair_incomplete",
+            params: { partner },
+          });
+        }
       }
       continue;
     }

@@ -703,6 +703,14 @@ function QuestionField({
   return (
     <li
       className={`${styles.question} ${applicable ? "" : styles.questionInactive}`}
+      /*
+       * Dos mitades de un par caben una al lado de otra cuando hay sitio, y se apilan cuando no.
+       *
+       * Es un atributo y una regla de CSS, no una excepción en el renderizador: la lista sigue
+       * siendo una lista de preguntas en el orden de la hoja, y X e Y siguen siendo dos preguntas
+       * con sus dos códigos, sus dos columnas en la exportación y sus dos respuestas.
+       */
+      data-paired={question.constraints?.pairedWithQuestionCode == null ? undefined : "true"}
       data-question={question.code}
     >
       {isGroup ? (

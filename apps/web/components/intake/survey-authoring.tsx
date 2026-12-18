@@ -2,7 +2,13 @@
 
 import type { SurveyAuthoringView } from "@eia/application";
 import { planOfficialSurveyClarifications } from "@eia/application/survey-clarifications";
-import { planFieldRetirement, planIntegerCounts } from "@eia/application/survey-v3";
+import {
+  planCoordinateSplit,
+  planFieldRetirement,
+  planIntegerCounts,
+  planParticipationOther,
+  planStayReasonMultiple,
+} from "@eia/application/survey-v3";
 import {
   acceptsOptions,
   CANONICAL_SURVEY_LOCALE,
@@ -482,6 +488,19 @@ function VersionEditor({
   const hasUnsavedChanges = JSON.stringify(currentDefinition) !== savedDefinition;
   const retirement = editable ? planFieldRetirement(templateKey ?? "", currentDefinition) : null;
   const integers = editable ? planIntegerCounts(templateKey ?? "", currentDefinition) : null;
+  /*
+   * Los tres cambios del 18 de diciembre, cada uno su propio plan puro.
+   *
+   * Tres bloques y no uno solo con tres casillas: cada cambio tiene su guarda, su estado y su
+   * motivo de negativa, y uno que falla no debe arrastrar a los otros dos. Lo que comparten es la
+   * presentación, que es `PlanBlock` más abajo — la repetición que importaba evitar era la de la
+   * lógica, no la de un encabezado.
+   */
+  const coordinates = editable ? planCoordinateSplit(templateKey ?? "", currentDefinition) : null;
+  const stayReason = editable ? planStayReasonMultiple(templateKey ?? "", currentDefinition) : null;
+  const participation = editable
+    ? planParticipationOther(templateKey ?? "", currentDefinition)
+    : null;
   const clarification = editable
     ? planOfficialSurveyClarifications(templateKey ?? "", currentDefinition)
     : null;
@@ -679,6 +698,54 @@ function VersionEditor({
           </section>
         ) : null}
 
+        {/*
+         * Los tres que encargó la coordinación el 18 de diciembre.
+         *
+         * Cada uno es el borrador de la **siguiente** versión y ninguno toca una publicada: la
+         * ficha que se le preguntó a un hogar sigue siendo la que se le preguntó (ADR-006).
+         */}
+        <PlanBlock
+          apply={() => {
+            if (coordinates === null) return;
+            setDraft({ questions: [...coordinates.definition.questions] });
+            setFailed(false);
+            setMessage(t("authoring.coordinatesApplied"));
+          }}
+          disabled={pending}
+          keys="coordinates"
+          plan={coordinates}
+          reasonLabel={(reason) => t(`authoring.coordinatesReason.${reason}`)}
+          testId="coordinates-apply"
+        />
+
+        <PlanBlock
+          apply={() => {
+            if (stayReason === null) return;
+            setDraft({ questions: [...stayReason.definition.questions] });
+            setFailed(false);
+            setMessage(t("authoring.stayReasonApplied"));
+          }}
+          disabled={pending}
+          keys="stayReason"
+          plan={stayReason}
+          reasonLabel={(reason) => t(`authoring.stayReasonReason.${reason}`)}
+          testId="stay-reason-apply"
+        />
+
+        <PlanBlock
+          apply={() => {
+            if (participation === null) return;
+            setDraft({ questions: [...participation.definition.questions] });
+            setFailed(false);
+            setMessage(t("authoring.participationApplied"));
+          }}
+          disabled={pending}
+          keys="participation"
+          plan={participation}
+          reasonLabel={(reason) => t(`authoring.participationReason.${reason}`)}
+          testId="participation-apply"
+        />
+
         {draft.questions.map((question, index) => (
           <QuestionEditor
             editable={editable}
@@ -775,6 +842,87 @@ function VersionEditor({
         />
       </PanelBody>
     </Panel>
+  );
+}
+
+/**
+ * Un plan de corrección en pantalla: el estado, lo que hará, y por qué se niega si se niega.
+ *
+ * Presentación y nada más. La decisión de si un cambio puede aplicarse vive en su plan puro
+ * (`@eia/application/survey-v3`), que es donde está probada; esto sólo la enseña. Los tres bloques
+ * del 18 de diciembre comparten forma porque comparten forma, no porque compartan lógica: cada
+ * plan comprueba sus propias guardas y se niega por su cuenta.
+ *
+ * `keys` es el prefijo del catálogo —`coordinates`, `stayReason`, `participation`— y de ahí salen
+ * las seis claves de copia. Un prefijo que no exista rompe en la compilación, no en pantalla.
+ */
+function PlanBlock<Reason extends string>({
+  apply,
+  disabled,
+  keys,
+  plan,
+  reasonLabel,
+  testId,
+}: {
+  readonly apply: () => void;
+  readonly disabled: boolean;
+  readonly keys: "coordinates" | "stayReason" | "participation";
+  readonly plan: {
+    readonly status: "ready" | "already_applied" | "refused" | "unsupported_template";
+    readonly findings: ReadonlyArray<{ readonly questionCode: string; readonly reason: Reason }>;
+  } | null;
+  /*
+   * El motivo se traduce aquí fuera a propósito.
+   *
+   * Dentro, `Reason` es genérico y `authoring.${keys}Reason.${Reason}` no se puede comprobar
+   * contra el catálogo; en la llamada la unión es concreta y el compilador verifica que exista un
+   * mensaje para cada motivo que el plan puede devolver. Un motivo nuevo sin su copia rompe la
+   * compilación, que es donde queremos enterarnos.
+   */
+  readonly reasonLabel: (reason: Reason) => string;
+  readonly testId: string;
+}) {
+  const { t } = useI18n();
+  /* Otra ficha: el bloque no existe, en vez de existir diciendo que no aplica. */
+  if (plan === null || plan.status === "unsupported_template") return null;
+
+  return (
+    <section aria-label={t(`authoring.${keys}Title`)} className={styles.stack}>
+      <h3>{t(`authoring.${keys}Title`)}</h3>
+      <p className={styles.note}>{t(`authoring.${keys}Hint`)}</p>
+      {plan.status === "ready" ? (
+        <div className={styles.actions}>
+          <button
+            className={styles.primary}
+            data-testid={testId}
+            disabled={disabled}
+            onClick={apply}
+            type="button"
+          >
+            {t(`authoring.${keys}Apply`)}
+          </button>
+        </div>
+      ) : (
+        <>
+          <p className={styles.note}>
+            {t(
+              plan.status === "already_applied"
+                ? `authoring.${keys}Current`
+                : `authoring.${keys}Refused`,
+            )}
+          </p>
+          {plan.findings.length === 0 ? null : (
+            <ul>
+              {plan.findings.map((finding) => (
+                <li key={`${finding.questionCode}-${finding.reason}`}>
+                  {`${finding.questionCode} · ${reasonLabel(finding.reason)}`}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
