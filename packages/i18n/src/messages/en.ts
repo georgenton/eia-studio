@@ -1722,6 +1722,13 @@ export const messages: Messages = {
     usedByCampaign: "A campaign uses it",
     newVersion: "New version",
     newVersionFrom: "New version from {version}",
+    rename: "Correct the title",
+    renameTitle: "Operational title",
+    renameHint:
+      "The name this product calls the sheet by, on the web and on the phone. It is not part of the definition: correcting it touches no question, no option, no denominator and no answer already submitted. It is brought up to date on the open campaigns that hand it out too; a closed campaign keeps the name it closed with.",
+    renameSave: "Save the title",
+    renamed: "Title brought up to date",
+    renameSame: "The title was already that",
     draftOpened: "Draft {version} opened.",
     draftAlready: "This questionnaire already has an open draft.",
     edit: "Edit",

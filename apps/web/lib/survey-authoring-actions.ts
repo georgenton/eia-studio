@@ -4,6 +4,8 @@ import {
   createSurveyDraft,
   createSurveyTemplate,
   publishSurveyVersion,
+  renameOpenCampaignsOfTemplate,
+  renameSurveyTemplate,
   saveSurveyDefinition,
 } from "@eia/application";
 import { authoredDefinitionSchema, DomainError, PayloadRejected } from "@eia/domain";
@@ -130,4 +132,57 @@ async function failure(error: unknown, fallback: string): Promise<AuthoringActio
   if (error instanceof DomainError) return { ok: false, error: error.message };
   if (error instanceof z.ZodError) return { ok: false, error: fallback };
   throw error;
+}
+
+/**
+ * Poner al día el título operativo de un instrumento.
+ *
+ * ## Por qué esto es una pantalla y no sólo una orden de consola
+ *
+ * El título se corrige hoy por el importe oficial, y el importe **se niega a correr contra
+ * producción** —por `APP_ENV`, dos veces, a propósito: un cuestionario de producción lo publica una
+ * persona en el producto—. Esa negativa es un control y no se rodea; lo que faltaba era la puerta
+ * del producto. El 17 dic 2026 coordinación pidió retirar «/ ADQUISICIÓN DE TIERRAS» del título
+ * operativo, y en producción no había dónde hacerlo.
+ *
+ * ## Qué cambia y qué no
+ *
+ * El nombre **no está** en la definición, ni en su hash, ni en el Paquete de Campo, igual que
+ * `delivery_ordinal` no lo está (ADR-049): se pone al día sobre una versión ya publicada y
+ * congelada sin tocar una sola pregunta, una opción, un denominador ni una respuesta. Se renombra la
+ * plantilla y, con ella, las campañas **sin cerrar** que la reparten, que es el segundo sitio donde
+ * vive el mismo título y el que cuatro pantallas de la web leen. Una campaña cerrada conserva el
+ * nombre con el que cerró.
+ *
+ * **No sustituye una campaña ni la mueve de versión.** Adoptar una versión corregida es otra cosa, y
+ * es una decisión de coordinación.
+ *
+ * El documento entregado sigue imprimiendo su propio título; esto es el nombre con el que el
+ * producto lo llama.
+ */
+export async function renameSurveyTemplateAction(raw: unknown): Promise<AuthoringActionResult> {
+  const input = scope.extend({ templateId: z.string(), name: z.string() }).strict().parse(raw);
+
+  const t = await getTranslator();
+  const access = await resolveSurfaceAccess(input.tenant, input.project, "intake");
+  if (access.kind !== "ok") return { ok: false, error: t("actions.noSurfaceAccess") };
+
+  try {
+    const outcome = await renameSurveyTemplate(getDb(), access.ctx, {
+      templateId: input.templateId,
+      name: input.name,
+    });
+    const campaigns = await renameOpenCampaignsOfTemplate(getDb(), access.ctx, {
+      templateId: input.templateId,
+      name: input.name,
+    });
+    revalidatePath(`/t/${input.tenant}/p/${input.project}`, "layout");
+    return {
+      ok: true,
+      message:
+        outcome === "renamed" || campaigns > 0 ? t("authoring.renamed") : t("authoring.renameSame"),
+    };
+  } catch (error) {
+    return await failure(error, t("actions.checkPayload"));
+  }
 }

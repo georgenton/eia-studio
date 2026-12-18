@@ -1784,6 +1784,13 @@ export const messages = {
     usedByCampaign: "Con campaña asociada",
     newVersion: "Nueva versión",
     newVersionFrom: "Nueva versión a partir de {version}",
+    rename: "Corregir el título",
+    renameTitle: "Título operativo",
+    renameHint:
+      "El nombre con el que este producto llama a la ficha, en la web y en el teléfono. No forma parte de la definición: corregirlo no toca ninguna pregunta, ninguna opción, ningún denominador ni ninguna respuesta ya enviada. Se pone al día también en las campañas sin cerrar que la reparten; una campaña cerrada conserva el nombre con el que cerró.",
+    renameSave: "Guardar el título",
+    renamed: "Título puesto al día",
+    renameSame: "El título ya era ése",
     draftOpened: "Borrador {version} abierto.",
     draftAlready: "Este cuestionario ya tiene un borrador abierto.",
     edit: "Editar",
