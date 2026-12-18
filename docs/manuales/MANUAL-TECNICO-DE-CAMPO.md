@@ -34,7 +34,7 @@ El trabajo real se hace con **EIA Field (Producción)**:
 
 [Descargas de EIA Field](https://eia.syntavera.dev/android.html)
 
-La referencia de esta guía es **Producción, código 14**. Comprueba en **Ajustes → Diagnóstico** que diga **Producción**. Si ya tienes una versión posterior, no instales una anterior: consulta cuál está habilitada para el equipo.
+La referencia de esta guía es **Producción, código 19**. Comprueba en **Ajustes → Diagnóstico** que diga **Producción**. Si ya tienes una versión posterior, no instales una anterior: consulta cuál está habilitada para el equipo.
 
 **Producción y Pruebas son dos aplicaciones distintas**, con el mismo nombre en el lanzador y datos separados por el propio Android: instalar una no toca la otra, y el trabajo guardado en una no aparece en la otra. Para distinguirlas, ábrelas y mira el diagnóstico.
 
@@ -142,8 +142,16 @@ Ten presentes estas particularidades de la ficha entregada:
 
 - **Parroquia y barrio** se escriben como texto. Revísalos con la persona entrevistada.
 - **Cantón** utiliza una lista disponible también sin señal, una vez descargado el trabajo.
-- Las **coordenadas** están reunidas en un campo. Conserva la notación que acuerde el equipo; no cambies signos ni orden por tu cuenta.
+- Las **coordenadas** son ahora **dos campos**, _Coordenada X_ y _Coordenada Y_, uno debajo del otro o lado a lado según el ancho de la pantalla. Escribe cada una en su casilla, con sus decimales y su signo si lo lleva. **No cambies el orden ni conviertas unidades**: la aplicación guarda lo que escribes, sin interpretarlo. Si escribes sólo una, el borrador se guarda igual y al enviar se te pide completar la otra. Un cero **no** es lo mismo que dejarlo en blanco.
+- El **motivo de permanencia** admite **una o las dos** opciones: Vivienda, Comercio, o ambas. Marcar una no desmarca la otra; marca lo que corresponda.
+- En **participación en el ingreso** hay una cuarta opción, **Otras**, que se puede combinar con las demás. Al marcarla se habilita _Otras (especifique)_, que hay que rellenar para poder enviar. Si la desmarcas, deja de pedirse y **lo que escribiste se conserva** por si vuelves a marcarla.
 - La **dimensión del predio** necesita que coordinación confirme la unidad. No supongas que el número está en metros cuadrados o hectáreas. Si no está aclarado, consulta antes de registrarlo.
+
+> **Si capturaste con los códigos 30 o 18.** Esas dos versiones podían perder las dos últimas
+> pulsaciones de un campo escrito deprisa: en la pantalla se veía bien y al estudio llegaba
+> recortado. Está corregido en el **31** y el **19**. Si escribiste una coordenada con decimales con
+> una de aquellas, **revísala en la web** antes de dar la ficha por buena. No hace falta repetir la
+> entrevista: basta con comprobar el número.
 
 Al pulsar **Enviar en el dispositivo**, la aplicación revisa lo que falta y te lleva a cada punto. No pierde nada de lo escrito: lo dice la propia pantalla.
 
