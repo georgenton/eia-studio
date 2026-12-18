@@ -2,6 +2,8 @@ import type { SurveyResponseDetail } from "@eia/application";
 import { Panel, PanelBody, PanelHeader, StatusChip } from "@eia/ui";
 import Link from "next/link";
 
+import type { Translator } from "@eia/i18n";
+
 import type { I18n } from "@/lib/locale";
 
 import styles from "./responses.module.css";
@@ -16,6 +18,40 @@ import styles from "./responses.module.css";
  * No hay aquí ningún control de escritura y ningún autoguardado: abrir esta página no inicia una
  * visita, no toca el borrador del técnico y no cambia su fecha.
  */
+
+/**
+ * La palabra de un valor guardado, comprobada contra el catálogo.
+ *
+ * El modelo de lectura tipa `kind` y `origin` como `string` porque vienen de una columna, así que
+ * `t()` con una plantilla no se puede verificar. El `switch` devuelve la comprobación a la
+ * compilación: una palabra que falte en un idioma rompe la construcción en vez de aparecer en
+ * pantalla como `gallery`.
+ */
+function mediaWord(t: Translator, ns: "mediaKind" | "mediaSource", value: string): string {
+  if (ns === "mediaKind") {
+    switch (value) {
+      case "parcel":
+        return t("vocabulary.mediaKind.parcel");
+      case "affectation":
+        return t("vocabulary.mediaKind.affectation");
+      case "access":
+        return t("vocabulary.mediaKind.access");
+      case "sketch":
+        return t("vocabulary.mediaKind.sketch");
+      default:
+        return t("vocabulary.mediaKind.other");
+    }
+  }
+  switch (value) {
+    case "camera":
+      return t("vocabulary.mediaSource.camera");
+    case "gallery":
+      return t("vocabulary.mediaSource.gallery");
+    default:
+      return t("vocabulary.mediaSource.file");
+  }
+}
+
 export function ResponseDetailSurface({
   detail,
   basePath,
@@ -146,12 +182,15 @@ export function ResponseDetailSurface({
               <tbody>
                 {detail.attachments.map((attachment) => (
                   <tr key={attachment.id}>
-                    <td>{attachment.kind}</td>
+                    <td>{mediaWord(t, "mediaKind", attachment.kind)}</td>
                     {/* El apartado que lo pide, para que un croquis se lea como croquis y no como
                         una fotografía más del predio. */}
                     <td>{attachment.section ?? "—"}</td>
+                    {/* En palabras: `gallery` en pantalla no le dice a nadie si hubo visita. */}
                     <td data-attachment-origin={attachment.origin ?? ""}>
-                      {attachment.origin ?? "—"}
+                      {attachment.origin === null
+                        ? "—"
+                        : mediaWord(t, "mediaSource", attachment.origin)}
                     </td>
                     <td>{attachment.originalFilename ?? "—"}</td>
                     <td>{fmt.dateTime(attachment.capturedAt)}</td>

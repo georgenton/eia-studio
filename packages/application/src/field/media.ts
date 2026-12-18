@@ -523,6 +523,16 @@ export interface LooseMediaDeclaration {
   readonly locationOutcome?: string | null;
   readonly locationMocked?: boolean | null;
   readonly locationSource?: string | null;
+  /**
+   * De dónde salió el archivo: `camera`, `gallery` o `file`.
+   *
+   * **No hay apartado y no hay croquis aquí**, y es una consecuencia y no un olvido: una captura
+   * suelta todavía no tiene ficha — no hay visita y no hay instancia — y un croquis nombra la
+   * ficha que contesta. La base lo dice con un CHECK (`field_media_sketch_names_its_sheet`): un
+   * apartado sin instancia se rechaza. Cuando la captura se ubica, la ficha existe y el croquis se
+   * adjunta entonces, a la ficha, que es donde pertenece.
+   */
+  readonly source?: string | null;
 }
 
 /**
@@ -650,6 +660,7 @@ export async function declareLooseMedia(
       locationOutcome: (input.locationOutcome ?? null) as never,
       locationMocked: input.locationMocked ?? null,
       locationSource: input.locationSource ?? null,
+      source: input.source ?? null,
       /*
        * The folio's own provenance record, reused rather than minted again. The photograph and the
        * answers it accompanies are one act of capture under one regime, and two records would let

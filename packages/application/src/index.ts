@@ -149,6 +149,7 @@ export {
 export type {
   AnswerView,
   AssignmentDetail,
+  AssignmentSketch,
   FieldCampaignSummary,
   FieldOverview,
   FieldProgressSummary,
@@ -267,6 +268,15 @@ export {
   TEMPLATE_KEYS,
 } from "./field/official-survey-definition";
 export { planOfficialSurveyClarifications } from "./field/official-survey-clarifications";
+export {
+  AFFECTED_AREAS_TITLE,
+  AFFECTED_AREAS_TITLE_BEFORE,
+  planFieldRetirement,
+  RETIRED_FIELDS,
+  SKETCH_SECTION,
+  SKETCH_SECTION_AFTER_CODE,
+  type FieldRetirementPlan,
+} from "./field/official-survey-v3";
 export type {
   OfficialClarificationFindingReason,
   OfficialSurveyClarificationPlan,

@@ -285,6 +285,15 @@ export const messages: Messages = {
         "The server did not accept the sheet. Answers and photographs are kept; fix what is listed and send it again.",
     },
     /* ---- Section navigation ---- */
+    sketch: {
+      hint: "Attach the parcel sketch: a photograph of the drawing, an image of the survey, or the plan as a PDF. There is no drawing editor: what is stored is the sketch that already exists.",
+      none: "No sketch attached yet.",
+      choose: "Choose an image or PDF",
+      uploading: "Uploading…",
+      saveFirst: "Save the draft before attaching the sketch: an attachment hangs from the sheet.",
+      uploadFailed: "The file could not be uploaded. Try again.",
+      storageUnavailable: "This deployment's store does not accept uploads from the browser.",
+    },
     sections: {
       index: "Sections",
       indexHint: "Tap a section to go to it. Answers are kept as you move.",
@@ -2459,6 +2468,11 @@ export const messages: Messages = {
     backToManagement: "Back to publication management",
   },
   vocabulary: {
+    mediaSource: {
+      camera: "Photograph taken",
+      gallery: "Image chosen",
+      file: "File attached",
+    },
     tenantRole: {
       OWNER: "Organisation owner",
       ADMIN: "Administration",

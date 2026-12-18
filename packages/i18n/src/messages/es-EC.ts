@@ -302,6 +302,16 @@ export const messages = {
         "El servidor no aceptó la ficha. Las respuestas y las fotografías se conservan; corrige lo indicado y vuelve a enviar.",
     },
     /* ---- Navegación por apartados ---- */
+    sketch: {
+      hint: "Adjunta el croquis del predio: una fotografía del dibujo, una imagen del levantamiento o el plano en PDF. No hay editor de dibujo: lo que se guarda es el croquis que ya existe.",
+      none: "Todavía no hay croquis adjunto.",
+      choose: "Elegir imagen o PDF",
+      uploading: "Subiendo…",
+      saveFirst:
+        "Guarda el borrador antes de adjuntar el croquis: el adjunto se cuelga de la ficha.",
+      uploadFailed: "No se pudo subir el archivo. Inténtalo otra vez.",
+      storageUnavailable: "El almacenamiento de este entorno no admite subidas desde el navegador.",
+    },
     sections: {
       index: "Apartados",
       indexHint: "Toca un apartado para ir a él. Las respuestas se conservan al moverte.",
@@ -2521,6 +2531,11 @@ export const messages = {
     backToManagement: "Volver a la gestión de publicaciones",
   },
   vocabulary: {
+    mediaSource: {
+      camera: "Fotografía tomada",
+      gallery: "Imagen elegida",
+      file: "Archivo adjuntado",
+    },
     tenantRole: {
       OWNER: "Titular de la organización",
       ADMIN: "Administración",

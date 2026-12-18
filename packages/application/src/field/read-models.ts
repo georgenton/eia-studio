@@ -481,6 +481,26 @@ export interface AssignmentDetail {
     readonly longitude: number | null;
     readonly accuracyM: number | null;
   } | null;
+  /**
+   * Los croquis ya adjuntados a esta ficha, para que el formulario enseñe lo que hay antes de
+   * ofrecer adjuntar otro (migración 0086).
+   *
+   * Sólo los de tipo `sketch`: las fotografías de la visita pertenecen a la visita y se ven en su
+   * propia pantalla. Aquí van las del apartado que las pide, con el apartado dentro, porque un
+   * croquis sin su sección es un archivo colgado de una ficha.
+   */
+  readonly sketches: ReadonlyArray<AssignmentSketch>;
+}
+
+export interface AssignmentSketch {
+  readonly id: string;
+  readonly section: string;
+  /** `camera`, `gallery` o `file`. Lo que el lector necesita para no confundir una foto con un plano. */
+  readonly source: string | null;
+  readonly originalFilename: string | null;
+  readonly mimeType: string | null;
+  readonly sizeBytes: number | null;
+  readonly capturedAt: Date;
 }
 
 export type AnswerView =
@@ -611,6 +631,7 @@ export async function loadAssignmentDetail(
     const answers = row.instance_id
       ? await loadInstanceAnswers(tx, ctx, row.instance_id)
       : ({} as Record<string, AnswerView>);
+    const sketches = row.instance_id ? await loadSketches(tx, ctx, row.instance_id) : [];
 
     return {
       assignment: {
@@ -638,6 +659,7 @@ export async function loadAssignmentDetail(
       questions,
       answers,
       editTexts: row.draft_edit_texts ?? {},
+      sketches,
       visit:
         row.open_visit_id && row.visit_status && row.started_at
           ? {
@@ -653,6 +675,48 @@ export async function loadAssignmentDetail(
           : null,
     };
   });
+}
+
+/**
+ * Los croquis de una ficha, bajo la política de fila de `field_media`.
+ *
+ * No lleva `join` a la visita ni a la captura suelta: el croquis nombra la **instancia**, y por eso
+ * el vínculo sobrevive a una suelta que pasa a predio temporal y luego a definitivo — lo que cambia
+ * en ese recorrido es el destino de la captura, no la ficha que se llenó.
+ */
+async function loadSketches(
+  tx: DbTx,
+  ctx: RequestContext,
+  instanceId: string,
+): Promise<ReadonlyArray<AssignmentSketch>> {
+  const rows = (
+    await tx.execute(sql`
+      select fm.id, fm.section, fm.source, fm.captured_at,
+             so.original_filename, so.mime_type, so.size_bytes
+        from app.field_media fm
+        left join app.stored_object so on so.tenant_id = fm.tenant_id and so.id = fm.stored_object_id
+       where fm.tenant_id = ${ctx.tenantId} and fm.survey_instance_id = ${instanceId}
+         and fm.kind = 'sketch'
+       order by fm.captured_at
+    `)
+  ).rows as unknown as Array<{
+    id: string;
+    section: string | null;
+    source: string | null;
+    captured_at: string;
+    original_filename: string | null;
+    mime_type: string | null;
+    size_bytes: string | number | null;
+  }>;
+  return rows.map((row) => ({
+    id: row.id,
+    section: row.section ?? "",
+    source: row.source,
+    originalFilename: row.original_filename,
+    mimeType: row.mime_type,
+    sizeBytes: row.size_bytes === null ? null : Number(row.size_bytes),
+    capturedAt: new Date(row.captured_at),
+  }));
 }
 
 /** The questionnaire definition of one version, in deterministic order. */

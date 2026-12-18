@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./survey-clarifications": "./src/field/official-survey-clarifications.ts"
+    "./survey-clarifications": "./src/field/official-survey-clarifications.ts",
+    "./survey-v3": "./src/field/official-survey-v3.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

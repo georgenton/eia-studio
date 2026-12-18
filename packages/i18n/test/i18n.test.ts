@@ -16,6 +16,7 @@ import {
   DOCUMENT_PRIVACY_CLASSIFICATIONS,
   DOCUMENT_PROCESSING_STATES,
   FIELD_MEDIA_KINDS,
+  FIELD_MEDIA_SOURCES,
   FIELD_OFFLINE_MODES,
   FORBIDDEN_FINDING_WORDS,
   FICHA_STATES,
@@ -274,6 +275,12 @@ const RENDERED_VALUES: ReadonlyArray<[string, ReadonlyArray<string>]> = [
   ["questionType", QUESTION_TYPES],
   ["questionSensitivity", QUESTION_SENSITIVITY],
   ["mediaKind", FIELD_MEDIA_KINDS],
+  /*
+   * De dónde salió un archivo de campo (migración 0086). Es una columna guardada, y es la que
+   * separa *fotografía tomada* de *imagen elegida*: sin palabra en los dos idiomas, un expediente
+   * mostraría `gallery` y nadie sabría si alguien estuvo en el predio.
+   */
+  ["mediaSource", FIELD_MEDIA_SOURCES],
   ["mediaState", LOCAL_MEDIA_STATES],
   // Why a photograph is still on the phone (ADR-032). A reason with no word would be a chip
   // reading `awaiting_visit` on a technician's screen, which is invariant 13's failure exactly.

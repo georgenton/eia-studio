@@ -486,10 +486,24 @@ const mediaDeclarePayload = z
     visitId: uuid,
     localId: uuid,
     storedObjectId: uuid,
-    kind: z.enum(["parcel", "affectation", "access", "other"]),
+    kind: z.enum(["parcel", "affectation", "access", "other", "sketch"]),
     capturedAt: deviceInstant,
     note: z.string().max(300).nullable(),
     location: wireLocationSchema.nullable(),
+    /**
+     * El croquis del predio, que es un adjunto de la ficha y no una fotografía de la visita
+     * (migración 0086). Los tres campos van juntos o no va ninguno, y el servidor lo comprueba:
+     * un croquis sin ficha ni apartado es un archivo colgado de una visita.
+     *
+     * **No hay subida de versión de protocolo.** `.strict()` rechaza campos *desconocidos*; añadir
+     * uno opcional ensancha lo que el servidor acepta sin romper a un teléfono ya instalado, que
+     * sencillamente no lo manda. Lo que sí obligó a subirla, en su momento, fue el Field Pack: eso
+     * viaja del servidor al dispositivo, y ahí un campo nuevo es un error de análisis en el móvil.
+     */
+    surveyInstanceId: uuid.nullable().optional(),
+    section: z.string().min(1).max(200).nullable().optional(),
+    /** De dónde salió el archivo. Sólo `camera` puede llevar posición, y lo impone la base. */
+    source: z.enum(["camera", "gallery", "file"]).nullable().optional(),
     ...mediaLocationProvenance,
   })
   .strict();

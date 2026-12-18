@@ -1,5 +1,6 @@
 "use client";
 
+import { SKETCH_SECTION } from "@eia/application";
 import type { AnswerView, AssignmentDetail, SurveyQuestionView } from "@eia/application";
 import {
   DEFAULT_MAX_LENGTH,
@@ -38,6 +39,7 @@ import {
   type RawState,
   type ResolvedIssue,
 } from "./survey-answer-state";
+import { SketchAttachment } from "./sketch-attachment";
 import { IssueSummary, SectionIndex, TerritorySelect } from "./survey-sections";
 import styles from "./survey-form.module.css";
 
@@ -469,6 +471,26 @@ export function SurveyForm({
                   );
                 })}
               </ol>
+              {section.title === SKETCH_SECTION ? (
+                /*
+                 * El croquis vive en el apartado que lo pide, no en una pestaña aparte: quien está
+                 * llenando la ficha lo adjunta donde lo lee. Se reconoce por el título porque un
+                 * apartado es un encabezado y no una entidad (ADR-037), así que no hay clave a la
+                 * que agarrarse; si una versión futura lo titula de otro modo, el bloque deja de
+                 * aparecer en vez de aparecer en el sitio equivocado.
+                 */
+                <SketchAttachment
+                  assignmentId={detail.assignment.id}
+                  basePath={`/t/${tenant}/p/${project}`}
+                  editable={!submitted && !pending && !visitDone}
+                  project={project}
+                  section={section.title}
+                  sketches={detail.sketches}
+                  surveyInstanceId={detail.assignment.instanceId}
+                  tenant={tenant}
+                  visitId={detail.assignment.openVisitId}
+                />
+              ) : null}
             </section>
           ))}
         </>
