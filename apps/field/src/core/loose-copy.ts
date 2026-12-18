@@ -297,7 +297,7 @@ const ES: LooseCopy = {
   responseOnServer:
     "La respuesta está en el servidor. Este teléfono no la trae: ver que fue enviada no es ver " +
     "lo que contestó el hogar.",
-  sheetOfficialTitle: "Título de la ficha, como lo entregó la consultoría",
+  sheetOfficialTitle: "Título de la ficha en el operativo",
 
   captureRevoked:
     "La coordinación retiró esta asignación. No se inicia una visita nueva; lo que ya se capturó " +
@@ -485,7 +485,7 @@ const EN: LooseCopy = {
   responseOnServer:
     "The response is on the server. This phone does not carry it: seeing that it was submitted " +
     "is not seeing what the household answered.",
-  sheetOfficialTitle: "The sheet's title, as the consultancy delivered it",
+  sheetOfficialTitle: "The sheet's operational title",
 
   captureRevoked:
     "The coordination withdrew this assignment. No new visit is started; what was already " +

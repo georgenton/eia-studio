@@ -402,10 +402,15 @@ export function AssignmentScreen({
 
         <Card>
           {/*
-            The consultancy's own title, **in full and unchanged**. *Mi trabajo* shows a cut
-            version of it so three sheets can be chosen between on a phone (`core/sheet-title.ts`);
-            this is the place that says what the sheet actually is, so nothing here abbreviates,
-            rewords or renames it.
+            El título operativo, entero y sin cortar. *Mi trabajo* muestra una versión recortada
+            para poder elegir entre tres fichas en un teléfono (`core/sheet-title.ts`); éste es el
+            sitio que dice qué ficha es, así que aquí no se abrevia nada.
+
+            El rótulo decía *«como lo entregó la consultoría»* y dejó de ser cierto el 17 de
+            diciembre de 2026: la coordinación pidió que el producto no repita
+            *«/ ADQUISICIÓN DE TIERRAS»*, y el documento entregado la sigue imprimiendo. Un rótulo
+            que atribuye a la consultoría un título que el producto acortó es peor que no tener
+            rótulo, porque lo que afirma es comprobable y es falso.
           */}
           <Label>{looseCopy(locale).sheetOfficialTitle}</Label>
           <Heading>{pack.campaign.surveyVersion.templateName}</Heading>
