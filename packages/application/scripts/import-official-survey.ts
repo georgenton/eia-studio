@@ -84,6 +84,18 @@ function flag(name: string): string | undefined {
   const index = process.argv.indexOf(`--${name}`);
   return index >= 0 ? process.argv[index + 1] : undefined;
 }
+/**
+ * Una bandera sin valor, por su presencia.
+ *
+ * `flag` devuelve *el argumento siguiente*, así que `--new-version` escrito al final de la línea
+ * —que es donde se escribe una bandera— devolvía `undefined` y el importe se comportaba como si
+ * nadie la hubiera pedido. Y entonces se negaba con *«ya hay una versión publicada que difiere, y
+ * una corrección es la versión siguiente»*, que describe exactamente lo que se le estaba pidiendo
+ * hacer: un mensaje correcto para un estado que la propia línea de órdenes había inventado.
+ */
+function boolFlag(name: string): boolean {
+  return process.argv.includes(`--${name}`);
+}
 function required(name: string): string {
   const value = flag(name);
   if (value === undefined || value.trim() === "") {
@@ -322,7 +334,7 @@ try {
       : await applyOfficialSurveyImport(db, ctx, {
           ...request,
           approvedFingerprint: approvedFingerprint ?? "",
-          newVersion: flag("new-version") !== undefined,
+          newVersion: boolFlag("new-version"),
         });
 
   const reports = result.instruments.map((instrument) => {
