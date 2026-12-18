@@ -195,7 +195,8 @@ describe("the four delivered instruments", () => {
       ]),
     ).toEqual([
       ["levantamiento_areas_afectadas", 73, 5, 8],
-      ["encuesta_socioeconomica", 128, 2, 40],
+      /* 130 desde el 18 dic 2026: el par X e Y (−1 + 2) y «Otras (especifique)» (+1). */
+      ["encuesta_socioeconomica", 130, 3, 41],
       ["servicios_ecosistemicos", 57, 5, 1],
       ["precio_comercial_predios", 38, 8, 4],
     ]);
@@ -220,11 +221,24 @@ describe("the four delivered instruments", () => {
    * product decided to divide. The other two are +1 and −1+3, and those are the numbers the next
    * test holds to one application.
    */
-  it("adapts two of the four and leaves the other two alone", () => {
+  it("adapts three of the four and leaves the land-acquisition sheet alone", () => {
     expect(SPLIT_FIELDS["affected_areas_land_acquisition"]).toBeUndefined();
     expect(OPERATIONAL_ADDITIONS["affected_areas_land_acquisition"]).toBeUndefined();
-    expect(SPLIT_FIELDS["socioeconomic_household_survey"]).toBeUndefined();
-    expect(OPERATIONAL_ADDITIONS["socioeconomic_household_survey"]).toBeUndefined();
+
+    /*
+     * La socioeconómica se adapta desde el 18 de diciembre de 2026: el par de coordenadas y la
+     * cuarta casilla de participación. Antes de esa fecha no se tocaba, y este test lo afirmaba.
+     */
+    expect(Object.keys(SPLIT_FIELDS["socioeconomic_household_survey"] ?? {})).toEqual([
+      "s_coordinates",
+    ]);
+    expect(SPLIT_FIELDS["socioeconomic_household_survey"]?.["s_coordinates"]).toHaveLength(2);
+    expect(
+      (OPERATIONAL_ADDITIONS["socioeconomic_household_survey"] ?? []).map((addition) => [
+        addition.before,
+        addition.question.code,
+      ]),
+    ).toEqual([["s_household_income", "s_income_part_otros_detail"]]);
 
     expect(Object.keys(SPLIT_FIELDS["ecosystem_services"] ?? {})).toEqual(["eco_location"]);
     expect(SPLIT_FIELDS["ecosystem_services"]?.["eco_location"]).toHaveLength(3);

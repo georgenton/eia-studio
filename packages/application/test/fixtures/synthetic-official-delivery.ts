@@ -25,7 +25,7 @@ import {
  * - the four document ids, keys and printed titles this product declares (`OFFICIAL_SURVEYS`);
  * - the field identifiers every operating rule is keyed to, so the adaptations fire: the required
  *   minimums, the evaluation sets, the one split blank and the one added question;
- * - the declared counts — 79, 128, 57 and 38 questions, 5/2/5/8 required and 8/40/1/4 personal —
+ * - the declared counts — 79, 130, 57 and 38 questions, 5/3/5/8 required and 8/41/1/4 personal —
  *   reached by
  *   padding with plainly-named filler fields, because `planOfficialSurveyDefinitions` refuses a
  *   build that disagrees with the declared table and a fixture that came to 22 questions would be
@@ -157,7 +157,15 @@ const SHEETS: Record<string, ReadonlyArray<Section>> = {
         text("s_neighbourhood"),
         text("s_parish"),
         text("s_canton"),
-        text("s_coordinates"),
+        /*
+         * Personal, como en la entrega: es la coordenada de una vivienda.
+         *
+         * Importa porque `SPLIT_FIELDS` la parte en X e Y y las dos **heredan su categoría**. Si
+         * aquí fuera un campo corriente, el relleno sintético aportaría las personales declaradas y
+         * la partición añadiría dos más, de modo que el recuento cuadraría por casualidad al revés:
+         * sumando donde la entrega sustituye.
+         */
+        text("s_coordinates", { personal_data: "dwelling_coordinates" }),
         amount("s_altitude"),
         amount("s_household_size"),
         amount("s_people_under_12"),
@@ -181,6 +189,18 @@ const SHEETS: Record<string, ReadonlyArray<Section>> = {
         amount("s_expense_rank_medicine"),
         choice("s_knows_programme", ["SI", "NO"]),
         text("s_knows_programme_detail"),
+        /*
+         * Los enunciados y las opciones que los planificadores del 18 de diciembre esperan.
+         *
+         * Un planificador se niega en bloque si el enunciado no es el que encargaron, que es
+         * justamente lo que impide corregir una pregunta distinta de la pedida. Para que la
+         * comprobación de que las dos rutas coinciden signifique algo, el ejemplar sintético tiene
+         * que presentarle el mismo enunciado que la entrega.
+         */
+        multiChoice("s_stay_reason", "Motivo de permanencia en el sector", [
+          "Vivienda",
+          "Comercio",
+        ]),
         choice("s_affected_area", ["Especifique", "Ninguna"]),
         text("s_affected_area_specify"),
       ],
@@ -200,6 +220,30 @@ const SHEETS: Record<string, ReadonlyArray<Section>> = {
         text("s_family_type"),
         text("s_work_activity_1"),
         text("s_income_part_1"),
+      ],
+    },
+    /*
+     * La fila de PARTICIPACIÓN · Otros, en su propio encabezado y justo antes del siguiente.
+     *
+     * El apartado existe aquí porque la adición operativa cuelga de esta fila y lleva su mismo
+     * encabezado: un apartado agrupa un tramo seguido, así que la pregunta de detalle tiene que
+     * quedar pegada a ella y no al campo que la precede en la hoja. Reproducir la vecindad de la
+     * entrega — la fila, después otro apartado — es lo que hace que esta comprobación signifique
+     * algo.
+     */
+    {
+      heading: "PARTICIPACIÓN · Otros",
+      fields: [
+        multiChoice("s_income_part_otros", "Otros · Padre / Madre / Hijos/hijas", [
+          "Padre",
+          "Madre",
+          "Hijos/hijas",
+        ]),
+      ],
+    },
+    {
+      heading: "OBSERVACIÓN SINTÉTICA · INGRESOS",
+      fields: [
         text("s_household_income"),
         text("s_wall_material"),
         text("s_roof_material"),
@@ -308,7 +352,19 @@ export function syntheticOfficialDocument(documentId: string, sha256?: string): 
   const expectation = expectationOf(documentId);
   if (expectation === undefined) throw new Error(`no expectation for ${documentId}`);
   const hash = sha256 ?? "a".repeat(64);
-  const base = buildOfficialSurveyDefinition(documentOf(documentId, [], hash)).questions.length;
+  const sinRelleno = buildOfficialSurveyDefinition(documentOf(documentId, [], hash)).questions;
+  const base = sinRelleno.length;
+  /*
+   * Lo personal también se cuenta en dos pasos, y por la misma razón que el total.
+   *
+   * Los campos con nombre ya aportan categorías: `s_coordinates` es la coordenada de una vivienda y
+   * su partición en X e Y hereda esa categoría, así que son dos. Rellenar después con las 41
+   * declaradas daría 43 y el descuadre señalaría al motor en vez de al relleno. Se rellena la
+   * diferencia.
+   */
+  const personalesConNombre = sinRelleno.filter(
+    (question) => question.sensitivity !== "NON_PERSONAL",
+  ).length;
   const needed = expectation.questions - base;
   if (needed < 0) {
     throw new Error(
@@ -317,7 +373,7 @@ export function syntheticOfficialDocument(documentId: string, sha256?: string): 
     );
   }
   const padding = Array.from({ length: needed }, (_, index) =>
-    filler(index + 1, index < expectation.personal),
+    filler(index + 1, index < expectation.personal - personalesConNombre),
   );
   return documentOf(documentId, padding, hash);
 }

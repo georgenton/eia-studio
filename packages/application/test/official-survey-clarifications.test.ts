@@ -18,6 +18,11 @@ import { PairRulesUpdateRequired } from "@eia/domain";
 
 import { packQuestions } from "../src/field/field-pack";
 import { planOfficialSurveyClarifications } from "../src/field/official-survey-clarifications";
+import {
+  planCoordinateSplit,
+  planParticipationOther,
+  planStayReasonMultiple,
+} from "../src/field/official-survey-v3";
 import { CONFIRMED_FIELD_CLARIFICATIONS } from "../src/field/official-survey-controls";
 import {
   buildOfficialSurveyDefinition,
@@ -305,6 +310,64 @@ describe("the import and the copied-draft path agree", () => {
       );
     },
   );
+
+  /*
+   * Los tres cambios del 18 de diciembre, por las dos rutas.
+   *
+   * Una corrección aprobada se aplica de dos maneras: sobre un borrador ya escrito, con su
+   * planificador desde la pantalla de redacción, y sobre una importación nueva, plegada a la
+   * construcción. Si las dos no producen lo mismo, el cuestionario que un informe cite dependerá de
+   * cómo llegó a existir — y eso es indetectable mirando la tabla.
+   *
+   * `already_applied` es la forma de decir «lo que construiste ya es esto». Un `ready` aquí querría
+   * decir que la importación dejó algo por corregir.
+   */
+  it("builds the socioeconomic sheet with the three December changes already applied", () => {
+    const built = buildOfficialSurveyDefinition(
+      syntheticOfficialDocument("socioeconomic_household_survey"),
+    );
+    const definition = authoredDefinitionSchema.parse({ questions: built.questions });
+
+    expect(
+      [
+        planCoordinateSplit("encuesta_socioeconomica", definition),
+        planStayReasonMultiple("encuesta_socioeconomica", definition),
+        planParticipationOther("encuesta_socioeconomica", definition),
+      ].map((plan) => [plan.status, plan.findings.map((finding) => finding.reason)]),
+    ).toEqual([
+      ["already_applied", []],
+      ["already_applied", []],
+      ["already_applied", []],
+    ]);
+
+    /* Y lo que cada uno dejó escrito, leído de la definición y no del plan. */
+    const byCode = new Map(definition.questions.map((question) => [question.code, question]));
+    const x = byCode.get("s_coordinates_x");
+    const y = byCode.get("s_coordinates_y");
+    expect([x?.type, y?.type]).toEqual(["DECIMAL", "DECIMAL"]);
+    /* La categoría de la coordenada de una vivienda, no el NON_PERSONAL de una pregunta añadida. */
+    expect([x?.sensitivity, y?.sensitivity]).toEqual(["PERSONAL", "PERSONAL"]);
+    expect(x?.constraints?.pairedWithQuestionCode).toBe("s_coordinates_y");
+    expect(y?.constraints?.pairedWithQuestionCode).toBe("s_coordinates_x");
+    /* El campo único no sobrevive: pedirlo dos veces sería pedir el mismo dato sin poder checarlo. */
+    expect(byCode.has("s_coordinates")).toBe(false);
+    /* Y el apartado es el del espacio impreso al que sustituyen, o el encabezado quedaría partido. */
+    expect(x?.section).toBe(byCode.get("s_canton")?.section);
+
+    expect(byCode.get("s_stay_reason")?.type).toBe("MULTI_CHOICE");
+
+    const otras = byCode.get("s_income_part_otros");
+    expect(otras?.options.map((option) => option.code)).toContain("otras");
+    const detail = byCode.get("s_income_part_otros_detail");
+    expect(detail?.required).toBe(true);
+    expect(detail?.appliesWhen).toEqual({
+      whenQuestionCode: "s_income_part_otros",
+      anyOfOptionCodes: ["otras"],
+      disableWhenNotApplicable: true,
+    });
+    /* Bajo el encabezado de la fila que lo activa, no bajo el del campo que lo precede. */
+    expect(detail?.section).toBe(otras?.section);
+  });
 
   it("has a clarification table for every sheet that was clarified, and for no other", () => {
     expect(CLARIFIED.sort()).toEqual([
