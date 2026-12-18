@@ -132,7 +132,7 @@ export {
   mediaHoldNeedsAction,
   mediaHoldReason,
 } from "./field/media";
-export { SKETCH_SECTION } from "./field/media";
+export { holdsSketchAnchor, SKETCH_SECTION } from "./field/media";
 export type { FieldMediaKind, LocalMediaState, MediaHoldReason } from "./field/media";
 
 /*

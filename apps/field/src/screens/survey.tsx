@@ -4,6 +4,7 @@ import {
   incompatibleTerritorialAnswers,
   isApplicable,
   isInactiveQuestionLocked,
+  holdsSketchAnchor,
   SKETCH_SECTION,
   toggleMultiChoiceOption,
   type ReviewableQuestion,
@@ -449,19 +450,22 @@ export function SurveyScreen({
               );
             })}
 
-            {current.section === SKETCH_SECTION && assignment && db ? (
+            {holdsSketchAnchor(current.questions) && assignment && db ? (
               /*
-               * El croquis en el apartado que lo pide, no en una pantalla aparte: quien está
-               * llenando la ficha lo adjunta donde lo lee. Se reconoce por el título porque un
-               * apartado es un encabezado y no una entidad (ADR-037): si una versión futura lo
-               * titula de otro modo, el bloque deja de aparecer en vez de aparecer donde no toca.
+               * El croquis **después** del apartado al que pertenece la pregunta de actividad
+               * económica, con su propio encabezado, y en la misma pantalla: quien está llenando la
+               * ficha lo adjunta donde lo lee. No es un apartado de la definición — un apartado
+               * viaja en las preguntas (ADR-037) y el croquis no es una pregunta —, así que su
+               * posición se deriva con `sketchAfterSectionOf`, el mismo cálculo que hace la web.
+               * Si una versión futura retira esa pregunta, el bloque deja de aparecer en vez de
+               * aparecer donde no toca.
                */
               <SketchAttachment
                 assignmentId={assignment.id}
                 db={db}
                 editable={editable}
                 onChanged={() => void refresh()}
-                section={current.section}
+                section={SKETCH_SECTION}
                 visitServerId={assignment.openVisitId ?? null}
               />
             ) : null}

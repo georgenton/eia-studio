@@ -1684,6 +1684,20 @@ export const messages: Messages = {
     captureReviewApply: "Apply adjustments to this draft",
     captureReviewApplied: "Adjustments applied to this copy. Save the changes before publishing.",
     captureReviewCurrent: "This copy already includes the capture adjustments.",
+    retirementTitle: "Third edition: retire V5 and V6",
+    retirementHint:
+      "Coordination retired rows 5 and 6 of the AFFECTED AREA. All six prompts are checked before anything is touched: if one does not match, none is retired. V1 to V4 and the other coordinate sections are kept.",
+    retirementApply: "Retire V5 and V6",
+    retirementApplied: "Retired from the draft. Check the numbering and publish when satisfied.",
+    retirementCurrent: "This draft no longer has V5 or V6.",
+    retirementRefused:
+      "Nothing is retired: the draft does not match what was expected. Check the sections before going on.",
+    retirementReason: {
+      missing_question: "is not in the draft",
+      duplicate_question: "appears more than once",
+      unexpected_prompt: "the prompt is not the expected one",
+      referenced_by_condition: "another question depends on it",
+    },
     captureReviewRefused:
       "This copy's questions or options do not match the reviewed form. Review the questionnaire before applying the adjustments.",
     saveBeforePublish: "Save the draft changes before publishing this version.",

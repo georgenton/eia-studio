@@ -33,10 +33,9 @@ export const AFFECTED_AREAS_TITLE = "FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA
  * denominador y ni siquiera el hash de la definición.
  */
 /* Una sola declaración, en el dominio, porque también la lee el teléfono. */
-export { SKETCH_SECTION } from "@eia/domain";
+export { holdsSketchAnchor, SKETCH_SECTION, SKETCH_SECTION_AFTER_CODE } from "@eia/domain";
 
 /** La pregunta tras la cual se lee el croquis, para no fijar un ordinal que cualquier edición mueve. */
-export const SKETCH_SECTION_AFTER_CODE = "a_economic_activity";
 
 /**
  * Lo que se retira, con el enunciado que debe tener para retirarse.

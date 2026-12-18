@@ -116,6 +116,35 @@ export function assertSketchNamesItsSheet(input: {
  */
 export const SKETCH_SECTION = "3.4 CROQUIS DEL PREDIO – ÁREA DE TERRENO Y CONSTRUCCIÓN AFECTADOS";
 
+/**
+ * La pregunta tras la cual va el croquis.
+ *
+ * El apartado del croquis **no está en la definición**, y no puede estarlo: un apartado es un
+ * encabezado que viaja en las preguntas (ADR-037), el croquis no es una pregunta, y un encabezado
+ * sin ninguna pregunta debajo no existe en este modelo. Inventar una casilla para sostenerlo
+ * cambiaría la cuenta a 74 y metería un denominador que nadie pidió.
+ *
+ * Así que su posición **se deriva**: el bloque va después del apartado al que pertenece esta
+ * pregunta. Los dos clientes calculan lo mismo con los datos que ya tienen —el teléfono recibe el
+ * `section` de cada pregunta desde la versión 2 del protocolo— y ninguno necesita un campo nuevo en
+ * el paquete de campo.
+ *
+ * Si una versión futura retira o renombra esta pregunta, el bloque **deja de aparecer** en vez de
+ * aparecer en el sitio equivocado, que es la dirección segura para fallar.
+ */
+export const SKETCH_SECTION_AFTER_CODE = "a_economic_activity";
+
+/**
+ * Si este apartado es aquel tras el cual va el croquis.
+ *
+ * Se pregunta por el **código** y no por el título: un título se traduce (ADR-029) y un código no,
+ * así que comparar títulos colocaría el bloque en español y lo perdería en inglés. El código es
+ * además lo único que las dos pantallas y el paquete de campo comparten con certeza.
+ */
+export function holdsSketchAnchor(questions: ReadonlyArray<{ readonly code: string }>): boolean {
+  return questions.some((question) => question.code === SKETCH_SECTION_AFTER_CODE);
+}
+
 /* A kind's words are `vocabulary.mediaKind.*` in `@eia/i18n` (ADR-029). */
 
 /**

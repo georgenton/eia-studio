@@ -1745,6 +1745,21 @@ export const messages = {
     captureReviewApply: "Aplicar ajustes a este borrador",
     captureReviewApplied: "Ajustes aplicados a esta copia. Guarda los cambios antes de publicar.",
     captureReviewCurrent: "Esta copia ya incluye los ajustes de captura.",
+    retirementTitle: "Tercera edición: retirar V5 y V6",
+    retirementHint:
+      "La coordinación retiró las filas 5 y 6 del ÁREA AFECTADA. Se comprueba el enunciado de las seis antes de tocar nada: si alguno no coincide, no se retira ninguna. V1 a V4 y las demás secciones de coordenadas se conservan.",
+    retirementApply: "Retirar V5 y V6",
+    retirementApplied:
+      "Retiradas del borrador. Revisa la numeración y publica cuando esté conforme.",
+    retirementCurrent: "Este borrador ya no tiene V5 ni V6.",
+    retirementRefused:
+      "No se retira nada: el borrador no coincide con lo que se esperaba. Revisa los apartados antes de seguir.",
+    retirementReason: {
+      missing_question: "no está en el borrador",
+      duplicate_question: "aparece más de una vez",
+      unexpected_prompt: "el enunciado no es el esperado",
+      referenced_by_condition: "otra pregunta depende de ella",
+    },
     captureReviewRefused:
       "Las preguntas u opciones de esta copia no coinciden con las de la revisión. Revisa el formulario antes de aplicar los ajustes.",
     saveBeforePublish: "Guarda los cambios del borrador antes de publicar esta versión.",

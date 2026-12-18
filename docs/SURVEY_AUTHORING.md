@@ -569,3 +569,60 @@ No es un borrado, ni un archivo aparte, ni un estado por versión —un cuestion
 cuestionario, y retirar la v2 dejando ofrecida la v1 sería el mismo defecto una versión más abajo—,
 ni una lista de claves del piloto dentro del motor. El producto no sabe qué fichas entregó una
 consultoría (regla 3 de CLAUDE.md): alguien lo decide y la fila lo registra.
+
+## 17. La tercera edición de áreas afectadas (17 de diciembre de 2026)
+
+La coordinación pidió tres cosas sobre la ficha de áreas afectadas, y las tres cambian la
+**definición**, así que son una versión nueva y no una corrección de la publicada (ADR-037, ADR-006).
+
+### 17.1 Qué cambia
+
+| Cambio | Qué se hizo |
+|---|---|
+| El título | `FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS`, sin *«/ ADQUISICIÓN DE TIERRAS»*. El documento entregado lo sigue imprimiendo —no se altera lo entregado— y el producto deja de repetirlo |
+| TIPO DE AFECTACIÓN | Tres opciones, selección única: *1. TOTAL*, *2 PARCIAL* y **Ninguna**. Observaciones se conserva |
+| V5 y V6 | Se retiran las seis preguntas de las filas 5 y 6 del ÁREA AFECTADA — `a_vertex_5_label`, `a_vertex_5_y`, `a_vertex_5_x`, `a_vertex_6_label`, `a_vertex_6_y`, `a_vertex_6_x`. V1 a V4 y las demás secciones de coordenadas se conservan, y la geometría cartográfica no se toca |
+| 3.4 CROQUIS | Un apartado nuevo después de `3.3 ACTIVIDAD ECONÓMICA DEL PREDIO`. No es una pregunta: es un adjunto (ADR-060) |
+
+**Ninguna es una respuesta, no un campo sin llenar.** No se marca por defecto y no borra nada: un
+predio que resulta no estar afectado se declara, y la ayuda de la pregunta lo dice con esas
+palabras. Precio comercial no vuelve al operativo; sigue en el cuarto lugar de la entrega con su
+campaña cerrada (§16.1).
+
+### 17.2 Las cuentas, calculadas y no arrastradas
+
+La ficha pasa de **79 a 73** preguntas, y el conjunto operativo de **264 a 258**:
+
+| # | Plantilla | Antes | Ahora |
+|---|---|---|---|
+| 1 | `levantamiento_areas_afectadas` | 79 | **73** |
+| 2 | `encuesta_socioeconomica` | 128 | 128 |
+| 3 | `servicios_ecosistemicos` | 57 | 57 |
+| | **Operativo** | **264** | **258** |
+
+**El croquis no suma una pregunta.** Es un adjunto de la instancia, como las dos firmas y la
+fotografía del frente, que ya se contaban aparte en las tres fichas. Un apartado que no contiene
+ninguna casilla escalar no cambia el denominador de nada, y contarlo como pregunta haría que
+«258 de 259» significara «falta el croquis» en una ficha donde el croquis no es obligatorio.
+
+Quien busque 73 en `tres-plantillas.json` no lo encontrará: la especificación declara 79 porque es
+lo que imprime la hoja. La retirada la hace el producto, en `planFieldRetirement`, que **comprueba
+el enunciado de las seis antes de tocar nada** y se niega entera si alguno no coincide. Media
+retirada deja un apartado con una coordenada de tres y nadie sabría si falta por error o por
+decisión.
+
+### 17.3 Cómo se publica
+
+*Preparar proyecto → Formularios → Nueva versión → **Tercera edición: retirar V5 y V6** → Aplicar →
+Guardar → Publicar*, con `field.instruments.author` para escribir y `field.instruments.publish` para
+decidir que se pregunta. El bloque está separado del de *Ajustes de captura* a propósito: aquél
+**añade** y éste **quita**, que es la operación que hay que mirar dos veces.
+
+El nombre del instrumento lo pone al día `renameSurveyTemplateInTx`, que el importe llama **antes**
+de la rama *ya publicada*: una ficha cuya definición no cambió también tiene que dejar de repetir el
+título viejo. Renombrar no toca ninguna versión: el nombre no está en la definición, ni en su hash,
+ni en el paquete de campo, igual que `delivery_ordinal` no lo está (ADR-049).
+
+Las respuestas ya entregadas conservan su versión y sus preguntas. Una campaña en marcha sigue
+fijada a la versión con que se activó; ofrecer la nueva es configurar el trabajo por el flujo
+existente.

@@ -256,8 +256,16 @@ describe("the native build identity", () => {
           Array.isArray(p) && p[0] === "expo-image-picker",
       );
       expect(picker?.[1]?.microphonePermission).toBe(false);
-      // The camera, never the photo library (ADR-032).
-      expect(picker?.[1]?.photosPermission).toBe(false);
+      /*
+       * El micrófono sigue negado, y la fototeca lleva una frase en vez de `false`.
+       *
+       * ADR-060 abrió la galería **sólo para el croquis** y enmendó ADR-032 §2. Lo que esta prueba
+       * conserva es lo que no cambió: el micrófono, que no tiene ninguna razón prevista para
+       * entrar. Y afirma que el permiso de imágenes **se explica**: un permiso pedido sin decir
+       * para qué es el que la gente concede sin leer.
+       */
+      expect(typeof picker?.[1]?.photosPermission).toBe("string");
+      expect(String(picker?.[1]?.photosPermission)).toMatch(/croquis/u);
     },
   );
 });

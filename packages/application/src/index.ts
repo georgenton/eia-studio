@@ -194,6 +194,7 @@ export {
   loadSurveyAuthoring,
   publishSurveyVersion,
   saveSurveyDefinition,
+  renameSurveyTemplate,
 } from "./field/authoring";
 export type {
   AuthoringSelection,

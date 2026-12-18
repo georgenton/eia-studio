@@ -87,6 +87,24 @@ describe("the mobile bundle", () => {
     expect(workspace.sort()).toEqual(["@eia/domain", "@eia/field-sync-contract", "@eia/i18n"]);
   });
 
+  /*
+   * Una sola puerta a la fototeca, y es la del croquis.
+   *
+   * ADR-060 abrió la galería para la quinta clase de adjunto y dejó las otras cuatro en la cámara.
+   * Lo que acota el riesgo que nombró ADR-032 — *«un selector sobre toda la galería es un selector
+   * sobre todo lo demás que hay en el teléfono de una persona»* — no es el ADR: es que haya **un
+   * solo sitio** que la abre. Esta prueba falla en cuanto aparezca el segundo, que es justo cuando
+   * nadie volvería a leer el ADR.
+   */
+  it("abre la fototeca en un solo sitio, y es el croquis", () => {
+    const puertas = appSources().filter((file) =>
+      /launchImageLibraryAsync|getDocumentAsync/u.test(readFileSync(file, "utf8")),
+    );
+    expect(puertas.map((f) => f.replace(/^.*\/src\//u, "src/"))).toEqual([
+      "src/components/sketch-attachment.tsx",
+    ]);
+  });
+
   it("carries no secret: nothing in the source looks like a key or a token", () => {
     // Not a scanner — a tripwire for the specific mistake of pasting a credential into a client
     // that a technician's phone will hold for ever.

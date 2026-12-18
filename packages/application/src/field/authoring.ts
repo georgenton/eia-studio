@@ -550,6 +550,65 @@ export async function completeDeliveryOrdinalInTx(
   return current.ordinal === null ? "position_taken" : "already_declared";
 }
 
+/**
+ * Poner al día el nombre operativo de un instrumento, sin tocar ninguna versión.
+ *
+ * ## Por qué esto no viola la inmutabilidad
+ *
+ * Lo que congela ADR-006 es la **definición**: las preguntas, su orden, sus opciones, su hash.
+ * El nombre del instrumento no está en ella — ni en el hash, ni en el paquete de campo que resuelve
+ * respuestas, ni en ningún denominador — igual que `delivery_ordinal` no lo está (ADR-049). Es cómo
+ * se llama la ficha en una pantalla, y las respuestas ya entregadas siguen apuntando a la misma
+ * versión, con las mismas preguntas, antes y después.
+ *
+ * ## Por qué hace falta
+ *
+ * La ficha de áreas afectadas se cargó con el título que imprime el documento entregado,
+ * *«… PARA ÁREAS AFECTADAS / ADQUISICIÓN DE TIERRAS»*. La coordinación pidió el 17 de diciembre de
+ * 2026 que el producto no repita la segunda mitad, porque en este estudio no hay adquisición de
+ * tierras y leerlo en una pantalla sugiere que la hay. El documento la seguirá imprimiendo — no se
+ * altera lo entregado — y el producto deja de repetirla.
+ *
+ * Un re-importe creaba un borrador y **conservaba el nombre viejo**, así que renombrar era el paso
+ * que faltaba. Se hace aquí, dentro del importe, para que ocurra por la ruta del producto y quede
+ * auditado, y no por una sentencia suelta contra la base.
+ *
+ * Devuelve `renamed` o `unchanged`: un segundo importe idéntico no escribe nada y lo dice.
+ */
+export async function renameSurveyTemplateInTx(
+  tx: DbTx,
+  ctx: RequestContext,
+  raw: { templateId: string; name: string },
+): Promise<"renamed" | "unchanged"> {
+  requireCapability(ctx, "field.surveys");
+  requirePermission(ctx, "field.instruments.author");
+  const projectId = requireProject(ctx);
+  const input = z
+    .object({ templateId: z.string().uuid(), name: z.string().min(1).max(200) })
+    .strict()
+    .parse(raw);
+
+  const updated = await tx.execute(sql`
+    update app.survey_template
+       set name = ${input.name}
+     where tenant_id = ${ctx.tenantId}
+       and project_id = ${projectId}
+       and id = ${input.templateId}
+       and name <> ${input.name}
+    returning id
+  `);
+  return updated.rows.length > 0 ? "renamed" : "unchanged";
+}
+
+/** La misma operación, con su propia transacción, para quien la invoque por separado. */
+export async function renameSurveyTemplate(
+  db: Database,
+  ctx: RequestContext,
+  raw: { templateId: string; name: string },
+): Promise<"renamed" | "unchanged"> {
+  return withDbContext(db, ctx, (tx) => renameSurveyTemplateInTx(tx, ctx, raw));
+}
+
 export async function createSurveyTemplate(
   db: Database,
   ctx: RequestContext,

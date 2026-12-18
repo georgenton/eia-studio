@@ -38,6 +38,7 @@ import {
   publishSurveyVersion,
   pullWorkChanges,
   saveSurveyDefinition,
+  renameSurveyTemplate,
 } from "../src/index";
 
 /**
@@ -272,6 +273,57 @@ describe("1 · who may write a questionnaire, and who may decide it is asked", (
     await expect(
       saveSurveyDefinition(db.runtime, ctx, { versionId, definition: DEFINITION }),
     ).rejects.toThrow(/published|cannot be edited/i);
+  });
+
+  /*
+   * Renombrar el instrumento no es editar su definición, y ésta es la prueba de la diferencia.
+   *
+   * La ficha de áreas afectadas se cargó con el título que imprime el documento entregado,
+   * *«… / ADQUISICIÓN DE TIERRAS»*, y la coordinación pidió que el producto deje de repetirlo. El
+   * nombre no está en la definición, ni en su hash, ni en el paquete de campo, igual que
+   * `delivery_ordinal` no lo está (ADR-049): se puede poner al día con la versión ya publicada y
+   * congelada, y las respuestas siguen apuntando a las mismas preguntas.
+   *
+   * Lo que esto detecta: antes de `renameSurveyTemplateInTx`, un re-importe conservaba el nombre
+   * viejo, así que el título seguía en pantalla por más veces que se cargara la ficha.
+   */
+  it("renombra el instrumento sin tocar la versión publicada, y no repite la escritura", async () => {
+    const ctx = await contextFor(coordinator);
+    const [antes] = (
+      await db.migrator.execute(sql`
+        select definition_hash, published_at from app.survey_version where id = ${versionId}
+      `)
+    ).rows as unknown as Array<Record<string, unknown>>;
+
+    expect(
+      await renameSurveyTemplate(db.runtime, ctx, {
+        templateId,
+        name: "FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS",
+      }),
+    ).toBe("renamed");
+    // Idempotente, y lo dice: un segundo importe idéntico no escribe nada.
+    expect(
+      await renameSurveyTemplate(db.runtime, ctx, {
+        templateId,
+        name: "FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS",
+      }),
+    ).toBe("unchanged");
+
+    const [despues] = (
+      await db.migrator.execute(sql`
+        select definition_hash, published_at from app.survey_version where id = ${versionId}
+      `)
+    ).rows as unknown as Array<Record<string, unknown>>;
+    expect(despues?.["definition_hash"]).toBe(antes?.["definition_hash"]);
+    expect(despues?.["published_at"]).toEqual(antes?.["published_at"]);
+  });
+
+  /* Escribir el cuestionario y decidir que se pregunta son dos permisos, y renombrar es el primero. */
+  it("un técnico no puede renombrarlo", async () => {
+    const ctx = await contextFor(technician);
+    await expect(
+      renameSurveyTemplate(db.runtime, ctx, { templateId, name: "Otro nombre" }),
+    ).rejects.toThrow(PermissionDenied);
   });
 
   it("records who decided it, beside when", async () => {

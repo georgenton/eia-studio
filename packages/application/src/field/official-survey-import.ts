@@ -91,6 +91,7 @@ import { withDbContext } from "@eia/db";
 import {
   createSurveyDraftInTx,
   completeDeliveryOrdinalInTx,
+  renameSurveyTemplateInTx,
   createSurveyTemplateInTx,
   loadSurveyAuthoringInTx,
   publishSurveyVersionInTx,
@@ -201,6 +202,8 @@ export interface OfficialSurveyImportInstrument {
    * instrument, and every re-run over a project whose order is already declared.
    */
   readonly deliveryOrdinalCompleted: number | null;
+  /** Si este importe puso al día el nombre operativo del instrumento. */
+  readonly renamed: boolean;
 }
 
 export interface OfficialSurveySelectorView {
@@ -844,6 +847,26 @@ export async function applyOfficialSurveyImport(
         ordinalCompleted = outcome === "completed" ? ordinal : null;
       }
 
+      /*
+       * El nombre operativo, puesto al día antes de escribir nada más.
+       *
+       * Un instrumento que ya existe conservaba el nombre con que se cargó, así que la ficha de
+       * áreas afectadas seguía leyéndose con *«/ ADQUISICIÓN DE TIERRAS»* en cada pantalla por más
+       * veces que se re-importara. Renombrar no toca ninguna versión publicada: el nombre no está
+       * en la definición ni en su hash (`renameSurveyTemplateInTx` explica por qué).
+       *
+       * Va **antes** de la rama `already_published`, por la misma razón que el ordinal: una
+       * ficha cuya definición no cambió también tiene que dejar de repetir el título viejo, y si
+       * esto estuviera después nunca se renombraría a la única que no necesita versión nueva.
+       */
+      let renamed: "renamed" | "unchanged" = "unchanged";
+      if (state.templateId !== null) {
+        renamed = await renameSurveyTemplateInTx(tx, ctx, {
+          templateId: state.templateId,
+          name: plan.built.name,
+        });
+      }
+
       if (state.outcome === "already_published") {
         instruments.push(
           instrumentOf(plan, state, {
@@ -852,6 +875,7 @@ export async function applyOfficialSurveyImport(
             versionId: null,
             publishedAs: state.alreadyPublishedAs,
             deliveryOrdinalCompleted: ordinalCompleted,
+            renamed: renamed === "renamed",
           }),
         );
         continue;
@@ -901,6 +925,7 @@ export async function applyOfficialSurveyImport(
           versionId,
           publishedAs: published.versionLabel,
           deliveryOrdinalCompleted: ordinalCompleted,
+          renamed: renamed === "renamed",
         }),
       );
     }
@@ -932,6 +957,7 @@ function instrumentOf(
     readonly versionId: string | null;
     readonly publishedAs: string | null;
     readonly deliveryOrdinalCompleted?: number | null;
+    readonly renamed?: boolean;
   },
 ): OfficialSurveyImportInstrument {
   const { built, document } = plan;
@@ -965,6 +991,7 @@ function instrumentOf(
     fingerprint: plan.fingerprint,
     outcome: resolved.outcome,
     deliveryOrdinalCompleted: applied.deliveryOrdinalCompleted ?? null,
+    renamed: applied.renamed ?? false,
     ...applied,
   };
 }
