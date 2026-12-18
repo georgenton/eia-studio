@@ -793,3 +793,52 @@ este apartado no afirma lo contrario: la limpieza del emulador se registra apart
 La página de descarga apunta ahora al 30 y al 18, con sus huellas y sus dos códigos QR regenerados y
 **decodificados de vuelta desde el propio HTML**. El 29 y el 17 siguen servidos bajo su propio
 nombre: un binario publicado no se sustituye.
+
+### 10.12 El 31 y el 19: lo que se teclea es lo que se guarda (18 diciembre 2026)
+
+| | Pruebas | Producción |
+|---|---|---|
+| Paquete | `ec.eiastudio.field` | `ec.eiastudio.field.prod` |
+| Código | **31** | **19** |
+| Versión | 1.1.0 | 1.1.0 |
+| Bytes | 103 907 562 | 103 907 566 |
+| SHA-256 | `9ff867a311e07532565345c8c7dab5f4fab9f369dcd73677ac64a55bc05b8ae7` | `b130b3ca3a9ca38160be17d1460203e9e6f9409885961e86cb97e95e3af3d904` |
+| Certificado | `8d307589ccd07f4a93cef7353272ec2224ff2ab482a95df68abaad4fe398f4c5` | `635d20f2000e23a4f36b761ea78fc88b73c0f6e7327defc7e85cf41e3ef8ccd5` |
+
+`pnpm field:verify-apk`: **OK · 8 comprobaciones** cada uno, contra su entorno.
+
+#### Por qué no es rutina
+
+Lo encontró la aceptación del 18 de diciembre en el emulador, no la lectura del código. Al
+ejercitar los tres cambios de la socioeconómica, dos valores del **mismo envío** llegaron
+recortados al servidor: una coordenada tecleada `-9512345.25` llegó como `-9512345`, y un texto de
+veintiún caracteres llegó con diecinueve. Los dos perdieron **exactamente las dos últimas
+pulsaciones**, y eso descartó el teclado, el parser —`parseWrittenNumber("-9512345.25")` da
+−9 512 345,25— y el límite de 120 caracteres del campo.
+
+Cada pulsación llamaba a `saveAnswer` (o a `saveLooseAnswer`) y cada llamada abría sus escrituras
+**a la vez** que las anteriores. Varias seguidas —al pegar un texto, o al teclear deprisa la última
+cifra antes de cerrar la ficha— pueden terminar fuera de orden, y la fila queda con el valor viejo.
+**La pantalla no lo delata**: lo que se ve vive en estado de React, que sí está ordenado, así que el
+técnico lee lo correcto y el estudio recibe otra cosa.
+
+El arreglo es una cola por ficha (`apps/field/src/db/write-queue.ts`): las escrituras se aplican en
+el orden en que se pidieron. Dos fichas abiertas no se esperan la una a la otra, y el fallo de una
+escritura no arrastra a la siguiente.
+
+#### Qué significa para los códigos 30 y 18
+
+Los llevan el defecto. Siguen firmados y siguen instalables, pero **una coordenada con decimales
+capturada con el 30 o el 18 debe revisarse en la web antes de dar la ficha por buena**. Por eso esto
+es un código nuevo y no una reescritura del binario ya distribuido: un APK publicado no se
+sobrescribe.
+
+#### Cómo se comprobó
+
+Con un controlador de base que resuelve las escrituras **al revés** a propósito —la primera llamada
+tarda más que la última, que es lo peor que puede pasar—, sobre las dos rutas reales de guardado y
+con los dos valores concretos que se perdieron. Quitada la cola, **tres de las cinco**
+comprobaciones fallan; puesta, pasan las cinco. `pnpm test:unit` **1 867**.
+
+Compilación local con JDK 17, igual que el 30 y el 18; la cuota de compilación en la nube del plan
+gratuito sigue agotada hasta el 1 de enero de 2027.
