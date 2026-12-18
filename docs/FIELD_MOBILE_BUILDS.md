@@ -738,3 +738,28 @@ La página `android.html` se pone al día con los dos códigos, las dos huellas 
 **los dos códigos QR regenerados** — comprobados decodificándolos, no mirándolos: cada uno devuelve
 exactamente la URL de su tarjeta. La tarjeta de *Demo* no se tocó.
 
+### 10.10 El 29 y el 17: el título llega al teléfono (18 diciembre 2026)
+
+Los binarios que cierran la petición de coordinación **en el teléfono**, no sólo en la web.
+
+| | Producción | Pruebas |
+|---|---|---|
+| Fichero | `eia-field-produccion-17.apk` | `eia-field-pruebas-29.apk` |
+| `versionCode` | 16 → **17** | 28 → **29** |
+| SHA-256 | `7539c55505d6a379b023c22896fd2ca4b38e923edeaaa563ba5042d346297249` | `9f79bac4f43f4c8999cbd746329254bdb1315a23b54d1b0b3232401201f71345` |
+
+**Comprobado abriendo sus pantallas, en `emulator-5558`, contra pruebas desplegado.** Instalado el
+29 encima del 27 —misma firma, la base cifrada se conserva—, *Ajustes* enseña la tarjeta nueva
+*Formularios de este teléfono*; al pulsar **Traer los formularios de nuevo** responde *«Formularios
+al día con el servidor.»*; y al abrir la ficha de áreas afectadas del predio 33 el título es
+**FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS**, bajo el rótulo **TÍTULO DE LA FICHA
+EN EL OPERATIVO**. Antes de esa pulsación, con el mismo binario, el teléfono enseñaba el título
+largo: es el hueco que TD-192 describe y lo que este control cierra.
+
+El borrador abierto sigue ahí y se abre: 24 apartados, 79 preguntas, versión v1 —la campaña de
+pruebas no se movió de versión a propósito—.
+
+La página de descarga apunta ahora al 29 y al 17, con sus huellas y sus dos códigos QR regenerados y
+**decodificados**. El 28 y el 16 siguen servidos bajo su propio nombre: un binario publicado no se
+sustituye.
+
