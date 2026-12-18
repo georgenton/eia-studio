@@ -4,6 +4,7 @@ import {
   FeatureDisabled,
   NotFound,
   PermissionDenied,
+  PairRulesUpdateRequired,
   QuestionRulesUpdateRequired,
 } from "@eia/domain";
 import { createTranslator } from "@eia/i18n";
@@ -38,6 +39,8 @@ const requestSchema = z
         controls: z.boolean().optional(),
         /** This client enforces exclusive choices and locks inactive fields when declared. */
         questionRules: z.boolean().optional(),
+        /** This client knows that two questions are answered together or not at all. */
+        pairRules: z.boolean().optional(),
         /** This client can read more than one current instrument (migration 0065). */
         multiInstrument: z.boolean().optional(),
         /** This client can answer a questionnaire with no assignment behind it (0066). */
@@ -78,7 +81,7 @@ export async function POST(request: Request) {
     });
     return NextResponse.json(result, { headers: { "cache-control": "no-store" } });
   } catch (error) {
-    if (error instanceof QuestionRulesUpdateRequired) {
+    if (error instanceof QuestionRulesUpdateRequired || error instanceof PairRulesUpdateRequired) {
       // Old clients already display a non-2xx response body. No new success-response shape is
       // introduced, and a refused download cannot replace the pack or pending work on the phone.
       return new NextResponse(createTranslator("es-EC")("mobile.questionRulesUpdateRequired"), {

@@ -239,6 +239,8 @@ export async function downloadWorkPack(input: {
 const SUPPORTS = {
   controls: true,
   questionRules: true,
+  /** This build knows that two questions can be answered together or not at all. */
+  pairRules: true,
   multiInstrument: true,
   looseCapture: true,
   dataGeneration: true,

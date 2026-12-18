@@ -5,6 +5,8 @@ import {
   QuestionRulesUpdateRequired,
   requireCapability,
   requirePermission,
+  PairRulesUpdateRequired,
+  requiresPairRules,
   requiresQuestionRules,
   type AssignmentStatus,
   type InstanceStatus,
@@ -63,7 +65,11 @@ export interface FieldPackOptions {
    * it parsed yesterday, and a client that asks receives the controls as well.
    */
   readonly supports?:
-    | { readonly controls?: boolean | undefined; readonly questionRules?: boolean | undefined }
+    | {
+        readonly controls?: boolean | undefined;
+        readonly questionRules?: boolean | undefined;
+        readonly pairRules?: boolean | undefined;
+      }
     | undefined;
 }
 
@@ -263,6 +269,7 @@ export async function readActiveSurveyWorks(
             questions,
             options.supports?.controls === true,
             options.supports?.questionRules === true,
+            options.supports?.pairRules === true,
           ),
         },
       },
@@ -307,11 +314,16 @@ export function packQuestions(
   questions: Awaited<ReturnType<typeof loadSurveyQuestions>>,
   wantsControls: boolean,
   wantsQuestionRules = false,
+  wantsPairRules = false,
 ) {
   // Never send a weaker definition just to make an old strict parser accept it. The failed
   // download leaves the existing pack and its drafts intact; sync of old versions is unchanged.
   if ((!wantsControls || !wantsQuestionRules) && questions.some(requiresQuestionRules)) {
     throw new QuestionRulesUpdateRequired();
+  }
+  // Lo mismo para el par, y por separado: entender una regla no es entender la otra.
+  if ((!wantsControls || !wantsPairRules) && questions.some(requiresPairRules)) {
+    throw new PairRulesUpdateRequired();
   }
   return questions.map((question) => ({
     code: question.code,
@@ -349,7 +361,11 @@ export function packQuestions(
      */
     ...(wantsControls
       ? {
-          constraints: compatibleConstraints(question.constraints, wantsQuestionRules),
+          constraints: compatibleConstraints(
+            question.constraints,
+            wantsQuestionRules,
+            wantsPairRules,
+          ),
           appliesWhen: compatibleApplicability(question.appliesWhen, wantsQuestionRules),
           catalog: question.catalog,
           countsAsEvaluation: question.countsAsEvaluation,
@@ -361,10 +377,18 @@ export function packQuestions(
 function compatibleConstraints(
   value: Awaited<ReturnType<typeof loadSurveyQuestions>>[number]["constraints"],
   wantsQuestionRules: boolean,
+  wantsPairRules: boolean,
 ) {
-  if (value === null || wantsQuestionRules) return value;
+  if (value === null) return value;
+  if (wantsQuestionRules && wantsPairRules) return value;
   const legacy = { ...value };
-  delete legacy.exclusiveOptionCodes;
+  if (!wantsQuestionRules) delete legacy.exclusiveOptionCodes;
+  /*
+   * Deleted rather than set to null: `null` is itself a key an older strict schema has never seen,
+   * so the property must be absent from the object a pre-pair build receives. The question reaching
+   * here never declares a pair — `packQuestions` refused above if one did — so nothing is lost.
+   */
+  if (!wantsPairRules) delete legacy.pairedWithQuestionCode;
   return legacy;
 }
 

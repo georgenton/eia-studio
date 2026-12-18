@@ -115,9 +115,18 @@ export const OFFICIAL_SURVEYS: ReadonlyArray<OfficialSurveyExpectation> = [
     title:
       "ENCUESTA PARA EL LEVANTAMIENTO DE INFORMACIÓN SOCIOECONÓMICA DEL PROYECTO CONSULTORÍA " +
       "DE APOYO AMBIENTAL Y SOCIAL",
-    questions: 128,
-    requiredForOperation: 2,
-    personal: 40,
+    /*
+     * 130, recalculado y no heredado de un informe.
+     *
+     * 128 era la cuenta antes del 18 de diciembre de 2026. El par de coordenadas sustituye un campo
+     * por dos (−1 + 2) y «Otras (especifique)» añade uno: 130. La cuenta la declara esta tabla y la
+     * comprueba la importación antes de escribir nada, así que un descuadre detiene el plan en vez
+     * de publicar un cuestionario que nadie contó.
+     */
+    questions: 130,
+    requiredForOperation: 3,
+    /* 41: la X y la Y conservan la categoría personal de la coordenada que sustituyen. */
+    personal: 41,
   },
   {
     documentId: "ecosystem_services",
@@ -511,7 +520,15 @@ export function buildOfficialSurveyDefinition(document: Json): Built {
   const usedAdditions = new Set<string>();
 
   /** A question this product adds or substitutes, built in the same shape as a printed one. */
-  const pushAdded = (added: AddedQuestion): void => {
+  /*
+   * `enSeccion` es el apartado del campo impreso al que sustituye una partición.
+   *
+   * Un apartado agrupa un tramo seguido de preguntas — la regla que la pantalla de redacción
+   * impone desde ADR-037 — así que una partición que declarase su propio encabezado partiría en dos
+   * el del campo que reemplaza y el cuestionario no se podría publicar. Donde estaba el espacio
+   * impreso es además donde un lector espera encontrarlo.
+   */
+  const pushAdded = (added: AddedQuestion, enSeccion?: string): void => {
     if (codes.has(added.code)) throw new Error(`added question collides: ${added.code}`);
     codes.add(added.code);
     questions.push({
@@ -535,14 +552,22 @@ export function buildOfficialSurveyDefinition(document: Json): Built {
               ...(added.constraints.exclusiveOptionCodes === undefined
                 ? {}
                 : { exclusiveOptionCodes: added.constraints.exclusiveOptionCodes }),
+              /*
+               * Ausente y `null` no son lo mismo aquí: la clave que no está es la que un cliente
+               * antiguo nunca ha visto, y el paquete de campo la borra en vez de enviarla vacía.
+               */
+              ...(added.constraints.pairedWithQuestionCode === undefined ||
+              added.constraints.pairedWithQuestionCode === null
+                ? {}
+                : { pairedWithQuestionCode: added.constraints.pairedWithQuestionCode }),
             },
       appliesWhen: added.appliesWhen ?? null,
       catalog: added.catalog ?? null,
       /* The paper demands nothing of a question the paper does not print. */
       required: false,
       countsAsEvaluation: false,
-      sensitivity: "NON_PERSONAL",
-      section: added.section,
+      sensitivity: added.sensitivity ?? "NON_PERSONAL",
+      section: added.section ?? enSeccion ?? "",
       options: (added.options ?? []).map((option, ordinal) => ({
         code: option.code,
         ordinal,
@@ -572,7 +597,7 @@ export function buildOfficialSurveyDefinition(document: Json): Built {
     if (replacement !== undefined) {
       usedSplits.add(field.id);
       codes.add(field.id);
-      for (const added of replacement) pushAdded(added);
+      for (const added of replacement) pushAdded(added, section);
       continue;
     }
     if (GRAPHIC_KINDS.has(field.source_response_kind)) {

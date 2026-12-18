@@ -112,6 +112,40 @@ describe("0080 · question control CHECKs accept old and new contracts", () => {
     );
   });
 
+  /*
+   * 0087 · el par. La misma historia que 0080: el tipo, el esquema del cable y el revisor
+   * compartido aceptaban `pairedWithQuestionCode`, y guardar un borrador que lo usaba fallaba
+   * aquí. Ausente y nulo significan los dos *sin par*, porque un borrador copiado puede traer
+   * un nulo explícito de una pregunta a la que se le quitó la pareja.
+   */
+  it.each(
+    [
+      { pairedWithQuestionCode: "s_coordinates_y" },
+      { pairedWithQuestionCode: null },
+      { maxLength: 40, pairedWithQuestionCode: "otra_pregunta" },
+      { exclusiveOptionCodes: ["ninguna"], pairedWithQuestionCode: "otra_pregunta" },
+    ].map((constraints) => ({ constraints })),
+  )("accepts a declared pair %j", async ({ constraints }) => {
+    const [row] = (await insertQuestion({ constraints })).rows as { constraints: unknown }[];
+    expect(row?.constraints).toEqual(constraints);
+  });
+
+  it.each(
+    [
+      { pairedWithQuestionCode: "" },
+      { pairedWithQuestionCode: "S_Coordinates_Y" },
+      { pairedWithQuestionCode: "9_empieza_por_digito" },
+      { pairedWithQuestionCode: "a".repeat(41) },
+      { pairedWithQuestionCode: 7 },
+      { pairedWithQuestionCode: ["s_coordinates_y"] },
+      { pairedWithQuestionCode: { code: "s_coordinates_y" } },
+    ].map((constraints) => ({ constraints })),
+  )("refuses an invalid pair %j", async ({ constraints }) => {
+    expect(await attempt(insertQuestion({ constraints }))).toMatch(
+      /survey_question_constraints_shape/,
+    );
+  });
+
   it.each(
     [
       null,

@@ -45,6 +45,7 @@ const answers = (entries: Record<string, AnswerInput>): ReadonlyMap<string, Answ
 
 const text = (value: string): AnswerInput => ({ kind: "text", value });
 const option = (optionCode: string): AnswerInput => ({ kind: "option", optionCode });
+const num = (value: number): AnswerInput => ({ kind: "number", value });
 
 /** Zamora Chinchipe → Yantzaza → a parish of it, as the DPA codes nest. */
 const ecuador: TerritoryLookup = {
@@ -755,5 +756,107 @@ describe("the ceiling a control must carry", () => {
         },
       },
     ]);
+  });
+});
+
+/*
+ * Half a pair of coordinates (ADR-042 constraint `pairedWithQuestionCode`).
+ *
+ * The question is optional and stays optional: a technician who took no reading leaves both blank
+ * and the sheet goes. What the rule refuses is a northing with no easting — a number nobody can
+ * place, and one a reader months later cannot tell from a reading that was lost.
+ */
+describe("a pair is answered together or not at all", () => {
+  const pair = () => [
+    question({
+      code: "x",
+      type: "DECIMAL",
+      ordinal: 0,
+      constraints: constraints({ pairedWithQuestionCode: "y" }),
+    }),
+    question({
+      code: "y",
+      type: "DECIMAL",
+      ordinal: 1,
+      constraints: constraints({ pairedWithQuestionCode: "x" }),
+    }),
+  ];
+
+  it("accepts both blank, because the question is optional", () => {
+    expect(reviewSubmission(pair(), answers({}))).toEqual([]);
+  });
+
+  it("accepts both answered", () => {
+    const issues = reviewSubmission(pair(), answers({ x: num(758123.5), y: num(-9512345.25) }));
+    expect(issues).toEqual([]);
+  });
+
+  it("names the blank half when only one is answered", () => {
+    const issues = reviewSubmission(pair(), answers({ x: num(758123.5) }));
+    expect(issues).toEqual([
+      { questionCode: "y", code: "pair_incomplete", params: { partner: "x" } },
+    ]);
+  });
+
+  it("names the other half when the other one is the blank one", () => {
+    const issues = reviewSubmission(pair(), answers({ y: num(-9512345.25) }));
+    expect(issues).toEqual([
+      { questionCode: "x", code: "pair_incomplete", params: { partner: "y" } },
+    ]);
+  });
+
+  it("treats whitespace as blank, like every other rule here", () => {
+    const issues = reviewSubmission(pair(), answers({ x: num(758123.5), y: text("   ") }));
+    expect(issues).toEqual([
+      { questionCode: "y", code: "pair_incomplete", params: { partner: "x" } },
+    ]);
+  });
+
+  it("does not block a draft: half a pair is how a technician works", () => {
+    const issues = reviewSubmission(pair(), answers({ x: num(758123.5) }), {
+      requireComplete: false,
+    });
+    expect(issues).toEqual([]);
+  });
+
+  it("says nothing when no pair is declared, which is every other question", () => {
+    const loose = [
+      question({ code: "x", type: "DECIMAL", ordinal: 0 }),
+      question({ code: "y", type: "DECIMAL", ordinal: 1 }),
+    ];
+    expect(reviewSubmission(loose, answers({ x: num(758123.5) }))).toEqual([]);
+  });
+
+  it("does not fire on a half whose question does not apply", () => {
+    const conditional = [
+      question({
+        code: "tiene",
+        type: "SINGLE_CHOICE",
+        ordinal: 0,
+        options: [
+          { code: "si", label: "SI", ordinal: 0 },
+          { code: "no", label: "NO", ordinal: 1 },
+        ],
+      }),
+      question({
+        code: "x",
+        type: "DECIMAL",
+        ordinal: 1,
+        constraints: constraints({ pairedWithQuestionCode: "y" }),
+        appliesWhen: { whenQuestionCode: "tiene", anyOfOptionCodes: ["si"] },
+      }),
+      question({
+        code: "y",
+        type: "DECIMAL",
+        ordinal: 2,
+        constraints: constraints({ pairedWithQuestionCode: "x" }),
+        appliesWhen: { whenQuestionCode: "tiene", anyOfOptionCodes: ["si"] },
+      }),
+    ];
+    const issues = reviewSubmission(
+      conditional,
+      answers({ tiene: option("no"), x: num(758123.5) }),
+    );
+    expect(issues).toEqual([]);
   });
 });

@@ -46,6 +46,7 @@ describe("db ↔ domain vocabulary alignment", () => {
       maxDate: null,
       maxDateIsToday: true,
       format: "identifier",
+      pairedWithQuestionCode: null,
       unit: "m²",
     };
     const appliesWhen: QuestionApplicability = {

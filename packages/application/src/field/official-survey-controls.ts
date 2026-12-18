@@ -81,8 +81,19 @@ export interface AddedQuestion {
   readonly type: "SHORT_TEXT" | "LONG_TEXT" | "INTEGER" | "DECIMAL" | "DATE" | "SINGLE_CHOICE";
   readonly prompt: string;
   readonly helpText: string | null;
-  readonly section: string;
+  /** El apartado. Ausente en una partición: hereda el del campo impreso al que sustituye. */
+  readonly section?: string;
   readonly options?: ReadonlyArray<{ readonly code: string; readonly label: string }>;
+  /**
+   * La categoría del dato, cuando no es la predeterminada.
+   *
+   * Una pregunta que este producto añade no suele tocar datos personales, y por eso lo normal es
+   * `NON_PERSONAL`. Partir un campo que sí lo es, no: la X y la Y de una vivienda son la misma
+   * coordenada de la misma casa que estaba en el campo único, y heredarla como «sin datos
+   * personales» la sacaría del esquema `pii` sin que nadie lo hubiera decidido. La coordinación lo
+   * dejó dicho el 18 de diciembre de 2026: **conservan la categoría del campo que sustituyen**.
+   */
+  readonly sensitivity?: "NON_PERSONAL" | "PERSONAL" | "SENSITIVE";
   readonly constraints?: Partial<QuestionConstraints>;
   readonly appliesWhen?: QuestionApplicability;
   readonly catalog?: QuestionCatalog;
@@ -396,9 +407,45 @@ export const OFFICIAL_SURVEY_CONTROLS: Record<string, Record<string, FieldContro
       basis: "pending",
       because:
         "La hoja imprime un solo espacio para el par de coordenadas, sin orden ni sistema de " +
-        "referencia. Separarlo en dos números exigiría decidir cuál va primero, que es un dato " +
-        "de la consultora y no del producto.",
+        "referencia. Separarlo en dos números exigía decidir cuál va primero, que es un dato " +
+        "de la consultora y no del producto. El 18 de diciembre de 2026 la coordinación lo " +
+        "decidió — X y luego Y — y `planCoordinateSplit` escribe esa decisión en la versión " +
+        "siguiente. Lo que sigue sin declararse, y por tanto sin inventarse, es el sistema de " +
+        "referencia, la zona, el datum y la unidad.",
     },
+    /*
+     * Vivienda **o** comercio **o** las dos.
+     *
+     * La hoja imprime dos casillas y el producto las leyó como una elección única, que obliga a
+     * quien vive encima de su tienda a tachar la mitad de la verdad. La coordinación pidió el 18 de
+     * diciembre de 2026 poder marcar una o las dos. No se añade una opción «Ambas»: eso sería un
+     * tercer código para un hecho que ya cabe en los dos que hay, y rompería cualquier recuento que
+     * se haya hecho antes contando «vivienda».
+     */
+    s_stay_reason: {
+      type: "MULTI_CHOICE",
+      helpText: "Puedes seleccionar una o ambas opciones.",
+      basis: "operational",
+      because:
+        "Las dos razones no se excluyen: una vivienda con local en la planta baja es las dos " +
+        "cosas. Los dos códigos impresos se conservan y la obligación no cambia.",
+    },
+
+    /*
+     * La cuarta casilla de PARTICIPACIÓN · Otros.
+     *
+     * La fila imprime padre, madre e hijos/hijas, y en campo apareció repetidamente quien no es
+     * ninguno de los tres — un abuelo, una nieta, un yerno. Sin una cuarta casilla esa respuesta se
+     * perdía o se forzaba dentro de «hijos/hijas», que es una afirmación falsa sobre un hogar.
+     */
+    s_income_part_otros: {
+      additionalOptions: [{ code: "otras", label: "Otras" }],
+      basis: "operational",
+      because:
+        "Padre, madre e hijos/hijas no agotan quién aporta en un hogar. «Otras» es combinable " +
+        "con las tres y su detalle se pide aparte, en `s_income_part_otros_detail`.",
+    },
+
     s_altitude: {
       constraints: { unit: "m s. n. m.", minNumber: 0 },
       basis: "product",
@@ -661,7 +708,16 @@ export const REQUIRED_FOR_OPERATION: Record<string, ReadonlyArray<string>> = {
    * required, because a household may decline any part of it and a half-answered survey is still
    * what happened.
    */
-  socioeconomic_household_survey: ["s_date", "s_canton"],
+  /*
+   * `s_income_part_otros_detail` se exige, y la aplicabilidad decide cuándo.
+   *
+   * Una pregunta que este producto añade no se exige por regla general, porque el papel no la
+   * imprime y exigir lo que nadie firmó inventa una obligación. Ésta es la excepción y tiene
+   * motivo: marcar «Otras» sin decir quién no registra nada, así que o se dice o no se marca.
+   * Mientras la casilla no esté marcada la pregunta **no aplica** y no exige nada — ni en pantalla,
+   * ni al guardar un borrador, ni al enviar.
+   */
+  socioeconomic_household_survey: ["s_date", "s_canton", "s_income_part_otros_detail"],
   commercial_value_affected_parcels: [
     "c_date",
     "c_parcel_parcel_number",
@@ -806,6 +862,48 @@ export const EVALUATION_QUESTIONS: Record<string, ReadonlyArray<string>> = {
  * the version they were asked in, which is immutable, and are read there (ADR-006, ADR-037).
  */
 export const SPLIT_FIELDS: Record<string, Record<string, ReadonlyArray<AddedQuestion>>> = {
+  socioeconomic_household_survey: {
+    /*
+     * Un solo espacio impreso para el par de coordenadas, y dos números en pantalla.
+     *
+     * Lo que el campo único producía era un texto libre en el que cabía «758123,45 / -9512345,25»,
+     * «758123.45  9512345.25» o «ver croquis», y nada de eso se puede exportar como dos columnas ni
+     * comparar con una abscisa. La coordinación decidió el 18 de diciembre de 2026 el único dato que
+     * el producto no podía poner: **X primero y luego Y**.
+     *
+     * Lo que sigue sin declararse sigue sin inventarse: no hay sistema de referencia, ni zona UTM,
+     * ni datum, ni unidad. Por eso `unit` queda nulo y la ayuda del campo único desaparece — decía
+     * por qué había un solo espacio, y ya no lo hay.
+     *
+     * Las dos se declaran **pareja**: una abscisa sin ordenada no es media posición, es ninguna.
+     * `required` sigue siendo el del campo impreso (opcional), así que las dos pueden quedar
+     * vacías; lo que no puede quedar es una sola.
+     */
+    s_coordinates: [
+      {
+        code: "s_coordinates_x",
+        type: "DECIMAL",
+        prompt: "Coordenada X",
+        helpText: null,
+        sensitivity: "PERSONAL",
+        constraints: { unit: null, pairedWithQuestionCode: "s_coordinates_y" },
+        because:
+          "Primera mitad del par que la hoja imprime en un solo espacio. El orden X–Y lo decidió " +
+          "la coordinación el 18 de diciembre de 2026.",
+      },
+      {
+        code: "s_coordinates_y",
+        type: "DECIMAL",
+        prompt: "Coordenada Y",
+        helpText: null,
+        sensitivity: "PERSONAL",
+        constraints: { unit: null, pairedWithQuestionCode: "s_coordinates_x" },
+        because:
+          "Segunda mitad del mismo par. Se responde con la X o no se responde: una sola no " +
+          "localiza nada.",
+      },
+    ],
+  },
   ecosystem_services: {
     eco_location: [
       {
@@ -850,6 +948,34 @@ export const OPERATIONAL_ADDITIONS: Record<
   string,
   ReadonlyArray<{ readonly before: string; readonly question: AddedQuestion }>
 > = {
+  socioeconomic_household_survey: [
+    {
+      before: "s_household_income",
+      question: {
+        code: "s_income_part_otros_detail",
+        type: "SHORT_TEXT",
+        prompt: "Otras (especifique)",
+        helpText:
+          "Se habilita al marcar «Otras» en la fila anterior. Mientras no esté marcada no " +
+          "aplica, no se pide y no impide enviar la ficha.",
+        /* Bajo el mismo encabezado que la fila que lo activa: un apartado agrupa un tramo seguido. */
+        section: "PARTICIPACIÓN · Otros",
+        appliesWhen: {
+          whenQuestionCode: "s_income_part_otros",
+          anyOfOptionCodes: ["otras"],
+          disableWhenNotApplicable: true,
+        },
+        constraints: { maxLength: 120 },
+        /*
+         * Quién más aporta en un hogar, en las palabras de quien contesta. No es el «Otros
+         * (especifique)» de otra sección y no se reutiliza ninguno: este cuelga de esta fila.
+         */
+        because:
+          "Marcar «Otras» sin poder decir quién no registra nada. El texto es libre y se exige " +
+          "sólo mientras la casilla esté marcada.",
+      },
+    },
+  ],
   commercial_value_affected_parcels: [
     {
       before: "c_crop_type",

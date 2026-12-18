@@ -293,7 +293,8 @@ describe("1 · the delivery is previewed, approved and published once", () => {
       [KEY_PRECIO]: "would_create",
     });
     expect(plan.approval?.action).toBe("publish");
-    expect(plan.instruments.map((i) => i.questions)).toEqual([73, 128, 57, 38]);
+    /* 130 en la socioeconomica desde el 18 dic 2026: el par X e Y (−1 + 2) y «Otras (especifique)». */
+    expect(plan.instruments.map((i) => i.questions)).toEqual([73, 130, 57, 38]);
     expect(plan.selector.findings.map((f) => f.code).sort()).toEqual([
       "missing",
       "missing",

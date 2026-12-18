@@ -214,9 +214,14 @@ function messageFor(
 ): string {
   const params: Record<string, string> = {};
   for (const [name, value] of Object.entries(issue.params ?? {})) {
-    // A catalogue issue names the question above it by code; the reader is owed its words.
+    /*
+     * An issue names another question by code — the catalogue's parent, a pair's other half — and
+     * the reader is owed its words. ADR-025: a stored value is never rendered; a label for it is.
+     */
     params[name] =
-      name === "parent" ? (byCode.get(String(value))?.prompt ?? String(value)) : String(value);
+      name === "parent" || name === "partner"
+        ? (byCode.get(String(value))?.prompt ?? String(value))
+        : String(value);
   }
   return t(`field.issue.${issue.code}` as Parameters<Translator>[0], params);
 }

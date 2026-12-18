@@ -60,10 +60,16 @@ export async function respondWithResponsesExport(
     filtersDescription,
     filterFields,
     format,
-    // El mismo formateo que el visor, y por la misma razón que §9.4 pide un modelo de lectura
-    // compartido: una cifra que en pantalla se lee «1,5» y en el archivo «1.5» son dos lecturas del
-    // mismo dato, y quien compare las dos tendrá que decidir cuál es la buena.
-    formatNumber: (value) => fmt.decimal(value),
+    /*
+     * El mismo formateo que el visor, y por la misma razón que §9.4 pide un modelo de lectura
+     * compartido: una cifra que en pantalla se lee «1,5» y en el archivo «1.5» son dos lecturas del
+     * mismo dato, y quien compare las dos tendrá que decidir cuál es la buena.
+     *
+     * `exact` y no `decimal`: una respuesta es un dato que alguien tecleó, no un indicador. Con
+     * `decimal` la coordenada `-9.512.345,25` salía `-9.512.345,3` y el archivo perdía veinticinco
+     * centímetros de posición sin decirlo (aceptación del 18 dic 2026).
+     */
+    formatNumber: (value) => fmt.exact(value),
   });
 
   const file: RenderedResponsesFile =

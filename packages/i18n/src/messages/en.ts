@@ -251,6 +251,8 @@ export const messages: Messages = {
       unknown_option: "\u201c{option}\u201d is not an option of this questionnaire version.",
       duplicate_option: "\u201c{option}\u201d is selected twice.",
       exclusive_option: "Select \u201c{option}\u201d on its own or choose the other options.",
+      pair_incomplete:
+        "This question and \u201c{partner}\u201d are answered together: fill in the missing one.",
       too_long: "The answer is over the maximum of {max} characters (it has {length}).",
       below_min: "The lowest value for this question is {min}.",
       above_max: "The highest value for this question is {max}.",
@@ -1616,6 +1618,7 @@ export const messages: Messages = {
     none: "No attachments",
     answerState: {
       ANSWERED: "Answered",
+      ANSWERED_NOT_APPLICABLE: "Answered · no longer applies",
       RESERVED: "Answered · value withheld",
       UNANSWERED: "Not answered",
       NOT_APPLICABLE: "Does not apply",
@@ -1710,6 +1713,52 @@ export const messages: Messages = {
       duplicate_question: "appears more than once",
       unexpected_prompt: "the prompt is not the expected one",
       unexpected_type: "does not ask for a decimal number today",
+    },
+    coordinatesTitle: "Coordinates: X and Y apart",
+    coordinatesHint:
+      "The delivered sheet prints one blank for the pair and does not say which comes first, so the import kept it as a single line. Coordination has now decided: X, then Y. This splits them into two numbers, keeps them as personal data about the household and keeps both optional, and invents no reference system, zone, datum or unit, because the source declares none. If one is typed, the sheet asks for the other on submission; a draft is left alone. It does not touch Altitude or any interview already sent.",
+    coordinatesApply: "Split into Coordinate X and Coordinate Y",
+    coordinatesApplied: "Coordinates is now two numbers, X then Y. Save the draft and publish it.",
+    coordinatesCurrent: "Coordinates is already split into X and Y.",
+    coordinatesRefused:
+      "The coordinates question in this copy is not the expected one. Check it before splitting: half a split would leave one axis without the other.",
+    coordinatesReason: {
+      missing_question: "it is not in this copy of the sheet",
+      duplicate_question: "it appears more than once",
+      unexpected_prompt: "the wording is not the expected one",
+      code_already_used: "that code is already used by another question",
+      referenced_by_condition: "another question depends on it",
+    },
+    stayReasonTitle: "Reason for staying: housing and business together",
+    stayReasonHint:
+      "The sheet prints two boxes and does not say how many may be ticked; the import chose one. Along the corridor there are parcels where the family lives and runs a shop in the same house, and forcing a choice loses half the fact in the act of recording it. This allows both. It creates no \u201cBoth\u201d option \u2014 that would be a third code meaning what the two already mean together, and nobody would know how to count it \u2014 keeps both codes, and does not touch Years in the sector.",
+    stayReasonApply: "Allow housing and business together",
+    stayReasonApplied: "Reason for staying now takes one or both. Save the draft and publish it.",
+    stayReasonCurrent: "Reason for staying already takes one or both.",
+    stayReasonRefused:
+      "The question in this copy is not the expected one. Check it before changing it.",
+    stayReasonReason: {
+      missing_question: "it is not in this copy of the sheet",
+      duplicate_question: "it appears more than once",
+      unexpected_prompt: "the wording is not the expected one",
+      unexpected_type: "it is not a single-choice question today",
+      unexpected_options: "its options are not Housing and Business",
+    },
+    participationTitle: "Participation \u00b7 Others: add Others and its detail",
+    participationHint:
+      "The row prints Father, Mother and Children, and the family earning the income does not always fit those three: the husband, a grandmother, a grandchild. Somebody who takes part without being any of the three has no box today, and what has no box is not counted. This adds Others as a fourth \u2014 combinable with the rest \u2014 and below it a field of its own to say which. The field is only required when Others is ticked; unticking stops it being asked and keeps what was typed. It does not reuse the \u201cOthers (specify)\u201d of another section or touch the other participation rows.",
+    participationApply: "Add Others and its specification",
+    participationApplied: "Others and its specification were added. Save the draft and publish it.",
+    participationCurrent: "Others and its specification are already in this sheet.",
+    participationRefused:
+      "The participation row in this copy is not the expected one. Check it before adding the option.",
+    participationReason: {
+      missing_question: "it is not in this copy of the sheet",
+      duplicate_question: "it appears more than once",
+      unexpected_prompt: "the wording is not the expected one",
+      unexpected_type: "it is not a multiple-choice question today",
+      unexpected_options: "its options are not Father, Mother and Children",
+      code_already_used: "that code is already used by another question",
     },
     captureReviewRefused:
       "This copy's questions or options do not match the reviewed form. Review the questionnaire before applying the adjustments.",

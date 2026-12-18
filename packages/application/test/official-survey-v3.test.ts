@@ -8,10 +8,16 @@ import {
 import {
   AFFECTED_AREAS_TITLE,
   AFFECTED_AREAS_TITLE_BEFORE,
+  COORDINATE_SPLIT,
   INTEGER_COUNT_FIELDS,
+  PARTICIPATION_OTHER,
   RETIRED_FIELDS,
+  STAY_REASON_MULTIPLE,
+  planCoordinateSplit,
   planFieldRetirement,
   planIntegerCounts,
+  planParticipationOther,
+  planStayReasonMultiple,
 } from "../src/field/official-survey-v3";
 import { syntheticOfficialDocument } from "./fixtures/synthetic-official-delivery";
 
@@ -264,5 +270,291 @@ describe("personas y edades se cuentan con números enteros", () => {
     // Sin esto la prueba pasaría sin comprobar nada el día que el fixture dejara de traerlas: es
     // exactamente el defecto A6 que esta misma tanda vino a corregir.
     expect(comprobadas).toBe(7);
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * Los tres cambios del 18 de diciembre
+ * ------------------------------------------------------------------------------------------ */
+
+/** Una pregunta de la socioeconómica, con el apartado donde la imprime la hoja. */
+const socio = (
+  code: string,
+  prompt: string,
+  ordinal: number,
+  extra: Partial<AuthoredDefinition["questions"][number]> = {},
+): AuthoredDefinition["questions"][number] => ({
+  ...question(code, prompt, ordinal),
+  section: "1. DATOS DEL INFORMANTE",
+  translations: { en: { prompt, helpText: null, section: "1. RESPONDENT DETAILS" } },
+  ...extra,
+});
+
+describe("las coordenadas se parten en X e Y", () => {
+  const vigente = (): AuthoredDefinition => ({
+    questions: [
+      socio("s_canton", "Cantón", 0),
+      socio("s_coordinates", "Coordenadas", 1, {
+        sensitivity: "PERSONAL",
+        helpText: "La hoja imprime un solo espacio para el par de coordenadas.",
+      }),
+      socio("s_altitude", "Altitud", 2, { type: "DECIMAL" }),
+    ],
+  });
+
+  it("produce dos números en el sitio de la línea única, y en ese orden", () => {
+    const plan = planCoordinateSplit("encuesta_socioeconomica", vigente());
+    expect(plan.status).toBe("ready");
+    expect(plan.definition.questions.map((q) => q.code)).toEqual([
+      "s_canton",
+      "s_coordinates_x",
+      "s_coordinates_y",
+      "s_altitude",
+    ]);
+    const x = plan.definition.questions[1];
+    const y = plan.definition.questions[2];
+    expect([x?.type, y?.type]).toEqual(["DECIMAL", "DECIMAL"]);
+    expect([x?.prompt, y?.prompt]).toEqual(["Coordenada X", "Coordenada Y"]);
+  });
+
+  it("conserva PERSONAL, la opcionalidad y el apartado, y no inventa unidad", () => {
+    const plan = planCoordinateSplit("encuesta_socioeconomica", vigente());
+    for (const code of ["s_coordinates_x", "s_coordinates_y"]) {
+      const q = plan.definition.questions.find((candidate) => candidate.code === code);
+      expect(q?.sensitivity).toBe("PERSONAL");
+      expect(q?.required).toBe(false);
+      expect(q?.section).toBe("1. DATOS DEL INFORMANTE");
+      expect(q?.constraints?.unit).toBeNull();
+      /* La ayuda que justificaba el espacio único ya no describe nada. */
+      expect(q?.helpText).toBeNull();
+    }
+  });
+
+  it("declara el par en las dos mitades, cada una apuntando a la otra", () => {
+    const plan = planCoordinateSplit("encuesta_socioeconomica", vigente());
+    const x = plan.definition.questions.find((q) => q.code === "s_coordinates_x");
+    const y = plan.definition.questions.find((q) => q.code === "s_coordinates_y");
+    expect(x?.constraints?.pairedWithQuestionCode).toBe("s_coordinates_y");
+    expect(y?.constraints?.pairedWithQuestionCode).toBe("s_coordinates_x");
+  });
+
+  it("no toca Altitud", () => {
+    const antes = vigente().questions[2];
+    const plan = planCoordinateSplit("encuesta_socioeconomica", vigente());
+    const despues = plan.definition.questions.find((q) => q.code === "s_altitude");
+    expect({ ...despues, ordinal: 0 }).toEqual({ ...antes, ordinal: 0 });
+  });
+
+  it("se niega si el enunciado no es el que se encargó", () => {
+    const otra: AuthoredDefinition = {
+      questions: [socio("s_coordinates", "Coordenadas del vértice", 0)],
+    };
+    const plan = planCoordinateSplit("encuesta_socioeconomica", otra);
+    expect(plan.status).toBe("refused");
+    expect(plan.findings).toEqual([{ questionCode: "s_coordinates", reason: "unexpected_prompt" }]);
+    expect(plan.definition).toEqual(otra);
+  });
+
+  it("se niega si alguno de los dos códigos ya está usado para otra cosa", () => {
+    const mezcla: AuthoredDefinition = {
+      questions: [
+        socio("s_coordinates", "Coordenadas", 0),
+        socio("s_coordinates_x", "Otra cosa que alguien llamó así", 1),
+      ],
+    };
+    const plan = planCoordinateSplit("encuesta_socioeconomica", mezcla);
+    expect(plan.status).toBe("refused");
+    expect(plan.findings.map((f) => f.reason)).toContain("code_already_used");
+  });
+
+  it("una segunda ejecución contesta que ya está hecho", () => {
+    const hecho = planCoordinateSplit("encuesta_socioeconomica", vigente()).definition;
+    expect(planCoordinateSplit("encuesta_socioeconomica", hecho).status).toBe("already_applied");
+  });
+
+  it("el resultado sigue siendo una definición válida", () => {
+    const plan = planCoordinateSplit("encuesta_socioeconomica", vigente());
+    expect(() => authoredDefinitionSchema.parse(plan.definition)).not.toThrow();
+  });
+});
+
+describe("el motivo de permanencia admite vivienda y comercio a la vez", () => {
+  const opciones = [
+    { code: "vivienda", ordinal: 0, label: "Vivienda", translations: { en: "Housing" } },
+    { code: "comercio", ordinal: 1, label: "Comercio", translations: { en: "Business" } },
+  ];
+  const vigente = (): AuthoredDefinition => ({
+    questions: [
+      socio("s_stay_reason", "Motivo de permanencia en el sector", 0, {
+        type: "SINGLE_CHOICE",
+        options: opciones,
+      }),
+      socio("s_stay_years", "Años de permanencia en el sector", 1, {
+        type: "SINGLE_CHOICE",
+        options: [{ code: "uno_tres", ordinal: 0, label: "1 a 3 años", translations: {} }],
+      }),
+    ],
+  });
+
+  it("pasa a selección múltiple conservando los dos códigos", () => {
+    const plan = planStayReasonMultiple("encuesta_socioeconomica", vigente());
+    expect(plan.status).toBe("ready");
+    const q = plan.definition.questions[0];
+    expect(q?.type).toBe("MULTI_CHOICE");
+    expect(q?.options.map((o) => o.code)).toEqual(["vivienda", "comercio"]);
+  });
+
+  it("no crea una opción «Ambas»", () => {
+    const plan = planStayReasonMultiple("encuesta_socioeconomica", vigente());
+    const etiquetas = plan.definition.questions[0]?.options.map((o) => o.label) ?? [];
+    expect(etiquetas).toEqual(["Vivienda", "Comercio"]);
+    expect(etiquetas.join(" ").toLowerCase()).not.toContain("ambas");
+  });
+
+  it("dice en los dos idiomas que se pueden marcar las dos", () => {
+    const plan = planStayReasonMultiple("encuesta_socioeconomica", vigente());
+    const q = plan.definition.questions[0];
+    expect(q?.helpText).toBe("Puedes seleccionar una o ambas opciones.");
+    expect(q?.translations["en"]?.helpText).toBe("You may select one or both options.");
+  });
+
+  it("no toca Años de permanencia", () => {
+    const antes = vigente().questions[1];
+    const plan = planStayReasonMultiple("encuesta_socioeconomica", vigente());
+    expect(plan.definition.questions[1]).toEqual(antes);
+  });
+
+  it("se niega si las opciones no son las dos que se encargaron", () => {
+    const otra: AuthoredDefinition = {
+      questions: [
+        socio("s_stay_reason", "Motivo de permanencia en el sector", 0, {
+          type: "SINGLE_CHOICE",
+          options: [...opciones, { code: "ambas", ordinal: 2, label: "Ambas", translations: {} }],
+        }),
+      ],
+    };
+    const plan = planStayReasonMultiple("encuesta_socioeconomica", otra);
+    expect(plan.status).toBe("refused");
+    expect(plan.findings).toEqual([
+      { questionCode: "s_stay_reason", reason: "unexpected_options" },
+    ]);
+  });
+
+  it("una segunda ejecución contesta que ya está hecho", () => {
+    const hecho = planStayReasonMultiple("encuesta_socioeconomica", vigente()).definition;
+    expect(planStayReasonMultiple("encuesta_socioeconomica", hecho).status).toBe("already_applied");
+  });
+});
+
+describe("participación · Otros gana Otras y su especificación", () => {
+  const tres = [
+    { code: "padre", ordinal: 0, label: "Padre", translations: { en: "Father" } },
+    { code: "madre", ordinal: 1, label: "Madre", translations: { en: "Mother" } },
+    { code: "hijos_hijas", ordinal: 2, label: "Hijos/hijas", translations: { en: "Children" } },
+  ];
+  const vigente = (): AuthoredDefinition => ({
+    questions: [
+      socio("s_household_role_other", "Otros (especifique)", 0),
+      socio("s_income_part_otros", "Otros · Padre / Madre / Hijos/hijas", 1, {
+        type: "MULTI_CHOICE",
+        options: tres,
+        section: "PARTICIPACIÓN · Otros",
+      }),
+      socio("s_housing_type", "Tipo de vivienda", 2),
+    ],
+  });
+
+  it("añade Otras como cuarta y conserva las tres anteriores", () => {
+    const plan = planParticipationOther("encuesta_socioeconomica", vigente());
+    expect(plan.status).toBe("ready");
+    const q = plan.definition.questions.find((c) => c.code === "s_income_part_otros");
+    expect(q?.options.map((o) => o.code)).toEqual(["padre", "madre", "hijos_hijas", "otras"]);
+    expect(q?.type).toBe("MULTI_CHOICE");
+  });
+
+  it("añade un campo propio justo debajo, no reutiliza el de otra sección", () => {
+    const plan = planParticipationOther("encuesta_socioeconomica", vigente());
+    expect(plan.definition.questions.map((q) => q.code)).toEqual([
+      "s_household_role_other",
+      "s_income_part_otros",
+      "s_income_part_otros_detail",
+      "s_housing_type",
+    ]);
+    /* El de la otra sección queda exactamente como estaba. */
+    expect(plan.definition.questions[0]).toEqual(vigente().questions[0]);
+  });
+
+  it("el detalle sólo aplica cuando Otras está marcada, y entonces se exige", () => {
+    const plan = planParticipationOther("encuesta_socioeconomica", vigente());
+    const detalle = plan.definition.questions.find((q) => q.code === "s_income_part_otros_detail");
+    expect(detalle?.appliesWhen).toEqual({
+      whenQuestionCode: "s_income_part_otros",
+      anyOfOptionCodes: ["otras"],
+      disableWhenNotApplicable: true,
+    });
+    expect(detalle?.required).toBe(true);
+    expect(detalle?.type).toBe("SHORT_TEXT");
+    /* Un parentesco, como `s_household_role_other`: ni salud ni importe. */
+    expect(detalle?.sensitivity).toBe("NON_PERSONAL");
+  });
+
+  it("se niega si el código del detalle ya existe", () => {
+    const base = vigente();
+    const chocado: AuthoredDefinition = {
+      questions: [
+        ...base.questions,
+        socio("s_income_part_otros_detail", "Algo que alguien ya puso aquí", 3),
+      ],
+    };
+    const plan = planParticipationOther("encuesta_socioeconomica", chocado);
+    expect(plan.status).toBe("refused");
+    expect(plan.findings).toEqual([
+      { questionCode: "s_income_part_otros_detail", reason: "code_already_used" },
+    ]);
+  });
+
+  it("se niega si las tres opciones de partida no son las esperadas", () => {
+    const otra: AuthoredDefinition = {
+      questions: [
+        socio("s_income_part_otros", "Otros · Padre / Madre / Hijos/hijas", 0, {
+          type: "MULTI_CHOICE",
+          options: [tres[0]!, tres[1]!],
+        }),
+      ],
+    };
+    expect(planParticipationOther("encuesta_socioeconomica", otra).findings).toEqual([
+      { questionCode: "s_income_part_otros", reason: "unexpected_options" },
+    ]);
+  });
+
+  it("una segunda ejecución contesta que ya está hecho", () => {
+    const hecho = planParticipationOther("encuesta_socioeconomica", vigente()).definition;
+    expect(planParticipationOther("encuesta_socioeconomica", hecho).status).toBe("already_applied");
+  });
+
+  it("el resultado sigue siendo una definición válida", () => {
+    const plan = planParticipationOther("encuesta_socioeconomica", vigente());
+    expect(() => authoredDefinitionSchema.parse(plan.definition)).not.toThrow();
+  });
+});
+
+describe("las tres guardas miran la ficha que se les encargó", () => {
+  it("ninguno de los tres hace nada sobre otra plantilla", () => {
+    const vacia: AuthoredDefinition = { questions: [] };
+    expect(planCoordinateSplit("levantamiento_areas_afectadas", vacia).status).toBe(
+      "unsupported_template",
+    );
+    expect(planStayReasonMultiple("servicios_ecosistemicos", vacia).status).toBe(
+      "unsupported_template",
+    );
+    expect(planParticipationOther("levantamiento_areas_afectadas", vacia).status).toBe(
+      "unsupported_template",
+    );
+  });
+
+  it("los tres nombran la encuesta socioeconómica y sólo esa", () => {
+    expect(COORDINATE_SPLIT.templateKey).toBe("encuesta_socioeconomica");
+    expect(STAY_REASON_MULTIPLE.templateKey).toBe("encuesta_socioeconomica");
+    expect(PARTICIPATION_OTHER.templateKey).toBe("encuesta_socioeconomica");
   });
 });

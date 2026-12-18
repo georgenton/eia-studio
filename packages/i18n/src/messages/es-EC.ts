@@ -267,6 +267,7 @@ export const messages = {
       unknown_option: "«{option}» no es una opción de esta versión del cuestionario.",
       duplicate_option: "«{option}» está seleccionada dos veces.",
       exclusive_option: "Selecciona «{option}» sola o elige las otras opciones.",
+      pair_incomplete: "Esta pregunta y «{partner}» se responden juntas: completa la que falta.",
       too_long: "La respuesta supera el máximo de {max} caracteres (tiene {length}).",
       below_min: "El valor mínimo de esta pregunta es {min}.",
       above_max: "El valor máximo de esta pregunta es {max}.",
@@ -1677,6 +1678,8 @@ export const messages = {
     none: "Sin adjuntos",
     answerState: {
       ANSWERED: "Respondida",
+      /* El valor sigue ahí y ya no aplica: las dos cosas, porque las dos son ciertas. */
+      ANSWERED_NOT_APPLICABLE: "Respondida · ya no aplica",
       RESERVED: "Respondida · dato reservado",
       UNANSWERED: "Sin responder",
       NOT_APPLICABLE: "No aplica",
@@ -1772,6 +1775,55 @@ export const messages = {
       duplicate_question: "aparece más de una vez",
       unexpected_prompt: "el enunciado no es el esperado",
       unexpected_type: "no pide hoy un número con decimales",
+    },
+    coordinatesTitle: "Coordenadas: X e Y por separado",
+    coordinatesHint:
+      "La hoja entregada imprime un solo espacio para el par y no dice cuál va primero, así que el importe lo conservó como una línea. La coordinación ya decidió: X y luego Y. Esto las separa en dos números, conserva que son datos personales de la vivienda y que ambas son opcionales, y no inventa sistema de referencia, zona, datum ni unidad, porque la fuente no declara ninguno. Si se escribe una sola, la ficha pide la otra al enviar; en borrador no molesta. No toca Altitud ni ninguna entrevista ya enviada.",
+    coordinatesApply: "Separar en Coordenada X y Coordenada Y",
+    coordinatesApplied:
+      "Coordenadas es ahora dos números, X y luego Y. Guarda el borrador y publícalo.",
+    coordinatesCurrent: "Coordenadas ya está separada en X e Y.",
+    coordinatesRefused:
+      "La pregunta de coordenadas de esta copia no es la que se espera. Revísala antes de separarla: media separación dejaría un eje sin el otro.",
+    coordinatesReason: {
+      missing_question: "no está en esta copia de la ficha",
+      duplicate_question: "aparece más de una vez",
+      unexpected_prompt: "el enunciado no es el esperado",
+      code_already_used: "ese código ya está usado para otra pregunta",
+      referenced_by_condition: "otra pregunta depende de ella",
+    },
+    stayReasonTitle: "Motivo de permanencia: vivienda y comercio a la vez",
+    stayReasonHint:
+      "La hoja imprime dos casillas y no dice cuántas pueden marcarse; el importe eligió una sola. En el corredor hay predios donde la familia vive y atiende una tienda en la misma casa, y obligar a elegir pierde la mitad del hecho al registrarlo. Esto admite marcar las dos. No crea una opción «Ambas» —sería un tercer código que significa lo mismo que los dos juntos y nadie sabría cómo contarlo—, conserva los dos códigos y no toca Años de permanencia.",
+    stayReasonApply: "Permitir marcar vivienda y comercio",
+    stayReasonApplied:
+      "Motivo de permanencia admite ahora una o ambas. Guarda el borrador y publícalo.",
+    stayReasonCurrent: "Motivo de permanencia ya admite una o ambas.",
+    stayReasonRefused:
+      "La pregunta de esta copia no es la que se espera. Revísala antes de cambiarla.",
+    stayReasonReason: {
+      missing_question: "no está en esta copia de la ficha",
+      duplicate_question: "aparece más de una vez",
+      unexpected_prompt: "el enunciado no es el esperado",
+      unexpected_type: "no es hoy una pregunta de una sola opción",
+      unexpected_options: "sus opciones no son Vivienda y Comercio",
+    },
+    participationTitle: "Participación · Otros: añadir Otras y su detalle",
+    participationHint:
+      "La fila imprime Padre, Madre e Hijos/hijas, y la familia que genera el ingreso no siempre cabe en esas tres: el esposo, una abuela, un nieto. Quien participa sin ser ninguno de los tres no tiene casilla hoy, y lo que no tiene casilla no se cuenta. Esto añade Otras como cuarta —combinable con las anteriores— y debajo un campo propio para decir cuáles. El campo sólo se exige si Otras está marcada; al desmarcar deja de pedirse y conserva lo escrito. No reutiliza el «Otros (especifique)» de otra sección ni toca las demás filas de participación.",
+    participationApply: "Añadir Otras y su especificación",
+    participationApplied:
+      "Otras y su especificación quedaron añadidas. Guarda el borrador y publícalo.",
+    participationCurrent: "Otras y su especificación ya están en esta ficha.",
+    participationRefused:
+      "La fila de participación de esta copia no es la que se espera. Revísala antes de añadir la opción.",
+    participationReason: {
+      missing_question: "no está en esta copia de la ficha",
+      duplicate_question: "aparece más de una vez",
+      unexpected_prompt: "el enunciado no es el esperado",
+      unexpected_type: "no es hoy una pregunta de varias opciones",
+      unexpected_options: "sus opciones no son Padre, Madre e Hijos/hijas",
+      code_already_used: "ese código ya está usado para otra pregunta",
     },
     captureReviewRefused:
       "Las preguntas u opciones de esta copia no coinciden con las de la revisión. Revisa el formulario antes de aplicar los ajustes.",

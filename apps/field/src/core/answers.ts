@@ -143,7 +143,8 @@ export function reviewAnswers(
     const params: Record<string, string> = {};
     for (const [name, value] of Object.entries(issue.params ?? {})) {
       params[name] =
-        name === "parent"
+        /* `partner` beside `parent`: both name another question, and both are read as its words. */
+        name === "parent" || name === "partner"
           ? (byCode.get(String(value))?.prompt ?? String(value))
           : typeof value === "number"
             ? // A figure inside a sentence is written the way this locale writes figures (D15).

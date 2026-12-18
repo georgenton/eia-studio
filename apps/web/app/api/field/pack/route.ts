@@ -4,6 +4,7 @@ import {
   FeatureDisabled,
   NotFound,
   PermissionDenied,
+  PairRulesUpdateRequired,
   QuestionRulesUpdateRequired,
 } from "@eia/domain";
 import { createTranslator } from "@eia/i18n";
@@ -57,7 +58,7 @@ export async function POST(request: Request) {
       headers: { "cache-control": "no-store" },
     });
   } catch (error) {
-    if (error instanceof QuestionRulesUpdateRequired) {
+    if (error instanceof QuestionRulesUpdateRequired || error instanceof PairRulesUpdateRequired) {
       return new NextResponse(createTranslator("es-EC")("mobile.questionRulesUpdateRequired"), {
         status: 426,
         headers: { "cache-control": "no-store", "content-type": "text/plain; charset=utf-8" },

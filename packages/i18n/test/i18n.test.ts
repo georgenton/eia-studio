@@ -63,6 +63,7 @@ import {
   formatDateTime,
   formatDateTimeInZone,
   formatDecimal,
+  formatExact,
   formatIsoDate,
   formatIsoDateShort,
   formatPercent,
@@ -485,6 +486,23 @@ describe("formatting", () => {
     expect(formatPercent("es-EC", 0.863, 1)).toBe("86,3%");
     expect(formatPercent("en", 0.863, 1)).toBe("86.3%");
     expect(formatCount("es-EC", 141)).toBe("141");
+  });
+
+  /*
+   * The defect this guards: the responses export printed a captured figure with `formatDecimal`,
+   * which rounds to one place, so a parcel's coordinate `-9.512.345,25` reached the spreadsheet as
+   * `-9.512.345,3` — a quarter of a metre lost between the database and the file, with nothing on
+   * the page saying so (acceptance, 18 Dec 2026).
+   */
+  it("writes a captured figure without rounding it", () => {
+    expect(formatExact("es-EC", -9512345.25)).toBe("-9.512.345,25");
+    expect(formatExact("en", -9512345.25)).toBe("-9,512,345.25");
+    expect(formatExact("es-EC", 758123.45)).toBe("758.123,45");
+    /* No trailing zeros: a whole number reads as one. */
+    expect(formatExact("es-EC", 12)).toBe("12");
+    expect(formatExact("es-EC", 0)).toBe("0");
+    /* And it is not the indicator formatter, which rounds on purpose. */
+    expect(formatDecimal("es-EC", -9512345.25)).toBe("-9.512.345,3");
   });
 
   it("writes a calendar date without shifting it by timezone", () => {

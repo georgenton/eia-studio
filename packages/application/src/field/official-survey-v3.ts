@@ -263,3 +263,460 @@ function renumber(question: AuthoredQuestion, ordinal: number): AuthoredQuestion
 function normalise(text: string): string {
   return text.replace(/\s+/gu, " ").trim().toLocaleUpperCase("es-EC");
 }
+
+/* ---------------------------------------------------------------------------------------------
+ * Los tres cambios que pidió la coordinación el 18 de diciembre
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * *Coordenadas* deja de ser una línea y pasa a ser X e Y.
+ *
+ * El importe conservó un solo espacio porque la hoja entregada imprime uno solo y no dice cuál va
+ * primero (`official-survey-controls.ts`, `s_coordinates`): decidirlo habría sido inventar un dato
+ * de la consultora. **Ya no lo es.** La coordinación encargó X y luego Y, en ese orden, y eso es lo
+ * que el producto escribe — sin sistema de referencia, sin zona, sin datum y sin unidad, porque
+ * ninguno de esos cuatro está declarado en la fuente y ninguno se deduce de un par de números.
+ *
+ * Qué se conserva y por qué:
+ *
+ * - **`PERSONAL`.** Son las coordenadas de la vivienda de alguien. Partirlas en dos no las vuelve
+ *   menos identificativas; si acaso al contrario, porque ahora son operables.
+ * - **Opcional, como estaba.** Las dos pueden quedar vacías. Lo que no puede quedar es *una*: el
+ *   par se declara con `pairedWithQuestionCode` en ambas mitades y el revisor compartido pide
+ *   completarlo **al enviar**, nunca al guardar borrador.
+ * - **El tipo numérico que ya existe**, con decimales y signo. Sin conversión, sin redondeo y sin
+ *   intercambiar ejes.
+ *
+ * Lo que **no** hace: tocar `s_altitude`, ni releer las respuestas ya dadas. Una entrevista
+ * capturada contra la versión anterior conserva su línea única y su cuestionario (ADR-006); nadie
+ * la parte en dos por inferencia, porque «¿cuál de los dos números escribió primero?» no es una
+ * pregunta que el producto pueda contestar por una persona.
+ */
+export const COORDINATE_SPLIT = {
+  templateKey: "encuesta_socioeconomica",
+  sourceCode: "s_coordinates",
+  expectedPrompt: "Coordenadas",
+  parts: [
+    { code: "s_coordinates_x", prompt: "Coordenada X", prompt_en: "Coordinate X" },
+    { code: "s_coordinates_y", prompt: "Coordenada Y", prompt_en: "Coordinate Y" },
+  ],
+} as const;
+
+export type CoordinateSplitFindingReason =
+  | "missing_question"
+  | "duplicate_question"
+  | "unexpected_prompt"
+  | "code_already_used"
+  | "referenced_by_condition";
+
+export interface CoordinateSplitPlan {
+  readonly status: "ready" | "already_applied" | "refused" | "unsupported_template";
+  readonly definition: AuthoredDefinition;
+  readonly added: ReadonlyArray<string>;
+  readonly findings: ReadonlyArray<{
+    readonly questionCode: string;
+    readonly reason: CoordinateSplitFindingReason;
+  }>;
+}
+
+export function planCoordinateSplit(
+  templateKey: string,
+  definition: AuthoredDefinition,
+): CoordinateSplitPlan {
+  if (templateKey !== COORDINATE_SPLIT.templateKey) {
+    return { status: "unsupported_template", definition, added: [], findings: [] };
+  }
+
+  const partCodes = COORDINATE_SPLIT.parts.map((part) => part.code);
+  const already = partCodes.filter((code) =>
+    definition.questions.some((question) => question.code === code),
+  );
+  const source = definition.questions.filter(
+    (question) => question.code === COORDINATE_SPLIT.sourceCode,
+  );
+
+  if (already.length === partCodes.length && source.length === 0) {
+    return { status: "already_applied", definition, added: [], findings: [] };
+  }
+
+  const findings: Array<CoordinateSplitPlan["findings"][number]> = [];
+
+  /* Media aplicación anterior, o un código reutilizado para otra cosa: no se sigue adelante. */
+  for (const code of already) {
+    findings.push({ questionCode: code, reason: "code_already_used" });
+  }
+
+  const question = source[0];
+  if (question === undefined) {
+    findings.push({ questionCode: COORDINATE_SPLIT.sourceCode, reason: "missing_question" });
+  } else if (source.length !== 1) {
+    findings.push({ questionCode: COORDINATE_SPLIT.sourceCode, reason: "duplicate_question" });
+  } else if (normalise(question.prompt) !== normalise(COORDINATE_SPLIT.expectedPrompt)) {
+    findings.push({ questionCode: COORDINATE_SPLIT.sourceCode, reason: "unexpected_prompt" });
+  }
+
+  /*
+   * Nadie condiciona nada a las coordenadas hoy, pero si alguien lo hiciera, retirarlas dejaría la
+   * condición apuntando a un código inexistente — e `isApplicable` trata una condición sin
+   * respuesta como **aplicable**, de modo que la pregunta dependiente reaparecería siempre.
+   */
+  for (const other of definition.questions) {
+    if (other.appliesWhen?.whenQuestionCode === COORDINATE_SPLIT.sourceCode) {
+      findings.push({ questionCode: other.code, reason: "referenced_by_condition" });
+    }
+  }
+
+  if (findings.length > 0 || question === undefined) {
+    return { status: "refused", definition, added: [], findings };
+  }
+
+  const [x, y] = COORDINATE_SPLIT.parts;
+  if (x === undefined || y === undefined) {
+    return { status: "refused", definition, added: [], findings };
+  }
+
+  const build = (
+    part: (typeof COORDINATE_SPLIT.parts)[number],
+    partner: string,
+    ordinal: number,
+  ): AuthoredQuestion => ({
+    code: part.code,
+    ordinal,
+    type: "DECIMAL",
+    prompt: part.prompt,
+    /* La ayuda que justificaba el espacio único se retira: ya no describe la pregunta. */
+    helpText: null,
+    required: question.required,
+    sensitivity: question.sensitivity,
+    section: question.section,
+    options: [],
+    constraints: {
+      minNumber: null,
+      maxNumber: null,
+      maxLength: null,
+      minDate: null,
+      maxDate: null,
+      maxDateIsToday: false,
+      format: "plain",
+      /* Sin unidad: la fuente no declara ninguna y un «m» inventado diría dónde está la casa. */
+      unit: null,
+      pairedWithQuestionCode: partner,
+    },
+    appliesWhen: null,
+    catalog: null,
+    countsAsEvaluation: question.countsAsEvaluation ?? null,
+    translations: Object.fromEntries(
+      Object.entries(question.translations).map(([locale, value]) => [
+        locale,
+        {
+          prompt: locale.startsWith("en") ? part.prompt_en : part.prompt,
+          helpText: null,
+          section: value.section,
+        },
+      ]),
+    ),
+  });
+
+  const at = definition.questions.findIndex(
+    (candidate) => candidate.code === COORDINATE_SPLIT.sourceCode,
+  );
+  const rest = definition.questions.filter(
+    (candidate) => candidate.code !== COORDINATE_SPLIT.sourceCode,
+  );
+  const inserted = [
+    ...rest.slice(0, at),
+    build(x, y.code, 0),
+    build(y, x.code, 0),
+    ...rest.slice(at),
+  ];
+
+  return {
+    status: "ready",
+    definition: { questions: inserted.map((item, index) => renumber(item, index)) },
+    added: partCodes,
+    findings: [],
+  };
+}
+
+/**
+ * *Motivo de permanencia en el sector* admite vivienda y comercio a la vez.
+ *
+ * La hoja imprime dos casillas y no dice cuántas pueden marcarse; el importe eligió una sola, que
+ * es la lectura estricta y resultó ser la equivocada: en el corredor hay predios donde la familia
+ * vive **y** atiende una tienda en la misma casa, y obligar a elegir hacía que la mitad del hecho
+ * se perdiera en el acto de registrarlo.
+ *
+ * **No se crea una opción «Ambas».** Sería un tercer código que significa lo mismo que los dos
+ * primeros juntos, y a la hora de tabular habría que decidir si cuenta como vivienda, como comercio
+ * o como ninguno de los dos — tres respuestas posibles para un dato que el documento no distingue.
+ * Marcar las dos casillas dice exactamente lo que ocurre, y cada una sigue contándose por sí misma.
+ *
+ * Los dos códigos se conservan (`vivienda`, `comercio`), y con ellos las respuestas ya dadas: una
+ * entrevista que marcó *Vivienda* contra la versión anterior sigue significando *Vivienda*.
+ */
+export const STAY_REASON_MULTIPLE = {
+  templateKey: "encuesta_socioeconomica",
+  code: "s_stay_reason",
+  expectedPrompt: "Motivo de permanencia en el sector",
+  expectedOptionCodes: ["vivienda", "comercio"],
+  helpText: "Puedes seleccionar una o ambas opciones.",
+  helpText_en: "You may select one or both options.",
+} as const;
+
+export type StayReasonFindingReason =
+  | "missing_question"
+  | "duplicate_question"
+  | "unexpected_prompt"
+  | "unexpected_type"
+  | "unexpected_options";
+
+export interface StayReasonPlan {
+  readonly status: "ready" | "already_applied" | "refused" | "unsupported_template";
+  readonly definition: AuthoredDefinition;
+  readonly findings: ReadonlyArray<{
+    readonly questionCode: string;
+    readonly reason: StayReasonFindingReason;
+  }>;
+}
+
+export function planStayReasonMultiple(
+  templateKey: string,
+  definition: AuthoredDefinition,
+): StayReasonPlan {
+  if (templateKey !== STAY_REASON_MULTIPLE.templateKey) {
+    return { status: "unsupported_template", definition, findings: [] };
+  }
+
+  const found = definition.questions.filter(
+    (question) => question.code === STAY_REASON_MULTIPLE.code,
+  );
+  const question = found[0];
+  const refuse = (reason: StayReasonFindingReason): StayReasonPlan => ({
+    status: "refused",
+    definition,
+    findings: [{ questionCode: STAY_REASON_MULTIPLE.code, reason }],
+  });
+
+  if (question === undefined) return refuse("missing_question");
+  if (found.length !== 1) return refuse("duplicate_question");
+  if (normalise(question.prompt) !== normalise(STAY_REASON_MULTIPLE.expectedPrompt)) {
+    return refuse("unexpected_prompt");
+  }
+
+  /* Las opciones son la guarda real: un enunciado puede repetirse, este par no. */
+  const codes = [...question.options].sort((a, b) => a.ordinal - b.ordinal).map((o) => o.code);
+  if (
+    codes.length !== STAY_REASON_MULTIPLE.expectedOptionCodes.length ||
+    codes.some((code, index) => code !== STAY_REASON_MULTIPLE.expectedOptionCodes[index])
+  ) {
+    return refuse("unexpected_options");
+  }
+
+  if (question.type === "MULTI_CHOICE") {
+    return { status: "already_applied", definition, findings: [] };
+  }
+  if (question.type !== "SINGLE_CHOICE") return refuse("unexpected_type");
+
+  return {
+    status: "ready",
+    definition: {
+      questions: definition.questions.map((candidate) =>
+        candidate.code === STAY_REASON_MULTIPLE.code
+          ? {
+              ...candidate,
+              type: "MULTI_CHOICE" as const,
+              helpText: STAY_REASON_MULTIPLE.helpText,
+              translations: Object.fromEntries(
+                Object.entries(candidate.translations).map(([locale, value]) => [
+                  locale,
+                  {
+                    ...value,
+                    helpText: locale.startsWith("en")
+                      ? STAY_REASON_MULTIPLE.helpText_en
+                      : STAY_REASON_MULTIPLE.helpText,
+                  },
+                ]),
+              ),
+            }
+          : candidate,
+      ),
+    },
+    findings: [],
+  };
+}
+
+/**
+ * *PARTICIPACIÓN · Otros* gana una cuarta casilla, **Otras**, y su propia especificación.
+ *
+ * La fila imprime *Padre / Madre / Hijos/hijas* y la familia que genera el ingreso no siempre cabe
+ * en esas tres: el esposo, una abuela, un nieto. Hasta ahora quien participaba sin ser ninguno de
+ * los tres no tenía casilla, y lo que no tiene casilla no se cuenta.
+ *
+ * Dos decisiones que no son obvias:
+ *
+ * 1. **Una especificación propia, no la de otra sección.** El producto ya tiene un *Otros
+ *    (especifique)* a pocas preguntas de aquí — `s_household_role_other`, el del parentesco del
+ *    informante — y reutilizarlo habría mezclado dos hechos distintos en un campo: quién contesta
+ *    la ficha y quién más aporta al ingreso. Son dos columnas en la exportación porque son dos
+ *    preguntas.
+ * 2. **`NON_PERSONAL`, como las demás especificaciones de categoría.** La regla que sigue esta
+ *    encuesta es que una especificación libre hereda la sensibilidad de *aquello de lo que habla*:
+ *    salud es `SENSITIVE` (`s_disability_self_detail`), un importe de ingreso es `PERSONAL`
+ *    (`s_household_income_other`), y un parentesco es `NON_PERSONAL` — que es exactamente lo que
+ *    declara `s_household_role_other`, el precedente más cercano que existe.
+ *
+ * La aplicabilidad es la que ya existe (ADR-042): el campo **no se oculta ni se borra** cuando se
+ * desmarca *Otras*; se atenúa, deja de bloquear el envío y conserva lo escrito, de modo que marcar
+ * y desmarcar no le cuesta a nadie el texto que ya había tecleado.
+ */
+export const PARTICIPATION_OTHER = {
+  templateKey: "encuesta_socioeconomica",
+  code: "s_income_part_otros",
+  expectedPrompt: "Otros · Padre / Madre / Hijos/hijas",
+  expectedOptionCodes: ["padre", "madre", "hijos_hijas"],
+  newOption: { code: "otras", label: "Otras", label_en: "Others" },
+  detail: {
+    code: "s_income_part_otros_detail",
+    prompt: "Otras (especifique)",
+    prompt_en: "Others (specify)",
+  },
+} as const;
+
+export type ParticipationOtherFindingReason =
+  | "missing_question"
+  | "duplicate_question"
+  | "unexpected_prompt"
+  | "unexpected_type"
+  | "unexpected_options"
+  | "code_already_used";
+
+export interface ParticipationOtherPlan {
+  readonly status: "ready" | "already_applied" | "refused" | "unsupported_template";
+  readonly definition: AuthoredDefinition;
+  readonly findings: ReadonlyArray<{
+    readonly questionCode: string;
+    readonly reason: ParticipationOtherFindingReason;
+  }>;
+}
+
+export function planParticipationOther(
+  templateKey: string,
+  definition: AuthoredDefinition,
+): ParticipationOtherPlan {
+  if (templateKey !== PARTICIPATION_OTHER.templateKey) {
+    return { status: "unsupported_template", definition, findings: [] };
+  }
+
+  const found = definition.questions.filter(
+    (question) => question.code === PARTICIPATION_OTHER.code,
+  );
+  const question = found[0];
+  const refuse = (
+    reason: ParticipationOtherFindingReason,
+    code: string = PARTICIPATION_OTHER.code,
+  ): ParticipationOtherPlan => ({
+    status: "refused",
+    definition,
+    findings: [{ questionCode: code, reason }],
+  });
+
+  if (question === undefined) return refuse("missing_question");
+  if (found.length !== 1) return refuse("duplicate_question");
+  if (normalise(question.prompt) !== normalise(PARTICIPATION_OTHER.expectedPrompt)) {
+    return refuse("unexpected_prompt");
+  }
+  if (question.type !== "MULTI_CHOICE") return refuse("unexpected_type");
+
+  const codes = [...question.options].sort((a, b) => a.ordinal - b.ordinal).map((o) => o.code);
+  const hasDetail = definition.questions.some(
+    (candidate) => candidate.code === PARTICIPATION_OTHER.detail.code,
+  );
+  const expected = PARTICIPATION_OTHER.expectedOptionCodes;
+
+  if (
+    codes.length === expected.length + 1 &&
+    expected.every((code, index) => codes[index] === code) &&
+    codes[expected.length] === PARTICIPATION_OTHER.newOption.code &&
+    hasDetail
+  ) {
+    return { status: "already_applied", definition, findings: [] };
+  }
+
+  /* Ni media aplicación anterior ni un código reutilizado: las dos mitades van juntas. */
+  if (hasDetail) return refuse("code_already_used", PARTICIPATION_OTHER.detail.code);
+  if (codes.length !== expected.length || codes.some((code, index) => code !== expected[index])) {
+    return refuse("unexpected_options");
+  }
+
+  const withOption: AuthoredQuestion = {
+    ...question,
+    options: [
+      ...question.options,
+      {
+        code: PARTICIPATION_OTHER.newOption.code,
+        ordinal: question.options.length,
+        label: PARTICIPATION_OTHER.newOption.label,
+        translations: Object.fromEntries(
+          Object.keys(question.translations).map((locale) => [
+            locale,
+            locale.startsWith("en")
+              ? PARTICIPATION_OTHER.newOption.label_en
+              : PARTICIPATION_OTHER.newOption.label,
+          ]),
+        ),
+      },
+    ],
+  };
+
+  const detail: AuthoredQuestion = {
+    code: PARTICIPATION_OTHER.detail.code,
+    ordinal: 0,
+    type: "SHORT_TEXT",
+    prompt: PARTICIPATION_OTHER.detail.prompt,
+    helpText: null,
+    /*
+     * Obligatoria, pero sólo cuando aplica: el revisor compartido no exige una pregunta que no
+     * aplica, así que esto dice «si marcaste Otras, di cuáles» y no dice nada en ningún otro caso.
+     */
+    required: true,
+    sensitivity: "NON_PERSONAL",
+    section: question.section,
+    options: [],
+    constraints: null,
+    appliesWhen: {
+      whenQuestionCode: PARTICIPATION_OTHER.code,
+      anyOfOptionCodes: [PARTICIPATION_OTHER.newOption.code],
+      disableWhenNotApplicable: true,
+    },
+    catalog: null,
+    countsAsEvaluation: question.countsAsEvaluation ?? null,
+    translations: Object.fromEntries(
+      Object.entries(question.translations).map(([locale, value]) => [
+        locale,
+        {
+          prompt: locale.startsWith("en")
+            ? PARTICIPATION_OTHER.detail.prompt_en
+            : PARTICIPATION_OTHER.detail.prompt,
+          helpText: null,
+          section: value.section,
+        },
+      ]),
+    ),
+  };
+
+  const at = definition.questions.findIndex(
+    (candidate) => candidate.code === PARTICIPATION_OTHER.code,
+  );
+  const next = [
+    ...definition.questions.slice(0, at),
+    withOption,
+    detail,
+    ...definition.questions.slice(at + 1),
+  ];
+
+  return {
+    status: "ready",
+    definition: { questions: next.map((item, index) => renumber(item, index)) },
+    findings: [],
+  };
+}

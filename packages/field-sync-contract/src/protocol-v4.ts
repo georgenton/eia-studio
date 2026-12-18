@@ -386,6 +386,16 @@ export const workPullRequestSchema = z
         controls: z.boolean().optional(),
         /** Exclusive choices and locked inactive questions (ADR-042, December 14 amendment). */
         questionRules: z.boolean().optional(),
+        /**
+         * Whether this build knows that two questions can be answered together or not at all.
+         *
+         * Asked for rather than assumed, like every other flag here: the pack's objects are
+         * `.strict()`, so `pairedWithQuestionCode` on a build that has never seen it would stop it
+         * downloading work at all. A build that does not ask is sent no pair — and if the sheet
+         * actually declares one, it is told to update instead, because a device that rendered X and
+         * Y without the rule would send back one coordinate without the other.
+         */
+        pairRules: z.boolean().optional(),
         multiInstrument: z.boolean().optional(),
         /** Whether this build understands a questionnaire with no assignment behind it (0066). */
         looseCapture: z.boolean().optional(),
