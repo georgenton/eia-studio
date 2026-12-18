@@ -109,6 +109,34 @@ describe("an explicitly locked question that does not apply", () => {
     expect(answers.get("detail")).toEqual({ kind: "text", value: "Written earlier" });
   });
 
+  /*
+   * The case acceptance found on 18 Dec 2026: nobody had answered the controller at all, and the
+   * socioeconómica refused to be submitted over a field the form itself greys out.
+   */
+  it("does not apply while its controller is blank, and blocks nothing", () => {
+    const answers = new Map<string, AnswerInput>();
+    expect(isApplicable(detail, answers)).toBe(false);
+    expect(isInactiveQuestionLocked(detail, isApplicable(detail, answers))).toBe(true);
+    expect(reviewSubmission([control, detail], answers)).toEqual([]);
+  });
+
+  it("keeps the older contract applicable while its controller is blank", () => {
+    /* No `disableWhenNotApplicable`: every questionnaire published before the lock existed. */
+    const antiguo = question({
+      code: "detail",
+      type: "SHORT_TEXT",
+      options: [],
+      required: true,
+      constraints: null,
+      appliesWhen: { whenQuestionCode: "changed", anyOfOptionCodes: ["yes"] },
+    });
+    const answers = new Map<string, AnswerInput>();
+    expect(isApplicable(antiguo, answers)).toBe(true);
+    expect(
+      reviewSubmission([control, antiguo], answers).some((issue) => issue.code === "required"),
+    ).toBe(true);
+  });
+
   it("does not demand an answer while inactive or count retained text as applicable evaluation", () => {
     const answers = new Map<string, AnswerInput>([
       ["changed", { kind: "option", optionCode: "no" }],

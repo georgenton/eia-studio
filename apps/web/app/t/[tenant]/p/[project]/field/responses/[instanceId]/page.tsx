@@ -80,7 +80,8 @@ export default async function ResponseDetailPage({
     // El mismo formateo que el resto del producto: coma decimal en es-EC. El modelo de lectura
     // no decide cómo se lee una cifra, y por eso recibe la función en lugar de elegirla.
     detail = await loadSurveyResponseDetail(getDb(), ctx, instanceId, (value) =>
-      i18n.fmt.decimal(value),
+      /* Sin redondear: lo que se lee en la ficha es lo que se capturó, no un indicador. */
+      i18n.fmt.exact(value),
     );
   } catch (error) {
     const outcome = accessForDomainError(error);

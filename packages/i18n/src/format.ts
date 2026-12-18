@@ -30,6 +30,26 @@ export function formatDecimal(locale: Locale, value: number, digits = 1): string
   }).format(value);
 }
 
+/**
+ * A figure **as it was captured**, written the way this locale writes figures.
+ *
+ * `formatDecimal` rounds to one place, which is right for an indicator — a rate, an average, a
+ * projected delay — and wrong for a datum somebody typed. A coordinate stored as `-9512345,25`
+ * printed as `-9.512.345,3` has lost 25 centimetres of position between the database and the
+ * spreadsheet, and nothing on the page says so. Found on 18 Dec 2026, when the acceptance export
+ * rounded both halves of a parcel's coordinate pair.
+ *
+ * So: no rounding, no trailing zeros, the locale's own separators. Twenty places is `Intl`'s
+ * maximum and far beyond any answer a questionnaire of this product can hold — it is a ceiling,
+ * not a format.
+ */
+export function formatExact(locale: Locale, value: number): string {
+  return new Intl.NumberFormat(tag(locale), {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 20,
+  }).format(value);
+}
+
 export function formatPercent(locale: Locale, ratio: number, digits = 1): string {
   return `${formatDecimal(locale, ratio * 100, digits)}%`;
 }
@@ -145,6 +165,8 @@ export interface Format {
   readonly locale: Locale;
   count(value: number): string;
   decimal(value: number, digits?: number): string;
+  /** A captured figure, unrounded. Not for an indicator; see `formatExact`. */
+  exact(value: number): string;
   percent(ratio: number, digits?: number): string;
   isoDate(iso: string): string;
   isoDateShort(iso: string): string;
@@ -167,6 +189,7 @@ export function createFormat(locale: Locale): Format {
     locale,
     count: (value) => formatCount(locale, value),
     decimal: (value, digits) => formatDecimal(locale, value, digits),
+    exact: (value) => formatExact(locale, value),
     percent: (ratio, digits) => formatPercent(locale, ratio, digits),
     isoDate: (iso) => formatIsoDate(locale, iso),
     isoDateShort: (iso) => formatIsoDateShort(locale, iso),

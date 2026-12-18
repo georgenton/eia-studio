@@ -287,7 +287,25 @@ export function isApplicable(
   const condition = question.appliesWhen ?? null;
   if (condition === null) return true;
   const controlling = answers.get(condition.whenQuestionCode);
-  if (isBlankAnswer(controlling)) return true;
+  if (isBlankAnswer(controlling)) {
+    /*
+     * The controlling question has not been answered, so nobody knows yet whether this one
+     * applies. Which way that falls depends on which contract the definition declares.
+     *
+     * The original contract — no `disableWhenNotApplicable` — answers *applicable*, and keeps
+     * doing so: every questionnaire published before this rule existed relies on it, and a
+     * condition that merely hides a follow-up should not make the follow-up unanswerable while
+     * its controller is still blank.
+     *
+     * A definition that declares the lock is saying something stronger: *this field is enabled
+     * only when that option is chosen*. A blank controller has not chosen it. Answering
+     * *applicable* there would leave a field the form itself greys out blocking submission, and
+     * the reader would be sent to a question they are not supposed to fill in. Found in
+     * acceptance, where the socioeconómica refused to be submitted over an *Otras (especifique)*
+     * that nobody had made applicable (18 Dec 2026).
+     */
+    return condition.disableWhenNotApplicable !== true;
+  }
   const chosen = chosenOptionCodes(controlling);
   return chosen.some((code) => condition.anyOfOptionCodes.includes(code));
 }
