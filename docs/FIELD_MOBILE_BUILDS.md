@@ -710,3 +710,31 @@ pasó a atribuir a la consultoría un título que el producto había acortado. C
 que ningún binario arregla: un teléfono que ya tiene la definición conserva el título antiguo hasta
 su siguiente descarga de paquete.
 
+### 10.9 El 28 y el 16, y un 404 que no era del fichero (18 diciembre 2026)
+
+Los dos binarios del cierre: traen el rótulo del título corregido (`f5c990c`) y, sobre ellos, se
+construyó la comprobación del hueco que el emulador encontró.
+
+| | Producción | Pruebas |
+|---|---|---|
+| Fichero | `eia-field-produccion-16.apk` | `eia-field-pruebas-28.apk` |
+| `versionCode` | 15 → **16** | 27 → **28** |
+| SHA-256 | `fb709f3daeb3ef420bdd498a780b4354b6cac57088a4773b6628436a8620ffd4` | `63a4d5acfc7890afa4497ddf8fe0012c7ab8c0ed893b954515f8741a9b80b357` |
+
+Los dos pesan **exactamente** lo mismo, 103 886 270 bytes, lo que parece un fallo de la compilación
+—la de producción reusando la salida de pruebas— y no lo es: `pnpm field:verify-apk` da paquetes
+distintos (`ec.eiastudio.field` y `ec.eiastudio.field.prod`), rótulos distintos, esquemas distintos,
+entornos distintos y huellas distintas. La coincidencia es del alineado del ZIP. Se comprueba con la
+herramienta, no con `ls`.
+
+**Y un hallazgo operativo que costará media hora a quien no lo sepa.** Copiar un APK al directorio
+montado **no basta**: Next.js lee `public/` al arrancar, así que un fichero añadido después responde
+**404** mientras el contenedor siga en marcha. Comprobado petición a petición: con el 27 y el 15
+sirviendo 200, el 28 y el 16 daban 404 desde el mismo directorio, con su `sha256sum` correcto en
+disco. Tras reiniciar el servicio, 200 los cuatro. Publicar un binario son dos pasos: copiarlo y
+reiniciar el web.
+
+La página `android.html` se pone al día con los dos códigos, las dos huellas del fichero, la fecha, y
+**los dos códigos QR regenerados** — comprobados decodificándolos, no mirándolos: cada uno devuelve
+exactamente la URL de su tarjeta. La tarjeta de *Demo* no se tocó.
+

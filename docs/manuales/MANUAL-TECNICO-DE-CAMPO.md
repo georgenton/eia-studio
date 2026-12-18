@@ -157,6 +157,16 @@ Dentro de la ficha, busca **Fotografías**. Elige **Predio**, **Afectación** o 
 
 Sin señal puede decir **Pendiente de subida**. Conserva el teléfono y sus archivos: no borres las fotos a mano ni desinstales la aplicación.
 
+## Si el nombre de una ficha cambió
+
+Coordinación puede corregir el nombre con el que una ficha aparece en el teléfono. Ese nombre viaja
+con los cuestionarios, y los cuestionarios sólo se descargan cuando te llega trabajo de una versión
+que este teléfono todavía no tiene. Si ves un nombre que ya no es el que usa coordinación, entra en
+_Ajustes → Formularios de este teléfono_ y pulsa **Traer los formularios de nuevo**.
+
+No pierdes nada: no borra borradores, ni capturas sin enviar, ni fotografías. Necesita señal; si no
+la hay, no cambia nada en el teléfono y te lo dice.
+
 ## El croquis del predio
 
 La ficha de áreas afectadas tiene un apartado propio, **3.4 CROQUIS DEL PREDIO – ÁREA DE TERRENO Y CONSTRUCCIÓN AFECTADOS**, justo después de la actividad económica. Ahí puedes **tomar una fotografía** del croquis dibujado a mano, **elegir una imagen del teléfono** o **adjuntar un PDF**, incluso de varias páginas. Se aceptan JPG, PNG y PDF.
