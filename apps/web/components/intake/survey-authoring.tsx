@@ -2,7 +2,7 @@
 
 import type { SurveyAuthoringView } from "@eia/application";
 import { planOfficialSurveyClarifications } from "@eia/application/survey-clarifications";
-import { planFieldRetirement } from "@eia/application/survey-v3";
+import { planFieldRetirement, planIntegerCounts } from "@eia/application/survey-v3";
 import {
   acceptsOptions,
   CANONICAL_SURVEY_LOCALE,
@@ -24,6 +24,7 @@ import {
   createSurveyDraftAction,
   createSurveyTemplateAction,
   publishSurveyVersionAction,
+  renameSurveyTemplateAction,
   saveSurveyDefinitionAction,
 } from "@/lib/survey-authoring-actions";
 
@@ -162,6 +163,13 @@ export function SurveyAuthoring({
                                   templateId={template.id}
                                   tenant={tenant}
                                 />
+                                {" · "}
+                                <RenameTemplate
+                                  current={template.name}
+                                  project={project}
+                                  templateId={template.id}
+                                  tenant={tenant}
+                                />
                               </>
                             ) : null}
                           </td>
@@ -272,6 +280,91 @@ function NewQuestionnaire({
           <span className={`${styles.feedback} ${failed ? styles.bad : styles.ok}`}>{message}</span>
         ) : null}
       </div>
+    </form>
+  );
+}
+
+/**
+ * Corregir el título operativo de un instrumento.
+ *
+ * Está aquí, en la tabla de instrumentos, y no dentro del editor de una versión, porque el nombre
+ * **no pertenece a la versión**: no está en la definición, ni en su hash, ni en el Paquete de
+ * Campo. Ponerlo al día sobre una versión publicada y congelada no toca una sola pregunta (ADR-049
+ * dejó el mismo razonamiento escrito para `delivery_ordinal`).
+ *
+ * Que exista como pantalla es lo que permite corregir un título **en producción**, donde el importe
+ * oficial se niega a correr a propósito: un cuestionario de producción lo publica una persona en el
+ * producto, y esa negativa es un control que no se rodea.
+ */
+function RenameTemplate({
+  tenant,
+  project,
+  templateId,
+  current,
+}: {
+  tenant: string;
+  project: string;
+  templateId: string;
+  current: string;
+}) {
+  const { t } = useI18n();
+  const [name, setName] = useState(current);
+  const [message, setMessage] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [pending, start] = useTransition();
+
+  if (!open) {
+    return (
+      <button
+        className={styles.linkish}
+        data-testid="rename-open"
+        onClick={() => setOpen(true)}
+        type="button"
+      >
+        {t("authoring.rename")}
+      </button>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        start(async () => {
+          const result = await renameSurveyTemplateAction({ tenant, project, templateId, name });
+          setFailed(!result.ok);
+          setMessage(result.ok ? result.message : result.error);
+          if (result.ok) setOpen(false);
+        });
+      }}
+    >
+      <label className={styles.field}>
+        <span className={styles.label}>{t("authoring.renameTitle")}</span>
+        <input
+          className={styles.input}
+          data-testid="rename-name"
+          onChange={(event) => setName(event.target.value)}
+          value={name}
+        />
+      </label>
+      <span className={styles.subtle}>{t("authoring.renameHint")}</span>
+      <div className={styles.actions}>
+        <button
+          className={styles.primary}
+          data-testid="rename-save"
+          disabled={pending || name.trim().length === 0}
+          type="submit"
+        >
+          {pending ? t("intake.saving") : t("authoring.renameSave")}
+        </button>
+        <button className={styles.linkish} onClick={() => setOpen(false)} type="button">
+          {t("common.cancel")}
+        </button>
+      </div>
+      {message ? (
+        <span className={`${styles.feedback} ${failed ? styles.bad : styles.ok}`}>{message}</span>
+      ) : null}
     </form>
   );
 }
@@ -388,6 +481,7 @@ function VersionEditor({
   const currentDefinition = { questions: renumbered(draft.questions) };
   const hasUnsavedChanges = JSON.stringify(currentDefinition) !== savedDefinition;
   const retirement = editable ? planFieldRetirement(templateKey ?? "", currentDefinition) : null;
+  const integers = editable ? planIntegerCounts(templateKey ?? "", currentDefinition) : null;
   const clarification = editable
     ? planOfficialSurveyClarifications(templateKey ?? "", currentDefinition)
     : null;
@@ -511,6 +605,70 @@ function VersionEditor({
                       <li key={`${finding.questionCode}-${finding.reason}`}>
                         {`${finding.questionCode} · ${t(
                           `authoring.retirementReason.${finding.reason}`,
+                        )}`}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </section>
+        ) : null}
+
+        {/*
+         * Personas y edades, con números enteros.
+         *
+         * Tercer bloque, y el más pequeño de los tres, porque no añade ni quita pregunta ninguna:
+         * cambia el tipo de siete que piden personas o años y admiten decimales. Es un defecto del
+         * importe y no del documento entregado, así que lo que se corrige es cómo lo pregunta este
+         * producto. El plan comprueba enunciado y tipo de partida de las siete antes de tocar nada:
+         * media corrección dejaría el mismo apartado contando de dos maneras.
+         */}
+        {integers && integers.status !== "unsupported_template" ? (
+          <section aria-label={t("authoring.integersTitle")} className={styles.stack}>
+            <h3>{t("authoring.integersTitle")}</h3>
+            <p className={styles.note}>{t("authoring.integersHint")}</p>
+            {integers.status === "ready" ? (
+              <>
+                <ul>
+                  {integers.corrected.map((code) => (
+                    <li key={code}>
+                      {currentDefinition.questions.find((question) => question.code === code)
+                        ?.prompt ?? code}
+                    </li>
+                  ))}
+                </ul>
+                <div className={styles.actions}>
+                  <button
+                    className={styles.primary}
+                    data-testid="integers-apply"
+                    disabled={pending}
+                    onClick={() => {
+                      setDraft({ questions: [...integers.definition.questions] });
+                      setFailed(false);
+                      setMessage(t("authoring.integersApplied"));
+                    }}
+                    type="button"
+                  >
+                    {t("authoring.integersApply")}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className={styles.note}>
+                  {t(
+                    integers.status === "already_applied"
+                      ? "authoring.integersCurrent"
+                      : "authoring.integersRefused",
+                  )}
+                </p>
+                {integers.findings.length === 0 ? null : (
+                  <ul>
+                    {integers.findings.map((finding) => (
+                      <li key={`${finding.questionCode}-${finding.reason}`}>
+                        {`${finding.questionCode} · ${t(
+                          `authoring.integersReason.${finding.reason}`,
                         )}`}
                       </li>
                     ))}

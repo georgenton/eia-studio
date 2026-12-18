@@ -676,3 +676,37 @@ en los dos idiomas—. La regla: la pestaña promete **sólo lo que una petició
 servidor bajo ese nombre. Volver a compilar bajo el mismo código y sustituir los bytes dejaría dos
 binarios distintos llamándose igual, y la huella publicada dejaría de identificar nada. El siguiente
 código cuesta un minuto; deshacer esa confusión, no.
+
+### 10.8 El croquis, el visor y por qué los definitivos son el 15 y el 27 (17 diciembre 2026)
+
+La tercera edición de la ficha de áreas afectadas y el apartado del croquis llegan al teléfono en
+estos dos binarios, compilados en local sobre `eca7f0d` —el último commit del frente A y del
+croquis— y verificados con `pnpm field:verify-apk` contra su entorno.
+
+| | Producción | Pruebas |
+|---|---|---|
+| Fichero | `eia-field-produccion-15.apk` | `eia-field-pruebas-27.apk` |
+| `versionCode` | 14 → **15** | 26 → **27** |
+| SHA-256 | `ac4598deff49d00b0c3a44d6e7f37cb0f7c29b61403b89a84876873b04cebd90` | `d7e612036e24c032f532abf3b83a53984e913c06081547a3458fe838b0cc48f8` |
+
+Qué traen: el apartado **3.4 CROQUIS DEL PREDIO – ÁREA DE TERRENO Y CONSTRUCCIÓN AFECTADOS**, con
+*Tomar fotografía*, *Elegir imagen del teléfono* y *Adjuntar PDF*; la distinción entre las tres en
+pantalla y en el libro de Excel; y **sólo la fotografía tomada con la cámara lleva posición** — una
+imagen de la galería o un PDF no reciben una ubicación inventada, y una comprobación de base lo
+impide.
+
+**Comprobado abriendo sus pantallas, no buscando cadenas en el binario.** Pruebas 27 instalada en
+`emulator-5558`, sesión de técnico, predio 33, ficha de áreas afectadas, apartado 7 de 24: el
+apartado 3.4 aparece tras *2.3 ACTIVIDAD ECONÓMICA DEL PREDIO* con los tres botones; se adjuntó una
+imagen de la galería y el teléfono la rotuló **«Imagen elegida · Guardado en el teléfono ·
+pendiente de enviar»**. La entrega al servidor **no** se pudo comprobar en esa sesión: pruebas
+todavía no tenía la migración 0086, y el teléfono hizo lo correcto —conservar el archivo sin
+afirmar que lo había enviado—. Esa mitad se comprueba tras el despliegue.
+
+**Un hallazgo del propio emulador, corregido en el mismo binario no:** el rótulo del título decía
+*«Título de la ficha, como lo entregó la consultoría»*, y al retirar *«/ ADQUISICIÓN DE TIERRAS»*
+pasó a atribuir a la consultoría un título que el producto había acortado. Corregido en `f5c990c`,
+**posterior** a estos dos binarios: el rótulo correcto llega en el siguiente código. Y TD-192 mide lo
+que ningún binario arregla: un teléfono que ya tiene la definición conserva el título antiguo hasta
+su siguiente descarga de paquete.
+

@@ -1698,6 +1698,19 @@ export const messages: Messages = {
       unexpected_prompt: "the prompt is not the expected one",
       referenced_by_condition: "another question depends on it",
     },
+    integersTitle: "People and ages, as whole numbers",
+    integersHint:
+      "Seven questions that count people or years accept decimals. Nobody has lived 2.5 years or counted half a person: while that stands, the phone opens a keypad with a decimal separator and the tabulation adds up a household and a half. This is a defect in how the sheet was imported, not in the delivered document. It changes the type of those seven and touches no prompt, code, order, option or answer already submitted.",
+    integersApply: "Make the seven whole numbers",
+    integersApplied: "The seven now ask for a whole number. Save the draft and publish it.",
+    integersCurrent: "The seven already ask for a whole number.",
+    integersRefused:
+      "One of the seven is not the question expected in this copy of the sheet. Review it before changing the type: half a correction would leave the same section counting in two ways.",
+    integersReason: {
+      duplicate_question: "appears more than once",
+      unexpected_prompt: "the prompt is not the expected one",
+      unexpected_type: "does not ask for a decimal number today",
+    },
     captureReviewRefused:
       "This copy's questions or options do not match the reviewed form. Review the questionnaire before applying the adjustments.",
     saveBeforePublish: "Save the draft changes before publishing this version.",
@@ -1722,6 +1735,13 @@ export const messages: Messages = {
     usedByCampaign: "A campaign uses it",
     newVersion: "New version",
     newVersionFrom: "New version from {version}",
+    rename: "Correct the title",
+    renameTitle: "Operational title",
+    renameHint:
+      "The name this product calls the sheet by, on the web and on the phone. It is not part of the definition: correcting it touches no question, no option, no denominator and no answer already submitted. It is brought up to date on the open campaigns that hand it out too; a closed campaign keeps the name it closed with.",
+    renameSave: "Save the title",
+    renamed: "Title brought up to date",
+    renameSame: "The title was already that",
     draftOpened: "Draft {version} opened.",
     draftAlready: "This questionnaire already has an open draft.",
     edit: "Edit",

@@ -8,8 +8,10 @@ import {
 import {
   AFFECTED_AREAS_TITLE,
   AFFECTED_AREAS_TITLE_BEFORE,
+  INTEGER_COUNT_FIELDS,
   RETIRED_FIELDS,
   planFieldRetirement,
+  planIntegerCounts,
 } from "../src/field/official-survey-v3";
 import { syntheticOfficialDocument } from "./fixtures/synthetic-official-delivery";
 
@@ -146,5 +148,121 @@ describe("la ficha construida desde el documento entregado", () => {
     expect(impact?.options.map((o) => o.code)).toEqual(["o_1_total", "o_2_parcial", "ninguna"]);
     expect(impact?.options.at(-1)?.label).toBe("Ninguna");
     expect(impact?.required).toBe(false);
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * Personas y edades se cuentan con números enteros
+ * ------------------------------------------------------------------------------------------ */
+
+const contador = (
+  code: string,
+  prompt: string,
+  ordinal: number,
+  type: AuthoredDefinition["questions"][number]["type"],
+): AuthoredDefinition["questions"][number] => ({
+  ...question(code, prompt, ordinal),
+  type,
+  section: "COMPOSICIÓN DEL HOGAR",
+});
+
+/** Las siete tal y como las importó la primera edición: todas con decimales. */
+const sieteDecimales = (): AuthoredDefinition => ({
+  questions: (INTEGER_COUNT_FIELDS.encuesta_socioeconomica ?? []).map((rule, index) =>
+    contador(rule.code, rule.expectedPrompt, index, "DECIMAL"),
+  ),
+});
+
+describe("personas y edades se cuentan con números enteros", () => {
+  it("son siete, y cada una declara el enunciado con el que se reconoce", () => {
+    const rules = INTEGER_COUNT_FIELDS.encuesta_socioeconomica ?? [];
+    expect(rules).toHaveLength(7);
+    for (const rule of rules) expect(rule.expectedPrompt.trim().length).toBeGreaterThan(0);
+  });
+
+  it("pasa las siete a entero y no toca nada más de la definición", () => {
+    const antes = sieteDecimales();
+    const plan = planIntegerCounts("encuesta_socioeconomica", antes);
+
+    expect(plan.status).toBe("ready");
+    expect(plan.corrected).toHaveLength(7);
+    for (const q of plan.definition.questions) expect(q.type).toBe("INTEGER");
+    // El enunciado, el código, el orden y el apartado son los mismos: sólo cambió el tipo.
+    expect(plan.definition.questions.map((q) => [q.code, q.prompt, q.ordinal, q.section])).toEqual(
+      antes.questions.map((q) => [q.code, q.prompt, q.ordinal, q.section]),
+    );
+    expect(authoredDefinitionSchema.safeParse(plan.definition).success).toBe(true);
+  });
+
+  it("una segunda vez no encuentra nada que corregir", () => {
+    const yaHecho = planIntegerCounts("encuesta_socioeconomica", sieteDecimales()).definition;
+    expect(planIntegerCounts("encuesta_socioeconomica", yaHecho).status).toBe("already_applied");
+  });
+
+  it("se niega entero si un enunciado no es el esperado, y no corrige las otras seis", () => {
+    const definicion = sieteDecimales();
+    const primera = definicion.questions[0];
+    if (primera === undefined) throw new Error("fixture");
+    const alterada: AuthoredDefinition = {
+      questions: [
+        { ...primera, prompt: "Edad del jefe de hogar" },
+        ...definicion.questions.slice(1),
+      ],
+    };
+
+    const plan = planIntegerCounts("encuesta_socioeconomica", alterada);
+    expect(plan.status).toBe("refused");
+    expect(plan.corrected).toEqual([]);
+    expect(plan.findings).toEqual([{ questionCode: primera.code, reason: "unexpected_prompt" }]);
+    // Y lo que devuelve es la definición de entrada, sin media corrección dentro.
+    expect(plan.definition.questions.every((q) => q.type === "DECIMAL")).toBe(true);
+  });
+
+  it("se niega si una de las siete no pedía hoy un número con decimales", () => {
+    const definicion = sieteDecimales();
+    const segunda = definicion.questions[1];
+    if (segunda === undefined) throw new Error("fixture");
+    const alterada: AuthoredDefinition = {
+      questions: [
+        definicion.questions[0] as AuthoredDefinition["questions"][number],
+        { ...segunda, type: "SHORT_TEXT" },
+        ...definicion.questions.slice(2),
+      ],
+    };
+
+    const plan = planIntegerCounts("encuesta_socioeconomica", alterada);
+    expect(plan.status).toBe("refused");
+    expect(plan.findings).toEqual([{ questionCode: segunda.code, reason: "unexpected_type" }]);
+  });
+
+  it("no dice nada de una ficha que no es la encuesta socioeconómica", () => {
+    expect(planIntegerCounts("levantamiento_areas_afectadas", sieteDecimales()).status).toBe(
+      "unsupported_template",
+    );
+  });
+
+  it("las siete son las que la ficha entregada importó con decimales", () => {
+    /*
+     * Control sobre el documento sintético, no sobre mi memoria: cada código de la lista debe
+     * existir en la definición que produce el importe, y debe haber llegado como DECIMAL. Si una
+     * revisión del documento lo cambiara, esta prueba lo dice en vez de que el plan se niegue en
+     * silencio en producción.
+     */
+    const construida = buildOfficialSurveyDefinition(
+      syntheticOfficialDocument("socioeconomic_household_survey"),
+    );
+    let comprobadas = 0;
+    for (const rule of INTEGER_COUNT_FIELDS.encuesta_socioeconomica ?? []) {
+      const q = construida.questions.find((item) => item.code === rule.code);
+      if (q === undefined) continue; // El documento sintético no reproduce las 128 preguntas.
+      // El enunciado no se compara aquí: el documento sintético rellena con su propio código, y
+      // el texto entregado no está en este repositorio. Lo que esta prueba mide es que los siete
+      // códigos existen en el importe y que llegan pidiendo un número con decimales.
+      expect([q.code, q.type]).toEqual([rule.code, "DECIMAL"]);
+      comprobadas += 1;
+    }
+    // Sin esto la prueba pasaría sin comprobar nada el día que el fixture dejara de traerlas: es
+    // exactamente el defecto A6 que esta misma tanda vino a corregir.
+    expect(comprobadas).toBe(7);
   });
 });
