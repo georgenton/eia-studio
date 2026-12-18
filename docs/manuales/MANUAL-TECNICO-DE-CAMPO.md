@@ -157,6 +157,14 @@ Dentro de la ficha, busca **Fotografías**. Elige **Predio**, **Afectación** o 
 
 Sin señal puede decir **Pendiente de subida**. Conserva el teléfono y sus archivos: no borres las fotos a mano ni desinstales la aplicación.
 
+## El croquis del predio
+
+La ficha de áreas afectadas tiene un apartado propio, **3.4 CROQUIS DEL PREDIO – ÁREA DE TERRENO Y CONSTRUCCIÓN AFECTADOS**, justo después de la actividad económica. Ahí puedes **tomar una fotografía** del croquis dibujado a mano, **elegir una imagen del teléfono** o **adjuntar un PDF**, incluso de varias páginas. Se aceptan JPG, PNG y PDF.
+
+El producto distingue las tres cosas y lo dice en pantalla: _Fotografía tomada_, _Imagen elegida_ o _Archivo adjuntado_. **Sólo la fotografía tomada con la cámara lleva la posición del momento**; a una imagen elegida de la galería o a un PDF no se les inventa una ubicación, porque nadie sabe dónde se hicieron.
+
+Sin señal el croquis queda **guardado en el teléfono y pendiente de enviar**, igual que una fotografía: el archivo se conserva aunque cierres la aplicación por completo, y no se borra del teléfono hasta que el servidor confirma que lo recibió. No hace falta adjuntar croquis para enviar la ficha.
+
 Cuando termines la ficha, pulsa **Enviar en el dispositivo**. Si faltan respuestas obligatorias, verás **Hay N campos por revisar**. Pulsa cada aviso para volver a la pregunta, corrige lo necesario y vuelve a enviar. Las respuestas guardadas se conservan.
 
 **Enviar en el dispositivo no significa que la oficina ya la recibió.** Si no tienes señal, el envío queda pendiente hasta que puedas sincronizar. Una ficha enviada deja de ser un borrador editable. Si necesitas corregirla, informa a coordinación con su número de predio o folio; no levantes otra para reemplazarla.

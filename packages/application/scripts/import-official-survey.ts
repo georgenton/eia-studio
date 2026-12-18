@@ -29,6 +29,7 @@ import {
 } from "../src/field/official-survey-definition";
 import {
   applyOfficialSurveyImport,
+  blockingSelectorFindings,
   planOfficialSurveyImport,
   type OfficialSurveyImportInstrument,
 } from "../src/field/official-survey-import";
@@ -375,10 +376,26 @@ try {
       );
     }
   }
-  if (mode === "apply" && findings.length > 0) {
+  const correction = result.instruments.some(
+    (instrument) => instrument.publishedAs !== null && instrument.publishedAs !== "v1",
+  );
+  const blocking = blockingSelectorFindings(findings, {
+    covered: new Set(planned.map((p) => p.built.templateKey)),
+    correction,
+  });
+  if (mode === "apply" && blocking.length !== findings.length) {
+    console.error(
+      "survey:import-official: informado, no bloqueante — " +
+        findings
+          .filter((finding) => !blocking.includes(finding))
+          .map((finding) => `${finding.code}=${finding.templateKey}`)
+          .join(" · "),
+    );
+  }
+  if (mode === "apply" && blocking.length > 0) {
     throw new Error(
       "the three instruments were written, but the selector is not yet exactly those three: " +
-        findings
+        blocking
           .map((finding) =>
             Object.entries(finding)
               .map(

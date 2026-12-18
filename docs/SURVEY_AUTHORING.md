@@ -626,3 +626,40 @@ ni en el paquete de campo, igual que `delivery_ordinal` no lo está (ADR-049).
 Las respuestas ya entregadas conservan su versión y sus preguntas. Una campaña en marcha sigue
 fijada a la versión con que se activó; ofrecer la nueva es configurar el trabajo por el flujo
 existente.
+
+## 18. Renombrar es una acción aprobada, y el título vive en dos sitios
+
+La tercera edición destapó dos cosas que el importe oficial no sabía hacer.
+
+**El título operativo vive en dos sitios.** La plantilla (`survey_template.name`) y el nombre de la
+campaña que la reparte (`survey_campaign.name`). La web lee el segundo en cuatro pantallas — el
+Centro de control, *Trabajo de campo*, la cabecera del formulario y el tablero de asignaciones — así
+que renombrar sólo la plantilla dejaba el título retirado a la vista en todas ellas, diciendo de la
+misma ficha dos cosas distintas según dónde se mirara. `renameOpenCampaignsOfTemplateInTx` pone al
+día las campañas **sin cerrar** de esa plantilla, y nada más: no toca `survey_version_id`, ni el
+estado, ni una asignación, ni una respuesta. Una campaña cerrada es historia y conserva el nombre
+con el que cerró. **Adoptar una versión corregida es otra cosa** — una campaña nueva y un relevo
+(`supersedeOtherCampaigns`) — y es una decisión de coordinación, no un renombrado.
+
+**Renombrar es una acción que se aprueba.** Cuando la entrega ya está publicada e idéntica, el plan
+contestaba `approval: null` — nada que hacer — y el título retirado se quedaba donde estaba. Ahora
+el plan ofrece `rename_instruments`: escribe algo, luego se previsualiza y se aprueba por huella
+como cualquier otra acción, y no publica ninguna versión. El nombre no está en la definición ni en
+su hash, igual que `delivery_ordinal` no lo está (ADR-049), así que puede ponerse al día sobre una
+versión ya congelada sin tocar una sola respuesta.
+
+Dos correcciones más, de la propia herramienta:
+
+- **`--new-version` se leía con el analizador de banderas con valor**, que devuelve *el argumento
+  siguiente*. Escrita al final de la línea devolvía `undefined`, y el importe se negaba con *«ya hay
+  una versión publicada que difiere, y una corrección es la versión siguiente»*: un mensaje correcto
+  sobre un estado que la propia línea de órdenes había inventado.
+- **La comprobación del selector fallaba sobre toda su lista.** En una ejecución de un solo
+  documento eso incluye *no comprobé las otras dos* y *falta una cuarta*, hechos sobre instrumentos
+  que la ejecución no leyó; y en una corrección incluye *dos versiones publicadas* y *la anterior
+  difiere*, que es lo que significa publicar la siguiente. `blockingSelectorFindings` separa lo que
+  bloquea de lo que se informa. Nada se relaja sobre el documento que sí se leyó.
+
+El importe oficial **no corre contra producción** — se niega por `APP_ENV`, dos veces — así que en
+producción la tercera edición se publica por *Preparar proyecto → Formularios*.
+

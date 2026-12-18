@@ -600,6 +600,58 @@ export async function renameSurveyTemplateInTx(
   return updated.rows.length > 0 ? "renamed" : "unchanged";
 }
 
+/**
+ * El mismo título, en el segundo sitio donde vive: el nombre de la campaña abierta.
+ *
+ * Una campaña se llama como la ficha que reparte, y la web lo muestra en cuatro pantallas — el
+ * Centro de control, *Trabajo de campo*, la cabecera del formulario y el tablero de asignaciones.
+ * Renombrar sólo la plantilla dejaba el título retirado a la vista en todas ellas, diciendo de la
+ * misma ficha dos cosas distintas según la pantalla.
+ *
+ * **Esto no sustituye una campaña ni la mueve de versión.** No toca `survey_version_id`, ni una
+ * asignación, ni una respuesta, ni el estado: adoptar una versión corregida es crear una campaña
+ * nueva y relevar la anterior (`supersedeOtherCampaigns`), que es una decisión de coordinación y
+ * no un renombrado. Sólo se tocan las campañas **sin cerrar** de esa plantilla: una campaña
+ * cerrada es historia, y la historia conserva el nombre con el que se cerró.
+ */
+export async function renameOpenCampaignsOfTemplateInTx(
+  tx: DbTx,
+  ctx: RequestContext,
+  raw: { templateId: string; name: string },
+): Promise<number> {
+  requireCapability(ctx, "field.surveys");
+  requirePermission(ctx, "field.instruments.author");
+  const projectId = requireProject(ctx);
+  const input = z
+    .object({ templateId: z.string().uuid(), name: z.string().min(1).max(200) })
+    .strict()
+    .parse(raw);
+
+  const updated = await tx.execute(sql`
+    update app.survey_campaign c
+       set name = ${input.name}
+      from app.survey_version v
+     where v.tenant_id = c.tenant_id
+       and v.id = c.survey_version_id
+       and c.tenant_id = ${ctx.tenantId}
+       and c.project_id = ${projectId}
+       and v.template_id = ${input.templateId}
+       and c.status <> 'CLOSED'
+       and c.name <> ${input.name}
+    returning c.id
+  `);
+  return updated.rows.length;
+}
+
+/** La misma operación, con su propia transacción, para quien la invoque por separado. */
+export async function renameOpenCampaignsOfTemplate(
+  db: Database,
+  ctx: RequestContext,
+  raw: { templateId: string; name: string },
+): Promise<number> {
+  return withDbContext(db, ctx, (tx) => renameOpenCampaignsOfTemplateInTx(tx, ctx, raw));
+}
+
 /** La misma operación, con su propia transacción, para quien la invoque por separado. */
 export async function renameSurveyTemplate(
   db: Database,

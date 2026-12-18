@@ -38,6 +38,7 @@ import {
   publishSurveyVersion,
   pullWorkChanges,
   saveSurveyDefinition,
+  renameOpenCampaignsOfTemplate,
   renameSurveyTemplate,
 } from "../src/index";
 
@@ -316,6 +317,65 @@ describe("1 · who may write a questionnaire, and who may decide it is asked", (
     ).rows as unknown as Array<Record<string, unknown>>;
     expect(despues?.["definition_hash"]).toBe(antes?.["definition_hash"]);
     expect(despues?.["published_at"]).toEqual(antes?.["published_at"]);
+  });
+
+  /*
+   * El mismo título vive en un segundo sitio, y hasta ahora sólo se corregía uno.
+   *
+   * Lo que esto detecta: renombrada la plantilla, la **campaña** seguía llamándose
+   * *«… / ADQUISICIÓN DE TIERRAS»*, y la web lee ese nombre en el Centro de control, en *Trabajo
+   * de campo*, en la cabecera del formulario y en el tablero de asignaciones. Cuatro pantallas
+   * diciendo de la misma ficha algo que el producto ya había dejado de decir en otra.
+   *
+   * Y lo que **no** hace: no toca `survey_version_id`, ni el estado, ni una asignación. Adoptar
+   * una versión corregida es otra cosa — una campaña nueva y un relevo— y es una decisión de
+   * coordinación.
+   */
+  it("renombra también la campaña abierta, sin moverla de versión", async () => {
+    const ctx = await contextFor(coordinator);
+    const titulo = "FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS";
+    const campanaId = randomUUID();
+    await db.migrator.execute(sql`
+      insert into app.survey_campaign
+        (id, tenant_id, project_id, survey_version_id, name, status, activated_at, provenance_id)
+      values (${campanaId}, ${w.tenantA.id}, ${w.projectX.id}, ${versionId},
+              ${titulo + " / ADQUISICIÓN DE TIERRAS"}, 'ACTIVE', now(), ${prov})
+    `);
+
+    const antes = (
+      await db.migrator.execute(sql`
+        select name, status::text as status, survey_version_id
+          from app.survey_campaign where id = ${campanaId}
+      `)
+    ).rows[0] as unknown as Record<string, unknown>;
+
+    expect(await renameOpenCampaignsOfTemplate(db.runtime, ctx, { templateId, name: titulo })).toBe(
+      1,
+    );
+
+    const despues = (
+      await db.migrator.execute(sql`
+        select name, status::text as status, survey_version_id
+          from app.survey_campaign where id = ${campanaId}
+      `)
+    ).rows[0] as unknown as Record<string, unknown>;
+
+    expect(antes["name"]).toContain("ADQUISICIÓN DE TIERRAS");
+    expect(despues["name"]).toBe(titulo);
+    expect(despues["status"]).toBe(antes["status"]);
+    expect(despues["survey_version_id"]).toBe(antes["survey_version_id"]);
+
+    // Idempotente: un segundo importe idéntico no escribe nada.
+    expect(await renameOpenCampaignsOfTemplate(db.runtime, ctx, { templateId, name: titulo })).toBe(
+      0,
+    );
+
+    /*
+     * Y se retira: un proyecto corre **una** campaña por ficha entregada (migración 0065), así
+     * que dejarla abierta le quitaría la suya al bloque siguiente. La prueba es sobre el nombre,
+     * no sobre convivir con otra campaña.
+     */
+    await db.migrator.execute(sql`delete from app.survey_campaign where id = ${campanaId}`);
   });
 
   /* Escribir el cuestionario y decidir que se pregunta son dos permisos, y renombrar es el primero. */

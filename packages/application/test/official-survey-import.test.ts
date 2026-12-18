@@ -18,6 +18,7 @@ import {
   type Json,
 } from "../src/field/official-survey-definition";
 import {
+  blockingSelectorFindings,
   officialSelectorFindings,
   planOfficialSurveyDefinitions,
   sameOfficialDefinition,
@@ -730,7 +731,10 @@ describe("the same questionnaire, read a second time", () => {
  */
 describe("the selector, read back", () => {
   type View = Parameters<typeof officialSelectorFindings>[0];
-  type Verified = Map<string, { checked: boolean; matching: Set<string> }>;
+  type Verified = Map<
+    string,
+    { checked: boolean; matching: Set<string>; openCampaignNames: ReadonlyArray<string> }
+  >;
 
   function view(
     templates: Array<{
@@ -770,6 +774,7 @@ describe("the selector, read back", () => {
               ? template.versions.filter((x) => x.status === "PUBLISHED").map((x) => x.id)
               : [],
           ),
+          openCampaignNames: [],
         },
       ]),
     );
@@ -790,7 +795,7 @@ describe("the selector, read back", () => {
   it("names a published version whose questions are not the delivered ones", () => {
     const v = view(three);
     const verified = allChecked(v);
-    verified.set(keys[0]!, { checked: true, matching: new Set() });
+    verified.set(keys[0]!, { checked: true, matching: new Set(), openCampaignNames: [] });
     const findings = officialSelectorFindings(v, verified);
     expect(findings).toEqual([{ code: "content_differs", templateKey: keys[0]!, label: "v1" }]);
   });
@@ -799,7 +804,7 @@ describe("the selector, read back", () => {
   it("says it has not checked the content of an instrument this run did not read", () => {
     const v = view(three);
     const verified = allChecked(v);
-    verified.set(keys[2]!, { checked: false, matching: new Set() });
+    verified.set(keys[2]!, { checked: false, matching: new Set(), openCampaignNames: [] });
     expect(officialSelectorFindings(v, verified)).toEqual([
       { code: "content_unchecked", templateKey: keys[2]! },
     ]);
@@ -890,5 +895,61 @@ describe("planning the run", () => {
         documents: ["ficha_inventada"],
       }),
     ).toThrow(/no questionnaire key declared|no expectation is declared/);
+  });
+});
+
+describe("qué hallazgo del selector impide dar por buena una ejecución", () => {
+  const cubiertas = new Set(["levantamiento_areas_afectadas"]);
+
+  /*
+   * Lo que esto detecta: el guardián fallaba sobre **toda** la lista. En una ejecución de un solo
+   * documento eso incluye «no comprobé las otras dos» y «falta una cuarta», que son hechos sobre
+   * instrumentos que la ejecución no leyó — y la corrección quedaba informada como fallo.
+   */
+  it("no bloquea por los instrumentos que esta ejecución no leyó", () => {
+    const findings = [
+      { code: "content_unchecked", templateKey: "encuesta_socioeconomica" },
+      { code: "content_unchecked", templateKey: "servicios_ecosistemicos" },
+      { code: "missing", templateKey: "precio_comercial_predios" },
+    ] as const;
+    expect(blockingSelectorFindings(findings, { covered: cubiertas, correction: false })).toEqual(
+      [],
+    );
+  });
+
+  /*
+   * Y lo que esto detecta: una corrección publicada deja dos versiones y una anterior que difiere.
+   * Es lo que significa publicar la siguiente (ADR-006). Fallar por ello es fallar por haber hecho
+   * exactamente lo aprobado.
+   */
+  it("no bloquea por las dos versiones que una corrección deja", () => {
+    const findings = [
+      {
+        code: "several_published",
+        templateKey: "levantamiento_areas_afectadas",
+        labels: ["v1", "v2"],
+      },
+      { code: "content_differs", templateKey: "levantamiento_areas_afectadas", label: "v1" },
+    ] as const;
+    expect(blockingSelectorFindings(findings, { covered: cubiertas, correction: true })).toEqual(
+      [],
+    );
+    // Sin corrección sí bloquean: dos versiones publicadas que nadie pidió es otra cosa.
+    expect(
+      blockingSelectorFindings(findings, { covered: cubiertas, correction: false }),
+    ).toHaveLength(2);
+  });
+
+  /* Y nada se relaja sobre el documento que sí se leyó. */
+  it("sigue bloqueando por un borrador abierto, por la plantilla que falta y por lo no entregado", () => {
+    const findings = [
+      { code: "draft_open", templateKey: "levantamiento_areas_afectadas", label: "v3" },
+      { code: "missing", templateKey: "levantamiento_areas_afectadas" },
+      { code: "no_published", templateKey: "levantamiento_areas_afectadas" },
+      { code: "not_delivered", templateKey: "levantamiento_areas_afectadas" },
+    ] as const;
+    expect(
+      blockingSelectorFindings(findings, { covered: cubiertas, correction: true }),
+    ).toHaveLength(4);
   });
 });
