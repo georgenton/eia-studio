@@ -106,6 +106,7 @@ export default async function ResponseDetailPage({
       <ResponseDetailSurface
         backHref={listPath}
         basePath={`${listPath}/${instanceId}`}
+        workspacePath={`/t/${tenant}/p/${project}`}
         canExport={can(ctx, "field.responses.export")}
         detail={detail}
         i18n={i18n}

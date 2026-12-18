@@ -451,6 +451,13 @@
   background: var(--eia-surface-subtle);
 }
 
+/* Igual que un encabezado de la definición: el apartado se lee como los demás (ADR-037). */
+.sketchTitle {
+  font-family: var(--eia-font-serif);
+  font-size: 17px;
+  margin: 0 0 8px;
+}
+
 .sketchHint {
   margin: 0 0 var(--eia-space-3);
   font-size: var(--eia-size-label);

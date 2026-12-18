@@ -69,7 +69,18 @@ export function SketchAttachment({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<ReadonlyArray<AssignmentSketch>>([]);
-  const all = [...sketches, ...added];
+  /*
+   * Una fila por croquis, aunque llegue por los dos caminos.
+   *
+   * `sketches` viene del servidor y `added` del estado local tras adjuntar. Cuando la acción
+   * revalida la página, la misma fila está en los dos, y concatenarlas la enumeraba **dos veces**
+   * —con la misma clave de React, que avisaba de ello en consola—. Un croquis duplicado en la lista
+   * no es cosmético: quien revisa la ficha cuenta dos planos donde hay uno.
+   *
+   * Se desduplica por `id`, y gana la del servidor, que es la que tiene los datos leídos de vuelta
+   * del proveedor y no los que este componente supuso al enviarlos.
+   */
+  const all = [...new Map([...added, ...sketches].map((s) => [s.id, s])).values()];
 
   async function upload(file: File): Promise<void> {
     if (surveyInstanceId === null || visitId === null) return;
@@ -138,6 +149,14 @@ export function SketchAttachment({
 
   return (
     <div className={styles.sketch} data-testid="sketch-attachment">
+      {/*
+       * El encabezado del apartado, aquí y no en la definición.
+       *
+       * Un apartado viaja en las preguntas (ADR-037) y el croquis no es una pregunta, así que este
+       * encabezado es copia del producto. Se imprime igual que los de la definición para que quien
+       * llena la ficha lea *3.4* donde la hoja dice 3.4, aunque debajo no haya ninguna casilla.
+       */}
+      <h4 className={styles.sketchTitle}>{section}</h4>
       <p className={styles.sketchHint}>{t("field.sketch.hint")}</p>
 
       {all.length === 0 ? (

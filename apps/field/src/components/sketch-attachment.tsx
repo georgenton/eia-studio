@@ -160,7 +160,15 @@ export function SketchAttachment({
 
   return (
     <View>
-      <Label>{t("mobile.sketch.title")}</Label>
+      {/*
+       * El encabezado del apartado, textual, igual que en el navegador.
+       *
+       * Decía *Croquis del predio* —una palabra del catálogo— mientras la web imprime
+       * *3.4 CROQUIS DEL PREDIO – ÁREA DE TERRENO Y CONSTRUCCIÓN AFECTADOS*. Un técnico que
+       * compara la pantalla con la hoja impresa busca el 3.4, y dos clientes que llaman al mismo
+       * apartado de dos maneras distintas convierten una comprobación trivial en una duda.
+       */}
+      <Label>{section}</Label>
       <Body muted>{t("mobile.sketch.hint")}</Body>
 
       {sketches.length === 0 ? (

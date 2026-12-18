@@ -3220,7 +3220,6 @@ export const messages = {
       "predio. Están guardadas en el teléfono. Pulsa «Iniciar visita» y se entregarán en la " +
       "siguiente sincronización.",
     sketch: {
-      title: "Croquis del predio",
       hint: "Adjunta el croquis: tómale una fotografía, elige una imagen del teléfono o adjunta el plano en PDF. No hay editor de dibujo.",
       none: "Todavía no hay croquis adjunto.",
       camera: "Tomar fotografía",

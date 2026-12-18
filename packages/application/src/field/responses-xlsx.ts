@@ -1,4 +1,11 @@
-import type { InstanceStatus, QuestionSensitivity, QuestionType, Regime } from "@eia/domain";
+import type {
+  FieldMediaKind,
+  FieldMediaSource,
+  InstanceStatus,
+  QuestionSensitivity,
+  QuestionType,
+  Regime,
+} from "@eia/domain";
 
 import type { AnswerState, ResponsesExport, SurveyResponseDetail } from "./responses";
 import { packWorkbook, safeSheetName, type Sheet } from "./xlsx-package";
@@ -63,6 +70,9 @@ export type ResponsesWorkbookMessage =
   | `vocabulary.questionSensitivity.${QuestionSensitivity}`
   | `vocabulary.instanceStatus.${InstanceStatus}`
   | `vocabulary.regime.${Regime}`
+  /* La clase y la procedencia de un adjunto: el libro los imprime en palabras (ADR-025, ADR-060). */
+  | `vocabulary.mediaKind.${FieldMediaKind}`
+  | `vocabulary.mediaSource.${FieldMediaSource}`
   | "common.yes"
   | "common.no";
 
@@ -74,6 +84,45 @@ export type ResponsesWorkbookTranslator = (
 export interface RenderedResponsesFile {
   readonly fileName: string;
   readonly bytes: Uint8Array;
+}
+
+/**
+ * La clase y la procedencia de un adjunto, en palabras y no en el valor almacenado.
+ *
+ * Imprimían `parcel`, `affectation`, `sketch`, `gallery` — el valor de la columna, en inglés, en un
+ * entregable que recibe una consultoría. La regla de ADR-025 es exactamente ésta: *un valor
+ * almacenado no se presenta; se presenta una etiqueta para él*, y el visor ya lo hacía mientras el
+ * libro no. El `switch` existe para que el catálogo se compruebe en compilación: `t()` con una
+ * plantilla no se verifica, y una palabra que falte en un idioma saldría impresa como su clave.
+ */
+function kindWord(t: ResponsesWorkbookTranslator, kind: string): string {
+  switch (kind) {
+    case "parcel":
+      return t("vocabulary.mediaKind.parcel");
+    case "affectation":
+      return t("vocabulary.mediaKind.affectation");
+    case "access":
+      return t("vocabulary.mediaKind.access");
+    case "sketch":
+      return t("vocabulary.mediaKind.sketch");
+    default:
+      return t("vocabulary.mediaKind.other");
+  }
+}
+
+function originWord(t: ResponsesWorkbookTranslator, origin: string | null): string {
+  switch (origin) {
+    case "camera":
+      return t("vocabulary.mediaSource.camera");
+    case "gallery":
+      return t("vocabulary.mediaSource.gallery");
+    case "file":
+      return t("vocabulary.mediaSource.file");
+    default:
+      /* Una fila anterior a ADR-060 no declaró procedencia, y en blanco es lo honesto: decir
+         «cámara» por omisión sería afirmar algo que nadie registró. */
+      return "";
+  }
 }
 
 function iso(value: Date | null): string {
@@ -273,9 +322,9 @@ export async function renderResponsesWorkbook(input: {
           detail.header.instanceId,
           detail.header.reference,
           detail.header.parcelCode ?? detail.header.temporaryParcelCode ?? "",
-          attachment.kind,
+          kindWord(t, attachment.kind),
           attachment.section ?? "",
-          attachment.origin ?? "",
+          originWord(t, attachment.origin),
           attachment.originalFilename ?? "",
           attachment.capturedAt.toISOString(),
           attachment.mimeType ?? "",
@@ -410,9 +459,9 @@ export function renderAttachmentsCsv(input: {
         detail.header.instanceId,
         detail.header.reference,
         detail.header.parcelCode ?? detail.header.temporaryParcelCode ?? "",
-        attachment.kind,
+        kindWord(t, attachment.kind),
         attachment.section ?? "",
-        attachment.origin ?? "",
+        originWord(t, attachment.origin),
         attachment.originalFilename ?? "",
         attachment.capturedAt.toISOString(),
         attachment.mimeType ?? "",

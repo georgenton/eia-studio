@@ -3122,7 +3122,6 @@ export const messages: Messages = {
       "Some photographs cannot be sent because this parcel's visit has not been started. They " +
       "are kept on the phone. Tap “Start visit” and they go out on the next synchronisation.",
     sketch: {
-      title: "Parcel sketch",
       hint: "Attach the sketch: photograph it, choose an image from the phone, or attach the plan as a PDF. There is no drawing editor.",
       none: "No sketch attached yet.",
       camera: "Take a photograph",

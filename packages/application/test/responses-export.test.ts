@@ -168,6 +168,65 @@ describe("renderResponsesWorkbook", () => {
   });
 
   /**
+   * La hoja de adjuntos dice *Croquis* y no `sketch`.
+   *
+   * Lo que esto detecta: el libro imprimía el **valor almacenado** de la columna —`parcel`,
+   * `affectation`, `sketch`, `gallery`, `file`— en inglés, en un archivo que recibe una
+   * consultoría. La regla de ADR-025 es exactamente ésa: *un valor almacenado no se presenta; se
+   * presenta una etiqueta para él*, y el visor ya lo hacía mientras el libro no. El traductor de
+   * esta prueba devuelve la clave, así que ver `vocabulary.mediaKind.sketch` en la hoja prueba que
+   * pasó por el catálogo, y ver `sketch` a secas probaría que no.
+   *
+   * La procedencia ausente queda **en blanco**: una fila anterior a ADR-060 no declaró de dónde
+   * salió el archivo, y escribir «cámara» por omisión afirmaría algo que nadie registró.
+   */
+  it("escribe la clase y la procedencia en palabras, nunca el valor almacenado", async () => {
+    const conAdjuntos = detail([
+      readableAnswer(question({}), { kind: "text", value: "Sí" }, decimal),
+    ]);
+    const file = await renderResponsesWorkbook({
+      export: exported([
+        {
+          ...conAdjuntos,
+          attachments: [
+            {
+              id: "22222222-2222-7222-8222-222222222222",
+              kind: "sketch",
+              section: "3.4 CROQUIS DEL PREDIO",
+              origin: "file",
+              originalFilename: "plano.pdf",
+              mimeType: "application/pdf",
+              sizeBytes: 2309,
+              note: null,
+              capturedAt: new Date("2026-12-17T11:30:00Z"),
+            },
+            {
+              id: "33333333-3333-7333-8333-333333333333",
+              kind: "parcel",
+              section: null,
+              origin: null,
+              originalFilename: null,
+              mimeType: "image/jpeg",
+              sizeBytes: 27925,
+              note: null,
+              capturedAt: new Date("2026-12-17T10:30:00Z"),
+            },
+          ],
+        },
+      ]),
+      t,
+    });
+    const sheet = strFromU8(unzipSync(file.bytes)["xl/worksheets/sheet3.xml"]!);
+    expect(sheet).toContain("vocabulary.mediaKind.sketch");
+    expect(sheet).toContain("vocabulary.mediaSource.file");
+    expect(sheet).toContain("vocabulary.mediaKind.parcel");
+    // Ni el valor de la columna ni una procedencia inventada para la fila que no la declaró.
+    expect(sheet).not.toMatch(/>sketch</u);
+    expect(sheet).not.toMatch(/>parcel</u);
+    expect(sheet).not.toContain("vocabulary.mediaSource.camera");
+  });
+
+  /**
    * Una cédula que empieza por cero sigue empezando por cero, y sin `="00123"`.
    *
    * Toda celda es `inlineStr`, de modo que el dato se escribe tal cual y es el tipo de celda el que

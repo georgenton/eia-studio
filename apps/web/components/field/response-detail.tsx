@@ -55,12 +55,15 @@ function mediaWord(t: Translator, ns: "mediaKind" | "mediaSource", value: string
 export function ResponseDetailSurface({
   detail,
   basePath,
+  workspacePath,
   backHref,
   canExport,
   i18n: { t, fmt },
 }: {
   detail: SurveyResponseDetail;
   basePath: string;
+  /** La raíz del proyecto, `/t/:tenant/p/:project`: de ahí cuelga la ruta de medios. */
+  workspacePath: string;
   backHref: string;
   canExport: boolean;
   i18n: I18n;
@@ -206,10 +209,16 @@ export function ResponseDetailSurface({
                         la siga vuelve a pasar por su sesión y por la política de fila de
                         `field_media`: un técnico llega a la suya, coordinación a la del proyecto, y
                         cualquier otro recibe el mismo 404 que un adjunto inexistente.
+
+                        Cuelga de `workspacePath` y **no** de `basePath`. `basePath` es la URL de
+                        esta encuesta —la que usan sus dos descargas—, y la ruta de medios vive bajo
+                        el proyecto, así que colgarla de aquí daba
+                        `…/field/responses/:instanceId/media/:id`, que no es ninguna ruta: el enlace
+                        *Abrir* respondía 404 en todos los adjuntos.
                       */}
                       <a
                         data-testid="attachment-open"
-                        href={`${basePath}/media/${attachment.id}?from=field`}
+                        href={`${workspacePath}/media/${attachment.id}?from=field`}
                         rel="noreferrer"
                         target="_blank"
                       >
