@@ -141,7 +141,7 @@ describe("the four delivered instruments", () => {
       [
         "affected_areas_land_acquisition",
         "levantamiento_areas_afectadas",
-        "FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS / ADQUISICIÓN DE TIERRAS",
+        "FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS",
       ],
       [
         "socioeconomic_household_survey",
@@ -165,11 +165,17 @@ describe("the four delivered instruments", () => {
   /**
    * The numbers, pinned.
    *
-   * 79 · 128 · 57 · 38 questions, measured against the delivered specification with this engine —
+   * 73 · 128 · 57 · 38 questions, measured against the delivered specification with this engine —
    * the first, third and fourth on 11 December 2026, the socioeconomic sheet on 17 December 2026 —
    * and 5 · 2 · 5 · 8 operating minimums and 8 · 40 · 1 · 4 personal questions with them. A change
    * to the engine that moves one of these has to change this line, and a change to this line is a
    * question a reviewer asks.
+   *
+   * The affectations sheet reads **73** and not 79 since 17 December 2026: the six fields of V5 and
+   * V6 of the affected area — V, Y and X of each row — were retired by `RETIRED_FIELDS` because the
+   * coordination found them never filled, and six blanks on every sheet are six chances to wonder
+   * whether the datum is missing or whether there was none. V1 to V4 stay. The printed document is
+   * unchanged and still prints all six rows: what was retired is the product's asking of them.
    *
    * The socioeconomic sheet's two figures are the ones worth reading twice. Its minimum is **two**
    * — the date and the canton — because everything else on those seven pages is what a household
@@ -187,7 +193,7 @@ describe("the four delivered instruments", () => {
         survey.personal,
       ]),
     ).toEqual([
-      ["levantamiento_areas_afectadas", 79, 5, 8],
+      ["levantamiento_areas_afectadas", 73, 5, 8],
       ["encuesta_socioeconomica", 128, 2, 40],
       ["servicios_ecosistemicos", 57, 5, 1],
       ["precio_comercial_predios", 38, 8, 4],
@@ -206,8 +212,9 @@ describe("the four delivered instruments", () => {
   /**
    * Where the counts come apart from the paper, and where they do not.
    *
-   * The affectations sheet declares no addition and no split, so its 79 questions are its 79
-   * printed scalar fields and there is nothing in it that could be adapted twice. The socioeconomic
+   * The affectations sheet declares no addition and no split, so its 73 questions are its 79
+   * printed scalar fields less the six retired, and there is nothing in it that could be adapted
+   * twice. The socioeconomic
    * sheet declares neither either: 128 questions, 128 printed scalar fields, and no blank this
    * product decided to divide. The other two are +1 and −1+3, and those are the numbers the next
    * test holds to one application.

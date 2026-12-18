@@ -21,6 +21,7 @@ import { eq, sql } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
+import { InvalidInput, NotFound, type RequestContext } from "@eia/domain";
 import { FIELD_PACK_SCHEMA_VERSION, FIELD_SYNC_PROTOCOL_VERSION } from "@eia/field-sync-contract";
 
 import {
@@ -1308,5 +1309,178 @@ describe("reading where a photograph was taken", () => {
     expect(row?.action).toBe("field.media.location_read");
     // The visit and the kind. Never a coordinate: an audit line is read by more people than the row.
     expect(row?.details).not.toMatch(/-4\.07|-78\.94|latitude|longitude/);
+  });
+});
+
+/**
+ * El croquis del apartado 3.4, que es un adjunto de la ficha y no una fotografía de la visita.
+ *
+ * Lo que estas pruebas sostienen es la distinción, no el mecanismo de subida: el mecanismo es el
+ * mismo de arriba — intención, PUT, finalizar, declarar — y lo que cambia es que un croquis nombra
+ * la ficha que contesta, su versión y su apartado, y dice de dónde salió el archivo.
+ */
+describe("el croquis del predio", () => {
+  /** Crea la ficha sin cerrar la visita, que es donde vive un croquis mientras se llena. */
+  async function draftInstance(ctx: RequestContext): Promise<string> {
+    await db.migrator.execute(sql`
+      update app.field_visit set status = 'IN_PROGRESS', completed_at = null where id = ${visitId}
+    `);
+    /*
+     * El resultado del borrador no se afirma a propósito. Un archivo de pruebas que ya envió esta
+     * ficha deja la intención **obsoleta**, y `superseded` es justamente lo correcto en ese caso
+     * (ADR-028): lo que esta ayuda necesita es la instancia, no que el borrador gane.
+     */
+    await processSyncCommands(db.runtime, ctx, [
+      {
+        commandId: randomUUID(),
+        protocolVersion: FIELD_SYNC_PROTOCOL_VERSION,
+        deviceRevision: 1,
+        occurredAt: new Date().toISOString(),
+        appVersion: "0.1.0",
+        packSchemaVersion: FIELD_PACK_SCHEMA_VERSION,
+        type: "survey.upsert_draft",
+        payload: {
+          assignmentId,
+          visitId,
+          surveyVersionId,
+          answers: { has_concern: { kind: "boolean" as const, value: true } },
+        },
+      },
+    ]);
+    const [row] = await db.migrator
+      .select({ id: fieldSchema.surveyInstance.id })
+      .from(fieldSchema.surveyInstance)
+      .where(eq(fieldSchema.surveyInstance.visitId, visitId));
+    return row!.id;
+  }
+
+  it("nombra la ficha, deduce su versión y guarda el apartado", async () => {
+    const { ctx, stored } = await storePhotograph(technician);
+    const instanceId = await draftInstance(ctx);
+    const result = await declareFieldMedia(
+      db.runtime,
+      ctx,
+      declaration({
+        storedObjectId: stored.storedObjectId,
+        kind: "sketch",
+        location: null,
+        locationOutcome: "not_attempted",
+        surveyInstanceId: instanceId,
+        section: "3.4 CROQUIS DEL PREDIO – ÁREA DE TERRENO Y CONSTRUCCIÓN AFECTADOS",
+        source: "camera",
+      }),
+    );
+    expect(result.outcome).toBe("stored");
+
+    const [row] = await db.migrator
+      .select()
+      .from(fieldSchema.fieldMedia)
+      .where(eq(fieldSchema.fieldMedia.id, result.mediaId));
+    expect(row?.kind).toBe("sketch");
+    expect(row?.surveyInstanceId).toBe(instanceId);
+    // La versión no viaja desde el dispositivo: la deduce la instancia, que es la que sabe contra
+    // qué cuestionario se llenó.
+    expect(row?.surveyVersionId).toBe(surveyVersionId);
+    expect(row?.section).toContain("CROQUIS DEL PREDIO");
+    expect(row?.source).toBe("camera");
+  });
+
+  /*
+   * El comportamiento que esto detecta: sin la restricción, una imagen elegida de la galería
+   * llevaría la posición del teléfono en el momento de adjuntarla y se leería después como prueba
+   * de haber estado en el predio.
+   */
+  it("no deja que una imagen de la galería lleve posición", async () => {
+    const { ctx, stored } = await storePhotograph(technician);
+    const instanceId = await draftInstance(ctx);
+    await expect(
+      declareFieldMedia(
+        db.runtime,
+        ctx,
+        declaration({
+          storedObjectId: stored.storedObjectId,
+          kind: "sketch",
+          surveyInstanceId: instanceId,
+          section: "3.4 CROQUIS DEL PREDIO",
+          source: "gallery",
+        }),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("acepta una imagen de la galería sin posición", async () => {
+    const { ctx, stored } = await storePhotograph(technician);
+    const instanceId = await draftInstance(ctx);
+    const result = await declareFieldMedia(
+      db.runtime,
+      ctx,
+      declaration({
+        storedObjectId: stored.storedObjectId,
+        kind: "sketch",
+        location: null,
+        locationOutcome: "not_attempted",
+        surveyInstanceId: instanceId,
+        section: "3.4 CROQUIS DEL PREDIO",
+        source: "gallery",
+      }),
+    );
+    const [row] = await db.migrator
+      .select()
+      .from(fieldSchema.fieldMedia)
+      .where(eq(fieldSchema.fieldMedia.id, result.mediaId));
+    expect(row?.source).toBe("gallery");
+    expect(row?.location).toBeNull();
+    expect(row?.locatedAt).toBeNull();
+  });
+
+  it("se niega si un croquis no nombra su ficha ni su apartado", async () => {
+    const { ctx, stored } = await storePhotograph(technician);
+    await expect(
+      declareFieldMedia(
+        db.runtime,
+        ctx,
+        declaration({ storedObjectId: stored.storedObjectId, kind: "sketch", location: null }),
+      ),
+    ).rejects.toThrow(InvalidInput);
+  });
+
+  it("se niega si una fotografía de visita pretende nombrar un apartado", async () => {
+    const { ctx, stored } = await storePhotograph(technician);
+    const instanceId = await draftInstance(ctx);
+    await expect(
+      declareFieldMedia(
+        db.runtime,
+        ctx,
+        declaration({
+          storedObjectId: stored.storedObjectId,
+          kind: "parcel",
+          location: null,
+          surveyInstanceId: instanceId,
+          section: "3.4 CROQUIS DEL PREDIO",
+          source: "camera",
+        }),
+      ),
+    ).rejects.toThrow(InvalidInput);
+  });
+
+  /* 404 y no una negativa con nombre: una ficha ajena no se confirma que exista (ADR-016). */
+  it("responde 404 a una ficha que no es de esta visita", async () => {
+    const { ctx, stored } = await storePhotograph(technician);
+    await draftInstance(ctx);
+    await expect(
+      declareFieldMedia(
+        db.runtime,
+        ctx,
+        declaration({
+          storedObjectId: stored.storedObjectId,
+          kind: "sketch",
+          location: null,
+          locationOutcome: "not_attempted",
+          surveyInstanceId: randomUUID(),
+          section: "3.4 CROQUIS DEL PREDIO",
+          source: "camera",
+        }),
+      ),
+    ).rejects.toThrow(NotFound);
   });
 });

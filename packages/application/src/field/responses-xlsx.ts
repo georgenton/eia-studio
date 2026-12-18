@@ -44,6 +44,7 @@ type Word =
   | "optionCodes"
   | "sensitivity"
   | "attachmentKind"
+  | "attachmentSection"
   | "attachmentOrigin"
   | "fileName"
   | "capturedAt"
@@ -258,6 +259,7 @@ export async function renderResponsesWorkbook(input: {
         w("reference"),
         w("parcel"),
         w("attachmentKind"),
+        w("attachmentSection"),
         w("attachmentOrigin"),
         w("fileName"),
         w("capturedAt"),
@@ -272,6 +274,7 @@ export async function renderResponsesWorkbook(input: {
           detail.header.reference,
           detail.header.parcelCode ?? detail.header.temporaryParcelCode ?? "",
           attachment.kind,
+          attachment.section ?? "",
           attachment.origin ?? "",
           attachment.originalFilename ?? "",
           attachment.capturedAt.toISOString(),
@@ -281,7 +284,7 @@ export async function renderResponsesWorkbook(input: {
           attachmentHref(data, detail, attachment.id),
         ]),
       ),
-      widths: [38, 16, 14, 18, 20, 36, 24, 26, 14, 40, 76],
+      widths: [38, 16, 14, 18, 44, 20, 36, 24, 26, 14, 40, 76],
     },
   ];
 
@@ -391,6 +394,7 @@ export function renderAttachmentsCsv(input: {
       w("reference"),
       w("parcel"),
       w("attachmentKind"),
+      w("attachmentSection"),
       w("attachmentOrigin"),
       w("fileName"),
       w("capturedAt"),
@@ -407,6 +411,7 @@ export function renderAttachmentsCsv(input: {
         detail.header.reference,
         detail.header.parcelCode ?? detail.header.temporaryParcelCode ?? "",
         attachment.kind,
+        attachment.section ?? "",
         attachment.origin ?? "",
         attachment.originalFilename ?? "",
         attachment.capturedAt.toISOString(),

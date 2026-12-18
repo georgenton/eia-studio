@@ -1621,6 +1621,7 @@ export const messages = {
     instanceId: "Identificador de la encuesta",
     currency: "Vigencia",
     applicable: "¿La pregunta aplicaba?",
+    attachmentSection: "Apartado del cuestionario",
     attachmentOrigin: "Procedencia del archivo",
     fileName: "Nombre del archivo",
     project: "Proyecto",
@@ -2936,6 +2937,7 @@ export const messages = {
       affectation: "Afectación",
       access: "Acceso",
       other: "Otra",
+      sketch: "Croquis",
     },
     mediaState: {
       PENDING_UPLOAD: "Pendiente de subida",

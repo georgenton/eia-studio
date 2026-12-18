@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { appSchema, fieldSchema, storageSchema, type Database } from "@eia/db";
 import {
+  assertSketchNamesItsSheet,
   assertVisitMediaWithinLimit,
   FieldMediaDeclaredWithOtherBytes,
   InvalidInput,
@@ -125,6 +126,44 @@ export async function declareFieldMedia(
       .where(eq(fieldSchema.fieldMedia.visitId, visit.id));
     assertVisitMediaWithinLimit(Number(counted[0]?.count ?? 0));
 
+    /*
+     * Un croquis nombra la ficha que contesta, y el servidor comprueba que esa ficha sea de **esta**
+     * visita antes de atarlos.
+     *
+     * La versión la deduce la instancia y no la propone el cliente: es la instancia la que sabe
+     * contra qué cuestionario se llenó, y un dispositivo que la mandara podría equivocarse de
+     * versión justo donde nadie lo notaría — un croquis colgado de la versión anterior se leería
+     * junto a preguntas que esa ficha nunca tuvo.
+     */
+    assertSketchNamesItsSheet({
+      kind: input.kind,
+      surveyInstanceId: input.surveyInstanceId ?? null,
+      section: input.section ?? null,
+      source: input.source ?? null,
+    });
+    let surveyVersionId: string | null = null;
+    if (input.surveyInstanceId != null) {
+      const [instance] = await tx
+        .select({
+          id: fieldSchema.surveyInstance.id,
+          versionId: fieldSchema.surveyInstance.surveyVersionId,
+          visitId: fieldSchema.surveyInstance.visitId,
+        })
+        .from(fieldSchema.surveyInstance)
+        .where(
+          and(
+            eq(fieldSchema.surveyInstance.id, input.surveyInstanceId),
+            eq(fieldSchema.surveyInstance.projectId, projectId),
+          ),
+        );
+      // 404 y no una negativa con nombre: una ficha que no es de esta visita no se confirma que
+      // exista, que es lo que querría saber quien edita identificadores (ADR-016).
+      if (!instance || instance.visitId !== visit.id) {
+        throw new NotFound("no such sheet in this visit");
+      }
+      surveyVersionId = instance.versionId;
+    }
+
     const provenanceId = await createMediaProvenance(tx, ctx, projectId, visit.demo);
     const mediaId = randomUUID();
 
@@ -163,6 +202,10 @@ export async function declareFieldMedia(
       locationOutcome: input.locationOutcome ?? null,
       locationMocked: input.locationMocked ?? null,
       locationSource: input.locationSource ?? null,
+      surveyInstanceId: input.surveyInstanceId ?? null,
+      surveyVersionId,
+      section: input.section ?? null,
+      source: input.source ?? null,
       provenanceId,
     });
 

@@ -133,6 +133,8 @@ export function ResponseDetailSurface({
               <thead>
                 <tr>
                   <th>{t("responsesExport.attachmentKind")}</th>
+                  <th>{t("responsesExport.attachmentSection")}</th>
+                  <th>{t("responsesExport.attachmentOrigin")}</th>
                   <th>{t("responsesExport.fileName")}</th>
                   <th>{t("responsesExport.capturedAt")}</th>
                   <th>{t("responsesExport.mimeType")}</th>
@@ -145,6 +147,12 @@ export function ResponseDetailSurface({
                 {detail.attachments.map((attachment) => (
                   <tr key={attachment.id}>
                     <td>{attachment.kind}</td>
+                    {/* El apartado que lo pide, para que un croquis se lea como croquis y no como
+                        una fotografía más del predio. */}
+                    <td>{attachment.section ?? "—"}</td>
+                    <td data-attachment-origin={attachment.origin ?? ""}>
+                      {attachment.origin ?? "—"}
+                    </td>
                     <td>{attachment.originalFilename ?? "—"}</td>
                     <td>{fmt.dateTime(attachment.capturedAt)}</td>
                     <td className={styles.mono}>{attachment.mimeType ?? "—"}</td>

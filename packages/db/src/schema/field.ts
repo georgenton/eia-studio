@@ -1115,6 +1115,13 @@ export const fieldMediaKind = app.enum("field_media_kind", [
   "affectation",
   "access",
   "other",
+  /*
+   * El croquis del predio, que es un adjunto de la ficha y no una fotografía de la visita
+   * (migración 0086). Los cuatro de arriba dicen *qué se fotografió*; éste dice *qué apartado se
+   * está contestando*, y por eso va aparte: una consulta escrita para las fotografías de una visita
+   * no devuelve croquis, y al revés.
+   */
+  "sketch",
 ]);
 
 /**
@@ -1185,6 +1192,23 @@ export const fieldMedia = app.table(
     /** The platform's own flag. Every position an emulator reports is a mocked one. */
     locationMocked: boolean("location_mocked"),
     locationSource: text("location_source"),
+    /**
+     * La ficha a la que pertenece el adjunto, su versión y su apartado (migración 0086).
+     *
+     * Nulos en una fotografía de visita, obligatorios en un croquis. Una fotografía pertenece a la
+     * visita; un croquis pertenece al cuestionario que se llenó en ella, y sin la versión nadie
+     * sabría después si el croquis que mira corresponde a las preguntas que lee.
+     */
+    surveyInstanceId: uuid("survey_instance_id"),
+    surveyVersionId: uuid("survey_version_id"),
+    section: text("section"),
+    /**
+     * `camera`, `gallery` o `file`, y ninguno por defecto.
+     *
+     * Una imagen elegida de la galería no es una fotografía tomada durante la visita. La base lo
+     * impone: sólo `camera` puede llevar posición.
+     */
+    source: text("source"),
     provenanceId: uuid("provenance_id").notNull(),
     createdAt: createdAt(),
   },
@@ -1200,6 +1224,17 @@ export const fieldMedia = app.table(
       columns: [t.tenantId, t.visitId],
       foreignColumns: [fieldVisit.tenantId, fieldVisit.id],
     }).onDelete("cascade"),
+    foreignKey({
+      name: "field_media_survey_instance_fk",
+      columns: [t.tenantId, t.surveyInstanceId],
+      foreignColumns: [surveyInstance.tenantId, surveyInstance.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "field_media_survey_version_fk",
+      columns: [t.tenantId, t.surveyVersionId],
+      foreignColumns: [surveyVersion.tenantId, surveyVersion.id],
+    }).onDelete("cascade"),
+    index("field_media_survey_instance_idx").on(t.tenantId, t.surveyInstanceId),
     foreignKey({
       name: "field_media_assignment_fk",
       columns: [t.tenantId, t.assignmentId],

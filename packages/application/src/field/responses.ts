@@ -414,6 +414,14 @@ export interface ResponseAttachment {
   readonly note: string | null;
   /** Qué es: una fotografía tomada, una imagen elegida o un archivo adjuntado (ADR-060). */
   readonly origin: string | null;
+  /**
+   * El apartado del cuestionario que lo pide, cuando el adjunto contesta a uno.
+   *
+   * Nulo en una fotografía de la visita, que pertenece a la visita entera y no a una pregunta. Lo
+   * lleva un croquis, y por eso un lector puede saber que lo que mira es el croquis del apartado
+   * 3.4 y no una foto más del predio (migración 0086).
+   */
+  readonly section: string | null;
 }
 
 /**
@@ -545,7 +553,8 @@ async function readDetail(
   const answers = await loadInstanceAnswers(tx, ctx, instanceId, { withholdPersonalValues });
   const attachments = (
     await tx.execute(sql`
-      select fm.id, fm.kind::text as kind, fm.captured_at, fm.note, fm.location_source,
+      select fm.id, fm.kind::text as kind, fm.captured_at, fm.note,
+             coalesce(fm.source, fm.location_source) as location_source, fm.section,
              so.size_bytes, so.mime_type, so.original_filename
         from app.field_media fm
         left join app.stored_object so on so.tenant_id = fm.tenant_id and so.id = fm.stored_object_id
@@ -587,6 +596,7 @@ async function readDetail(
       originalFilename: (row.original_filename as string | null) ?? null,
       note: (row.note as string | null) ?? null,
       origin: (row.location_source as string | null) ?? null,
+      section: (row.section as string | null) ?? null,
     })),
   };
 }
@@ -740,7 +750,8 @@ async function loadAttachmentsForInstances(
   const rows = (
     await tx.execute(sql`
       select si.id::text as instance_id, fm.id, fm.kind::text as kind, fm.captured_at, fm.note,
-             fm.location_source, so.size_bytes, so.mime_type, so.original_filename
+             coalesce(fm.source, fm.location_source) as location_source, fm.section,
+             so.size_bytes, so.mime_type, so.original_filename
         from app.survey_instance si
         join app.field_media fm
           on fm.tenant_id = si.tenant_id
@@ -764,6 +775,7 @@ async function loadAttachmentsForInstances(
       originalFilename: (row.original_filename as string | null) ?? null,
       note: (row.note as string | null) ?? null,
       origin: (row.location_source as string | null) ?? null,
+      section: (row.section as string | null) ?? null,
     });
   }
   return byInstance;
@@ -829,6 +841,25 @@ export async function buildResponsesExport(
   const exportsPersonalValues = ctx.permissions.has("pii.export");
 
   const built = await withFieldContext(db, ctx, async (tx) => {
+    /*
+     * Una exportación no es una lectura con forma de petición, y por eso tiene su propio techo.
+     *
+     * El conjunto se lee en cuatro consultas, pero las políticas de fila de las nueve tablas que
+     * intervienen se evalúan por fila: `has_project_access` es `SECURITY DEFINER`, lo que impide
+     * que PostgreSQL la incorpore a la consulta, así que a 500 entrevistas son miles de llamadas a
+     * una función que consulta `project_membership`. En un portátil son segundos; en un runner
+     * lento, más de veinte, que es el `statement_timeout` con el que se abre toda conexión
+     * (`packages/db/src/client.ts`) y que existe para que una **petición** falle pronto y legible.
+     *
+     * Subirlo aquí, y sólo aquí, es lo honesto: lo que se acota no desaparece —`EXPORT_MAX_RESPONSES`
+     * sigue negando por encima de 20 000— y lo que se evita es que una descarga legítima de 510
+     * respuestas, que es el tamaño de este operativo, se corte por la mitad por un límite pensado
+     * para otra cosa. `SET LOCAL` muere con la transacción, así que ninguna otra lectura lo hereda.
+     *
+     * Lo que **no** se hace es tocar una política para que la consulta salga barata.
+     */
+    await tx.execute(sql`set local statement_timeout = 180000`);
+
     const matched = await countMatching(tx, ctx, filters);
     if (matched > EXPORT_MAX_RESPONSES) throw new ResponseExportTooLarge(matched);
 

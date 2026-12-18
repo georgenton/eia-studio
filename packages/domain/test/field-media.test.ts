@@ -53,7 +53,14 @@ describe("what a technician may say about a photograph", () => {
    * it — the same argument the classifier's input type makes about respondents.
    */
   it("has no kind for a document, a signature or a person", () => {
-    expect(FIELD_MEDIA_KINDS).toEqual(["parcel", "affectation", "access", "other"]);
+    /*
+     * `sketch` se sumó el 17 de diciembre de 2026 (migración 0086) y no afloja nada de esto: un
+     * croquis es una figura del terreno, no una cédula ni una hoja firmada. Los dos tipos que
+     * siguen sin existir son los que ADR-032 §2 decidió no construir, y siguen sin existir por la
+     * misma razón: son datos personales identificados que la revisión de cumplimiento no ha
+     * autorizado.
+     */
+    expect(FIELD_MEDIA_KINDS).toEqual(["parcel", "affectation", "access", "other", "sketch"]);
     for (const forbidden of ["document", "signature", "identity", "person", "respondent"]) {
       expect(
         fieldMediaDeclarationSchema.safeParse({ ...VALID, kind: forbidden }).success,

@@ -1561,6 +1561,7 @@ export const messages: Messages = {
     instanceId: "Survey identifier",
     currency: "Currency",
     applicable: "Did the question apply?",
+    attachmentSection: "Questionnaire section",
     attachmentOrigin: "File origin",
     fileName: "File name",
     project: "Project",
@@ -2860,6 +2861,7 @@ export const messages: Messages = {
       affectation: "Affected area",
       access: "Access",
       other: "Other",
+      sketch: "Sketch",
     },
     mediaState: {
       PENDING_UPLOAD: "Pending upload",

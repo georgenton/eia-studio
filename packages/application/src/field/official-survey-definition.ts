@@ -9,6 +9,7 @@ import {
   type AddedQuestion,
   type FieldControls,
 } from "./official-survey-controls";
+import { AFFECTED_AREAS_TITLE, RETIRED_FIELDS } from "./official-survey-v3";
 
 /**
  * Turning the specification of a **printed** questionnaire into a definition, and nothing else.
@@ -83,12 +84,28 @@ export interface OfficialSurveyExpectation {
   readonly personal: number;
 }
 
+/**
+ * El nombre con el que el producto llama a un instrumento, cuando no es el del documento.
+ *
+ * El título impreso dice *FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS / ADQUISICIÓN
+ * DE TIERRAS*, y lo seguirá diciendo: es la palabra del consultor y el documento no se reescribe.
+ * Lo que la coordinación pidió el 17 de diciembre de 2026 es que el **producto** no la repita, por
+ * una razón de uso y no de estilo — esta ficha levanta el área afectada, y quien la abre en el
+ * teléfono para medir un cerramiento no está adquiriendo tierras.
+ *
+ * Es una tabla de uno. Un segundo nombre distinto del entregado tendría que estar aquí, a la vista,
+ * y no escondido en el renderizador que lo imprime.
+ */
+const OPERATIONAL_TITLES: Readonly<Record<string, string>> = {
+  affected_areas_land_acquisition: AFFECTED_AREAS_TITLE,
+};
+
 export const OFFICIAL_SURVEYS: ReadonlyArray<OfficialSurveyExpectation> = [
   {
     documentId: "affected_areas_land_acquisition",
     templateKey: "levantamiento_areas_afectadas",
-    title: "FICHA DE LEVANTAMIENTO DE INFORMACIÓN PARA ÁREAS AFECTADAS / ADQUISICIÓN DE TIERRAS",
-    questions: 79,
+    title: AFFECTED_AREAS_TITLE,
+    questions: 73,
     requiredForOperation: 5,
     personal: 8,
   },
@@ -725,6 +742,37 @@ export function buildOfficialSurveyDefinition(document: Json): Built {
    * is not there: a required field nobody can answer, or an evaluation set that silently resolved
    * to nothing, would each produce a questionnaire whose behaviour nobody declared.
    */
+  /*
+   * Las preguntas retiradas se quitan aquí, antes de que nada las numere o las marque.
+   *
+   * No se borran del documento: el documento entregado sigue imprimiendo las seis filas de
+   * coordenadas, y este módulo sigue leyéndolas. Lo que se retira es su presencia en el
+   * cuestionario que el producto pregunta, porque la coordinación comprobó que V5 y V6 nunca se
+   * llenan y seis campos vacíos en cada ficha son seis oportunidades de dudar si falta el dato o
+   * si no había.
+   *
+   * El enunciado es la guarda. Si una revisión del documento cambiara lo que imprime la fila 5,
+   * este `throw` detiene la construcción en vez de retirar en silencio una pregunta distinta de la
+   * encargada — y detenerla es lo correcto, porque un plan de importación que retira lo que no era
+   * produce un cuestionario que nadie pidió y que nadie revisó.
+   */
+  for (const retired of RETIRED_FIELDS[templateKey] ?? []) {
+    const found = questions.filter((question) => question.code === retired.code);
+    if (found.length === 0) continue;
+    if (found.length > 1 || found[0]?.prompt !== retired.expectedPrompt) {
+      throw new Error(
+        `RETIRED_FIELDS names ${retired.code}, whose prompt is not "${retired.expectedPrompt}"`,
+      );
+    }
+    questions.splice(
+      questions.findIndex((question) => question.code === retired.code),
+      1,
+    );
+  }
+  for (const [index, question] of questions.entries()) {
+    if (question.ordinal !== index) questions[index] = { ...question, ordinal: index };
+  }
+
   const byCode = new Map(questions.map((question, index) => [question.code, index]));
   for (const code of REQUIRED_FOR_OPERATION[documentId] ?? []) {
     const index = byCode.get(code);
@@ -770,7 +818,7 @@ export function buildOfficialSurveyDefinition(document: Json): Built {
   return {
     documentId,
     templateKey,
-    name: String(document["title"]),
+    name: OPERATIONAL_TITLES[documentId] ?? String(document["title"]),
     description,
     questions,
     graphicEvidence,
