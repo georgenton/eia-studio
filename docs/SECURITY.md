@@ -114,6 +114,21 @@ Principles:
    asserts settings reset between transactions).
 8. **Migrations** create policies alongside tables in the same SQL file; a CI check fails if a
    table in the `app`, `pii`, `vec` or `portal` schema lacks RLS.
+9. **The project-access answer is resolved once per transaction** (ADR-061, amending ADR-004 in
+   *how* it is evaluated, never in what it checks). Every project-scoped policy carries
+   `app.has_project_access(tenant_id, project_id)` with the **row's** columns, so the membership
+   read ran once per row of every table — 607 µs a call on the staging host, which made counting a
+   campaign's 2 276 answers take 1 571 ms against 1,2 ms with RLS off, and would have put a finished
+   campaign past `statement_timeout` for ever. The authoritative check is unchanged and now lives in
+   `app.resolve_project_access` (same membership read, same owner, same pinned `search_path`, same
+   boolean, same `LANGUAGE sql`); it records its answer in a **transaction-local** setting keyed by
+   the tenant and project it just checked, and `app.has_project_access` is the invoker-rights
+   wrapper that reads it. No policy text changed. Forging that setting requires arbitrary SQL as the
+   runtime role, and such a caller can already forge `app.user_id`, which defeats every membership
+   check regardless (IG0-B01, above). The one behaviour that did change is stated rather than
+   hidden: inside a transaction that alters the caller's own membership, a later read may see the
+   earlier answer — granting then reading hides the row until the next transaction, which is the
+   safe direction.
 
 ## 6. Background job isolation
 

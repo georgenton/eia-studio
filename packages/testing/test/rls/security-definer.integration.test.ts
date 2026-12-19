@@ -31,7 +31,16 @@ const PRIVILEGED_PREDICATES = [
   "is_tenant_admin",
   "is_tenant_owner",
   "has_project_membership",
-  "has_project_access",
+  /*
+   * Migration 0088. `has_project_access` used to be here, and the authoritative check it did is
+   * now `resolve_project_access` — same membership read, same owner, same pinned search_path,
+   * same boolean. What moved is how often a policy asks: the check ran once per row of every
+   * table, 607 microseconds a call on the staging host, which is what made a campaign's answers
+   * uncountable before `statement_timeout`. It now runs on the first question a transaction asks
+   * about a project and records the answer in a transaction-local setting; `has_project_access`
+   * is the invoker-rights wrapper that reads it, and is asserted separately below.
+   */
+  "resolve_project_access",
   "can_administer_project",
   "shares_tenant_with",
   "tenant_has_no_members",
@@ -733,6 +742,122 @@ describe("abuse paths", () => {
         projects: 0,
         foreign_memberships: 0,
       });
+    } finally {
+      await pool.end();
+    }
+  });
+});
+
+/**
+ * Migration 0088 — the project-access answer is resolved once per transaction.
+ *
+ * Every project-scoped policy carries `app.has_project_access(tenant_id, project_id)`, so the
+ * membership read ran once per row of every table: 607 microseconds a call on the staging host,
+ * which made counting 2 276 survey answers take 1 571 ms against 1,2 ms with RLS off, and made a
+ * finished campaign uncountable before `statement_timeout`. The authoritative check did not change
+ * — it is `resolve_project_access`, asserted above with the other privileged predicates. What
+ * these tests pin down is the cache in front of it: who may write it, what it is keyed by, and
+ * that it cannot outlive the transaction that produced it.
+ */
+describe("project access is resolved once and cached inside the transaction", () => {
+  const clave = (tenant: string, project: string) =>
+    sql`'app.pa_' || translate(${tenant}::text || ${project}::text, '-', '')`;
+
+  it("the wrapper decides nothing: invoker rights, pinned search_path, no PUBLIC execute", async () => {
+    const row = await db.migrator.execute<{
+      secdef: boolean;
+      cfg: string | null;
+      acl: string;
+    }>(sql`
+      select p.prosecdef as secdef,
+             array_to_string(p.proconfig, ',') as cfg,
+             coalesce(p.proacl::text, 'DEFAULT') as acl
+        from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'app' and p.proname = 'has_project_access'
+    `);
+    const fn = row.rows[0]!;
+    // It reads a setting and calls the privileged function; it must not carry privilege itself.
+    expect(fn.secdef).toBe(false);
+    expect(fn.cfg).toBe("search_path=pg_catalog, app, pg_temp");
+    expect(fn.acl).not.toContain("{=X/"); // no grant to PUBLIC
+    expect(fn.acl).toContain("eia_app");
+  });
+
+  it("the answer is keyed by the pair it was asked about, so one project's yes is not another's", async () => {
+    const pool = createPool(db.info.runtimeUrl, { max: 1, applicationName: "eia-memo" });
+    const single = createDatabase(pool);
+    try {
+      const result = await single.transaction(async (tx) => {
+        await tx.execute(sql`select set_config('app.user_id', ${w.memberA.id}, true)`);
+        const own = await tx.execute<{ access: boolean }>(
+          sql`select app.has_project_access(${w.tenantA.id}::uuid, ${w.projectX.id}::uuid) as access`,
+        );
+        const foreign = await tx.execute<{ access: boolean }>(
+          sql`select app.has_project_access(${w.tenantB.id}::uuid, ${w.projectZ.id}::uuid) as access`,
+        );
+        // asking again must give the same answer, now from the recorded one
+        const again = await tx.execute<{ access: boolean }>(
+          sql`select app.has_project_access(${w.tenantA.id}::uuid, ${w.projectX.id}::uuid) as access`,
+        );
+        const recorded = await tx.execute<{ own: string | null; other: string | null }>(sql`
+          select current_setting(${clave(w.tenantA.id, w.projectX.id)}, true) as own,
+                 current_setting(${clave(w.tenantB.id, w.projectZ.id)}, true) as other
+        `);
+        return {
+          own: own.rows[0]!.access,
+          foreign: foreign.rows[0]!.access,
+          again: again.rows[0]!.access,
+          recorded: recorded.rows[0]!,
+        };
+      });
+      expect(result.own).toBe(true);
+      expect(result.foreign).toBe(false);
+      expect(result.again).toBe(true);
+      // Each pair keeps its own answer; a denial is recorded as a denial, not as absence.
+      expect(result.recorded.own).toBe("t");
+      expect(result.recorded.other).toBe("f");
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("the recorded answer does not survive the transaction that produced it", async () => {
+    const pool = createPool(db.info.runtimeUrl, { max: 1, applicationName: "eia-memo-local" });
+    const single = createDatabase(pool);
+    try {
+      await single.transaction(async (tx) => {
+        await tx.execute(sql`select set_config('app.user_id', ${w.memberA.id}, true)`);
+        await tx.execute(
+          sql`select app.has_project_access(${w.tenantA.id}::uuid, ${w.projectX.id}::uuid)`,
+        );
+        const inside = await tx.execute<{ v: string | null }>(
+          sql`select current_setting(${clave(w.tenantA.id, w.projectX.id)}, true) as v`,
+        );
+        expect(inside.rows[0]!.v).toBe("t");
+      });
+      // Same pooled connection, next transaction: nothing carried over.
+      const after = await single.execute<{ v: string | null }>(
+        sql`select current_setting(${clave(w.tenantA.id, w.projectX.id)}, true) as v`,
+      );
+      expect(after.rows[0]!.v == null || after.rows[0]!.v === "").toBe(true);
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("it answers inside a read-only transaction, because every policy read depends on it", async () => {
+    const pool = createPool(db.info.runtimeUrl, { max: 1, applicationName: "eia-memo-ro" });
+    const single = createDatabase(pool);
+    try {
+      const access = await single.transaction(async (tx) => {
+        await tx.execute(sql`set transaction read only`);
+        await tx.execute(sql`select set_config('app.user_id', ${w.memberA.id}, true)`);
+        const r = await tx.execute<{ access: boolean }>(
+          sql`select app.has_project_access(${w.tenantA.id}::uuid, ${w.projectX.id}::uuid) as access`,
+        );
+        return r.rows[0]!.access;
+      });
+      expect(access).toBe(true);
     } finally {
       await pool.end();
     }
