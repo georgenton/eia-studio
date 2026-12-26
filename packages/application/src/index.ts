@@ -496,6 +496,19 @@ export type {
   CorridorIntakeResult,
   DeliveryExtentFacts,
 } from "./gis/corridor-intake";
+export {
+  applyOwnerReferenceImport,
+  linkOwnerReferences,
+  normaliseOwnerReference,
+  planOwnerReferenceImport,
+} from "./gis/owner-reference";
+export type {
+  OwnerReferenceImportPlan,
+  OwnerReferenceImportResult,
+  OwnerReferenceLinkResult,
+  OwnerReferenceRow,
+  OwnerReferenceSource,
+} from "./gis/owner-reference";
 export { CORRIDOR_STAGE_STATES, loadCorridorStage } from "./gis/corridor-stage";
 export type {
   ActiveAlignmentView,

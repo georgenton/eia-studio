@@ -98,6 +98,19 @@ export interface DbContext {
    * Default `false`.
    */
   readonly securityManage?: boolean;
+  /**
+   * Si esta unidad de trabajo puede leer la referencia de propietario que trae la cartografía
+   * (ADR-062), llega desde `field.assignments.manage` y **no** desde `pii.read`.
+   *
+   * La separación es el motivo de la bandera. Quien coordina el reparto tiene que saber a quién
+   * corresponde un predio antes de asignarlo, y `pii.read` abre lo que una familia respondió
+   * (ADR-056), que es otra cosa: concedérselo para esto abriría todo lo demás.
+   *
+   * No sustituye a `personalAnswersAccess` ni se deja implicar por él en la otra dirección: la
+   * política admite cualquiera de las dos, más la rama estrecha del técnico, que no es una bandera
+   * sino un EXISTS sobre sus propias asignaciones.
+   */
+  readonly ownerReferenceAccess?: boolean;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -124,6 +137,7 @@ export async function withDbContext<T>(
   const assignments = ctx.assignmentsManage === true ? "on" : "off";
   const personalAnswers = ctx.personalAnswersAccess === true ? "on" : "off";
   const securityManage = ctx.securityManage === true ? "on" : "off";
+  const ownerReference = ctx.ownerReferenceAccess === true ? "on" : "off";
   return db.transaction(async (tx) => {
     await tx.execute(
       sql`select set_config('app.user_id', ${userId}, true),
@@ -136,7 +150,8 @@ export async function withDbContext<T>(
                  set_config('app.loose_link_access', ${looseLinks}, true),
                  set_config('app.assignments_manage', ${assignments}, true),
                  set_config('app.pii_access', ${personalAnswers}, true),
-                 set_config('app.security_manage', ${securityManage}, true)`,
+                 set_config('app.security_manage', ${securityManage}, true),
+                 set_config('app.owner_reference_access', ${ownerReference}, true)`,
     );
     return fn(tx);
   });
