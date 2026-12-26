@@ -1,0 +1,355 @@
+import { randomUUID } from "node:crypto";
+
+import {
+  CAPABILITY_KEYS,
+  PROJECT_ROLE_PERMISSIONS,
+  type CapabilitySet,
+  type ProjectRole,
+  type RequestContext,
+} from "@eia/domain";
+import {
+  createParcelWithGeometry,
+  createProjectMembership,
+  createProvenanceRecord,
+  createSpatialDatasetVersion,
+  createTenantMembership,
+  createUser,
+  getTestDatabase,
+  resetDatabase,
+  seedTwoTenantWorld,
+  type TwoTenantWorld,
+} from "@eia/testing";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import {
+  applyOwnerReferenceImport,
+  linkOwnerReferences,
+  planOwnerReferenceImport,
+  withdrawOwnerReference,
+} from "../src/gis/owner-reference";
+
+/**
+ * El recorrido de la referencia de propietario **por los casos de uso** (ADR-062).
+ *
+ * La prueba de RLS afirma las ramas de la política con banderas puestas a mano, que es lo que una
+ * política hace. Ésta afirma otra cosa: que **el rol efectivo** llega hasta el dato. El contexto se
+ * construye con `PROJECT_ROLE_PERMISSIONS[role]` y la bandera la deriva `withFieldContext` dentro
+ * del caso de uso, igual que en producción — una revisión señaló, con razón, que probarlo con un
+ * OWNER y una bandera manual no acredita el camino de `FIELD_GIS_COORDINATOR`.
+ *
+ * Todo es sintético: dos identidades inventadas, tres códigos y un nombre que no es de nadie.
+ */
+const db = getTestDatabase();
+let w: TwoTenantWorld;
+
+const ALL_CAPABILITIES = Object.fromEntries(
+  CAPABILITY_KEYS.map((key) => [key, true]),
+) as CapabilitySet;
+
+interface Person {
+  readonly userId: string;
+  readonly membershipId: string;
+  readonly tenantMembershipId: string;
+}
+let irene: Person;
+let tecnico: Person;
+let provenanceId: string;
+let parcelId: string;
+
+function ctxFor(person: Person, role: ProjectRole): RequestContext {
+  return {
+    requestId: randomUUID(),
+    userId: person.userId,
+    tenantId: w.tenantA.id,
+    tenantSlug: w.tenantA.slug,
+    tenantMembershipId: person.tenantMembershipId,
+    tenantRole: "MEMBER",
+    projectId: w.projectX.id,
+    projectSlug: w.projectX.slug,
+    projectMembershipId: person.membershipId,
+    projectRole: role,
+    implicitOwnerProjectAccess: false,
+    permissions: PROJECT_ROLE_PERMISSIONS[role],
+    capabilities: ALL_CAPABILITIES,
+    locale: "es-EC",
+  } as RequestContext;
+}
+
+/** *Coordinación de campo y cartografía*: reparte, y por eso lee la referencia. Sin `pii.read`. */
+const coordinacion = () => ctxFor(irene, "FIELD_GIS_COORDINATOR");
+const campo = () => ctxFor(tecnico, "FIELD_TECHNICIAN");
+
+async function join(label: string, role: ProjectRole): Promise<Person> {
+  const user = await createUser(db.migrator, label);
+  const tenantMembership = await createTenantMembership(db.migrator, {
+    tenantId: w.tenantA.id,
+    userId: user.id,
+    role: "MEMBER",
+  });
+  const projectMembership = await createProjectMembership(db.migrator, {
+    tenantId: w.tenantA.id,
+    projectId: w.projectX.id,
+    tenantMembershipId: tenantMembership.id,
+    role,
+  });
+  return {
+    userId: user.id,
+    membershipId: projectMembership.id,
+    tenantMembershipId: tenantMembership.id,
+  };
+}
+
+const FUENTE = {
+  label: "PREDIOS_CAMPO.zip",
+  sha256: "a".repeat(64),
+  date: "2026-12-25",
+};
+
+/** Tres códigos como texto, y uno que la entrega no llenó. */
+const ENTREGA = [
+  { parcelCode: "001", rawValue: "Nombre De Referencia" },
+  { parcelCode: "002", rawValue: "Otro Nombre De Referencia" },
+  { parcelCode: "003", rawValue: "SIN DATO" },
+];
+
+async function contarReferencias(): Promise<number> {
+  const result = await db.migrator.execute<{ n: number }>(
+    sql`select count(*)::int as n from pii.parcel_owner_reference`,
+  );
+  return (result.rows[0] as { n: number }).n;
+}
+
+async function accionesAuditadas(): Promise<string[]> {
+  const result = await db.migrator.execute<{ action: string }>(
+    sql`select action from audit.log where action like 'gis.owner_reference%' order by occurred_at`,
+  );
+  return (result.rows as Array<{ action: string }>).map((r) => r.action);
+}
+
+beforeAll(async () => {
+  await resetDatabase(db.migrator);
+  w = await seedTwoTenantWorld(db.migrator);
+  irene = await join("coordinacion-cartografia", "FIELD_GIS_COORDINATOR");
+  tecnico = await join("tecnico-ref-app", "FIELD_TECHNICIAN");
+
+  const prov = await createProvenanceRecord(db.migrator, {
+    tenantId: w.tenantA.id,
+    projectId: w.projectX.id,
+  });
+  provenanceId = prov.id;
+  const dsv = await createSpatialDatasetVersion(db.migrator, {
+    tenantId: w.tenantA.id,
+    projectId: w.projectX.id,
+    provenanceId: prov.id,
+    kind: "parcels",
+  });
+  // Un solo predio, con el código de la primera fila: las otras dos quedarán sin coincidencia, que
+  // es justamente lo que el enlace tiene que informar en vez de inventar.
+  const parcel = await createParcelWithGeometry(db.migrator, {
+    tenantId: w.tenantA.id,
+    projectId: w.projectX.id,
+    provenanceId: prov.id,
+    datasetVersionId: dsv.id,
+    parcelCode: "001",
+  });
+  parcelId = parcel.parcelId;
+});
+
+afterAll(async () => {
+  await resetDatabase(db.migrator);
+});
+
+describe("la referencia de propietario, por los casos de uso", () => {
+  it("coordinación de campo y cartografía la carga, sin pii.read", async () => {
+    const ctx = coordinacion();
+    expect(ctx.permissions.has("field.assignments.manage")).toBe(true);
+    // La llave que NO tiene, y que es la razón de que exista una segunda bandera.
+    expect(ctx.permissions.has("pii.read")).toBe(false);
+
+    const plan = await planOwnerReferenceImport(db.runtime, ctx, {
+      source: FUENTE,
+      rows: ENTREGA,
+    });
+    expect(plan.total).toBe(3);
+    expect(plan.usable).toBe(2);
+    // `SIN DATO` no es una persona.
+    expect(plan.unknown).toBe(1);
+    expect(plan.toInsert).toBe(3);
+    expect(plan.identicalRetry).toBe(0);
+    expect(plan.divergences).toEqual([]);
+
+    const result = await applyOwnerReferenceImport(db.runtime, coordinacion(), {
+      source: FUENTE,
+      rows: ENTREGA,
+      provenanceId,
+    });
+    expect(result.inserted).toBe(3);
+    expect(await contarReferencias()).toBe(3);
+    expect(await accionesAuditadas()).toEqual(["gis.owner_reference.imported"]);
+  });
+
+  it("un técnico no la carga", async () => {
+    const antes = await contarReferencias();
+    await expect(
+      applyOwnerReferenceImport(db.runtime, campo(), {
+        source: { ...FUENTE, label: "otra.zip" },
+        rows: ENTREGA,
+        provenanceId,
+      }),
+    ).rejects.toThrow();
+    expect(await contarReferencias()).toBe(antes);
+  });
+
+  it("repetir la misma entrega es inocuo", async () => {
+    const plan = await planOwnerReferenceImport(db.runtime, coordinacion(), {
+      source: FUENTE,
+      rows: ENTREGA,
+    });
+    expect(plan.identicalRetry).toBe(3);
+    expect(plan.toInsert).toBe(0);
+    expect(plan.divergences).toEqual([]);
+
+    const result = await applyOwnerReferenceImport(db.runtime, coordinacion(), {
+      source: FUENTE,
+      rows: ENTREGA,
+      provenanceId,
+    });
+    expect(result.inserted).toBe(0);
+    expect(result.unchanged).toBe(3);
+    expect(await contarReferencias()).toBe(3);
+  });
+
+  it("la misma etiqueta con otra huella es una divergencia, y no escribe nada", async () => {
+    // Un archivo corregido conservando el nombre: antes chocaba contra las mismas filas y se contaba
+    // como «sin cambios» aunque el propietario fuera otro.
+    const corregida = { ...FUENTE, sha256: "b".repeat(64) };
+    const plan = await planOwnerReferenceImport(db.runtime, coordinacion(), {
+      source: corregida,
+      rows: [...ENTREGA, { parcelCode: "004", rawValue: "Nombre Nuevo" }],
+    });
+    expect(plan.divergences.length).toBeGreaterThan(0);
+    expect(plan.divergences.join(" ")).toMatch(/otra huella/);
+
+    const antes = await contarReferencias();
+    await expect(
+      applyOwnerReferenceImport(db.runtime, coordinacion(), {
+        source: corregida,
+        rows: [...ENTREGA, { parcelCode: "004", rawValue: "Nombre Nuevo" }],
+        provenanceId,
+      }),
+    ).rejects.toThrow(/diverges/i);
+    // Ni siquiera la fila 004, que era nueva: mezclar dos archivos bajo una etiqueta es lo que esto
+    // existe para impedir.
+    expect(await contarReferencias()).toBe(antes);
+  });
+
+  it("el mismo código con otro valor bajo la misma fuente también diverge", async () => {
+    const plan = await planOwnerReferenceImport(db.runtime, coordinacion(), {
+      source: FUENTE,
+      rows: [{ parcelCode: "001", rawValue: "Un Nombre Distinto" }],
+    });
+    expect(plan.divergences.join(" ")).toMatch(/001/);
+
+    const antes = await contarReferencias();
+    await expect(
+      applyOwnerReferenceImport(db.runtime, coordinacion(), {
+        source: FUENTE,
+        rows: [{ parcelCode: "001", rawValue: "Un Nombre Distinto" }],
+        provenanceId,
+      }),
+    ).rejects.toThrow(/diverges/i);
+    expect(await contarReferencias()).toBe(antes);
+  });
+
+  it("vincular resuelve el código contra el predio, e informa lo que no coincide", async () => {
+    const result = await linkOwnerReferences(db.runtime, coordinacion(), {
+      sourceLabel: FUENTE.label,
+    });
+    expect(result.linked).toBe(1);
+    expect(result.withoutParcel).toEqual(["002", "003"]);
+    expect(result.ambiguous).toEqual([]);
+
+    const fila = await db.migrator.execute<{ parcel_id: string | null }>(
+      sql`select parcel_id from pii.parcel_owner_reference where parcel_code = '001'`,
+    );
+    expect((fila.rows[0] as { parcel_id: string | null }).parcel_id).toBe(parcelId);
+
+    // Idempotente: una segunda pasada no vuelve a vincular nada.
+    const otra = await linkOwnerReferences(db.runtime, coordinacion(), {
+      sourceLabel: FUENTE.label,
+    });
+    expect(otra.linked).toBe(0);
+    expect(otra.alreadyLinked).toBe(1);
+    expect(await accionesAuditadas()).toContain("gis.owner_reference.linked");
+  });
+
+  it("retirarla la deja de hacer vigente y no borra nada", async () => {
+    const fila = await db.migrator.execute<{ id: string }>(
+      sql`select id from pii.parcel_owner_reference where parcel_code = '002'`,
+    );
+    const referenceId = (fila.rows[0] as { id: string }).id;
+
+    await expect(
+      withdrawOwnerReference(db.runtime, coordinacion(), { referenceId, reason: "corta" }),
+    ).rejects.toThrow(/reason/i);
+
+    const result = await withdrawOwnerReference(db.runtime, coordinacion(), {
+      referenceId,
+      reason: "la entrega posterior corrige este predio",
+    });
+    expect(result.withdrawn).toBe(true);
+    expect(await contarReferencias()).toBe(3);
+
+    const estado = await db.migrator.execute<{ is_current: boolean }>(
+      sql`select is_current from pii.parcel_owner_reference where id = ${referenceId}`,
+    );
+    expect((estado.rows[0] as { is_current: boolean }).is_current).toBe(false);
+    expect(await accionesAuditadas()).toContain("gis.owner_reference.withdrawn");
+
+    // Retirar dos veces no vuelve a escribir.
+    const otra = await withdrawOwnerReference(db.runtime, coordinacion(), {
+      referenceId,
+      reason: "la entrega posterior corrige este predio",
+    });
+    expect(otra.withdrawn).toBe(false);
+  });
+
+  it("retirada la vigente, otra fuente puede ocupar ese código", async () => {
+    // El caso que el índice único parcial gobierna: una sola referencia vigente por código, y dos
+    // fuentes que se contradicen no se resuelven solas — pero una retirada deja el sitio libre.
+    const segunda = { label: "PREDIOS_CAMPO_v2.zip", sha256: "c".repeat(64), date: "2026-12-26" };
+    const result = await applyOwnerReferenceImport(db.runtime, coordinacion(), {
+      source: segunda,
+      rows: [{ parcelCode: "002", rawValue: "Nombre Corregido" }],
+      provenanceId,
+    });
+    expect(result.inserted).toBe(1);
+
+    // Y sobre un código cuya referencia **sí** rige, la segunda fuente se omite en vez de pisar.
+    const choque = await applyOwnerReferenceImport(db.runtime, coordinacion(), {
+      source: segunda,
+      rows: [{ parcelCode: "001", rawValue: "Nombre Que No Debe Pisar" }],
+      provenanceId,
+    });
+    expect(choque.inserted).toBe(0);
+    expect(choque.skippedContradicted).toEqual(["001"]);
+  });
+
+  it("la auditoría no contiene ningún nombre", async () => {
+    const detalles = await db.migrator.execute<{ details: unknown }>(
+      sql`select details from audit.log where action like 'gis.owner_reference%'`,
+    );
+    const texto = JSON.stringify(detalles.rows);
+    for (const nombre of [
+      "Nombre De Referencia",
+      "Otro Nombre De Referencia",
+      "Nombre Corregido",
+      "Nombre Nuevo",
+    ]) {
+      expect(texto).not.toContain(nombre);
+    }
+    // Lo que sí lleva: la fuente, que es lo que hay que poder responder después.
+    expect(texto).toContain(FUENTE.sha256);
+  });
+});

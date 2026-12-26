@@ -44,6 +44,8 @@ interface Montaje {
   readonly otroTecnico: { userId: string; membershipId: string };
   readonly refVinculada: string;
   readonly refSinVincular: string;
+  /** Un predio del proyecto Y, para probar que la clave foránea lleva el proyecto. */
+  readonly parcelIdOtroProyecto: string;
 }
 let m: Montaje;
 
@@ -192,6 +194,7 @@ beforeAll(async () => {
     otroTecnico: { userId: otroUser.id, membershipId: otroPm.id },
     refVinculada,
     refSinVincular,
+    parcelIdOtroProyecto: otroProyecto.parcel.parcelId,
   };
 });
 
@@ -317,7 +320,8 @@ describe("pii.parcel_owner_reference", () => {
     expect(refusal).toMatch(/row-level security/i);
   });
 
-  it("lo que la entrega dijo no se reescribe", async () => {
+  it("el rol de ejecución no tiene concedido reescribir lo que dijo la entrega", async () => {
+    // Primera capa: el GRANT es por columna, así que la sentencia ni siquiera llega al disparador.
     const refusal = await attempt(
       asContext(
         db.runtime,
@@ -333,7 +337,111 @@ describe("pii.parcel_owner_reference", () => {
           ),
       ),
     );
-    expect(refusal).toMatch(/quotation/i);
+    expect(refusal).toMatch(/permission denied|row-level security/i);
+  });
+
+  it("y el disparador lo rechaza también para quien sí tiene el permiso", async () => {
+    // Segunda capa, probada como dueño: a él no lo ata el GRANT, y la cita sigue siendo una cita.
+    for (const [columna, sentencia] of [
+      ["raw_value", sql`set raw_value = 'otra cosa'`],
+      ["owner_reference", sql`set owner_reference = 'Otro Nombre'`],
+      ["source_sha256", sql`set source_sha256 = ${"c".repeat(64)}`],
+      ["parcel_code", sql`set parcel_code = '999'`],
+      // Los dos que una revisión encontró sin proteger: una fila cuyo id o fecha se pudiera mover
+      // es una cita que cambia de autor o de fecha.
+      ["id", sql`set id = gen_random_uuid()`],
+      ["created_at", sql`set created_at = now() - interval '5 days'`],
+    ] as const) {
+      const refusal = await attempt(
+        db.migrator.execute(
+          sql`update pii.parcel_owner_reference ${sentencia} where id = ${m.refVinculada}`,
+        ),
+      );
+      expect(refusal, `${columna} debería rechazarse`).toMatch(/quotation/i);
+    }
+  });
+
+  it("una referencia de un proyecto no puede apuntar a un predio de otro", async () => {
+    // El CHECK anterior sólo comprobaba que parcel_id y linked_at fueran nulos a la vez, y la clave
+    // foránea sólo llevaba organización y predio: una referencia de A podía apuntar a un predio de B
+    // de la misma organización sin infringir nada. Ahora la clave lleva las tres columnas.
+    const inserta = await attempt(
+      asContext(
+        db.runtime,
+        {
+          userId: w.ownerA.id,
+          tenantId: m.tenantId,
+          projectId: m.projectId,
+          ownerReferenceAccess: true,
+        },
+        async (tx) =>
+          tx.execute(sql`
+            insert into pii.parcel_owner_reference
+              (id, tenant_id, project_id, source_label, source_sha256, source_date, parcel_code,
+               raw_value, owner_reference, parcel_id, linked_at, is_current, provenance_id)
+            values (${randomUUID()}, ${m.tenantId}, ${m.projectId}, 'cruzada',
+                    ${"d".repeat(64)}, '2026-12-26', '777', 'x', 'x',
+                    ${m.parcelIdOtroProyecto}, now(), true, ${m.provenanceId})`),
+      ),
+    );
+    expect(inserta).toMatch(/foreign key|violates/i);
+
+    const actualiza = await attempt(
+      asContext(
+        db.runtime,
+        {
+          userId: w.ownerA.id,
+          tenantId: m.tenantId,
+          projectId: m.projectId,
+          ownerReferenceAccess: true,
+        },
+        async (tx) =>
+          tx.execute(
+            sql`update pii.parcel_owner_reference
+                   set parcel_id = ${m.parcelIdOtroProyecto}, linked_at = now()
+                 where id = ${m.refSinVincular}`,
+          ),
+      ),
+    );
+    expect(actualiza).toMatch(/foreign key|violates/i);
+  });
+
+  it("vincular dentro del mismo proyecto sí funciona", async () => {
+    await asContext(
+      db.runtime,
+      {
+        userId: w.ownerA.id,
+        tenantId: m.tenantId,
+        projectId: m.projectId,
+        ownerReferenceAccess: true,
+      },
+      async (tx) => {
+        await tx.execute(
+          sql`update pii.parcel_owner_reference
+                 set parcel_id = ${m.parcelId}, linked_at = now()
+               where id = ${m.refSinVincular}`,
+        );
+      },
+    );
+    const ok = await asContext(
+      db.runtime,
+      {
+        userId: w.ownerA.id,
+        tenantId: m.tenantId,
+        projectId: m.projectId,
+        ownerReferenceAccess: true,
+      },
+      async (tx) => {
+        const rows = (await tx.execute(
+          sql`select parcel_id from pii.parcel_owner_reference where id = ${m.refSinVincular}`,
+        )) as unknown as Array<{ parcel_id: string | null }>;
+        const list = Array.isArray(rows)
+          ? rows
+          : ((rows as { rows?: Array<{ parcel_id: string | null }> }).rows ?? []);
+        return list[0]?.parcel_id ?? null;
+      },
+    );
+    expect(ok).toBe(m.parcelId);
   });
 
   it("retirar una referencia es is_current = false, y eso sí se permite", async () => {

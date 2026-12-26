@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { requireCapability, requirePermission, type RequestContext } from "@eia/domain";
 import { sql } from "drizzle-orm";
 
+import { recordAudit } from "../audit/record";
 import { withFieldContext } from "../field/context";
 import type { Database, DbTx } from "@eia/db";
 
@@ -46,11 +47,24 @@ export interface OwnerReferenceImportPlan {
   /** Vacío, o el literal `SIN DATO`: la entrega no dice quién, y eso no es una persona. */
   readonly unknown: number;
   readonly distinctNames: number;
-  /** Ya presentes para esta misma fuente y código: una recarga no las duplica. */
-  readonly alreadyPresent: number;
+  /**
+   * Reintentos **idénticos**: misma fuente, mismo código, misma huella, misma fecha y mismo valor
+   * literal. Una recarga de éstas es inocua y no escribe nada.
+   */
+  readonly identicalRetry: number;
   readonly toInsert: number;
   /** Códigos para los que **otra** fuente ya tiene la referencia vigente. */
   readonly contradictedByAnotherSource: ReadonlyArray<string>;
+  /**
+   * Lo mismo con otro contenido, que es el caso que una recarga no puede resolver sola.
+   *
+   * La identidad *(fuente, código)* no acredita que una entrega sea la misma entrega: un archivo
+   * corregido conservando el nombre choca contra las mismas filas, y `ON CONFLICT DO NOTHING` lo
+   * contaba como «sin cambios» aunque el propietario fuera otro. Aquí se contrasta la huella, la
+   * fecha y el valor literal contra lo guardado, y lo que no coincide se **informa**: ni se
+   * sobrescribe, ni se mezcla con la entrega anterior bajo su misma etiqueta.
+   */
+  readonly divergences: ReadonlyArray<string>;
   readonly problems: ReadonlyArray<string>;
 }
 
@@ -117,40 +131,126 @@ export async function planOwnerReferenceImport(
     }
   }
 
-  return withFieldContext(db, ctx, async (tx) => {
-    const present = await rowsOf<{ parcel_code: string }>(
-      tx,
-      sql`select parcel_code from pii.parcel_owner_reference
-           where tenant_id = ${ctx.tenantId} and project_id = ${projectId}
-             and source_label = ${input.source.label}`,
-    );
-    const presentCodes = new Set(present.map((r) => r.parcel_code));
+  return withFieldContext(
+    db,
+    ctx,
+    async (tx) =>
+      (await classify(tx, ctx.tenantId, projectId, input, { usable, unknown, names, problems }))
+        .plan,
+  );
+}
 
-    const otherCurrent = await rowsOf<{ parcel_code: string }>(
-      tx,
-      sql`select parcel_code from pii.parcel_owner_reference
-           where tenant_id = ${ctx.tenantId} and project_id = ${projectId}
-             and source_label <> ${input.source.label} and is_current`,
-    );
-    const otherCodes = new Set(otherCurrent.map((r) => r.parcel_code));
+interface Classified {
+  readonly plan: OwnerReferenceImportPlan;
+  /** Las filas que se escribirían, en orden. */
+  readonly toWrite: ReadonlyArray<OwnerReferenceRow>;
+  readonly contradicted: ReadonlyArray<string>;
+}
 
-    const alreadyPresent = input.rows.filter((r) => presentCodes.has(r.parcelCode)).length;
-    const contradicted = input.rows
-      .filter((r) => !presentCodes.has(r.parcelCode) && otherCodes.has(r.parcelCode))
-      .map((r) => r.parcelCode);
+/**
+ * La decisión, en un solo sitio.
+ *
+ * `plan` y `apply` tienen que clasificar **igual** o la una deja de describir a la otra; eso es lo
+ * que obliga a que esto sea una función y no dos consultas parecidas.
+ */
+async function classify(
+  tx: DbTx,
+  tenantId: string,
+  projectId: string,
+  input: { source: OwnerReferenceSource; rows: ReadonlyArray<OwnerReferenceRow> },
+  counts: { usable: number; unknown: number; names: Set<string>; problems: string[] },
+): Promise<Classified> {
+  const present = await rowsOf<{
+    parcel_code: string;
+    source_sha256: string;
+    source_date: string;
+    raw_value: string;
+  }>(
+    tx,
+    sql`select parcel_code, source_sha256, source_date::text as source_date, raw_value
+          from pii.parcel_owner_reference
+         where tenant_id = ${tenantId} and project_id = ${projectId}
+           and source_label = ${input.source.label}`,
+  );
+  const presentByCode = new Map(present.map((r) => [r.parcel_code, r]));
 
-    return {
+  const otherCurrent = await rowsOf<{ parcel_code: string }>(
+    tx,
+    sql`select parcel_code from pii.parcel_owner_reference
+         where tenant_id = ${tenantId} and project_id = ${projectId}
+           and source_label <> ${input.source.label} and is_current`,
+  );
+  const otherCodes = new Set(otherCurrent.map((r) => r.parcel_code));
+
+  const divergences: string[] = [];
+
+  /*
+   * Primero la entrega entera, y después fila por fila.
+   *
+   * Una fuente ya guardada con **otra huella** es otra entrega que llegó con el mismo nombre, y
+   * entonces ninguna de sus filas es comparable: escribir las nuevas mezclaría dos archivos bajo
+   * una etiqueta. Se informa como divergencia de la entrega, no de la fila.
+   */
+  const storedHashes = new Set(present.map((r) => r.source_sha256));
+  for (const hash of storedHashes) {
+    if (hash !== input.source.sha256) {
+      divergences.push(
+        `la fuente «${input.source.label}» ya está guardada con otra huella (${hash.slice(0, 12)}… ` +
+          `frente a ${input.source.sha256.slice(0, 12)}…): es otra entrega con el mismo nombre`,
+      );
+    }
+  }
+  const storedDates = new Set(present.map((r) => r.source_date));
+  for (const date of storedDates) {
+    if (date !== input.source.date) {
+      divergences.push(
+        `la fuente «${input.source.label}» ya está guardada con fecha ${date}, y la entrega ` +
+          `declara ${input.source.date}`,
+      );
+    }
+  }
+
+  let identicalRetry = 0;
+  const toWrite: OwnerReferenceRow[] = [];
+  const contradicted: string[] = [];
+
+  for (const row of input.rows) {
+    const stored = presentByCode.get(row.parcelCode);
+    if (stored !== undefined) {
+      if (stored.raw_value !== row.rawValue) {
+        divergences.push(
+          `el código ${row.parcelCode} está guardado con otro valor bajo la misma fuente`,
+        );
+      } else {
+        identicalRetry += 1;
+      }
+      continue;
+    }
+    if (otherCodes.has(row.parcelCode)) {
+      // Otra fuente ya dice quién es para este código. Elegir en silencio entre dos entregas que se
+      // contradicen es exactamente lo que esta carga no hace.
+      contradicted.push(row.parcelCode);
+      continue;
+    }
+    toWrite.push(row);
+  }
+
+  return {
+    plan: {
       source: input.source,
       total: input.rows.length,
-      usable,
-      unknown,
-      distinctNames: names.size,
-      alreadyPresent,
-      toInsert: input.rows.length - alreadyPresent - contradicted.length,
+      usable: counts.usable,
+      unknown: counts.unknown,
+      distinctNames: counts.names.size,
+      identicalRetry,
+      toInsert: toWrite.length,
       contradictedByAnotherSource: contradicted,
-      problems,
-    };
-  });
+      divergences,
+      problems: counts.problems,
+    },
+    toWrite,
+    contradicted,
+  };
 }
 
 export interface OwnerReferenceImportResult {
@@ -180,42 +280,131 @@ export async function applyOwnerReferenceImport(
   }
 
   return withFieldContext(db, ctx, async (tx) => {
-    const otherCurrent = await rowsOf<{ parcel_code: string }>(
-      tx,
-      sql`select parcel_code from pii.parcel_owner_reference
-           where tenant_id = ${ctx.tenantId} and project_id = ${projectId}
-             and source_label <> ${input.source.label} and is_current`,
-    );
-    const otherCodes = new Set(otherCurrent.map((r) => r.parcel_code));
+    const names = new Set<string>();
+    let usable = 0;
+    let unknown = 0;
+    for (const row of input.rows) {
+      const name = normaliseOwnerReference(row.rawValue);
+      if (name === null) unknown += 1;
+      else {
+        usable += 1;
+        names.add(name.toUpperCase());
+      }
+    }
+    const classified = await classify(tx, ctx.tenantId, projectId, input, {
+      usable,
+      unknown,
+      names,
+      problems: [],
+    });
+
+    /*
+     * Una divergencia detiene la entrega **entera**, dentro de la transacción y antes de escribir
+     * nada.
+     *
+     * Escribir las filas nuevas e informar de las divergentes dejaría la fuente con parte de un
+     * archivo y parte de otro, que es la mezcla silenciosa que esto existe para impedir. Quien
+     * corrigió la entrega tiene que decir bajo qué identidad entra.
+     */
+    if (classified.plan.divergences.length > 0) {
+      throw new Error(
+        "owner reference: this delivery diverges from what is already stored under that source; " +
+          "nothing was written\n- " +
+          classified.plan.divergences.join("\n- "),
+      );
+    }
 
     let inserted = 0;
-    let unchanged = 0;
-    const skipped: string[] = [];
-
-    for (const row of input.rows) {
-      if (otherCodes.has(row.parcelCode)) {
-        // Otra fuente ya dice quién es para este código. Elegir en silencio entre dos entregas que
-        // se contradicen es exactamente lo que esta carga no hace.
-        skipped.push(row.parcelCode);
-        continue;
-      }
-      const name = normaliseOwnerReference(row.rawValue);
-      const done = await rowsOf<{ id: string }>(
-        tx,
+    for (const row of classified.toWrite) {
+      await tx.execute(
         sql`insert into pii.parcel_owner_reference
               (id, tenant_id, project_id, source_label, source_sha256, source_date, parcel_code,
                raw_value, owner_reference, parcel_id, linked_at, is_current, provenance_id)
             values (${randomUUID()}, ${ctx.tenantId}, ${projectId}, ${input.source.label},
                     ${input.source.sha256}, ${input.source.date}, ${row.parcelCode},
-                    ${row.rawValue}, ${name}, null, null, true, ${input.provenanceId})
-            on conflict on constraint parcel_owner_reference_source_code_key do nothing
-            returning id`,
+                    ${row.rawValue}, ${normaliseOwnerReference(row.rawValue)},
+                    null, null, true, ${input.provenanceId})`,
       );
-      if (done.length > 0) inserted += 1;
-      else unchanged += 1;
+      inserted += 1;
     }
 
-    return { inserted, unchanged, skippedContradicted: skipped };
+    await recordAudit(
+      tx,
+      { tenantId: ctx.tenantId, projectId },
+      { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
+      {
+        action: "gis.owner_reference.imported",
+        objectKind: "parcel_owner_reference",
+        objectId: null,
+        // La fuente y los recuentos. Nunca un nombre: vive en `pii` para no leerse sin permiso, y
+        // copiarlo aquí lo pondría donde `audit.read` basta.
+        details: {
+          sourceLabel: input.source.label,
+          sourceSha256: input.source.sha256,
+          sourceDate: input.source.date,
+          inserted,
+          identicalRetry: classified.plan.identicalRetry,
+          skippedContradicted: classified.contradicted.length,
+          usable: classified.plan.usable,
+          unknown: classified.plan.unknown,
+        },
+      },
+    );
+
+    return {
+      inserted,
+      unchanged: classified.plan.identicalRetry,
+      skippedContradicted: classified.contradicted,
+    };
+  });
+}
+
+/**
+ * Retirar una referencia: deja de regir, y la fila se queda.
+ *
+ * No hay borrado. Lo que la entrega dijo en su día sigue siendo lo que dijo, y por eso esto es un
+ * `is_current = false` y no un `DELETE` — que además el rol de ejecución no tiene concedido.
+ */
+export async function withdrawOwnerReference(
+  db: Database,
+  ctx: RequestContext,
+  input: { referenceId: string; reason: string },
+): Promise<{ withdrawn: boolean }> {
+  requireCapability(ctx, "gis.parcels");
+  requirePermission(ctx, "field.assignments.manage");
+  const projectId = ctx.projectId;
+  if (projectId === null) throw new Error("owner reference: a project is required");
+  if (input.reason.trim().length < 12) {
+    throw new Error("owner reference: withdrawing one needs a reason somebody can read");
+  }
+
+  return withFieldContext(db, ctx, async (tx) => {
+    const affected = await rowsOf<{ id: string; source_label: string; parcel_code: string }>(
+      tx,
+      sql`update pii.parcel_owner_reference
+             set is_current = false
+           where tenant_id = ${ctx.tenantId} and project_id = ${projectId}
+             and id = ${input.referenceId} and is_current
+       returning id, source_label, parcel_code`,
+    );
+    if (affected.length === 0) return { withdrawn: false };
+
+    await recordAudit(
+      tx,
+      { tenantId: ctx.tenantId, projectId },
+      { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
+      {
+        action: "gis.owner_reference.withdrawn",
+        objectKind: "parcel_owner_reference",
+        objectId: input.referenceId,
+        reason: input.reason,
+        details: {
+          sourceLabel: affected[0]!.source_label,
+          parcelCode: affected[0]!.parcel_code,
+        },
+      },
+    );
+    return { withdrawn: true };
   });
 }
 
@@ -285,6 +474,24 @@ export async function linkOwnerReferences(
       );
       linked += 1;
     }
+
+    await recordAudit(
+      tx,
+      { tenantId: ctx.tenantId, projectId },
+      { userId: ctx.userId, kind: "user", requestId: ctx.requestId },
+      {
+        action: "gis.owner_reference.linked",
+        objectKind: "parcel_owner_reference",
+        objectId: null,
+        details: {
+          sourceLabel: input.sourceLabel,
+          linked,
+          alreadyLinked,
+          withoutParcel: withoutParcel.length,
+          ambiguous: ambiguous.length,
+        },
+      },
+    );
 
     return { linked, alreadyLinked, withoutParcel, ambiguous };
   });

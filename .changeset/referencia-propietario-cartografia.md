@@ -1,5 +1,6 @@
 ---
 "@eia/db": minor
+"@eia/domain": minor
 "@eia/application": minor
 ---
 
@@ -27,5 +28,16 @@ predios que tiene asignados**, por un `EXISTS` sobre sus propias asignaciones. U
 asignación, otro proyecto con el mismo código y otra organización con el mismo código no ven nada,
 y cada negativa está afirmada en la prueba.
 
-Lo que la entrega dijo no se reescribe: un disparador deja cambiar sólo si la referencia rige y a
-qué predio quedó vinculada. Retirarla es `is_current = false`, nunca un borrado.
+Lo que la entrega dijo no se reescribe, en dos capas: `GRANT UPDATE` por columna y un disparador
+escrito **en negativo** —todo menos `is_current`, `parcel_id` y `linked_at`—, de modo que una columna
+añadida mañana queda protegida por omisión. Retirarla es `is_current = false` con un motivo legible,
+nunca un borrado. El predio vinculado es del mismo proyecto **por clave foránea** (organización,
+proyecto y predio), para lo cual `app.parcel` gana `UNIQUE (tenant_id, project_id, id)`.
+
+La identidad de una entrega no es su nombre: *(fuente, código)* no acredita que sea la misma
+entrega, así que la carga contrasta huella, fecha y valor literal. Un reintento idéntico es inocuo;
+cualquier diferencia detiene la entrega **entera** antes de escribir una fila, en vez de mezclar dos
+archivos bajo una etiqueta.
+
+Importar, vincular y retirar quedan auditados con la fuente y los recuentos, y **nunca con un
+nombre**.

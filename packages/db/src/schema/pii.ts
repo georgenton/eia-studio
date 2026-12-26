@@ -195,10 +195,18 @@ export const parcelOwnerReference = pii.table(
       columns: [t.tenantId, t.projectId],
       foreignColumns: [project.tenantId, project.id],
     }).onDelete("cascade"),
+    /**
+     * Organización, **proyecto** y predio.
+     *
+     * Con `(tenant_id, parcel_id)` una referencia del proyecto A podía apuntar a un predio del
+     * proyecto B de la misma organización sin infringir ninguna restricción: el caso de uso
+     * filtraba por proyecto, pero la base no lo garantizaba, y lo que el producto promete no puede
+     * descansar en que ninguna ruta se equivoque nunca.
+     */
     foreignKey({
       name: "parcel_owner_reference_parcel_fk",
-      columns: [t.tenantId, t.parcelId],
-      foreignColumns: [parcel.tenantId, parcel.id],
+      columns: [t.tenantId, t.projectId, t.parcelId],
+      foreignColumns: [parcel.tenantId, parcel.projectId, parcel.id],
     }),
     foreignKey({
       name: "parcel_owner_reference_provenance_fk",

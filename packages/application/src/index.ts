@@ -501,6 +501,7 @@ export {
   linkOwnerReferences,
   normaliseOwnerReference,
   planOwnerReferenceImport,
+  withdrawOwnerReference,
 } from "./gis/owner-reference";
 export type {
   OwnerReferenceImportPlan,

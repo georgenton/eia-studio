@@ -1,5 +1,5 @@
 {
-  "id": "a4c3951e-c028-48a2-b780-78f0ce94050f",
+  "id": "7ff1f5fd-6831-4318-bd63-02926f7befc9",
   "prevId": "e1264e50-6730-48a1-bcba-6504f8188240",
   "version": "7",
   "dialect": "postgresql",
@@ -2608,6 +2608,15 @@
           "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
+            "id"
+          ]
+        },
+        "parcel_tenant_project_id_key": {
+          "name": "parcel_tenant_project_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "project_id",
             "id"
           ]
         }
@@ -13583,10 +13592,12 @@
           "schemaTo": "app",
           "columnsFrom": [
             "tenant_id",
+            "project_id",
             "parcel_id"
           ],
           "columnsTo": [
             "tenant_id",
+            "project_id",
             "id"
           ],
           "onDelete": "no action",

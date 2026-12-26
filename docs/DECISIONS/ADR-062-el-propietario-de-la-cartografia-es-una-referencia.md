@@ -58,12 +58,23 @@ La vinculación posterior es idempotente por esa terna. **Una correspondencia am
 no se vincula**: dos referencias vigentes para un mismo código, o un código que no existe en la
 cartografía importada, son hallazgos que se reportan, no filas que se eligen en silencio.
 
-### 3. La fuente es parte del dato
+### 3. La fuente es parte del dato, y la identidad de una entrega no es su nombre
 
 Cada fila guarda el archivo del que salió, su huella y la fecha, y un `provenance_id` como todo lo
 demás. Una segunda entrega del mismo proyecto **no pisa** la primera: entra como otra fuente, y
 cuál está vigente lo dice una marca explícita, nunca el orden de inserción. Dos fuentes que se
 contradicen sobre un código es un hallazgo.
+
+Lo que una revisión encontró, y que merece decirse aparte: *(fuente, código)* **no acredita que una
+entrega sea la misma entrega**. Un archivo corregido conservando el nombre choca contra las mismas
+filas, y un `ON CONFLICT DO NOTHING` lo contaría como «sin cambios» aunque el propietario fuera
+otro. Así que la carga contrasta **huella, fecha y valor literal** contra lo guardado:
+
+- idéntico en las tres cosas → **reintento inocuo**, no escribe nada;
+- cualquier diferencia → **divergencia explícita**, y la entrega **entera** se detiene antes de
+  escribir una sola fila. Escribir las nuevas e informar de las divergentes dejaría la fuente con
+  parte de un archivo y parte de otro, que es precisamente la mezcla silenciosa que esto impide.
+  Quien corrigió la entrega tiene que decir bajo qué identidad entra.
 
 `SIN DATO` **no es una persona**: se conserva como lo que la entrega dijo, y cuenta entre los 30
 por confirmar, no entre los 92.
@@ -94,6 +105,37 @@ Se muestra siempre como **«Propietario según cartografía — pendiente de con
 Si el cuestionario tiene una pregunta que corresponde al propietario, el producto puede **sugerir**
 el valor y el técnico lo acepta o no. No rellena informante, ni consentimiento, ni otra respuesta, y
 **no sobrescribe una respuesta existente** — la inmutabilidad de la respuesta (regla 9) no se toca.
+
+### 6. Lo que la entrega dijo se defiende en dos capas
+
+`GRANT UPDATE` se concede **columna por columna** —`is_current`, `parcel_id`, `linked_at`— y un
+disparador comprueba las demás escritas **en negativo**: todo menos esas tres. Dos capas para lo
+mismo, a propósito, y la razón es un defecto real: la primera versión tenía el `GRANT` sobre la
+tabla entera y un disparador que enumeraba columnas en positivo, y así olvidaba `id` y `created_at`
+— una fila cuyo identificador o fecha se puede mover es una cita que cambia de autor o de fecha.
+Escrita en negativo, una columna añadida en el futuro queda protegida por omisión.
+
+No hay `DELETE`. Retirar una referencia es `is_current = false` con un motivo legible, y la fila se
+queda.
+
+### 7. El predio vinculado es del mismo proyecto, por clave foránea
+
+La clave lleva **organización, proyecto y predio**. Con `(tenant_id, parcel_id)` una referencia del
+proyecto A podía apuntar a un predio del proyecto B de la misma organización sin infringir nada: el
+caso de uso filtraba por proyecto, pero la base no lo garantizaba, y lo que el producto promete no
+puede descansar en que ninguna ruta se equivoque nunca. Para que esa clave exista, `app.parcel` gana
+`UNIQUE (tenant_id, project_id, id)`.
+
+El `CHECK` que queda comprueba lo otro, y ahora su nombre lo dice: `parcel_id` y `linked_at` son
+nulos a la vez o no lo es ninguno.
+
+### 8. Quién lo hizo y bajo qué entrega queda registrado
+
+`gis.owner_reference.imported`, `.linked` y `.withdrawn`, en la transacción del caso de uso. La fila
+lleva la fuente —etiqueta, huella y fecha— y recuentos, porque *bajo qué entrega decimos esto* es lo
+que hay que poder responder después. **Nunca un nombre**: es un dato personal que vive en `pii`
+precisamente para no leerse sin permiso, y copiarlo al registro lo pondría donde `audit.read` basta
+para verlo. Una prueba lo afirma buscando cada nombre de la entrega sintética en `details`.
 
 ## Compatibilidad
 

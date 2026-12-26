@@ -133,31 +133,128 @@ const db = createDatabase(pool);
 const lookupPool = connect(migrator.DATABASE_MIGRATOR_URL, "eia-owner-reference-lookup", 1);
 const lookup = createDatabase(lookupPool);
 
-async function assertExpectedDatabase(): Promise<void> {
-  const expected = text("expectedDatabase");
+interface Destination {
+  readonly db: string;
+  readonly host: string;
+  readonly port: number | null;
+  readonly usr: string;
+  readonly bypass: boolean;
+  readonly cluster: string | null;
+}
+
+/**
+ * Qué es, de verdad, una conexión.
+ *
+ * `inet_server_addr()` y `inet_server_port()` los contesta **el servidor**, así que un túnel SSH no
+ * los disfraza: dicen a qué instancia se llegó, no a dónde se marcó. `system_identifier` es el
+ * identificador único del clúster, no es secreto, y es lo único que distingue dos instancias cuyas
+ * bases **se llaman igual** — que es precisamente el caso que una etiqueta de entorno no cubre. Si
+ * el rol no puede leerlo, queda nulo y el resto de las comprobaciones siguen en pie.
+ */
+async function identify(connection: typeof db, label: string): Promise<Destination> {
   const row = (
-    await lookup.execute<{ db: string; usr: string }>(
-      sql`select current_database() as db, current_user as usr`,
-    )
-  ).rows[0] as { db: string; usr: string } | undefined;
-  if (row === undefined) throw new Error("could not identify the database");
-  if (row.db !== expected) {
-    throw new Error(`refusing: connected to database ${row.db}, descriptor expects ${expected}`);
-  }
-  if (/prod/i.test(row.db)) {
-    throw new Error(`refusing: database ${row.db} looks like production`);
-  }
-  const runtime = (
-    await db.execute<{ usr: string; bypass: boolean }>(
-      sql`select current_user as usr,
+    await connection.execute<{
+      db: string;
+      host: string | null;
+      port: number | null;
+      usr: string;
+      bypass: boolean | null;
+    }>(
+      sql`select current_database() as db,
+                 host(inet_server_addr()) as host,
+                 inet_server_port() as port,
+                 current_user as usr,
                  (select rolbypassrls from pg_roles where rolname = current_user) as bypass`,
     )
-  ).rows[0] as { usr: string; bypass: boolean } | undefined;
-  if (runtime === undefined) throw new Error("could not identify the runtime connection");
-  if (runtime.bypass === true) {
-    throw new Error(`refusing: the runtime role ${runtime.usr} can bypass row level security`);
+  ).rows[0];
+  if (row === undefined) throw new Error(`could not identify the ${label} connection`);
+  let cluster: string | null = null;
+  try {
+    const sysid = (
+      await connection.execute<{ id: string }>(
+        sql`select system_identifier::text as id from pg_control_system()`,
+      )
+    ).rows[0];
+    cluster = sysid?.id ?? null;
+  } catch {
+    // Un rol sin permiso para leerlo no es un motivo para no escribir; las demás comprobaciones
+    // siguen, y la del clúster sólo se exige cuando el descriptor la declara.
+    cluster = null;
   }
-  console.error(`owner-reference: database ${row.db} · runtime role ${runtime.usr} (no bypassrls)`);
+  return {
+    db: row.db,
+    host: row.host ?? "(socket)",
+    port: row.port,
+    usr: row.usr,
+    bypass: row.bypass === true,
+    cluster,
+  };
+}
+
+/**
+ * **Las dos conexiones**, antes de construir contexto y antes de escribir.
+ *
+ * La versión anterior comprobaba el nombre de la base sólo en `lookup` y, de la conexión que
+ * **escribe**, únicamente el rol y `BYPASSRLS`. Una configuración mezclada —`DATABASE_MIGRATOR_URL`
+ * de staging y `DATABASE_URL` de otro destino— pasaba la guarda y escribía en el sitio equivocado si
+ * allí existían la identidad y las membresías. No se observó que ocurriera; era posible, y eso basta.
+ */
+async function assertExpectedDatabase(): Promise<void> {
+  const expected = text("expectedDatabase");
+  const expectedCluster = descriptor["expectedSystemIdentifier"];
+
+  const read = await identify(lookup, "read");
+  const write = await identify(db, "write");
+
+  for (const [label, d] of [
+    ["read", read],
+    ["write", write],
+  ] as const) {
+    if (d.db !== expected) {
+      throw new Error(
+        `refusing: the ${label} connection is on database ${d.db}, descriptor expects ${expected}`,
+      );
+    }
+    if (/prod/i.test(d.db)) {
+      throw new Error(`refusing: database ${d.db} looks like production`);
+    }
+  }
+
+  // Mismo nombre no es mismo sitio. Dos instancias pueden tener una base llamada igual, y es
+  // exactamente el caso en el que una etiqueta de entorno no dice nada.
+  if (read.host !== write.host || read.port !== write.port) {
+    throw new Error(
+      `refusing: the read connection is on ${read.host}:${String(read.port)} and the write ` +
+        `connection on ${write.host}:${String(write.port)} — same name, different server`,
+    );
+  }
+  if (read.cluster !== null && write.cluster !== null && read.cluster !== write.cluster) {
+    throw new Error(
+      "refusing: the two connections report different cluster identifiers — same name, different instance",
+    );
+  }
+  if (typeof expectedCluster === "string" && expectedCluster !== "") {
+    const seen = write.cluster ?? read.cluster;
+    if (seen === null) {
+      throw new Error(
+        "refusing: the descriptor declares expectedSystemIdentifier and neither connection can read it",
+      );
+    }
+    if (seen !== expectedCluster) {
+      throw new Error(
+        `refusing: cluster ${seen} is not the ${expectedCluster} the descriptor expects`,
+      );
+    }
+  }
+
+  if (write.bypass) {
+    throw new Error(`refusing: the runtime role ${write.usr} can bypass row level security`);
+  }
+
+  console.error(
+    `owner-reference: database ${write.db} on ${write.host}:${String(write.port)} · ` +
+      `runtime role ${write.usr} (no bypassrls) · read role ${read.usr}`,
+  );
 }
 
 try {
@@ -203,8 +300,11 @@ try {
       `entrega ${plan.source.label} (${plan.source.date})\n` +
         `  filas ${plan.total} · con nombre ${plan.usable} · por confirmar ${plan.unknown} · ` +
         `nombres distintos ${plan.distinctNames}\n` +
-        `  ya presentes ${plan.alreadyPresent} · a escribir ${plan.toInsert}`,
+        `  reintento idéntico ${plan.identicalRetry} · a escribir ${plan.toInsert}`,
     );
+    for (const divergence of plan.divergences) {
+      console.log(`  DIVERGENCIA: ${divergence}`);
+    }
     if (plan.contradictedByAnotherSource.length > 0) {
       console.log(
         `  OTRA FUENTE YA ES LA VIGENTE para: ${plan.contradictedByAnotherSource.join(", ")}`,
@@ -215,6 +315,10 @@ try {
     if (mode === "apply") {
       if (plan.problems.length > 0) {
         throw new Error("refusing: the delivery does not validate; see the problems above");
+      }
+      if (plan.divergences.length > 0) {
+        // `apply` se negaría igualmente dentro de la transacción; esto lo dice antes de abrirla.
+        throw new Error("refusing: the delivery diverges from what is stored; see above");
       }
       const provenanceId = text("provenanceId");
       const result = await applyOwnerReferenceImport(db, ctx, {
