@@ -496,6 +496,8 @@ export type {
   CorridorIntakeResult,
   DeliveryExtentFacts,
 } from "./gis/corridor-intake";
+export { refuseDestination } from "./gis/destination-guard";
+export type { Destination, DestinationExpectation } from "./gis/destination-guard";
 export {
   applyOwnerReferenceImport,
   linkOwnerReferences,

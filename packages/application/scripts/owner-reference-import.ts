@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
+import { refuseDestination, type Destination } from "../src/gis/destination-guard";
 import {
   applyOwnerReferenceImport,
   linkOwnerReferences,
@@ -133,15 +134,6 @@ const db = createDatabase(pool);
 const lookupPool = connect(migrator.DATABASE_MIGRATOR_URL, "eia-owner-reference-lookup", 1);
 const lookup = createDatabase(lookupPool);
 
-interface Destination {
-  readonly db: string;
-  readonly host: string;
-  readonly port: number | null;
-  readonly usr: string;
-  readonly bypass: boolean;
-  readonly cluster: string | null;
-}
-
 /**
  * Qué es, de verdad, una conexión.
  *
@@ -200,56 +192,15 @@ async function identify(connection: typeof db, label: string): Promise<Destinati
  * allí existían la identidad y las membresías. No se observó que ocurriera; era posible, y eso basta.
  */
 async function assertExpectedDatabase(): Promise<void> {
-  const expected = text("expectedDatabase");
   const expectedCluster = descriptor["expectedSystemIdentifier"];
-
   const read = await identify(lookup, "read");
   const write = await identify(db, "write");
 
-  for (const [label, d] of [
-    ["read", read],
-    ["write", write],
-  ] as const) {
-    if (d.db !== expected) {
-      throw new Error(
-        `refusing: the ${label} connection is on database ${d.db}, descriptor expects ${expected}`,
-      );
-    }
-    if (/prod/i.test(d.db)) {
-      throw new Error(`refusing: database ${d.db} looks like production`);
-    }
-  }
-
-  // Mismo nombre no es mismo sitio. Dos instancias pueden tener una base llamada igual, y es
-  // exactamente el caso en el que una etiqueta de entorno no dice nada.
-  if (read.host !== write.host || read.port !== write.port) {
-    throw new Error(
-      `refusing: the read connection is on ${read.host}:${String(read.port)} and the write ` +
-        `connection on ${write.host}:${String(write.port)} — same name, different server`,
-    );
-  }
-  if (read.cluster !== null && write.cluster !== null && read.cluster !== write.cluster) {
-    throw new Error(
-      "refusing: the two connections report different cluster identifiers — same name, different instance",
-    );
-  }
-  if (typeof expectedCluster === "string" && expectedCluster !== "") {
-    const seen = write.cluster ?? read.cluster;
-    if (seen === null) {
-      throw new Error(
-        "refusing: the descriptor declares expectedSystemIdentifier and neither connection can read it",
-      );
-    }
-    if (seen !== expectedCluster) {
-      throw new Error(
-        `refusing: cluster ${seen} is not the ${expectedCluster} the descriptor expects`,
-      );
-    }
-  }
-
-  if (write.bypass) {
-    throw new Error(`refusing: the runtime role ${write.usr} can bypass row level security`);
-  }
+  const refusal = refuseDestination(read, write, {
+    database: text("expectedDatabase"),
+    systemIdentifier: typeof expectedCluster === "string" ? expectedCluster : undefined,
+  });
+  if (refusal !== null) throw new Error(`refusing: ${refusal}`);
 
   console.error(
     `owner-reference: database ${write.db} on ${write.host}:${String(write.port)} · ` +
