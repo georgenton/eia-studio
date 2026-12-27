@@ -3292,7 +3292,12 @@ export const messages = {
       "Tienes trabajo asignado en más de un proyecto. Este teléfono solo puede llevar uno a la vez: habla con la coordinación para preparar el dispositivo.",
     photographs: "Fotografías",
     photographsNote:
-      "Se guardan en el teléfono al momento de tomarlas y se envían cuando hay señal. El archivo local no se borra hasta que el servidor confirma que la fotografía quedó registrada.",
+      "Se guardan en el teléfono al tomarlas o elegirlas y se envían cuando hay señal. El archivo local no se borra hasta que el servidor confirma que la fotografía quedó registrada.",
+    photographsGallery: "Elegir de la galería",
+    photographsGalleryDenied:
+      "No se concedió el permiso de galería. Tu trabajo se conservó: puedes tomar una fotografía con la cámara o continuar la visita.",
+    photographsGalleryHint:
+      "Se identifican como «Imagen elegida», sin la ubicación actual del teléfono.",
     noPhotographs:
       "No hay fotografías pendientes en este teléfono. Las que ya se entregaron están en el estudio.",
     photographsNeedVisit:

@@ -206,7 +206,9 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // El punto medio separa, y dice de qué es esta aplicación sin que haya que abrirla.
     name: "EIA Field · San Pablo",
     scheme: "eiafieldsanpablo",
-    versionCode: 1,
+    // 2: galería para la evidencia del predio asignado y cierre de la ubicación del croquis.
+    // La 1 ya está distribuida; se conserva el paquete y la firma para actualizarla sin borrar.
+    versionCode: 2,
   },
   production: {
     applicationId: "ec.eiastudio.field.prod",
@@ -257,17 +259,13 @@ const LOCATION_WHEN_IN_USE =
   "cuando el técnico lo autoriza. Nunca se infiere la ubicación de una vivienda.";
 
 /*
- * La fototeca, abierta sólo para el croquis (ADR-060, que enmienda ADR-032 §2).
- *
- * ADR-032 decidió *«la cámara, nunca la fototeca»* y lo impuso aquí con `photosPermission: false`.
- * El croquis es la quinta clase y la única que necesita la galería: ya existe en muchos predios,
- * dibujado por un topógrafo, y obligar a fotografiarlo produce una fotografía torcida de un papel.
- * Las cuatro clases de fotografía siguen tomándose con la cámara y no hay otra ruta hacia ellas.
+ * ADR-063 amplía la galería del croquis a la evidencia del predio asignado.
+ * El origen se conserva y no se atribuye la ubicación actual a una imagen elegida.
  */
 const PHOTOS_USAGE =
-  "EIA Field pide acceso a tus imágenes únicamente para adjuntar el croquis del predio: un plano " +
-  "que ya existe en papel o en PDF. Las fotografías de la visita se toman con la cámara. Lo que " +
-  "adjuntes queda marcado como elegido de la galería y no recibe la ubicación del teléfono.";
+  "EIA Field pide acceso a tus imágenes para adjuntar el croquis o una fotografía del predio " +
+  "asignado, su afectación o su acceso. La imagen queda marcada como elegida de la galería y no " +
+  "recibe la ubicación actual del teléfono.";
 
 const CAMERA_USAGE =
   "EIA Field usa la cámara para registrar fotografías de la visita: el predio, la afectación y el " +

@@ -88,21 +88,29 @@ describe("the mobile bundle", () => {
   });
 
   /*
-   * Una sola puerta a la fototeca, y es la del croquis.
-   *
-   * ADR-060 abrió la galería para la quinta clase de adjunto y dejó las otras cuatro en la cámara.
-   * Lo que acota el riesgo que nombró ADR-032 — *«un selector sobre toda la galería es un selector
-   * sobre todo lo demás que hay en el teléfono de una persona»* — no es el ADR: es que haya **un
-   * solo sitio** que la abre. Esta prueba falla en cuanto aparezca el segundo, que es justo cuando
-   * nadie volvería a leer el ADR.
+   * ADR-063 añade la galería a la evidencia de un predio asignado; el PDF sigue siendo del croquis.
+   * Se cuentan las llamadas, no sólo los archivos: una segunda puerta en el mismo archivo también
+   * debe hacer fallar esta prueba. Las entrevistas sueltas conservan su captura por cámara.
    */
-  it("abre la fototeca en un solo sitio, y es el croquis", () => {
-    const puertas = appSources().filter((file) =>
-      /launchImageLibraryAsync|getDocumentAsync/u.test(readFileSync(file, "utf8")),
+  it("abre la galería sólo en el croquis y en la evidencia del predio asignado", () => {
+    const puertas = appSources().flatMap((file) =>
+      [...readFileSync(file, "utf8").matchAll(/\blaunchImageLibraryAsync\s*\(/gu)].map(() =>
+        file.replace(/^.*\/src\//u, "src/"),
+      ),
     );
-    expect(puertas.map((f) => f.replace(/^.*\/src\//u, "src/"))).toEqual([
+    expect(puertas.sort()).toEqual([
       "src/components/sketch-attachment.tsx",
+      "src/screens/assignment.tsx",
     ]);
+  });
+
+  it("abre el selector de documentos sólo para el croquis", () => {
+    const puertas = appSources().flatMap((file) =>
+      [...readFileSync(file, "utf8").matchAll(/\bgetDocumentAsync\s*\(/gu)].map(() =>
+        file.replace(/^.*\/src\//u, "src/"),
+      ),
+    );
+    expect(puertas).toEqual(["src/components/sketch-attachment.tsx"]);
   });
 
   it("carries no secret: nothing in the source looks like a key or a token", () => {

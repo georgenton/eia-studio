@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 
 import { readCapturedImage } from "../core/captured-image";
-import { listMediaForAssignment, type LocalMediaRecord } from "../db/repo";
+import { readPhotographLocation } from "../core/photograph-location";
+import { attachMediaLocation, listMediaForAssignment, type LocalMediaRecord } from "../db/repo";
 import { useT } from "../i18n";
 import { captureMedia } from "../sync/media";
 import { Body, Button, Label } from "../ui";
@@ -80,7 +81,7 @@ export function SketchAttachment({
       // tipo detectado, nunca el declarado.
       setMessage(null);
     }
-    await captureMedia(db, {
+    const localId = await captureMedia(db, {
       assignmentId,
       visitServerId,
       sourceUri: uri,
@@ -94,6 +95,28 @@ export function SketchAttachment({
       section,
       source,
     });
+    if (source === "camera") {
+      /*
+       * El archivo ya está a salvo. `will_ask` deja la fila en `pending`, y la subida espera ese
+       * resultado: hay que resolverlo también para el croquis, igual que para las otras fotos.
+       * Negar el permiso, agotar la espera o un error de la plataforma no pierden la imagen ni
+       * inventan una coordenada. Galería y PDF no solicitan ubicación.
+       */
+      try {
+        const where = await readPhotographLocation();
+        await attachMediaLocation(db, localId, where);
+      } catch {
+        await attachMediaLocation(db, localId, {
+          outcome: "unavailable",
+          latitude: null,
+          longitude: null,
+          accuracyM: null,
+          locatedAt: null,
+          mocked: null,
+          source: null,
+        });
+      }
+    }
     setMessage(t("mobile.sketch.saved"));
     await reload();
     onChanged();
