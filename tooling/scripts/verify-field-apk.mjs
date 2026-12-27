@@ -55,6 +55,17 @@ const EXPECTED = {
     scheme: "eiafielddemo",
     origin: "https://eia-demo.syntavera.dev",
   },
+  /*
+   * La segunda aplicación de staging. Comparte origen con `staging` a propósito —son dos vías en
+   * el mismo servidor— y no comparte nada más: otro paquete, otro esquema, otro directorio de
+   * datos. Que el origen coincida es justamente lo que hace que el paquete y el esquema sean la
+   * única comprobación que distingue los dos artefactos, así que aquí están los tres.
+   */
+  sanpablo: {
+    applicationId: "ec.eiastudio.field.sanpablo",
+    scheme: "eiafieldsanpablo",
+    origin: "https://eia-staging.syntavera.dev",
+  },
   production: {
     applicationId: "ec.eiastudio.field.prod",
     scheme: "eiafieldprod",

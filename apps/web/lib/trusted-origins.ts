@@ -67,6 +67,20 @@ export interface TrustedOriginInput {
  */
 export const FIELD_APP_SCHEME = "eiafield";
 
+/**
+ * The scheme the second staging application registers (`apps/field/app.config.ts`).
+ *
+ * A separate constant rather than a pattern. `eiafieldsanpablo` is not a variation of `eiafield`
+ * that a rule could cover: Android resolves a link against whatever *claims* a scheme, so a rule
+ * like `eiafield*` would trust any application that registered a name starting that way, on a
+ * device we do not control. Two applications, two literals, each one written down.
+ *
+ * It is listed because San Pablo's build is this repository's own, signed by us and pointed at the
+ * same staging server. Nothing else widens: still exact origins, still no wildcard, still no scheme
+ * read from configuration.
+ */
+export const FIELD_APP_SANPABLO_SCHEME = "eiafieldsanpablo";
+
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"]);
 
 /**

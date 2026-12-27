@@ -45,13 +45,19 @@ import type { ExpoConfig } from "expo/config";
  *   only difference these three are allowed to have.
  */
 
-type FieldEnvironment = "local" | "demo" | "staging" | "production";
+type FieldEnvironment = "local" | "demo" | "staging" | "sanpablo" | "production";
 
 const FALLBACK_ENVIRONMENT: FieldEnvironment = "staging";
 
 function readEnvironment(): FieldEnvironment {
   const value = process.env.EXPO_PUBLIC_APP_ENV;
-  if (value === "local" || value === "demo" || value === "staging" || value === "production") {
+  if (
+    value === "local" ||
+    value === "demo" ||
+    value === "staging" ||
+    value === "sanpablo" ||
+    value === "production"
+  ) {
     return value;
   }
   // An unrecognised value is not silently promoted to production: the safest build to produce by
@@ -182,6 +188,25 @@ const IDENTITIES: Record<FieldEnvironment, EnvironmentIdentity> = {
     // 25 ya está en el servidor con ese nombre y no se reemplaza con otros bytes: la compatible
     // es ésta (17 dic 2026).
     versionCode: 26,
+  },
+  /**
+   * La segunda aplicación de staging: misma revisión, mismo servidor, otro aparato.
+   *
+   * Vive aquí y no como un ajuste dentro de «Pruebas» porque Android identifica una aplicación por
+   * su paquete, y una instalación del mismo paquete es una actualización que hereda la base
+   * cifrada, la sesión, los borradores, las fotografías y la cola. Dos vías levantándose a la vez
+   * en el mismo servidor necesitan dos directorios de datos, no dos pestañas.
+   *
+   * Empieza en 1: es un paquete nuevo, y su contador no tiene nada que ver con el de Pruebas.
+   * Deducir el siguiente del 31 de Pruebas habría sido inventar una historia que esta aplicación no
+   * tiene.
+   */
+  sanpablo: {
+    applicationId: "ec.eiastudio.field.sanpablo",
+    // El punto medio separa, y dice de qué es esta aplicación sin que haya que abrirla.
+    name: "EIA Field · San Pablo",
+    scheme: "eiafieldsanpablo",
+    versionCode: 1,
   },
   production: {
     applicationId: "ec.eiastudio.field.prod",
