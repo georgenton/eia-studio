@@ -501,6 +501,24 @@ async function readOwnerQuestionCodes(
  * else — including nothing at all when the row set is empty, which is a property of the policy and
  * not a filter applied afterwards.
  */
+/**
+ * Una grafía en blanco **no es un nombre**, y tiene que leerse como la ausencia que es.
+ *
+ * La entrega de San Pablo trae 122 filas: 92 con nombre, una que dice literalmente `SIN DATO` —la
+ * palabra de la consultoría, que ADR-062 conserva— y **29 con la cadena vacía**. Una cadena vacía no
+ * es nula, así que el contrato la aceptaba y la pantalla dibujaba un hueco donde debía leerse
+ * *Sin dato en la cartografía*. Eso es confundir una ausencia con un valor, que es precisamente lo
+ * que las dos ausencias de ADR-064 existen para no hacer.
+ *
+ * Se recorta y se compara con vacío; `SIN DATO` sigue viajando tal cual, porque es lo que el
+ * documento dice y no lo que este producto deduce.
+ */
+export function ownerReferenceValue(raw: string | null): string | null {
+  if (raw === null) return null;
+  const limpio = raw.trim();
+  return limpio === "" ? null : limpio;
+}
+
 async function readOwnerReferences(
   tx: DbTx,
   ctx: RequestContext,
@@ -521,7 +539,10 @@ async function readOwnerReferences(
   }>;
   const byParcel = new Map<string, { value: string | null; sourceLabel: string }>();
   for (const row of found) {
-    byParcel.set(row.parcel_id, { value: row.raw_value, sourceLabel: row.source_label });
+    byParcel.set(row.parcel_id, {
+      value: ownerReferenceValue(row.raw_value),
+      sourceLabel: row.source_label,
+    });
   }
   return byParcel;
 }
