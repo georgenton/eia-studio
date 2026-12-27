@@ -26,6 +26,7 @@ import {
   seedTwoTenantWorld,
   type TwoTenantWorld,
 } from "@eia/testing";
+import { refuseDestination } from "../src/gis/destination-guard";
 
 /**
  * Loading a real, provisional cartographic package **through the product's own authorized path**:
@@ -753,15 +754,45 @@ describe("7 · where the delivery may be loaded, and where it may not", () => {
     expect(allowed.stderr).not.toContain("not in production");
   }, 60_000);
 
-  it("keeps its other two refusals — the database's name, and a role that can bypass RLS", () => {
+  it("keeps its other refusals — the database's name, and a role that can bypass RLS", () => {
+    /*
+     * Esto comprobaba que dos frases siguieran **en el archivo**, porque no podían provocarse sin
+     * una base con pinta de producción. Ya no hace falta ese sucedáneo: la decisión es una función
+     * pura y el script la llama, así que se ejercita de verdad. Y de paso cubre el defecto que la
+     * motivó — el script contrastaba el nombre de la base sólo en la conexión de lectura.
+     */
+    const buena = {
+      db: "eia_studio_staging",
+      host: "10.0.1.9",
+      port: 5432,
+      usr: "eia_app_staging",
+      bypass: false,
+      cluster: "7691753797021188146",
+    };
+    const esperado = { database: "eia_studio_staging" };
+
+    expect(refuseDestination(buena, buena, esperado)).toBeNull();
+    expect(
+      refuseDestination(
+        { ...buena, db: "eia_studio_production" },
+        { ...buena, db: "eia_studio_production" },
+        { database: "eia_studio_production" },
+      ),
+    ).toContain("looks like production");
+    expect(refuseDestination(buena, { ...buena, bypass: true }, esperado)).toContain(
+      "can bypass row level security",
+    );
+    // El hueco real: se comprobaba la base de la que lee y se escribía por la otra.
+    expect(refuseDestination(buena, { ...buena, db: "otra_base" }, esperado)).toContain(
+      "write connection is on database",
+    );
+
     const source = readFileSync(
       new URL("../scripts/gis-corridor-intake.ts", import.meta.url),
       "utf8",
     );
-    // These two cannot be provoked from here without a production-looking database, so what is
-    // locked is that they are still in the file and still throw. Removing one fails this test.
-    expect(source).toContain("looks like production");
-    expect(source).toContain("can bypass row level security");
     expect(source).toContain('if (app.APP_ENV === "production")');
+    // Y que el script use esa función, no una segunda copia que pueda divergir de ella.
+    expect(source).toContain("refuseDestination(read, write,");
   });
 });
