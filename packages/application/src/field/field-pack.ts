@@ -519,6 +519,52 @@ export function ownerReferenceValue(raw: string | null): string | null {
   return limpio === "" ? null : limpio;
 }
 
+/**
+ * Whether the delivered spelling is a **name**, and may therefore be offered to fill a field.
+ *
+ * `SIN DATO` is in the delivery, verbatim, and ADR-062 keeps it there: it is the consultancy's
+ * word for *we did not establish this*, and the technician should read it. What they must never be
+ * able to do is press *Usar este nombre* and write `SIN DATO` into the respondent's name — that
+ * turns a declared absence into an answer, which is the one thing this reference exists not to do.
+ *
+ * The comparison is **exact**, after trimming, case folding and removing accents. Not a substring
+ * search, and the reason is concrete rather than theoretical: the San Pablo delivery contains a
+ * real surname with the letters `NO ` inside it, so a `contains` test suppressed a genuine owner's
+ * name. A closed list of exact phrases cannot do that, and every entry is something nobody is
+ * called.
+ *
+ * Beyond the list there is no cleverness. A spelling this product does not recognise as a marker is
+ * offered, because guessing that somebody's name is really a placeholder is worse than offering a
+ * name a technician can decline.
+ */
+export const OWNER_REFERENCE_MARKERS: ReadonlyArray<string> = [
+  "SIN DATO",
+  "SIN DATOS",
+  "SIN NOMBRE",
+  "SIN INFORMACION",
+  "SIN IDENTIFICAR",
+  "NO IDENTIFICADO",
+  "NO REGISTRA",
+  "NO APLICA",
+  "NINGUNO",
+  "S/N",
+  "N/D",
+  "N/A",
+  "-",
+  "--",
+];
+
+export function ownerReferenceIsNameable(value: string | null): boolean {
+  if (value === null) return false;
+  const plano = value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toUpperCase();
+  if (plano === "") return false;
+  return !OWNER_REFERENCE_MARKERS.includes(plano);
+}
+
 async function readOwnerReferences(
   tx: DbTx,
   ctx: RequestContext,
@@ -690,7 +736,17 @@ export async function readAssignmentsForPull(
                   ownerReference: {
                     value: found.value,
                     sourceLabel: found.sourceLabel,
-                    suggestsQuestionCodes: [...owner.questionCodes],
+                    /*
+                     * A marker travels and is shown; it is never offered to fill a field.
+                     *
+                     * The contract already had the shape for this — an empty list means *show it
+                     * as context and offer it nowhere* — so no key, no version and no installed
+                     * build changes. The phone's button is gated on this list containing the
+                     * question's code, so an empty one removes the button and keeps the reading.
+                     */
+                    suggestsQuestionCodes: ownerReferenceIsNameable(found.value)
+                      ? [...owner.questionCodes]
+                      : [],
                   },
                 };
           })()),
