@@ -23,6 +23,12 @@ const DEFAULT_LOCALE_STRINGS = {
     "EIA Field registra la ubicación del técnico al iniciar una visita, cuando el técnico lo autoriza. Nunca se infiere la ubicación de una vivienda.",
   NSCameraUsageDescription:
     "EIA Field usa la cámara para registrar fotografías de la visita: el predio, la afectación y el acceso. Las fotografías se guardan en el dispositivo y se envían al estudio; no se publican al cliente ni se envían a ningún proveedor de modelos.",
+  // ADR-063 abrió la galería, y con ella el tercer permiso. Faltó aquí, y `lintVitalRelease` volvió
+  // a fallar exactamente como describe el comentario de arriba: la lección del plugin es que **cada**
+  // permiso nuevo necesita su entrada, así que ahora hay una prueba que lo afirma en vez de un
+  // comentario que lo pide.
+  NSPhotoLibraryUsageDescription:
+    "EIA Field pide acceso a tus imágenes para adjuntar el croquis o una fotografía del predio asignado, su afectación o su acceso. La imagen queda marcada como elegida de la galería y no recibe la ubicación actual del teléfono.",
 };
 
 module.exports = function withDefaultLocalePermissionCopy(config) {
