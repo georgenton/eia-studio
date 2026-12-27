@@ -408,6 +408,9 @@ export const messages: Messages = {
       willEnableMany:
         "{parcels} parcels · {count} surveys will become available to the chosen person",
       confirmAssignment: "Assign the surveys",
+      assignWithoutActivating: "Prepare the hand-out without activating",
+      assignWithoutActivatingHelp:
+        "Hands the parcels out and leaves the campaigns as drafts. Activating is a separate step, and worth separating while the capture authorization is still missing: a refusal there undoes the hand-out too.",
       openMap: "See the parcel on the map",
       openFichas: "See the sheets",
       assignedOk: "{parcels} parcel(s) · {accesses} survey(s) made available to {person}.",
