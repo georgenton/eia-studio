@@ -31,11 +31,18 @@ function CampaignPanel({
     <Panel>
       <PanelHeader
         /*
-         * Which operation this is, in a word (ADR-026). A project keeps the campaigns that
-         * ran; only one of them is what "pendientes" means today, and a reader should not
-         * have to compare dates to work out which.
+         * Which operation this is, in a word (ADR-026) — read from its **state**, not from a
+         * boolean that used to mean "the newest one". A draft labelled *Operativo actual* and
+         * its two siblings labelled *Operativo anterior* was the screen that sent somebody
+         * looking for interviews nobody had captured.
          */
-        label={t(campaign.isCurrent ? "field.currentOperation" : "field.previousOperation")}
+        label={t(
+          campaign.status === "ACTIVE"
+            ? "field.currentOperation"
+            : campaign.status === "DRAFT"
+              ? "field.preparedOperation"
+              : "field.previousOperation",
+        )}
         badge={<ProvenanceBadge facets={campaign.provenance} t={t} />}
         action={
           <ProvenanceLink href={`${basePath}?prov=${campaign.provenanceId}`}>
@@ -65,9 +72,21 @@ function CampaignPanel({
           </Chip>
         </div>
 
-        {campaign.isCurrent ? null : (
+        {campaign.status === "CLOSED" ? (
           <p className={styles.historyNote}>{t("field.closedOperationNote")}</p>
-        )}
+        ) : null}
+
+        {campaign.status === "DRAFT" ? (
+          <p className={styles.historyNote}>{t("field.draftOperationNote")}</p>
+        ) : null}
+
+        {/*
+         * Two open campaigns of one questionnaire: said out loud rather than resolved by date.
+         * Migration 0065 only refuses a second **active** one, so this is reachable with drafts.
+         */}
+        {campaign.sharesInstrumentWithOpenCampaign ? (
+          <p className={styles.historyNote}>{t("field.sharedInstrumentNote")}</p>
+        ) : null}
 
         {/*
          * Ending the operation, offered only on the one that is running and only to somebody who
@@ -89,7 +108,7 @@ function CampaignPanel({
          * (migration 0085). Offered on the current operation, and on a closed one whose instrument
          * is already retired so the state is readable and reversible from the same place.
          */}
-        {closable !== null && (campaign.isCurrent || campaign.surveyTemplateRetired) && (
+        {closable !== null && (campaign.status === "ACTIVE" || campaign.surveyTemplateRetired) && (
           <InstrumentRetirement
             project={closable.project}
             retired={campaign.surveyTemplateRetired}

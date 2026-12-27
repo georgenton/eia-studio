@@ -167,11 +167,16 @@ export const messages = {
     correctionsNone: "Sin correcciones pendientes",
     currentOperation: "Operativo actual",
     previousOperation: "Operativo anterior",
+    preparedOperation: "Operativo preparado",
     viewProvenance: "Ver origen",
     fromDate: " · desde {date}",
     targetDate: " · meta {date}",
     closedOperationNote:
       "Operativo cerrado. Se conserva completo — sus asignaciones, visitas y fichas enviadas siguen aquí — y no cuenta en el avance ni en las cifras del operativo actual.",
+    draftOperationNote:
+      "Todavía en preparación: aún no se ha activado, así que no se descarga como trabajo asignado y sus cifras están en cero porque nadie ha salido a campo con él.",
+    sharedInstrumentNote:
+      "Hay otro operativo abierto con esta misma ficha. Antes de activar, confirma cuál de los dos es el del estudio.",
     captureChannel: "Canal de captura",
     offlineCapture: "Captura offline",
     channelSupportsOffline: "El canal declara soporte offline.",
