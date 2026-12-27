@@ -431,6 +431,9 @@ export const messages = {
       willEnableMany:
         "{parcels} predios · Se habilitarán {count} encuestas para la persona seleccionada",
       confirmAssignment: "Asignar las encuestas",
+      assignWithoutActivating: "Preparar el reparto sin activar",
+      assignWithoutActivatingHelp:
+        "Reparte los predios y deja las campañas en borrador. Activar es un paso aparte, y conviene cuando todavía falta la autorización de captura: una negativa al activar deshace también el reparto.",
       openMap: "Ver el predio en el mapa",
       openFichas: "Ver las fichas",
       /*
