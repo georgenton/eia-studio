@@ -27,13 +27,28 @@ const FALLBACK = "http://localhost:3000";
  * So the environment is now a build input beside the URL, and the two are checked against each
  * other below. It is not a secret: it is one word, in a bundle that is public anyway.
  */
-export const APP_ENVIRONMENTS = ["local", "demo", "staging", "production"] as const;
+/**
+ * `sanpablo` es la quinta, y es la única que comparte origen con otra.
+ *
+ * Dos vías se levantan a la vez en el mismo servidor de pruebas, y un técnico que lleva las dos
+ * tiene que poder distinguirlas en el lanzador y, sobre todo, no arrastrar el trabajo de una a la
+ * otra. Android identifica una aplicación por su paquete, y una instalación del mismo paquete es
+ * una *actualización*: hereda el directorio de datos, es decir la base cifrada, la sesión y la cola
+ * de lo que todavía no se ha entregado. Por eso es una aplicación y no un ajuste.
+ *
+ * Lo que **no** cambia es el destino: habla con el mismo staging que `staging`. La separación que
+ * importa aquí es la del aparato, no la del servidor; la del proyecto la resuelven la membresía y
+ * el selector de vías, que es lo que permite probar este mismo binario contra un proyecto de
+ * aceptación antes de usarlo en San Pablo.
+ */
+export const APP_ENVIRONMENTS = ["local", "demo", "staging", "sanpablo", "production"] as const;
 export type AppEnvironment = (typeof APP_ENVIRONMENTS)[number];
 
 const LABELS: Record<AppEnvironment, string> = {
   local: "Desarrollo local",
   demo: "DEMO · Entorno de demostración",
   staging: "STAGING · Entorno de pruebas",
+  sanpablo: "STAGING · San Pablo",
   production: "Producción",
 };
 
@@ -49,6 +64,7 @@ export const ENVIRONMENT_SCHEMES: Record<AppEnvironment, string> = {
   local: "eiafielddev",
   demo: "eiafielddemo",
   staging: "eiafield",
+  sanpablo: "eiafieldsanpablo",
   production: "eiafieldprod",
 };
 
@@ -67,6 +83,9 @@ export const ENVIRONMENT_SCHEMES: Record<AppEnvironment, string> = {
 export const ENVIRONMENT_ORIGINS: Record<Exclude<AppEnvironment, "local">, string> = {
   demo: "https://eia-demo.syntavera.dev",
   staging: "https://eia-staging.syntavera.dev",
+  // La misma, a propósito: véase APP_ENVIRONMENTS. La guarda de coherencia sigue siendo exacta —
+  // una compilación de San Pablo apuntada a producción o a demo se niega igual que cualquier otra.
+  sanpablo: "https://eia-staging.syntavera.dev",
   production: "https://eia.syntavera.dev",
 };
 

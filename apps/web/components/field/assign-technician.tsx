@@ -63,7 +63,16 @@ export function AssignTechnicianPanel({
   const fichaCount = plan.instruments.length;
   const accessCount = fichaCount * plan.parcels.length;
 
-  const submit = () => {
+  /*
+   * Repartir, y decidir si además se abre el operativo.
+   *
+   * La activación ocurre en la misma transacción que el reparto, así que una negativa —un
+   * cuestionario con preguntas personales y ninguna autorización en vigor— deshace también las
+   * asignaciones. Hasta que esto fue una elección, quién pulsaba decidía: un coordinador perdía el
+   * reparto y una coordinación de campo y cartografía lo conservaba, porque no tener el permiso era
+   * la única manera de no intentarlo.
+   */
+  const submit = (activateNow: boolean) => {
     setResult(null);
     startTransition(async () => {
       setResult(
@@ -73,10 +82,16 @@ export function AssignTechnicianPanel({
           parcelIds,
           assigneeMembershipId: chosen,
           declaredRegime: regime === "" ? null : regime,
+          activateNow,
         }),
       );
     });
   };
+  const blocked =
+    pending ||
+    chosen === "" ||
+    plan.instruments.length === 0 ||
+    (plan.regimeDeclarationRequired && regime === "");
 
   return (
     <Panel>
@@ -216,17 +231,32 @@ export function AssignTechnicianPanel({
           <button
             className={styles.primary}
             data-testid="assign-confirm"
-            disabled={
-              pending ||
-              chosen === "" ||
-              plan.instruments.length === 0 ||
-              (plan.regimeDeclarationRequired && regime === "")
-            }
-            onClick={submit}
+            disabled={blocked}
+            onClick={() => submit(true)}
             type="button"
           >
             {t("field.assignments.confirmAssignment")}
           </button>
+
+          {/*
+           * Sólo para quien puede activar: para los demás no hay dos caminos que elegir, el
+           * reparto queda pendiente de activación de todos modos y un segundo botón idéntico
+           * sería ruido.
+           */}
+          {plan.callerMayActivate ? (
+            <>
+              <button
+                className={styles.secondary}
+                data-testid="assign-without-activating"
+                disabled={blocked}
+                onClick={() => submit(false)}
+                type="button"
+              >
+                {t("field.assignments.assignWithoutActivating")}
+              </button>
+              <p className={styles.help}>{t("field.assignments.assignWithoutActivatingHelp")}</p>
+            </>
+          ) : null}
         </div>
 
         {result !== null && result.ok ? (
