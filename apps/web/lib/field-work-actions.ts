@@ -401,6 +401,15 @@ export async function assignTechnicianAction(raw: unknown): Promise<AssignTechni
        * answers `regime-not-declared` and writes nothing.
        */
       declaredRegime: z.enum(CAPTURE_REGIMES).nullable().default(null),
+      /**
+       * Prepare the board and leave activating as a separate step.
+       *
+       * Default `true`, so the button behaves exactly as it did. `false` is the coordinator saying
+       * *hand the parcels out now, decide about opening the operation afterwards* — which matters
+       * because activation runs in the same transaction, so a refusal there used to roll the
+       * hand-out back for whoever held `field.campaigns.manage` and keep it for whoever did not.
+       */
+      activateNow: z.boolean().default(true),
     })
     .strict()
     .parse(raw);
@@ -415,6 +424,7 @@ export async function assignTechnicianAction(raw: unknown): Promise<AssignTechni
       assigneeMembershipId: input.assigneeMembershipId,
       note: null,
       declaredRegime: input.declaredRegime,
+      activateNow: input.activateNow,
     });
     revalidateField(input.tenant, input.project);
     revalidatePath(`/t/${input.tenant}/p/${input.project}/parcels`, "layout");

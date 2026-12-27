@@ -181,6 +181,26 @@ export const assignParcelToTechnicianInputSchema = z
      * `resolveCaptureRegime`.
      */
     declaredRegime: z.enum(CAPTURE_REGIMES).nullable().default(null),
+    /**
+     * Whether this operation should also **activate** the draft campaigns it hands work out of.
+     *
+     * Default `true`, which is what every existing caller does and what a coordinator handing out
+     * work in an operation already running wants. Set `false` to prepare the board and leave
+     * activating as a separate, verifiable step.
+     *
+     * It exists because activation happens **in this transaction**. A coordinator holding
+     * `field.campaigns.manage` who presses while activation is refused — a questionnaire with
+     * personal questions and no capture authorization on record (ADR-055, ADR-057) — loses the
+     * whole hand-out, assignments included, while a `FIELD_GIS_COORDINATOR` doing exactly the same
+     * thing keeps it, because not holding the permission is the only way to not try. Two people
+     * with legitimate roles got different outcomes from one action, and the difference was a
+     * permission neither of them was exercising on purpose.
+     *
+     * The answer is to make it a decision rather than a side effect of who pressed. Nothing is
+     * weakened: activation still checks everything it checked, and a caller without
+     * `field.campaigns.manage` still cannot activate by passing `true`.
+     */
+    activateNow: z.boolean().default(true),
   })
   .strict();
 export type AssignParcelToTechnicianInput = z.input<typeof assignParcelToTechnicianInputSchema>;
@@ -213,9 +233,12 @@ export type AssignParcelToTechnicianOutcome =
       /** Campaigns this operation activated, all of them in the same commit or none. */
       readonly activatedCampaignIds: ReadonlyArray<string>;
       /**
-       * Campaigns still `DRAFT` afterwards, because activating is `field.campaigns.manage` and
-       * this caller does not hold it. Said out loud: until a coordinator activates them no phone
-       * downloads anything, and silence there would look like a product that lost the work.
+       * Campaigns still `DRAFT` afterwards — because this caller does not hold
+       * `field.campaigns.manage`, or because they asked for the board to be prepared without
+       * activating (`activateNow: false`).
+       *
+       * Said out loud either way: until somebody activates them no phone downloads anything, and
+       * silence there would look like a product that lost the work.
        */
       readonly awaitingActivationCampaignIds: ReadonlyArray<string>;
     }
@@ -265,6 +288,8 @@ export async function assignParcelToTechnician(
    * and is told, in the outcome, what is left for the coordinator to do.
    */
   const mayManageCampaigns = can(ctx, "field.campaigns.manage");
+  // Activating is the caller's permission **and** the caller's choice. Either one says no.
+  const activating = mayManageCampaigns && input.activateNow;
   const parcelIds = [...new Set(input.parcelIds)];
 
   return withFieldContext(db, ctx, async (tx) => {
@@ -413,7 +438,7 @@ export async function assignParcelToTechnician(
     for (const plan of plans) {
       const campaignId = plan.campaignId;
       if (campaignId === null || plan.campaignStatus === "ACTIVE") continue;
-      if (!mayManageCampaigns) {
+      if (!activating) {
         awaitingActivationCampaignIds.push(campaignId);
         continue;
       }
@@ -438,6 +463,9 @@ export async function assignParcelToTechnician(
           reused,
           openedCampaigns: openedCampaignIds.length,
           activatedCampaigns: activatedCampaignIds.length,
+          // Zero activations has two causes and the trail should not make them look the same.
+          activationRequested: input.activateNow,
+          awaitingActivation: awaitingActivationCampaignIds.length,
         },
       },
     );

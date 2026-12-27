@@ -21,6 +21,7 @@ import {
   createSurveyTemplate,
   publishSurveyVersion,
   saveSurveyDefinition,
+  type SaveSurveyDefinitionInput,
 } from "../src/field/authoring";
 import { assignParcel, reassignAssignment } from "../src/field/assignments";
 import {
@@ -31,7 +32,12 @@ import {
   releaseParcelResponsible,
 } from "../src/field/parcel-work";
 import { withFieldContext } from "../src/field/context";
-import { saveSurveyDraft, startVisit, submitSurveyInstance } from "../src/field/use-cases";
+import {
+  activateCampaign,
+  saveSurveyDraft,
+  startVisit,
+  submitSurveyInstance,
+} from "../src/field/use-cases";
 import { buildWorkPack } from "../src/field/work-v4";
 
 /**
@@ -111,8 +117,35 @@ const DEFINITION = {
   ],
 };
 
+/**
+ * Lo mismo, con una pregunta **personal**: la condición que cierra la puerta de captura.
+ *
+ * Sin ella, una prueba sobre la activación se cumple sola — un cuestionario cuyas preguntas son
+ * todas `NON_PERSONAL` se activa bajo cualquier régimen (ADR-055), de modo que «se activó» no
+ * diría nada sobre la guarda.
+ */
+const PERSONAL_DEFINITION = {
+  questions: [
+    {
+      code: "respondent_name",
+      ordinal: 0,
+      type: "SHORT_TEXT" as const,
+      prompt: "Nombre del informante",
+      helpText: null,
+      required: false,
+      sensitivity: "PERSONAL" as const,
+      section: null,
+      options: [],
+      translations: {},
+    },
+  ],
+};
+
 /** Template → draft → definition → published version, through the real use-cases. */
-async function publishedSheet(key: string): Promise<{ templateId: string; versionId: string }> {
+async function publishedSheet(
+  key: string,
+  definition: SaveSurveyDefinitionInput["definition"] = DEFINITION,
+): Promise<{ templateId: string; versionId: string }> {
   const ctx = coordinator();
   const created = await createSurveyTemplate(db.runtime, ctx, {
     key,
@@ -121,7 +154,7 @@ async function publishedSheet(key: string): Promise<{ templateId: string; versio
   });
   await saveSurveyDefinition(db.runtime, ctx, {
     versionId: created.versionId,
-    definition: DEFINITION,
+    definition,
   });
   await publishSurveyVersion(db.runtime, ctx, { versionId: created.versionId });
   return { templateId: created.templateId, versionId: created.versionId };
@@ -1661,5 +1694,145 @@ describe("TD-137 · una ficha identificable tampoco se activa repartiendo un pre
       declaredRegime: "DEMO_SIMULATION" as const,
     });
     expect(outcome.kind).toBe("assigned");
+  });
+});
+
+/**
+ * Repartir no es abrir el operativo, y quién pulsa no debería decidirlo.
+ *
+ * La activación ocurre **dentro de la misma transacción** que el reparto. Un coordinador con
+ * `field.campaigns.manage` que reparte mientras la activación está cerrada —un cuestionario con
+ * preguntas personales y ninguna autorización de captura registrada (ADR-055, ADR-057)— perdía
+ * todo el reparto, asignaciones incluidas; un `FIELD_GIS_COORDINATOR` haciendo exactamente lo
+ * mismo lo conservaba, porque no tener el permiso era la única manera de no intentarlo.
+ *
+ * Dos personas con papeles legítimos obtenían resultados distintos de una misma acción, y la
+ * diferencia era un permiso que ninguna de las dos estaba ejerciendo a propósito. `activateNow` lo
+ * convierte en una decisión. No afloja nada: la activación sigue comprobando lo que comprobaba, y
+ * quien no tiene el permiso sigue sin poder activar aunque pase `true`.
+ */
+describe("preparar el reparto sin activar", () => {
+  const personalSheet = async () => {
+    await publishedSheet("ficha_con_persona", PERSONAL_DEFINITION);
+  };
+
+  it("un coordinador que activa pierde el reparto entero cuando la activacion esta cerrada", async () => {
+    await personalSheet();
+    const [parcelId] = await synthParcels(1);
+    const tech = await technician();
+
+    await expect(
+      assignParcelToTechnician(db.runtime, coordinator(), {
+        parcelIds: [parcelId!],
+        assigneeMembershipId: tech.membershipId,
+        note: null,
+        declaredRegime: "LIVE_OPERATIONAL" as const,
+        activateNow: true,
+      }),
+    ).rejects.toThrow();
+
+    // Y nada queda escrito: ésta es la pérdida que motivó la opción, demostrada y no supuesta.
+    expect(await count("app.field_assignment")).toBe(0);
+    expect(await count("app.survey_campaign")).toBe(0);
+  });
+
+  it("el mismo coordinador, pidiendo no activar, deja el reparto guardado en DRAFT", async () => {
+    await personalSheet();
+    const [parcelId] = await synthParcels(1);
+    const tech = await technician();
+
+    const outcome = await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [parcelId!],
+      assigneeMembershipId: tech.membershipId,
+      note: null,
+      declaredRegime: "LIVE_OPERATIONAL" as const,
+      activateNow: false,
+    });
+
+    expect(outcome.kind).toBe("assigned");
+    if (outcome.kind !== "assigned") return;
+    expect(outcome.created).toBe(1);
+    expect(outcome.activatedCampaignIds).toEqual([]);
+    // El sistema lo dice en vez de callarlo: hasta que alguien active, ningún teléfono descarga.
+    expect(outcome.awaitingActivationCampaignIds).toHaveLength(1);
+    expect(await count("app.field_assignment")).toBe(1);
+    expect(await count("app.survey_campaign", sql`status = 'DRAFT'`)).toBe(1);
+    expect(await count("app.survey_campaign", sql`status = 'ACTIVE'`)).toBe(0);
+  });
+
+  it("activar sigue siendo un paso aparte y comprueba lo mismo", async () => {
+    await personalSheet();
+    const [parcelId] = await synthParcels(1);
+    const tech = await technician();
+    const outcome = await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [parcelId!],
+      assigneeMembershipId: tech.membershipId,
+      note: null,
+      declaredRegime: "LIVE_OPERATIONAL" as const,
+      activateNow: false,
+    });
+    if (outcome.kind !== "assigned") throw new Error("se esperaba un reparto");
+    const campaignId = outcome.awaitingActivationCampaignIds[0]!;
+
+    // Con asignaciones ya repartidas, la negativa que queda es la de captura personal — no
+    // `NO_ASSIGNMENTS`. Es decir: la guarda no se sorteó repartiendo primero.
+    await expect(activateCampaign(db.runtime, coordinator(), campaignId)).rejects.toThrow(
+      /personal/i,
+    );
+    expect(await count("app.survey_campaign", sql`status = 'ACTIVE'`)).toBe(0);
+    // Y el reparto sigue ahí: una activación negada no se lleva por delante lo ya repartido.
+    expect(await count("app.field_assignment")).toBe(1);
+  });
+
+  it("pedir activar no activa a quien no tiene el permiso", async () => {
+    /*
+     * Un `FIELD_GIS_COORDINATOR` reparte y no abre ni activa operativos (ADR-052), así que la
+     * campaña la abre antes el coordinador —sin activarla— y él reparte dentro de ella.
+     * `activateNow: true` es una petición, nunca un permiso.
+     */
+    await personalSheet();
+    const [first, second] = await synthParcels(2);
+    const techA = await technician();
+    const techB = await technician();
+    await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [first!],
+      assigneeMembershipId: techA.membershipId,
+      note: null,
+      declaredRegime: "LIVE_OPERATIONAL" as const,
+      activateNow: false,
+    });
+
+    const outcome = await assignParcelToTechnician(db.runtime, ctxFor("FIELD_GIS_COORDINATOR"), {
+      parcelIds: [second!],
+      assigneeMembershipId: techB.membershipId,
+      note: null,
+      declaredRegime: "LIVE_OPERATIONAL" as const,
+      activateNow: true,
+    });
+
+    expect(outcome.kind).toBe("assigned");
+    if (outcome.kind !== "assigned") return;
+    expect(outcome.activatedCampaignIds).toEqual([]);
+    expect(outcome.awaitingActivationCampaignIds).toHaveLength(1);
+    expect(await count("app.survey_campaign", sql`status = 'ACTIVE'`)).toBe(0);
+  });
+
+  it("sin preguntas personales, activar al repartir sigue funcionando igual que antes", async () => {
+    await publishedSheet("ficha_corriente");
+    const [parcelId] = await synthParcels(1);
+    const tech = await technician();
+
+    const outcome = await assignParcelToTechnician(db.runtime, coordinator(), {
+      parcelIds: [parcelId!],
+      assigneeMembershipId: tech.membershipId,
+      note: null,
+      declaredRegime: "LIVE_OPERATIONAL" as const,
+    });
+
+    expect(outcome.kind).toBe("assigned");
+    if (outcome.kind !== "assigned") return;
+    // `activateNow` no se pasa: el valor por omisión es `true`, así que nada existente cambia.
+    expect(outcome.activatedCampaignIds).toHaveLength(1);
+    expect(outcome.awaitingActivationCampaignIds).toEqual([]);
   });
 });
