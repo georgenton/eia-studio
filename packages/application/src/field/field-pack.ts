@@ -69,6 +69,8 @@ export interface FieldPackOptions {
         readonly controls?: boolean | undefined;
         readonly questionRules?: boolean | undefined;
         readonly pairRules?: boolean | undefined;
+        /** ADR-064: this client can read the owner the cartography names for a parcel. */
+        readonly ownerReference?: boolean | undefined;
       }
     | undefined;
 }
@@ -234,6 +236,21 @@ export async function readActiveSurveyWorks(
     delivery_ordinal: number | null;
   }>;
 
+  /*
+   * The owner reference, once for the whole pull rather than once per campaign (ADR-064).
+   *
+   * Three campaigns over the same parcels would otherwise read the same rows three times, and the
+   * three answers would have to agree. Read only when the client asked for it: a build that did
+   * not is sent no reference, so there is nothing to look up.
+   */
+  const ownerOffer = await readOwnerReferenceOffer(
+    tx,
+    ctx,
+    projectId,
+    campaigns.map((campaign) => campaign.version_id),
+    options.supports?.ownerReference === true,
+  );
+
   /* Built in activation order, then handed back in delivery order — see the two fields below. */
   const built: Array<{ work: PackSurveyWork; ordinal: number; activation: number }> = [];
   for (const [activation, campaign] of campaigns.entries()) {
@@ -248,6 +265,7 @@ export async function readActiveSurveyWorks(
       projectId,
       campaign.id,
       campaign.version_id,
+      ownerOffer,
     );
     if (assignments.length === 0) continue;
     const questions = await loadSurveyQuestions(tx, ctx, campaign.version_id);
@@ -432,6 +450,83 @@ async function readProject(
 }
 
 /**
+ * The question codes that *mean* "the owner of this parcel", in this product's own instruments.
+ *
+ * A declared list and not a search over prompts. `a_owner_names` is the owner block of the areas
+ * sheet and `s_owner_name` is *Nombre del dueño del predio* in the socioeconomic one; both came
+ * from the official import, so the code is a stable fact about the delivered questionnaire while
+ * the wording is not. Matching on a prompt containing "propietario" would have offered the
+ * cartography's name for *¿el propietario reside en el predio?* — a different question with a
+ * yes/no answer, where a name is simply wrong.
+ *
+ * The list is intersected with the questions a campaign's published version actually has, so a
+ * questionnaire without an owner field is offered nothing rather than gaining one.
+ */
+export const OWNER_REFERENCE_QUESTION_CODES: readonly string[] = ["a_owner_names", "s_owner_name"];
+
+/**
+ * Which of those codes exist in the versions this technician is about to be handed.
+ *
+ * Read from the definition rather than assumed, because *whether this sheet asks who the owner is*
+ * is a property of what was published and not of what this file believes.
+ */
+async function readOwnerQuestionCodes(
+  tx: DbTx,
+  ctx: RequestContext,
+  versionIds: ReadonlyArray<string>,
+): Promise<string[]> {
+  if (versionIds.length === 0) return [];
+  const rows = await tx.execute(sql`
+    select distinct q.code
+      from app.survey_question q
+     where q.tenant_id = ${ctx.tenantId}
+       and q.version_id in ${sql`(${sql.join(
+         versionIds.map((id) => sql`${id}`),
+         sql`, `,
+       )})`}
+       and q.code in ${sql`(${sql.join(
+         OWNER_REFERENCE_QUESTION_CODES.map((code) => sql`${code}`),
+         sql`, `,
+       )})`}
+  `);
+  const found = (Array.isArray(rows) ? rows : rows.rows) as ReadonlyArray<{ code: string }>;
+  return found.map((row) => row.code);
+}
+
+/**
+ * The owner the cartography names, for the parcels this technician is working (ADR-062, ADR-064).
+ *
+ * Read in the caller's own transaction, so the narrow policy of migration 0089 decides what comes
+ * back: a technician sees the rows of the parcels they hold an active assignment for, and nothing
+ * else — including nothing at all when the row set is empty, which is a property of the policy and
+ * not a filter applied afterwards.
+ */
+async function readOwnerReferences(
+  tx: DbTx,
+  ctx: RequestContext,
+  projectId: string,
+): Promise<Map<string, { value: string | null; sourceLabel: string }>> {
+  const rows = await tx.execute(sql`
+    select o.parcel_id, o.raw_value, o.source_label
+      from pii.parcel_owner_reference o
+     where o.tenant_id = ${ctx.tenantId}
+       and o.project_id = ${projectId}
+       and o.is_current
+       and o.parcel_id is not null
+  `);
+  const found = (Array.isArray(rows) ? rows : rows.rows) as ReadonlyArray<{
+    parcel_id: string;
+    raw_value: string | null;
+    source_label: string;
+  }>;
+  const byParcel = new Map<string, { value: string | null; sourceLabel: string }>();
+  for (const row of found) {
+    byParcel.set(row.parcel_id, { value: row.raw_value, sourceLabel: row.source_label });
+  }
+  return byParcel;
+}
+
+/**
  * The caller's own assignments, and the server state each one is already in.
  *
  * `openVisitId` and `instanceId` matter more than they look: a technician who reinstalls the app,
@@ -439,12 +534,48 @@ async function readProject(
  * the server already holds. Handing the device the ids it would otherwise invent is what makes the
  * first sync after a reinstall a no-op rather than a duplicate.
  */
+/**
+ * The one entry point both the pack and the pull use, so they cannot disagree.
+ *
+ * `wanted === false` returns `undefined`, which leaves the key off the parcel object entirely —
+ * the only shape an installed build can parse (ADR-064).
+ */
+export async function readOwnerReferenceOffer(
+  tx: DbTx,
+  ctx: RequestContext,
+  projectId: string,
+  versionIds: ReadonlyArray<string>,
+  wanted: boolean,
+): Promise<OwnerReferenceOffer | undefined> {
+  if (!wanted) return undefined;
+  return {
+    byParcel: await readOwnerReferences(tx, ctx, projectId),
+    questionCodes: await readOwnerQuestionCodes(tx, ctx, versionIds),
+  };
+}
+
+export interface OwnerReferenceOffer {
+  readonly byParcel: ReadonlyMap<
+    string,
+    { readonly value: string | null; readonly sourceLabel: string }
+  >;
+  readonly questionCodes: ReadonlyArray<string>;
+}
+
 export async function readAssignmentsForPull(
   tx: DbTx,
   ctx: RequestContext,
   projectId: string,
   campaignId: string,
   versionId: string,
+  /**
+   * Set only for a client that declared `supports.ownerReference` (ADR-064).
+   *
+   * `undefined` leaves the key **off** the parcel object rather than setting it to a null, because
+   * the pack's objects are `.strict()` and a build that never heard of the key would refuse the
+   * whole pack — a technician who cannot download work at all.
+   */
+  owner?: OwnerReferenceOffer,
 ): Promise<ReadonlyArray<PackAssignment>> {
   const rows = await tx.execute(sql`
     select fa.id,
@@ -522,6 +653,26 @@ export async function readAssignmentsForPull(
       sectorLabel: row.sector_label,
       chainageLabel: row.chainage_m === null ? null : formatChainage(Number(row.chainage_m)),
       side: row.side,
+      /*
+       * Only when asked for, and only when the policy actually returned a row for this parcel.
+       * A parcel the cartography does not name is **absent** here, which the phone shows as
+       * *sin dato*; inventing `{ value: null }` for every parcel would make "nobody loaded this"
+       * and "the file says nothing" the same sentence.
+       */
+      ...(owner === undefined
+        ? {}
+        : (() => {
+            const found = owner.byParcel.get(row.parcel_id);
+            return found === undefined
+              ? {}
+              : {
+                  ownerReference: {
+                    value: found.value,
+                    sourceLabel: found.sourceLabel,
+                    suggestsQuestionCodes: [...owner.questionCodes],
+                  },
+                };
+          })()),
     },
     correction:
       row.corrects_assignment_id === null

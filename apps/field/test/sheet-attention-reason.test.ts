@@ -29,6 +29,7 @@ const row = (over: Partial<LocalAssignmentRow> = {}): LocalAssignmentRow => ({
   id: randomUUID(),
   parcelId: randomUUID(),
   parcelCode: "156",
+  ownerReference: null,
   sectorLabel: "Bramadora – La Alegría",
   chainageLabel: "0+103",
   side: "left",

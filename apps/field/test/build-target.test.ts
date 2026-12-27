@@ -247,8 +247,8 @@ describe("the native build identity", () => {
     },
   );
 
-  it.each(["demo", "staging", "production"])(
-    "never reintroduces the microphone or the photo library in %s",
+  it.each(["demo", "staging", "sanpablo", "production"])(
+    "keeps the microphone disabled and explains the photo library in %s",
     async (environment) => {
       const config = await manifestFor(environment);
       const picker = config.plugins?.find(
@@ -259,10 +259,8 @@ describe("the native build identity", () => {
       /*
        * El micrófono sigue negado, y la fototeca lleva una frase en vez de `false`.
        *
-       * ADR-060 abrió la galería **sólo para el croquis** y enmendó ADR-032 §2. Lo que esta prueba
-       * conserva es lo que no cambió: el micrófono, que no tiene ninguna razón prevista para
-       * entrar. Y afirma que el permiso de imágenes **se explica**: un permiso pedido sin decir
-       * para qué es el que la gente concede sin leer.
+       * ADR-063 amplía la galería del croquis a las fotografías del predio asignado. El permiso
+       * explica ese alcance y el micrófono sigue deshabilitado.
        */
       expect(typeof picker?.[1]?.photosPermission).toBe("string");
       expect(String(picker?.[1]?.photosPermission)).toMatch(/croquis/u);
@@ -344,10 +342,9 @@ describe("the profile, the manifest and the runtime contract agree", () => {
     expect(sanPablo.name).toContain("San Pablo");
   });
 
-  it("starts San Pablo's version code at its own 1, not after Pruebas", async () => {
+  it("advances San Pablo beyond its distributed code 1 without borrowing Pruebas' counter", async () => {
     const config = await manifestFor("sanpablo");
-    // El contador es por paquete. Deducir el siguiente del de Pruebas sería inventarle una
-    // historia de entregas que esta aplicación no tiene.
-    expect((config.android as { versionCode?: number } | undefined)?.versionCode).toBe(1);
+    // El código 1 ya se distribuyó. Los nuevos bytes requieren otro código del mismo paquete.
+    expect((config.android as { versionCode?: number } | undefined)?.versionCode).toBe(2);
   });
 });

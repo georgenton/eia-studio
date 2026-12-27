@@ -431,6 +431,38 @@ export function SurveyScreen({
                     offsets.current[question.code] = event.nativeEvent.layout.y;
                   }}
                 >
+                  {/*
+                      El propietario de la cartografía, **ofrecido** a la pregunta que de verdad
+                      lo pide (ADR-064).
+                      Ofrecido y no puesto. El servidor resolvió a qué códigos puede ofrecerse
+                      contra la definición publicada, así que la pantalla no adivina por el
+                      enunciado; y sólo aparece mientras la casilla está vacía, porque rellenar
+                      encima de lo que el técnico ya escribió sería sobrescribir una respuesta.
+                      Pulsarlo es el acto del técnico en la puerta: a partir de ahí la respuesta
+                      es suya, se corrige como cualquier otra, y la referencia original sigue
+                      intacta en el estudio.
+                  */}
+                  {assignment?.ownerReference != null &&
+                  assignment.ownerReference.value !== null &&
+                  assignment.ownerReference.suggestsQuestionCodes.includes(question.code) &&
+                  editable &&
+                  applicable &&
+                  answers[question.code] === undefined ? (
+                    <View style={styles.ownerOffer}>
+                      <Label>{t("mobile.ownerReference")}</Label>
+                      <Body>{assignment.ownerReference.value}</Body>
+                      <Button
+                        label={t("mobile.ownerReferenceUse")}
+                        onPress={() => {
+                          const suggested = assignment.ownerReference?.value;
+                          if (suggested === undefined || suggested === null) return;
+                          void setAnswer(question, { kind: "text", value: suggested }, suggested);
+                        }}
+                        tone="secondary"
+                      />
+                      <Body muted>{t("mobile.ownerReferenceNote")}</Body>
+                    </View>
+                  ) : null}
                   <QuestionField
                     answer={answers[question.code]}
                     applicable={applicable}
@@ -795,6 +827,7 @@ function renderControl({
 const styles = StyleSheet.create({
   content: { padding: theme.space.lg, gap: theme.space.md },
   header: { gap: theme.space.xs },
+  ownerOffer: { gap: theme.space.xs, paddingBottom: theme.space.sm },
   headerFacts: { flexDirection: "row", flexWrap: "wrap", gap: theme.space.xs },
   sectionBar: { gap: 2, paddingTop: theme.space.sm },
   sectionNav: { flexDirection: "row", gap: theme.space.sm },

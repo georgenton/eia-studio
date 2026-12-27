@@ -243,6 +243,8 @@ export interface WorkPackOptions {
          * than filing a household's answers as a simulation (ADR-057 §5).
          */
         readonly captureRegime?: boolean | undefined;
+        /** ADR-064: this client can read the owner the cartography names for a parcel. */
+        readonly ownerReference?: boolean | undefined;
       }
     | undefined;
 }
@@ -538,9 +540,12 @@ export async function pullWorkChanges(
    * campaign. In v3 that was the end of the road; here it is simply one of the two shapes a
    * project can have, and the invitations below are the other.
    */
-  const { changes, revokedAssignmentIds } = await pullWorkSurveyChanges(db, ctx, {
-    knownAssignmentIds: input.knownAssignmentIds,
-  });
+  const { changes, revokedAssignmentIds } = await pullWorkSurveyChanges(
+    db,
+    ctx,
+    { knownAssignmentIds: input.knownAssignmentIds },
+    { ownerReference: options.supports?.ownerReference === true },
+  );
   const pulled = changes[0] ?? null;
 
   const invitations = await readInvitations(db, ctx, ctx.projectId);

@@ -1,4 +1,5 @@
 {
   "NSLocationWhenInUseUsageDescription": "EIA Field records the technician's own location when a visit starts, and only when the technician allows it. A household's location is never inferred.",
-  "NSCameraUsageDescription": "EIA Field uses the camera to record photographs of a visit: the parcel, the affectation and the access. Photographs are kept on the device and sent to the study; they are never published to the client and never sent to a model provider."
+  "NSCameraUsageDescription": "EIA Field uses the camera to record photographs of a visit: the parcel, the affectation and the access. Photographs are kept on the device and sent to the study; they are never published to the client and never sent to a model provider.",
+  "NSPhotoLibraryUsageDescription": "EIA Field requests access to your images to attach a sketch or a photograph of the assigned parcel, its affectation or its access. The image is identified as chosen from the gallery and is not given the phone's current location."
 }

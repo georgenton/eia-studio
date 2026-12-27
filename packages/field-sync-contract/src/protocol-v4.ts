@@ -415,6 +415,15 @@ export const workPullRequestSchema = z
          * what an unauthorized project still requires.
          */
         captureRegime: z.boolean().optional(),
+        /**
+         * Whether this build can read the owner the cartography names for a parcel (ADR-064).
+         *
+         * Asked for rather than assumed, for the reason every other flag here is: the pack's
+         * objects are `.strict()`, so `ownerReference` on a build that has never seen it would
+         * stop it downloading work at all. A build that does not ask is sent no reference, and
+         * nothing about its pack changes.
+         */
+        ownerReference: z.boolean().optional(),
       })
       .strict()
       .optional(),

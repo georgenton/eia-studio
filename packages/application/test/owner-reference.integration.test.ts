@@ -9,6 +9,7 @@ import {
 } from "@eia/domain";
 import {
   createParcelWithGeometry,
+  createPublishedSurvey,
   createProjectMembership,
   createProvenanceRecord,
   createSpatialDatasetVersion,
@@ -22,6 +23,8 @@ import {
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { withFieldContext } from "../src/field/context";
+import { readOwnerReferenceOffer } from "../src/field/field-pack";
 import {
   applyOwnerReferenceImport,
   linkOwnerReferences,
@@ -351,5 +354,114 @@ describe("la referencia de propietario, por los casos de uso", () => {
     }
     // Lo que sí lleva: la fuente, que es lo que hay que poder responder después.
     expect(texto).toContain(FUENTE.sha256);
+  });
+});
+
+/**
+ * Lo que ADR-064 añadió: la referencia **viaja**, negociada, y el técnico sólo ve la suya.
+ *
+ * ADR-062 escribió la política de tres ramas en diciembre y la dejó sin lector. Estas pruebas son
+ * sobre el lector: que no lee nada cuando el cliente no lo pidió —que es lo que protege a la APK
+ * ya distribuida—, que quien reparte obtiene la grafía entregada, y que un técnico obtiene
+ * exactamente los predios que tiene asignados y ninguno más. Lo último es una propiedad de la
+ * política y no un recorte de pantalla, así que se afirma contando filas y no leyendo una vista.
+ */
+describe("la referencia viaja al teléfono, negociada (ADR-064)", () => {
+  /**
+   * Una campaña y una asignación viva, por SQL de fixture.
+   *
+   * `campaign_id` es NOT NULL, así que hace falta una campaña de verdad; montarla por los casos de
+   * uso no acreditaría nada que esta prueba quiera acreditar, que es la política.
+   */
+  let campaignId: string | null = null;
+  async function campania(): Promise<string> {
+    if (campaignId !== null) return campaignId;
+    const survey = await createPublishedSurvey(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+      provenanceId,
+    });
+    const id = randomUUID();
+    await db.migrator.execute(sql`
+      insert into app.survey_campaign
+        (id, tenant_id, project_id, survey_version_id, name, status, activated_at, provenance_id)
+      values (${id}, ${w.tenantA.id}, ${w.projectX.id}, ${survey.versionId},
+              'Campaña de referencia', 'ACTIVE', now(), ${provenanceId})
+    `);
+    campaignId = id;
+    return id;
+  }
+
+  async function asignar(parcel: string, person: Person): Promise<string> {
+    const id = randomUUID();
+    await db.migrator.execute(sql`
+      insert into app.field_assignment
+        (id, tenant_id, project_id, campaign_id, parcel_id, assignee_membership_id,
+         assignee_user_id, status, assigned_at, provenance_id)
+      values (${id}, ${w.tenantA.id}, ${w.projectX.id}, ${await campania()}, ${parcel},
+              ${person.membershipId}, ${person.userId}, 'PENDING', now(), ${provenanceId})
+    `);
+    return id;
+  }
+
+  it("no lee nada cuando el cliente no la pidió", async () => {
+    const offer = await withFieldContext(db.runtime, coordinacion(), (tx) =>
+      readOwnerReferenceOffer(tx, coordinacion(), w.projectX.id, [], false),
+    );
+    // `undefined` y no un mapa vacío: lo que deja la clave **fuera** del objeto del predio, que es
+    // la única forma que un binario instalado puede parsear.
+    expect(offer).toBeUndefined();
+  });
+
+  it("quien reparte obtiene la grafía entregada, con su procedencia", async () => {
+    const offer = await withFieldContext(db.runtime, coordinacion(), (tx) =>
+      readOwnerReferenceOffer(tx, coordinacion(), w.projectX.id, [], true),
+    );
+    expect(offer).toBeDefined();
+    const found = offer?.byParcel.get(parcelId);
+    expect(found?.value).toBe("Nombre De Referencia");
+    expect(found?.sourceLabel).toBe(FUENTE.label);
+  });
+
+  it("un técnico sin asignación no obtiene ninguna fila", async () => {
+    const offer = await withFieldContext(db.runtime, campo(), (tx) =>
+      readOwnerReferenceOffer(tx, campo(), w.projectX.id, [], true),
+    );
+    // Vacío porque la política no devuelve la fila, no porque algo la haya filtrado después.
+    expect(offer?.byParcel.size).toBe(0);
+  });
+
+  it("un técnico con la asignación obtiene ese predio, y sólo ese", async () => {
+    const assignmentId = await asignar(parcelId, tecnico);
+    try {
+      const offer = await withFieldContext(db.runtime, campo(), (tx) =>
+        readOwnerReferenceOffer(tx, campo(), w.projectX.id, [], true),
+      );
+      expect([...(offer?.byParcel.keys() ?? [])]).toEqual([parcelId]);
+      expect(offer?.byParcel.get(parcelId)?.value).toBe("Nombre De Referencia");
+    } finally {
+      await db.migrator.execute(sql`delete from app.field_assignment where id = ${assignmentId}`);
+    }
+  });
+
+  it("la asignación de otro técnico no le abre el predio", async () => {
+    const otro = await join("tecnico-ajeno-ref", "FIELD_TECHNICIAN");
+    const assignmentId = await asignar(parcelId, otro);
+    try {
+      const offer = await withFieldContext(db.runtime, campo(), (tx) =>
+        readOwnerReferenceOffer(tx, campo(), w.projectX.id, [], true),
+      );
+      expect(offer?.byParcel.size).toBe(0);
+    } finally {
+      await db.migrator.execute(sql`delete from app.field_assignment where id = ${assignmentId}`);
+    }
+  });
+
+  it("ofrece sólo los códigos de pregunta que la definición publicada tiene de verdad", async () => {
+    // Sin versiones que mirar no hay códigos: un cuestionario sin campo de propietario no gana uno.
+    const offer = await withFieldContext(db.runtime, coordinacion(), (tx) =>
+      readOwnerReferenceOffer(tx, coordinacion(), w.projectX.id, [], true),
+    );
+    expect(offer?.questionCodes).toEqual([]);
   });
 });

@@ -88,6 +88,18 @@ export interface ParcelAssignmentCandidate {
   /** The parcel's own extent, so the panel can show it on the map. Null without geometry. */
   readonly bounds: readonly [number, number, number, number] | null;
   readonly geometry: unknown | null;
+  /**
+   * The owner this project's cartography names for the code (ADR-062, ADR-064).
+   *
+   * Two absences again, and they are different: `null` is *the caller may not read it*, which is
+   * what the row-level policy of migration 0089 returns for somebody without
+   * `field.assignments.manage`; `{ value: null }` is *the delivered file names nobody*. A single
+   * null would make "not for you" and "nobody" the same cell on a coordinator's board.
+   */
+  readonly ownerReference: {
+    readonly value: string | null;
+    readonly sourceLabel: string;
+  } | null;
 }
 
 export interface ParcelAssignmentPlan {
@@ -632,6 +644,8 @@ async function readCandidates(
     south: number | null;
     east: number | null;
     north: number | null;
+    owner_value: string | null;
+    owner_source: string | null;
   }>(sql`
     with live as (
       select fa.parcel_id,
@@ -667,10 +681,20 @@ async function readCandidates(
            ST_XMin(ST_Envelope(g.geom))       as west,
            ST_YMin(ST_Envelope(g.geom))       as south,
            ST_XMax(ST_Envelope(g.geom))       as east,
-           ST_YMax(ST_Envelope(g.geom))       as north
+           ST_YMax(ST_Envelope(g.geom))       as north,
+           /*
+            * El propietario que nombra la cartografía. Es un LEFT JOIN y la política decide: un
+            * rol sin field.assignments.manage no recibe la fila y la celda queda vacía, en vez
+            * de que la pantalla la recorte después (ADR-062).
+            */
+           o.raw_value                        as owner_value,
+           o.source_label                     as owner_source
       from app.parcel p
       left join app.parcel_geometry g
         on g.tenant_id = p.tenant_id and g.parcel_id = p.id and g.is_active
+      left join pii.parcel_owner_reference o
+        on o.tenant_id = p.tenant_id and o.project_id = p.project_id
+       and o.parcel_id = p.id and o.is_current
      where p.tenant_id = ${tenantId} and p.project_id = ${projectId}
        and p.id in (${uuidList(parcelIds)})
      order by p.chainage_m nulls last, p.parcel_code
@@ -690,6 +714,13 @@ async function readCandidates(
         ? ([row.west, row.south, row.east, row.north] as const)
         : null,
     geometry: row.geojson === null ? null : JSON.parse(row.geojson),
+    /*
+     * `source_label` es NOT NULL en la tabla, así que su ausencia sólo puede significar que no
+     * vino fila: ni el predio la tiene, ni el que lee puede verla. El valor sí puede ser nulo, y
+     * eso es el dato — el archivo no nombra a nadie.
+     */
+    ownerReference:
+      row.owner_source === null ? null : { value: row.owner_value, sourceLabel: row.owner_source },
   }));
 }
 
@@ -1102,6 +1133,16 @@ export interface ParcelWorkCard {
   /** The responsible person for the whole parcel, which is one person by constraint (0068). */
   readonly assigneeName: string | null;
   readonly assigneeMembershipId: string | null;
+  /**
+   * The owner this project's cartography names (ADR-062, ADR-064).
+   *
+   * `null` is *not readable by this caller*; `{ value: null }` is *the file names nobody*. The two
+   * are different sentences on a coordinator's board and are not stored as one.
+   */
+  readonly ownerReference: {
+    readonly value: string | null;
+    readonly sourceLabel: string;
+  } | null;
   readonly fichas: ReadonlyArray<ParcelWorkFicha>;
 }
 
@@ -1155,12 +1196,21 @@ export async function loadParcelWorkBoard(
       chainage_m: string | null;
       side: string;
       status: string;
+      owner_value: string | null;
+      owner_source: string | null;
     }>(sql`
-      select id as parcel_id, parcel_code, sector_label, chainage_m::text as chainage_m,
-             side::text as side, status::text as status
-        from app.parcel
-       where tenant_id = ${ctx.tenantId} and project_id = ${projectId}
-       order by chainage_m nulls last, parcel_code
+      select p.id as parcel_id, p.parcel_code, p.sector_label, p.chainage_m::text as chainage_m,
+             p.side::text as side, p.status::text as status,
+             -- El propietario que nombra la cartografía. LEFT JOIN y la política decide quién lo
+             -- recibe: un rol sin el permiso de reparto no obtiene fila y la celda queda vacía,
+             -- en vez de que la pantalla la recorte después (ADR-062, migración 0089).
+             o.raw_value as owner_value, o.source_label as owner_source
+        from app.parcel p
+        left join pii.parcel_owner_reference o
+          on o.tenant_id = p.tenant_id and o.project_id = p.project_id
+         and o.parcel_id = p.id and o.is_current
+       where p.tenant_id = ${ctx.tenantId} and p.project_id = ${projectId}
+       order by p.chainage_m nulls last, p.parcel_code
     `);
 
     /*
@@ -1267,6 +1317,10 @@ export async function loadParcelWorkBoard(
         status: parcel.status,
         assigneeName: responsible?.assignee_name ?? null,
         assigneeMembershipId: responsible?.assignee_membership_id ?? null,
+        ownerReference:
+          parcel.owner_source === null
+            ? null
+            : { value: parcel.owner_value, sourceLabel: parcel.owner_source },
         fichas,
       };
     });

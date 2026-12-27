@@ -408,6 +408,8 @@ export const messages: Messages = {
       sector: "Sector",
       currentResponsible: "Current responsible person",
       noResponsible: "No responsible person yet",
+      ownerReference: "Owner per cartography · to confirm",
+      ownerReferenceMissing: "Cartography names no owner",
       fichasToEnable: "Sheets that will become available",
       willEnable: "{parcel} · {count} surveys will become available to the chosen person",
       willEnableMany:
@@ -3192,7 +3194,17 @@ export const messages: Messages = {
       "You have work assigned in more than one project. This phone can only carry one at a time: talk to the coordination team to prepare the device.",
     photographs: "Photographs",
     photographsNote:
-      "They are saved on the phone the moment you take them and sent when there is signal. The local file is not deleted until the server confirms the photograph was recorded.",
+      "They are saved on the phone when you take or choose them and sent when there is signal. The local file is not deleted until the server confirms the photograph was recorded.",
+    photographsGallery: "Choose from gallery",
+    ownerReference: "Owner per cartography · to confirm",
+    ownerReferenceMissing: "The cartography names nobody",
+    ownerReferenceNote:
+      "This is the name the delivered cartography carries, not an answer this study collected. Check it at the door and correct it if it does not match.",
+    ownerReferenceUse: "Use this name",
+    photographsGalleryDenied:
+      "Gallery permission was not granted. Your work was kept: you can take a photograph with the camera or continue the visit.",
+    photographsGalleryHint:
+      "They are labelled “Image chosen”, without the phone's current location.",
     noPhotographs:
       "No photographs are pending on this phone. Any already delivered are in the study.",
     photographsNeedVisit:

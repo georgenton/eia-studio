@@ -426,6 +426,13 @@ export const messages = {
       sector: "Sector",
       currentResponsible: "Responsable actual",
       noResponsible: "Sin responsable asignado",
+      /*
+       * El propietario de la cartografía en el tablero (ADR-062, ADR-064). Dos mensajes, porque
+       * «el archivo no nombra a nadie» es un dato y no un hueco, y la etiqueta tiene que decir de
+       * quién es ese identificador para que nadie lo lea como una conclusión del estudio.
+       */
+      ownerReference: "Propietario según cartografía · confirmar",
+      ownerReferenceMissing: "Cartografía sin propietario",
       fichasToEnable: "Fichas que se habilitarán",
       willEnable: "{parcel} · Se habilitarán {count} encuestas para la persona seleccionada",
       willEnableMany:
@@ -3292,7 +3299,21 @@ export const messages = {
       "Tienes trabajo asignado en más de un proyecto. Este teléfono solo puede llevar uno a la vez: habla con la coordinación para preparar el dispositivo.",
     photographs: "Fotografías",
     photographsNote:
-      "Se guardan en el teléfono al momento de tomarlas y se envían cuando hay señal. El archivo local no se borra hasta que el servidor confirma que la fotografía quedó registrada.",
+      "Se guardan en el teléfono al tomarlas o elegirlas y se envían cuando hay señal. El archivo local no se borra hasta que el servidor confirma que la fotografía quedó registrada.",
+    photographsGallery: "Elegir de la galería",
+    /*
+     * El propietario de la cartografía (ADR-062, ADR-064). Tres mensajes y no uno, porque hay tres
+     * cosas distintas que decir: quién, que falta el dato, y que esto hay que comprobarlo.
+     */
+    ownerReference: "Propietario según cartografía · confirmar",
+    ownerReferenceMissing: "Sin dato en la cartografía",
+    ownerReferenceNote:
+      "Es el nombre que trae la cartografía entregada, no una respuesta del estudio. Compruébelo en la puerta y corríjalo si no coincide.",
+    ownerReferenceUse: "Usar este nombre",
+    photographsGalleryDenied:
+      "No se concedió el permiso de galería. Tu trabajo se conservó: puedes tomar una fotografía con la cámara o continuar la visita.",
+    photographsGalleryHint:
+      "Se identifican como «Imagen elegida», sin la ubicación actual del teléfono.",
     noPhotographs:
       "No hay fotografías pendientes en este teléfono. Las que ya se entregaron están en el estudio.",
     photographsNeedVisit:

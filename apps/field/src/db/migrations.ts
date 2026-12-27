@@ -981,6 +981,35 @@ export const LOCAL_MIGRATIONS: ReadonlyArray<LocalMigration> = [
       `alter table local_media add column source text`,
     ],
   },
+  {
+    version: 17,
+    name: "owner_reference_beside_the_parcel",
+    /*
+     * El propietario que nombra la cartografía, junto al predio asignado (ADR-062, ADR-064).
+     *
+     * **Tres columnas y no una**, porque hay dos ausencias distintas que no pueden confundirse en
+     * la pantalla. `owner_reference_known` dice si el servidor mandó la referencia: vale 0 en un
+     * paquete que se bajó de un servidor que todavía no la emitía, o de un predio que la
+     * cartografía no nombra. `owner_reference_value` es la grafía entregada, y es nula cuando el
+     * archivo no dice nada de ese predio. Una sola columna nula haría que *no la pedimos*, *no la
+     * mandó* y *no hay propietario* se leyeran igual, y la última es un dato mientras las otras
+     * dos son un hueco.
+     *
+     * `owner_reference_source` viaja con el valor para que la pantalla no pueda describirlo como
+     * algo distinto de lo que es: el identificador de otro, no una conclusión del estudio.
+     */
+    statements: [
+      `alter table local_assignment add column owner_reference_known integer not null default 0`,
+      `alter table local_assignment add column owner_reference_value text`,
+      `alter table local_assignment add column owner_reference_source text`,
+      /*
+       * Los códigos de pregunta a los que esta referencia puede ofrecerse, tal como los resolvió el
+       * servidor contra la definición publicada. JSON y no columnas: es una lista corta cuya
+       * longitud depende del cuestionario, y el teléfono no debe deducirla de un enunciado.
+       */
+      `alter table local_assignment add column owner_reference_questions text`,
+    ],
+  },
 ];
 
 export const LOCAL_SCHEMA_VERSION = LOCAL_MIGRATIONS[LOCAL_MIGRATIONS.length - 1]!.version;

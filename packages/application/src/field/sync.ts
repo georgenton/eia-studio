@@ -43,7 +43,7 @@ import { createLooseCapture, saveLooseSurveyDraft, submitLooseSurvey } from "./u
 import { declareFieldMedia } from "./media";
 import { recordDeliveryAttempt } from "./socializations";
 import { declareTemporaryParcel } from "./temporary-parcels";
-import { encodeCursor, readAssignmentsForPull } from "./field-pack";
+import { encodeCursor, readAssignmentsForPull, readOwnerReferenceOffer } from "./field-pack";
 import { completeVisit, saveSurveyDraft, startVisit, submitSurveyInstance } from "./use-cases";
 
 /**
@@ -651,6 +651,8 @@ async function readSurveyChanges(
   tx: DbTx,
   ctx: RequestContext,
   projectId: string,
+  /* Absent on the v3 path, which no build declares anything to. */
+  supports: { readonly ownerReference?: boolean | undefined } = {},
 ): Promise<ReadonlyArray<PullSurveyChanges>> {
   const campaignRows = await tx.execute(sql`
     select c.id, c.status, c.survey_version_id
@@ -663,6 +665,13 @@ async function readSurveyChanges(
     status: "ACTIVE";
     survey_version_id: string;
   }>;
+  const ownerOffer = await readOwnerReferenceOffer(
+    tx,
+    ctx,
+    projectId,
+    campaigns.map((campaign) => campaign.survey_version_id),
+    supports.ownerReference === true,
+  );
   const changes: PullSurveyChanges[] = [];
   for (const campaign of campaigns) {
     const assignments = await readAssignmentsForPull(
@@ -671,6 +680,7 @@ async function readSurveyChanges(
       projectId,
       campaign.id,
       campaign.survey_version_id,
+      ownerOffer,
     );
     changes.push({
       campaignStatus: campaign.status,
@@ -692,6 +702,14 @@ export async function pullWorkSurveyChanges(
   db: Database,
   ctx: RequestContext,
   input: { readonly knownAssignmentIds: ReadonlyArray<string> },
+  /**
+   * What the client declared (ADR-041, ADR-064).
+   *
+   * Carried into the pull and not only into the pack, because a parcel reassigned after the first
+   * download arrives **here**: a reference that appeared only in a fresh pack would leave the
+   * technician looking at a new parcel with no owner and no way to tell whether it has none.
+   */
+  supports: { readonly ownerReference?: boolean | undefined } = {},
 ): Promise<{
   readonly changes: ReadonlyArray<PullSurveyChanges>;
   readonly revokedAssignmentIds: ReadonlyArray<string>;
@@ -701,7 +719,7 @@ export async function pullWorkSurveyChanges(
   if (ctx.projectId === null) throw new Error("pullWorkSurveyChanges requires a project context");
   const projectId = ctx.projectId;
   return withFieldContext(db, ctx, async (tx) => {
-    const changes = await readSurveyChanges(tx, ctx, projectId);
+    const changes = await readSurveyChanges(tx, ctx, projectId, supports);
     const currentIds = new Set(changes.flatMap((c) => c.assignments.map((a) => a.id)));
     return {
       changes,

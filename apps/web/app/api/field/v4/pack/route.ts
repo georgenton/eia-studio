@@ -49,6 +49,8 @@ const requestSchema = z
         dataGeneration: z.boolean().optional(),
         /** This client can read what regime this project's captures are (TD-189). */
         captureRegime: z.boolean().optional(),
+        /** This client can read the owner the cartography names for a parcel (ADR-064). */
+        ownerReference: z.boolean().optional(),
       })
       .strict()
       .optional(),

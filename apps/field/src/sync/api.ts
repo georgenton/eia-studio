@@ -245,6 +245,15 @@ const SUPPORTS = {
   looseCapture: true,
   dataGeneration: true,
   captureRegime: true,
+  /**
+   * This build can read the owner the cartography names for a parcel (ADR-064).
+   *
+   * Declared rather than assumed, like every flag here: the pack's parcel object is `.strict()`,
+   * so a server that sent `ownerReference` to a build that had never seen it would stop that
+   * technician downloading work at all. Declaring it is also what makes the server read the
+   * `pii.parcel_owner_reference` rows in the first place — a build that does not ask costs nothing.
+   */
+  ownerReference: true,
 } as const;
 
 /**

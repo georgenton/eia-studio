@@ -7,6 +7,7 @@ import { mediaHoldNeedsAction, mediaHoldReason } from "@eia/domain/mobile";
 
 import { CAPTURE_REFUSAL_COPY, mayPhotograph, mayStartCapture } from "../core/capture-guard";
 import { readCapturedImage } from "../core/captured-image";
+import { preparePhotographSelection, type PhotographSource } from "../core/photograph-selection";
 // One implementation, shared with the loose-capture screen: what it is careful about is easy to
 // be careless about twice.
 import { readPhotographLocation } from "../core/photograph-location";
@@ -229,49 +230,44 @@ export function AssignmentScreen({
    * and the row is written **first**, offline, with no server involved. Upload happens later, when
    * there is signal, and the local file is not released until the server says the row exists.
    *
-   * The camera is asked for directly rather than offering the photo library: a photograph of a
-   * parcel is evidence of *this* visit, and a picker over the whole device is a picker over
-   * everything else on it.
+   * The technician chooses camera or gallery explicitly. A gallery image keeps that origin and
+   * never receives this phone's current position; both paths keep the existing visit/ACK rules.
    */
-  const capturePhotograph = async (kind: "parcel" | "affectation" | "access" | "other") => {
-    if (!db) return;
+  const capturePhotograph = async (
+    kind: "parcel" | "affectation" | "access" | "other",
+    source: PhotographSource,
+  ) => {
+    if (!db || busy || offlineState === "expired" || photographs.kind === "refused") return;
     setMessage(null);
-    const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) {
-      setMessage(t("mobile.cameraDenied"));
-      return;
-    }
     setBusy(true);
     try {
-      const shot = await ImagePicker.launchCameraAsync({
-        mediaTypes: ["images"],
-        // Not edited and not re-encoded by us beyond the camera's own compression: a photograph a
-        // device silently altered is not the photograph the technician took.
-        allowsEditing: false,
-        quality: 0.8,
-        exif: false,
-      });
-      if (shot.canceled || !shot.assets[0]) return;
-      const asset = shot.assets[0];
-      /*
-       * ## What the file **is**, read from its own first bytes
-       *
-       * This used to declare `asset.mimeType === "image/png" ? "image/png" : "image/jpeg"`, and
-       * the same collapse chose the file extension. Anything that was not PNG was therefore
-       * uploaded, stored and declared as JPEG: a HEIC, a WEBP, or a photograph whose type the
-       * picker simply did not report. The server verifies the first bytes against the declared
-       * format (ADR-031 §7a), so the upload is refused — correctly — and the technician reads that
-       * the provider rejected a photograph they watched themselves take.
-       *
-       * Detect honestly or refuse; never relabel. The size and the digest come out of the same
-       * single read, so they cannot disagree with the type (`core/captured-image.ts`).
-       */
-      let image: Awaited<ReturnType<typeof readCapturedImage>>;
-      try {
-        image = await readCapturedImage(asset.uri);
-      } catch {
-        // Refused with a sentence, and nothing is stored. Re-encoding it into something
-        // acceptable would be producing a photograph the technician did not take.
+      const permission =
+        source === "camera"
+          ? await ImagePicker.requestCameraPermissionsAsync()
+          : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        setMessage(
+          t(source === "camera" ? "mobile.cameraDenied" : "mobile.photographsGalleryDenied"),
+        );
+        return;
+      }
+      const shot =
+        source === "camera"
+          ? await ImagePicker.launchCameraAsync({
+              mediaTypes: ["images"],
+              allowsEditing: false,
+              quality: 0.8,
+              exif: false,
+            })
+          : await ImagePicker.launchImageLibraryAsync({
+              mediaTypes: ["images"],
+              allowsEditing: false,
+              allowsMultipleSelection: false,
+              exif: false,
+            });
+      const selected = await preparePhotographSelection(shot, source, readCapturedImage);
+      if (selected.kind === "cancelled") return;
+      if (selected.kind === "unsupported") {
         setMessage(looseCopy(locale).unsupportedImage);
         return;
       }
@@ -292,18 +288,11 @@ export function AssignmentScreen({
        * unavailable, which is a true statement and a deliverable file.
        */
       const localId = await captureMedia(db, {
+        ...selected.media,
         assignmentId,
         visitServerId: assignment.openVisitId ?? null,
-        sourceUri: asset.uri,
-        mimeType: image.mimeType,
-        // The bytes we actually read, not what the picker reported about them.
-        sizeBytes: image.sizeBytes,
-        // And their digest, from the same read, so a later acknowledgement can be checked
-        // against the file it claims to be about (`core/media-ack.ts`).
-        sha256: image.sha256,
         kind,
         note: null,
-        locationIntent: "will_ask",
       });
       setMediaVersion((version) => version + 1);
       /*
@@ -320,19 +309,21 @@ export function AssignmentScreen({
        * a wait older than two minutes, so this is the first of two independent guards rather than
        * the only one.
        */
-      try {
-        const where = await readPhotographLocation();
-        await attachMediaLocation(db, localId, where);
-      } catch {
-        await attachMediaLocation(db, localId, {
-          outcome: "unavailable",
-          latitude: null,
-          longitude: null,
-          accuracyM: null,
-          locatedAt: null,
-          mocked: null,
-          source: null,
-        });
+      if (selected.media.locationIntent === "will_ask") {
+        try {
+          const where = await readPhotographLocation();
+          await attachMediaLocation(db, localId, where);
+        } catch {
+          await attachMediaLocation(db, localId, {
+            outcome: "unavailable",
+            latitude: null,
+            longitude: null,
+            accuracyM: null,
+            locatedAt: null,
+            mocked: null,
+            source: null,
+          });
+        }
       }
       setMediaVersion((version) => version + 1);
       /*
@@ -376,6 +367,21 @@ export function AssignmentScreen({
               .filter(Boolean)
               .join(" · ") || t("mobile.noContext")}
           </Body>
+          {/*
+              El propietario que nombra la cartografía (ADR-062, ADR-064).
+              Tres estados y no dos. Ausente del todo: el servidor no lo mandó, y la pantalla no
+              dice nada en vez de afirmar que no hay propietario. Presente con valor: la grafía
+              entregada, etiquetada como de otro y por confirmar. Presente sin valor: el archivo no
+              nombra a nadie, y eso se dice con esas palabras — nunca con un hueco que se lea como
+              un fallo de descarga.
+          */}
+          {assignment.ownerReference !== null ? (
+            <View style={styles.ownerReference}>
+              <Label>{t("mobile.ownerReference")}</Label>
+              <Body>{assignment.ownerReference.value ?? t("mobile.ownerReferenceMissing")}</Body>
+              <Body muted>{t("mobile.ownerReferenceNote")}</Body>
+            </View>
+          ) : null}
         </View>
 
         {/*
@@ -442,6 +448,7 @@ export function AssignmentScreen({
           {/* The distinction that matters on a phone with no signal: *on the device* is not
            *the server has it*, and a photograph waiting for a connection is safe. */}
           <Body muted>{t("mobile.photographsNote")}</Body>
+          <Body muted>{t("mobile.photographsGalleryHint")}</Body>
           {media.length === 0 ? (
             <Body muted>{t("mobile.noPhotographs")}</Body>
           ) : (
@@ -462,7 +469,7 @@ export function AssignmentScreen({
                         ...item,
                         attempts: item.attempts,
                       })}` as "vocabulary.mediaState.PENDING_UPLOAD",
-                    )}${
+                    )}${item.source === null ? "" : ` · ${t(`vocabulary.mediaSource.${item.source}` as "vocabulary.mediaSource.camera")}`}${
                       needsAction
                         ? ` · ${t(`vocabulary.mediaHold.${hold}` as "vocabulary.mediaHold.ready")}`
                         : ""
@@ -498,13 +505,23 @@ export function AssignmentScreen({
           ) : (
             <View style={styles.mediaActions}>
               {(["parcel", "affectation", "access"] as const).map((kind) => (
-                <Button
-                  disabled={busy || offlineState === "expired"}
-                  key={kind}
-                  label={t(`vocabulary.mediaKind.${kind}` as "vocabulary.mediaKind.parcel")}
-                  onPress={() => void capturePhotograph(kind)}
-                  tone="secondary"
-                />
+                <View key={kind} style={styles.mediaGroup}>
+                  <Label>
+                    {t(`vocabulary.mediaKind.${kind}` as "vocabulary.mediaKind.parcel")}
+                  </Label>
+                  <Button
+                    disabled={busy || offlineState === "expired"}
+                    label={looseCopy(locale).takePhotograph}
+                    onPress={() => void capturePhotograph(kind, "camera")}
+                    tone="secondary"
+                  />
+                  <Button
+                    disabled={busy || offlineState === "expired"}
+                    label={t("mobile.photographsGallery")}
+                    onPress={() => void capturePhotograph(kind, "gallery")}
+                    tone="secondary"
+                  />
+                </View>
               ))}
             </View>
           )}
@@ -569,5 +586,7 @@ const styles = StyleSheet.create({
   header: { gap: theme.space.xs },
   actions: { gap: theme.space.sm, marginTop: theme.space.md },
   mediaList: { flexDirection: "row", flexWrap: "wrap", gap: theme.space.xs },
-  mediaActions: { flexDirection: "row", flexWrap: "wrap", gap: theme.space.xs },
+  mediaActions: { gap: theme.space.md },
+  mediaGroup: { gap: theme.space.xs },
+  ownerReference: { gap: theme.space.xs, marginTop: theme.space.sm },
 });
