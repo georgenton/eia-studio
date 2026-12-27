@@ -12,7 +12,7 @@ import {
   setTenantCapability,
   type TwoTenantWorld,
 } from "@eia/testing";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   buildRequestContext,
@@ -45,13 +45,13 @@ describe("clasificación de campañas", () => {
       projectSlug: w.projectX.slug,
     });
 
-  beforeAll(async () => {
-    w = await seedTwoTenantWorld(db.migrator);
-  });
-  afterAll(async () => {
-    await resetDatabase(db.migrator);
-  });
-
+  /*
+   * Un solo reinicio, en `beforeEach`, como el resto de la suite de integración.
+   *
+   * Sembrar también en `beforeAll` hacía que el primer `tenant-a-N` se acuñara dos veces, y como
+   * los ficheros de integración comparten la base en CI eso choca con el sembrado de otro fichero
+   * en vez de fallar aquí. En local pasaba por el orden en que tocó ejecutarlos.
+   */
   beforeEach(async () => {
     await resetDatabase(db.migrator);
     w = await seedTwoTenantWorld(db.migrator);
