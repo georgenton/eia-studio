@@ -64,12 +64,20 @@ export function refuseDestination(
     return "the two connections report different cluster identifiers — same name, different instance";
   }
   if (expected.systemIdentifier !== undefined && expected.systemIdentifier !== "") {
-    const seen = write.cluster ?? read.cluster;
-    if (seen === null) {
-      return "the descriptor declares a cluster identifier and neither connection can read it";
+    /*
+     * La que escribe, y sólo ella.
+     *
+     * Una versión anterior leía `write.cluster ?? read.cluster`, de modo que con la de lectura
+     * respondiendo y la de escritura en blanco se daba por verificado el clúster **de destino**
+     * con la prueba de otra conexión. Es el mismo defecto que esta guarda existe para cerrar, una
+     * capa más abajo: comprobar una cosa y escribir en otra. Si no puede leerse el clúster donde
+     * se escribe, no se ha comprobado, y el descriptor lo exigió.
+     */
+    if (write.cluster === null) {
+      return "the descriptor declares a cluster identifier and the write connection cannot read it";
     }
-    if (seen !== expected.systemIdentifier) {
-      return `cluster ${seen} is not the ${expected.systemIdentifier} the descriptor expects`;
+    if (write.cluster !== expected.systemIdentifier) {
+      return `cluster ${write.cluster} is not the ${expected.systemIdentifier} the descriptor expects`;
     }
   }
 

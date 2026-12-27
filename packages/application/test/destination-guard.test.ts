@@ -54,7 +54,26 @@ describe("refuseDestination", () => {
     const ciego = { ...BUENA, cluster: null };
     expect(
       refuseDestination(ciego, ciego, { ...ESPERADO, systemIdentifier: "7691753797021188146" }),
-    ).toMatch(/neither connection can read it/);
+    ).toMatch(/the write connection cannot read it/);
+  });
+
+  it("el caso asimétrico: lee el clúster quien NO escribe", () => {
+    /*
+     * El defecto que esta prueba fija: con la de lectura respondiendo el clúster correcto y la de
+     * escritura en blanco, se daba por verificado el destino con la prueba de otra conexión.
+     */
+    const write = { ...BUENA, cluster: null };
+    expect(
+      refuseDestination(BUENA, write, { ...ESPERADO, systemIdentifier: "7691753797021188146" }),
+    ).toMatch(/the write connection cannot read it/);
+  });
+
+  it("y el asimétrico contrario no inventa una coincidencia", () => {
+    // Lectura en blanco, escritura correcta: lo que importa está comprobado.
+    const read = { ...BUENA, cluster: null };
+    expect(
+      refuseDestination(read, BUENA, { ...ESPERADO, systemIdentifier: "7691753797021188146" }),
+    ).toBeNull();
   });
 
   it("sin clúster declarado, no poder leerlo no impide escribir", () => {
