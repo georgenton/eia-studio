@@ -367,6 +367,21 @@ export function AssignmentScreen({
               .filter(Boolean)
               .join(" · ") || t("mobile.noContext")}
           </Body>
+          {/*
+              El propietario que nombra la cartografía (ADR-062, ADR-064).
+              Tres estados y no dos. Ausente del todo: el servidor no lo mandó, y la pantalla no
+              dice nada en vez de afirmar que no hay propietario. Presente con valor: la grafía
+              entregada, etiquetada como de otro y por confirmar. Presente sin valor: el archivo no
+              nombra a nadie, y eso se dice con esas palabras — nunca con un hueco que se lea como
+              un fallo de descarga.
+          */}
+          {assignment.ownerReference !== null ? (
+            <View style={styles.ownerReference}>
+              <Label>{t("mobile.ownerReference")}</Label>
+              <Body>{assignment.ownerReference.value ?? t("mobile.ownerReferenceMissing")}</Body>
+              <Body muted>{t("mobile.ownerReferenceNote")}</Body>
+            </View>
+          ) : null}
         </View>
 
         {/*
@@ -573,4 +588,5 @@ const styles = StyleSheet.create({
   mediaList: { flexDirection: "row", flexWrap: "wrap", gap: theme.space.xs },
   mediaActions: { gap: theme.space.md },
   mediaGroup: { gap: theme.space.xs },
+  ownerReference: { gap: theme.space.xs, marginTop: theme.space.sm },
 });

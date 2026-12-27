@@ -185,10 +185,45 @@ export type PackSurveyVersion = z.infer<typeof packSurveyVersionSchema>;
 /**
  * The parcel, as a technician needs to *find* it — and no more.
  *
- * A business code, where it sits along the corridor, and which side of the road. No owner, no
- * deed, no household coordinate, no area, no geometry: a technician is told which parcel to visit,
- * not who lives there. The absence is structural, not a filter.
+ * A business code, where it sits along the corridor, and which side of the road. No deed, no
+ * household coordinate, no area, no geometry: a technician is told which parcel to visit, not who
+ * lives there. The absence is structural, not a filter.
+ *
+ * **Amended by ADR-064**: one field was added, `ownerReference`, and the sentence above used to
+ * begin "No owner". What it now carries is not who lives there: it is the name the consultancy's
+ * own cartography writes against this parcel code, which is the thing a technician has to **check**
+ * at the door. It is optional and negotiated (`supports.ownerReference`), so a build that never
+ * heard of it keeps parsing exactly the object it parsed yesterday, and the narrow row-level
+ * policy of ADR-062 already restricts it to the parcels that technician is working (migration
+ * 0089).
  */
+/**
+ * The owner this project's own cartography names for a parcel code (ADR-062, ADR-064).
+ *
+ * A **quotation**, never a finding. `value` is what the delivered file says; `null` is what it says
+ * where it says nothing, and a phone must render that as *sin dato* rather than invent a name. The
+ * label travels with it so the screen cannot describe it as anything but what it is, and
+ * `suggestsQuestionCodes` names the questions this value may be *offered* for — offered, because
+ * confirming it is the technician's act at the door and never the server's at pack time.
+ */
+export const packOwnerReferenceSchema = z
+  .object({
+    /** The delivered spelling, verbatim. Null where the cartography carries no owner. */
+    value: z.string().max(300).nullable(),
+    /** Whose identifier this is, in words, so the surface cannot claim it is the study's. */
+    sourceLabel: z.string().min(1).max(200),
+    /**
+     * Question codes this reference may be offered for, resolved server-side.
+     *
+     * A list rather than a flag: whether a questionnaire *has* an owner field, and what it is
+     * called, is a property of the published definition, and the phone must not guess it from a
+     * prompt's wording. Empty means offer it nowhere and only show it as context.
+     */
+    suggestsQuestionCodes: z.array(z.string().min(1).max(80)).max(8),
+  })
+  .strict();
+export type PackOwnerReference = z.infer<typeof packOwnerReferenceSchema>;
+
 export const packParcelContextSchema = z
   .object({
     parcelId: uuid,
@@ -203,6 +238,15 @@ export const packParcelContextSchema = z
     chainageLabel: z.string().max(40).nullable(),
     /** The stored value (`left` / `right` / `both`); the phone puts it into its own language. */
     side: z.enum(["left", "right", "both"]).nullable(),
+    /**
+     * Present only for a client that declared `supports.ownerReference` (ADR-064).
+     *
+     * `.optional()` and not `.nullable()` alone, because the two absences are different things: a
+     * key that is **not there** is a server talking to a build that would refuse it, and a key that
+     * is there holding a null `value` is cartography that names nobody. Collapsing them would make
+     * *we did not send it* and *there is no owner* the same sentence on a technician's screen.
+     */
+    ownerReference: packOwnerReferenceSchema.optional(),
   })
   .strict();
 export type PackParcelContext = z.infer<typeof packParcelContextSchema>;

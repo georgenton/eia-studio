@@ -239,10 +239,12 @@ describe("a device that was in the field when the application was updated", () =
 });
 
 describe("the local database upgrades forward", () => {
-  it("adds migrations 4 to 16, and drops nothing a handset is holding", () => {
-    expect(LOCAL_SCHEMA_VERSION).toBe(16);
+  it("adds migrations 4 to 17, and drops nothing a handset is holding", () => {
+    expect(LOCAL_SCHEMA_VERSION).toBe(17);
     const upgrade = pendingMigrations(3);
-    expect(upgrade.map((m) => m.version)).toEqual([4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+    expect(upgrade.map((m) => m.version)).toEqual([
+      4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
+    ]);
     const sql = upgrade
       .flatMap((m) => m.statements)
       .join("\n")
@@ -255,6 +257,12 @@ describe("the local database upgrades forward", () => {
     expect(sql).toContain("create table if not exists work_pack");
     expect(sql).toContain("create table if not exists local_invitation");
     expect(sql).toContain("create table if not exists local_delivery_attempt");
+    // 17 adds the owner the cartography names, beside the parcel — four columns, all additive,
+    // and `known` separate from `value` so "we were not sent one" and "the file names nobody"
+    // cannot collapse into the same blank on a technician's screen (ADR-064).
+    expect(sql).toContain("alter table local_assignment add column owner_reference_known");
+    expect(sql).toContain("alter table local_assignment add column owner_reference_value");
+    expect(sql).toContain("alter table local_assignment add column owner_reference_questions");
     // 5 adds what is known about a photograph's position, and only adds.
     expect(sql).toContain("alter table local_media add column location_outcome");
     expect(sql).toContain("alter table local_media add column located_at");

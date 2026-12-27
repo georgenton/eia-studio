@@ -45,6 +45,18 @@ export interface LocalAssignmentRow {
   readonly instanceStatus: string | null;
   readonly revokedAt: string | null;
   readonly conflictReason: string | null;
+  /**
+   * The owner this project's cartography names for the parcel code (ADR-062, ADR-064).
+   *
+   * `null` means the server did not send one — an older build's pack, or a server that predates
+   * the field. `{ value: null }` means the delivered file names nobody for this parcel, which the
+   * screen says in those words. The two are not the same sentence and are not stored as one.
+   */
+  readonly ownerReference: {
+    readonly value: string | null;
+    readonly sourceLabel: string | null;
+    readonly suggestsQuestionCodes: ReadonlyArray<string>;
+  } | null;
   /** Set when this assignment is a correction revisit (ADR-038). Never a previous answer. */
   readonly correctsAssignmentId: string | null;
   readonly correctionReason: string | null;
@@ -267,6 +279,32 @@ export async function applyAssignments(
       instrument?.instrumentName ?? null,
       instrument?.position ?? null,
     );
+    /*
+     * El propietario que nombra la cartografía, en una sentencia aparte y no en el upsert.
+     *
+     * Aparte por dos razones. La lista posicional de arriba ya repite cuatro parámetros para su
+     * rama de actualización, y añadir tres más multiplicaría la única clase de error que esa
+     * sentencia no puede permitirse. Y porque la regla es condicional y se lee mejor escrita: **si
+     * el paquete no trae la referencia, no se toca lo que el aparato ya sabe**. Un servidor que
+     * todavía no la emite, o un cliente que no la pidió, no debe borrar la grafía que el técnico
+     * ya tenía delante; la cartografía no ha cambiado porque la respuesta llegase más corta.
+     *
+     * Y cuando sí la trae, se escribe entera, incluido un valor nulo: eso es *el archivo no nombra
+     * a nadie para este predio*, que es un dato y no un hueco.
+     */
+    const owner = assignment.parcel.ownerReference;
+    if (owner !== undefined) {
+      await db.runAsync(
+        `update local_assignment
+            set owner_reference_known = 1, owner_reference_value = ?,
+                owner_reference_source = ?, owner_reference_questions = ?
+          where id = ?`,
+        owner.value,
+        owner.sourceLabel,
+        JSON.stringify(owner.suggestsQuestionCodes),
+        assignment.id,
+      );
+    }
   }
   for (const id of revokedIds) {
     // Marked, never deleted: if there is local work under it the technician still needs to see it.
@@ -279,6 +317,17 @@ export async function applyAssignments(
       nowIso(),
       id,
     );
+  }
+}
+
+function parseQuestionCodes(raw: string | null): ReadonlyArray<string> {
+  if (raw === null) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === "string");
+  } catch {
+    return [];
   }
 }
 
@@ -309,12 +358,18 @@ export async function listAssignments(
     instrument_name: string | null;
     instrument_position: number | null;
     last_message: string | null;
+    owner_reference_known: number;
+    owner_reference_value: string | null;
+    owner_reference_source: string | null;
+    owner_reference_questions: string | null;
   }>(
     `select a.id, a.parcel_id, a.parcel_code, a.sector_label, a.chainage_label, a.side,
             a.server_status,
             a.open_visit_id, a.instance_id, a.instance_status, a.revoked_at, a.conflict_reason,
             a.corrects_assignment_id, a.correction_reason, a.correction_requested_at,
             a.campaign_id, a.survey_version_id, a.instrument_name, a.instrument_position,
+            a.owner_reference_known, a.owner_reference_value, a.owner_reference_source,
+            a.owner_reference_questions,
             s.state as survey_state, s.id as survey_id, s.last_message, v.id as visit_id
        from local_assignment a
        left join local_survey s on s.assignment_id = a.id
@@ -335,6 +390,20 @@ export async function listAssignments(
     revokedAt: row.revoked_at,
     conflictReason: row.conflict_reason,
     lastMessage: row.last_message,
+    /*
+     * `known === 0` es «el servidor no la mandó» y da `null`; `known === 1` da el objeto aunque el
+     * valor sea nulo, porque eso es «el archivo no nombra a nadie». La lista de códigos se parsea
+     * con cuidado: un JSON ilegible en una base que vive en un teléfono no debe tirar la pantalla
+     * entera, y ofrecer la referencia en ninguna pregunta es el lado seguro.
+     */
+    ownerReference:
+      row.owner_reference_known === 1
+        ? {
+            value: row.owner_reference_value,
+            sourceLabel: row.owner_reference_source,
+            suggestsQuestionCodes: parseQuestionCodes(row.owner_reference_questions),
+          }
+        : null,
     correctsAssignmentId: row.corrects_assignment_id,
     correctionReason: row.correction_reason,
     correctionRequestedAt: row.correction_requested_at,

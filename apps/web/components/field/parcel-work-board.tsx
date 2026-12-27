@@ -199,6 +199,17 @@ export function ParcelWorkBoardSurface({
                   <span className={styles.cardMeta}>
                     {card.assigneeName ?? t("field.assignments.noResponsible")}
                   </span>
+                  {/*
+                      El propietario que nombra la cartografía (ADR-064). Ausente del todo cuando
+                      el rol que mira no puede leerlo —la política no devuelve fila—, que no es lo
+                      mismo que un predio sin propietario: eso se dice con sus palabras.
+                  */}
+                  {card.ownerReference !== null ? (
+                    <span className={styles.cardMeta} title={card.ownerReference.sourceLabel}>
+                      {t("field.assignments.ownerReference")}:{" "}
+                      {card.ownerReference.value ?? t("field.assignments.ownerReferenceMissing")}
+                    </span>
+                  ) : null}
                   <a
                     className={styles.link}
                     href={`/t/${tenant}/p/${project}/parcels/${encodeURIComponent(card.parcelCode)}`}
