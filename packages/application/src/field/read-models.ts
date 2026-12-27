@@ -79,14 +79,32 @@ export interface FieldCampaignSummary {
   readonly provenanceId: string;
   readonly provenance: ProvenanceFacets;
   /**
-   * Whether this is **an** operation running now (ADR-026, as amended by migration 0065).
+   * Whether this campaign belongs to the operation rather than to its history.
    *
-   * A project accumulates campaigns and they are all worth keeping, but only some of them are what
-   * "pendientes" means today. One per instrument: a study using three delivered sheets has three
-   * current operations, each with its own parcels and its own denominator. The list says which, so
-   * the surface never has to guess and a closed operation is never mistaken for current workload.
+   * ADR-026, as amended by migration 0065 and corrected on 26 December 2026. A project accumulates
+   * campaigns and they are all worth keeping, but only some of them are what "pendientes" means
+   * today: one per instrument, so a study using three delivered sheets has three of them.
+   *
+   * **What this is not is "the newest one".** Until this correction, a project with no ACTIVE
+   * campaign marked only `campaigns[0]`, and the other drafts fell to `false` — which the surface
+   * reads as *history*, and labels with the copy for a closed operation. A study being prepared
+   * with its three questionnaires in draft was therefore shown as one operation and *two previous
+   * operations*, neither of which had ever run. Saying a campaign that nobody has started is over
+   * is worse than saying nothing: it is an invitation to go looking for interviews that do not
+   * exist.
+   *
+   * A campaign is history when it is `CLOSED`, and never because something else is newer.
    */
   readonly isCurrent: boolean;
+  /**
+   * Another open campaign of this project uses the same questionnaire.
+   *
+   * Migration 0065 refuses two **ACTIVE** campaigns for one instrument; two drafts are legal, and
+   * then "which campaign is the socioeconomic sheet?" has more than one answer. Picking the newer
+   * one silently would be the same mistake as above in a quieter place, so the ambiguity is a
+   * field the surface can show.
+   */
+  readonly sharesInstrumentWithOpenCampaign: boolean;
 }
 
 export interface TechnicianWorkload {
@@ -190,7 +208,9 @@ export async function loadFieldOverview(db: Database, ctx: RequestContext): Prom
       rows.map((row) => row.provenance_id),
     );
 
-    const campaigns: Array<Omit<FieldCampaignSummary, "isCurrent">> = rows.map((row) => {
+    const campaigns: Array<
+      Omit<FieldCampaignSummary, "isCurrent" | "sharesInstrumentWithOpenCampaign">
+    > = rows.map((row) => {
       const record = provenance.get(row.provenance_id);
       if (!record) throw new Error("provenance record missing for a survey campaign");
       return {
@@ -259,22 +279,38 @@ export async function loadFieldOverview(db: Database, ctx: RequestContext): Prom
     }));
 
     /*
-     * The current operations first, then the rest as history.
+     * The operation first, then its history — and history is `CLOSED`, nothing else.
      *
-     * **Every** ACTIVE campaign is current, not one of them. A project runs one campaign per
-     * instrument (migration 0065), so a study using three delivered sheets has three current
-     * operations; marking one and demoting the others to history would say something false about
-     * two campaigns technicians are working in today. When none is active the newest row is shown
-     * first, which is what a project with only a draft needs.
+     * **Every** ACTIVE campaign is current, not one of them: a project runs one per instrument
+     * (migration 0065), so a study using three delivered sheets has three. And every DRAFT belongs
+     * to the operation too — it is being prepared, not finished. The previous rule fell back to
+     * `campaigns[0]` when nothing was active, which made a project with three draft questionnaires
+     * read as one operation plus *two previous operations* that had never run.
+     *
+     * Order is ACTIVE, then DRAFT, then CLOSED: what is running, what is being prepared, what is
+     * over.
      */
-    const anyActive = campaigns.some((campaign) => campaign.status === "ACTIVE");
-    const fallbackId = anyActive ? null : (campaigns[0]?.id ?? null);
+    const rank = (status: string): number => (status === "ACTIVE" ? 0 : status === "DRAFT" ? 1 : 2);
+
+    // Two open campaigns of one questionnaire is legal while both are drafts, and then "which
+    // campaign is this sheet?" has two answers. The read model says so rather than choosing.
+    const openPerTemplate = new Map<string, number>();
+    for (const campaign of campaigns) {
+      if (campaign.status === "CLOSED") continue;
+      openPerTemplate.set(
+        campaign.surveyTemplateId,
+        (openPerTemplate.get(campaign.surveyTemplateId) ?? 0) + 1,
+      );
+    }
+
     const ordered = campaigns
       .map((campaign) => ({
         ...campaign,
-        isCurrent: anyActive ? campaign.status === "ACTIVE" : campaign.id === fallbackId,
+        isCurrent: campaign.status !== "CLOSED",
+        sharesInstrumentWithOpenCampaign:
+          campaign.status !== "CLOSED" && (openPerTemplate.get(campaign.surveyTemplateId) ?? 0) > 1,
       }))
-      .sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent));
+      .sort((a, b) => rank(a.status) - rank(b.status));
 
     return { campaigns: ordered, workload };
   });
@@ -1174,8 +1210,15 @@ export async function loadFieldProgressByInstrument(
   if (ctx.projectId === null) throw new Error("loadFieldProgress requires a project context");
 
   const overview = await loadFieldOverview(db, ctx);
-  // `isCurrent` is the read model's own answer, and it now marks every active campaign.
-  const current = overview.campaigns.filter((campaign) => campaign.isCurrent);
+  /*
+   * Progress is about work being done, so this asks for `ACTIVE` and not for `isCurrent`.
+   *
+   * Since `isCurrent` stopped meaning "the newest when none is active", it also admits drafts —
+   * correctly, for a surface that lists the operation. A draft has no assignments, so including it
+   * here would add a 0 % bar for a campaign nobody has started, in a figure other projects read as
+   * how the field work is going.
+   */
+  const current = overview.campaigns.filter((campaign) => campaign.status === "ACTIVE");
   return current.map((campaign) => ({
     campaignId: campaign.id,
     campaignName: campaign.name,

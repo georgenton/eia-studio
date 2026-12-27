@@ -163,11 +163,16 @@ export const messages: Messages = {
     correctionsNone: "No corrections pending",
     currentOperation: "Current operation",
     previousOperation: "Previous operation",
+    preparedOperation: "Operation being prepared",
     viewProvenance: "Show provenance",
     fromDate: " · from {date}",
     targetDate: " · target {date}",
     closedOperationNote:
       "A closed operation. It is kept whole — its assignments, visits and submitted forms are still here — and it counts neither towards progress nor towards the current operation's figures.",
+    draftOperationNote:
+      "Still being prepared: it has not been activated, so it is not downloaded as assigned work, and its figures are zero because nobody has been to the field with it.",
+    sharedInstrumentNote:
+      "Another open operation uses this same questionnaire. Confirm which of the two is the study's before activating.",
     captureChannel: "Capture channel",
     offlineCapture: "Offline capture",
     channelSupportsOffline: "The channel declares offline support.",
