@@ -283,7 +283,7 @@ describe("the native build identity", () => {
  * So the correspondence is asserted rather than maintained by hand.
  */
 describe("the profile, the manifest and the runtime contract agree", () => {
-  const distributed = ["demo", "staging", "production"] as const;
+  const distributed = ["demo", "staging", "sanpablo", "production"] as const;
 
   it.each(distributed)("%s is an environment the runtime contract admits", (environment) => {
     expect(APP_ENVIRONMENTS as ReadonlyArray<string>).toContain(environment);
@@ -306,9 +306,48 @@ describe("the profile, the manifest and the runtime contract agree", () => {
     expect(config.scheme).toBe(ENVIRONMENT_SCHEMES[environment]);
   });
 
-  /* And the three origins are three, not two with a typo. */
-  it("names three distinct origins", () => {
+  /*
+   * Los orígenes ya no son uno por entorno: `sanpablo` comparte el de `staging` a propósito, porque
+   * son dos vías del mismo servidor. Lo que no puede repetirse es el **aparato**.
+   */
+  it("names three distinct origins across four distributed builds", () => {
     const origins = distributed.map((e) => ENVIRONMENT_ORIGINS[e]);
     expect(new Set(origins).size).toBe(3);
+    expect(ENVIRONMENT_ORIGINS.sanpablo).toBe(ENVIRONMENT_ORIGINS.staging);
+  });
+
+  /*
+   * Y ésta es la comprobación que sustituye a la anterior para las dos que comparten servidor.
+   *
+   * Si San Pablo repitiera el paquete de Pruebas, instalarla sería una **actualización**: heredaría
+   * su directorio de datos, es decir la base cifrada, la sesión, los borradores, las fotografías y
+   * la cola de lo que todavía no se ha entregado. Compartir origen hace que el paquete y el esquema
+   * sean lo único que separa los dos artefactos, así que se afirman uno por uno.
+   */
+  it.each(distributed)("%s claims an application id nobody else claims", async (environment) => {
+    const config = await manifestFor(environment);
+    const mine = (config.android as { package?: string } | undefined)?.package;
+    expect(typeof mine).toBe("string");
+    for (const other of distributed) {
+      if (other === environment) continue;
+      const theirs = ((await manifestFor(other)).android as { package?: string } | undefined)
+        ?.package;
+      expect(theirs).not.toBe(mine);
+    }
+  });
+
+  it("gives the two staging builds different launcher names", async () => {
+    const pruebas = await manifestFor("staging");
+    const sanPablo = await manifestFor("sanpablo");
+    // Dos iconos en el mismo lanzador: hay que poder saber cuál es cuál sin abrirlos.
+    expect(sanPablo.name).not.toBe(pruebas.name);
+    expect(sanPablo.name).toContain("San Pablo");
+  });
+
+  it("starts San Pablo's version code at its own 1, not after Pruebas", async () => {
+    const config = await manifestFor("sanpablo");
+    // El contador es por paquete. Deducir el siguiente del de Pruebas sería inventarle una
+    // historia de entregas que esta aplicación no tiene.
+    expect((config.android as { versionCode?: number } | undefined)?.versionCode).toBe(1);
   });
 });

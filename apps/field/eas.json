@@ -16,8 +16,12 @@
     "demo": {
       "distribution": "internal",
       "channel": "demo",
-      "android": { "buildType": "apk" },
-      "ios": { "simulator": false },
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {
+        "simulator": false
+      },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://eia-demo.syntavera.dev",
         "EXPO_PUBLIC_APP_ENV": "demo"
@@ -26,18 +30,40 @@
     "staging": {
       "distribution": "internal",
       "channel": "staging",
-      "android": { "buildType": "apk" },
-      "ios": { "simulator": false },
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {
+        "simulator": false
+      },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://eia-staging.syntavera.dev",
         "EXPO_PUBLIC_APP_ENV": "staging"
       }
     },
+    "sanpablo": {
+      "distribution": "internal",
+      "channel": "sanpablo",
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {
+        "simulator": false
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://eia-staging.syntavera.dev",
+        "EXPO_PUBLIC_APP_ENV": "sanpablo"
+      }
+    },
     "production": {
       "distribution": "internal",
       "channel": "production",
-      "android": { "buildType": "apk" },
-      "ios": { "simulator": false },
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {
+        "simulator": false
+      },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://eia.syntavera.dev",
         "EXPO_PUBLIC_APP_ENV": "production"

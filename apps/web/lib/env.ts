@@ -29,7 +29,12 @@ import {
   type StorageAvailability,
 } from "@eia/domain";
 
-import { FIELD_APP_SCHEME, resolveTrustedOrigins, vercelHosts } from "./trusted-origins";
+import {
+  FIELD_APP_SANPABLO_SCHEME,
+  FIELD_APP_SCHEME,
+  resolveTrustedOrigins,
+  vercelHosts,
+} from "./trusted-origins";
 
 interface WebEnv {
   readonly app: AppEnv;
@@ -197,7 +202,7 @@ export function getEnv(): WebEnv {
       // EIA Field's own scheme, a constant of this repository rather than configuration: it is the
       // one our `app.json` registers, and making it settable would let an environment variable
       // decide which application may complete a sign-in.
-      mobileSchemes: [FIELD_APP_SCHEME],
+      mobileSchemes: [FIELD_APP_SCHEME, FIELD_APP_SANPABLO_SCHEME],
       appEnv: app.APP_ENV,
     }),
   };
