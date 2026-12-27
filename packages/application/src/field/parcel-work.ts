@@ -32,6 +32,7 @@ import { z } from "zod";
 
 import { recordAudit } from "../audit/record";
 import { withFieldContext } from "./context";
+import { ownerReferenceValue } from "./field-pack";
 import { readEffectivePersonalCaptureAuthorization } from "./personal-capture-authorization";
 import { captureRoleList } from "./capture-roles";
 import { lockProjectForOperationChange } from "./project-operation-lock";
@@ -720,7 +721,9 @@ async function readCandidates(
      * eso es el dato — el archivo no nombra a nadie.
      */
     ownerReference:
-      row.owner_source === null ? null : { value: row.owner_value, sourceLabel: row.owner_source },
+      row.owner_source === null
+        ? null
+        : { value: ownerReferenceValue(row.owner_value), sourceLabel: row.owner_source },
   }));
 }
 
@@ -1320,7 +1323,7 @@ export async function loadParcelWorkBoard(
         ownerReference:
           parcel.owner_source === null
             ? null
-            : { value: parcel.owner_value, sourceLabel: parcel.owner_source },
+            : { value: ownerReferenceValue(parcel.owner_value), sourceLabel: parcel.owner_source },
         fichas,
       };
     });
