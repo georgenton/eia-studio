@@ -10,6 +10,7 @@ import { sql } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
+import { refuseDestination, type Destination } from "../src/gis/destination-guard";
 import { applyCorridorIntake, planCorridorIntake } from "../src/gis/corridor-intake";
 import { buildRequestContext } from "../src/tenancy/request-context";
 import { resolveDescriptorPath } from "./resolve-descriptor-path";
@@ -163,42 +164,71 @@ const lookupPool = connect(migrator.DATABASE_MIGRATOR_URL, "eia-corridor-intake-
 const lookup = createDatabase(lookupPool);
 
 /**
- * What this connection actually is, checked before anything is read or written.
+ * Qué es esta conexión, antes de leer o escribir nada.
  *
- * The previous rehearsal reached the owner's own development database because nothing said which
- * database was expected — it only failed later, on a missing user. A descriptor that names its
- * destination database is a cheap way to make "wrong environment" a refusal instead of a surprise,
- * and `rolbypassrls` is asserted because every guarantee below it assumes the caller cannot see
- * past RLS. Nothing here prints a URL or a credential.
+ * El ensayo anterior alcanzó la base de desarrollo del propio dueño porque nada decía qué base se
+ * esperaba: sólo falló después, por un usuario ausente. Pero hasta ahora **sólo la conexión de
+ * lectura** se contrastaba contra `expectedDatabase`, y de la que escribe se miraban el rol y
+ * `BYPASSRLS`: una configuración mezclada pasaba la guarda y escribía en otro destino. Es el mismo
+ * defecto que ya se corrigió en la carga de propietarios, y se cierra con la **misma** función, no
+ * con una segunda copia que pueda divergir. No se imprime ninguna URL ni credencial.
  */
-async function assertExpectedDatabase(): Promise<void> {
-  const expected = text("expectedDatabase");
+async function identify(connection: typeof db, label: string): Promise<Destination> {
   const row = (
-    await lookup.execute<{ db: string; usr: string; bypass: boolean }>(
-      sql`select current_database() as db, current_user as usr,
+    await connection.execute<{
+      db: string;
+      host: string | null;
+      port: number | null;
+      usr: string;
+      bypass: boolean;
+    }>(
+      sql`select current_database() as db,
+                 host(inet_server_addr()) as host,
+                 inet_server_port() as port,
+                 current_user as usr,
                  (select rolbypassrls from pg_roles where rolname = current_user) as bypass`,
     )
-  ).rows[0] as { db: string; usr: string; bypass: boolean } | undefined;
-  if (row === undefined) throw new Error("could not identify the database");
-  if (row.db !== expected) {
-    throw new Error(`refusing: connected to database ${row.db}, descriptor expects ${expected}`);
+  ).rows[0];
+  if (row === undefined) throw new Error(`could not identify the ${label} connection`);
+
+  // No es un secreto, y distingue dos instancias cuyas bases se llaman igual. Un rol que no pueda
+  // leerlo deja el dato nulo; el descriptor decide si eso basta.
+  let cluster: string | null = null;
+  try {
+    const c = (
+      await connection.execute<{ id: string }>(
+        sql`select system_identifier::text as id from pg_control_system()`,
+      )
+    ).rows[0];
+    cluster = c?.id ?? null;
+  } catch {
+    cluster = null;
   }
-  if (/prod/i.test(row.db)) {
-    // Independent of APP_ENV, which is a variable somebody can get wrong.
-    throw new Error(`refusing: database ${row.db} looks like production`);
-  }
-  const runtime = (
-    await db.execute<{ usr: string; bypass: boolean }>(
-      sql`select current_user as usr,
-                 (select rolbypassrls from pg_roles where rolname = current_user) as bypass`,
-    )
-  ).rows[0] as { usr: string; bypass: boolean } | undefined;
-  if (runtime === undefined) throw new Error("could not identify the runtime connection");
-  if (runtime.bypass === true) {
-    throw new Error(`refusing: the runtime role ${runtime.usr} can bypass row level security`);
-  }
+
+  return {
+    db: row.db,
+    host: row.host ?? "(socket)",
+    port: row.port,
+    usr: row.usr,
+    bypass: row.bypass === true,
+    cluster,
+  };
+}
+
+async function assertExpectedDatabase(): Promise<void> {
+  const expectedCluster = descriptor["expectedSystemIdentifier"];
+  const read = await identify(lookup, "read");
+  const write = await identify(db, "write");
+
+  const refusal = refuseDestination(read, write, {
+    database: text("expectedDatabase"),
+    systemIdentifier: typeof expectedCluster === "string" ? expectedCluster : undefined,
+  });
+  if (refusal !== null) throw new Error(`refusing: ${refusal}`);
+
   console.error(
-    `gis:corridor-intake: database ${row.db} · runtime role ${runtime.usr} (no bypassrls)`,
+    `gis:corridor-intake: database ${write.db} on ${write.host}:${String(write.port)} · ` +
+      `runtime role ${write.usr} (no bypassrls) · read role ${read.usr}`,
   );
 }
 

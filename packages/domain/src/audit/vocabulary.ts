@@ -158,6 +158,17 @@ export const AUDIT_ACTIONS = [
   "field.temporary_parcel.declared",
   "field.temporary_parcel.decided",
   /*
+   * La referencia de propietario que trae la cartografía: cargada, vinculada a un predio, retirada
+   * (ADR-062). La fila lleva la **fuente** —su etiqueta, su huella y su fecha— y recuentos, porque
+   * «bajo qué entrega decimos esto» es justamente lo que hay que poder responder después.
+   *
+   * **Nunca un nombre.** Es un dato personal que vive en `pii` precisamente para no leerse sin
+   * permiso, y copiarlo al registro lo pondría donde `audit.read` basta para verlo.
+   */
+  "gis.owner_reference.imported",
+  "gis.owner_reference.linked",
+  "gis.owner_reference.withdrawn",
+  /*
    * Somebody declared that this project's operational rows are a different generation from now on
    * (TD-166): a base restored or re-imported under a project row that survived. The row carries
    * the reason and **never the token** — a reader of the log would otherwise hold the one value a

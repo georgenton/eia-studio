@@ -1,17 +1,21 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   date,
   foreignKey,
+  index,
   numeric,
   pgSchema,
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { project } from "./app";
+import { project, provenanceRecord } from "./app";
 import { surveyAnswer, surveyInstance, surveyOption, surveyQuestion } from "./field";
+import { parcel } from "./gis";
 
 /**
  * Where an answer to a personal question actually lives (TD-137, ADR-056).
@@ -107,5 +111,107 @@ export const surveyAnswerPersonalValue = pii.table(
       columns: [t.tenantId, t.projectId],
       foreignColumns: [project.tenantId, project.id],
     }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * Lo que la cartografía dice sobre a quién corresponde un predio (ADR-062).
+ *
+ * ## Por qué está aquí y no en `app.parcel`
+ *
+ * El campo `propietari` de la entrega trae el nombre de una persona identificable. `SECURITY.md`
+ * §10 ya dice dónde viven esos, y la consecuencia práctica es la que importa: `app.parcel` no gana
+ * ninguna columna, así que **ninguna consulta escrita para el mapa, el tablero o un recuento puede
+ * devolverlo por accidente**. Esconderlo en `sector`, en una nota o en un identificador de negocio
+ * habría sido exactamente eso.
+ *
+ * ## Es una referencia, nunca un informante
+ *
+ * La entrega afirma un nombre; el campo lo confirma. Se muestra siempre como *«Propietario según
+ * cartografía — pendiente de confirmar»*, y no rellena por sí solo ningún informante, ningún
+ * consentimiento y ninguna respuesta.
+ *
+ * ## Dos estados, distinguibles por un nulo
+ *
+ * Se adelanta **antes** de que exista el predio, porque la cartografía está bloqueada por el eje y
+ * esta referencia no: `parcelId` es nulo mientras no haya a qué vincular. Cuando la cartografía
+ * entra, se resuelve organización + proyecto + código contra el predio real y se vincula. Repetir
+ * la carga es idempotente por *(organización, proyecto, fuente, código)*; una correspondencia
+ * ambigua se informa y **no** se vincula.
+ */
+export const parcelOwnerReference = pii.table(
+  "parcel_owner_reference",
+  {
+    id: uuid("id").primaryKey(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    /**
+     * De qué entrega salió, y su huella. Una segunda entrega **no pisa** la primera: entra como
+     * otra fuente, y cuál rige lo dice `isCurrent`, nunca el orden de inserción.
+     */
+    sourceLabel: text("source_label").notNull(),
+    sourceSha256: text("source_sha256").notNull(),
+    sourceDate: date("source_date").notNull(),
+    /**
+     * El código auténtico de la entrega, **como texto**: `001` es `001` y nunca `1`. Es la llave
+     * contra la que se resolverá el predio cuando exista.
+     */
+    parcelCode: text("parcel_code").notNull(),
+    /** Lo que el archivo decía, literal: el vacío y el `SIN DATO` incluidos. */
+    rawValue: text("raw_value").notNull(),
+    /**
+     * El nombre cuando la entrega trae uno utilizable, y nulo cuando no.
+     *
+     * `SIN DATO` **no es una persona**: queda en `rawValue` y aquí nulo, de modo que *«92 útiles y
+     * 30 por confirmar»* es una consulta y no un recuento que alguien rehace a mano.
+     */
+    ownerReference: text("owner_reference"),
+    /** Nulo mientras la cartografía no esté importada. Ése es el primero de los dos estados. */
+    parcelId: uuid("parcel_id"),
+    linkedAt: timestamp("linked_at", { withTimezone: true, mode: "date" }),
+    /** Cuál de las fuentes rige hoy para este código. Explícito, nunca inferido. */
+    isCurrent: boolean("is_current").notNull().default(true),
+    provenanceId: uuid("provenance_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => [
+    /** La idempotencia de la carga: la misma fuente y el mismo código son la misma fila. */
+    unique("parcel_owner_reference_source_code_key").on(
+      t.tenantId,
+      t.projectId,
+      t.sourceLabel,
+      t.parcelCode,
+    ),
+    /**
+     * Una sola referencia vigente por código. Dos fuentes que se contradicen es un hallazgo que se
+     * reporta, y el índice impide que se resuelva en silencio.
+     */
+    uniqueIndex("parcel_owner_reference_current_key")
+      .on(t.tenantId, t.projectId, t.parcelCode)
+      .where(sql`is_current`),
+    index("parcel_owner_reference_parcel_idx").on(t.tenantId, t.parcelId),
+    foreignKey({
+      name: "parcel_owner_reference_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }).onDelete("cascade"),
+    /**
+     * Organización, **proyecto** y predio.
+     *
+     * Con `(tenant_id, parcel_id)` una referencia del proyecto A podía apuntar a un predio del
+     * proyecto B de la misma organización sin infringir ninguna restricción: el caso de uso
+     * filtraba por proyecto, pero la base no lo garantizaba, y lo que el producto promete no puede
+     * descansar en que ninguna ruta se equivoque nunca.
+     */
+    foreignKey({
+      name: "parcel_owner_reference_parcel_fk",
+      columns: [t.tenantId, t.projectId, t.parcelId],
+      foreignColumns: [parcel.tenantId, parcel.projectId, parcel.id],
+    }),
+    foreignKey({
+      name: "parcel_owner_reference_provenance_fk",
+      columns: [t.tenantId, t.provenanceId],
+      foreignColumns: [provenanceRecord.tenantId, provenanceRecord.id],
+    }),
   ],
 );

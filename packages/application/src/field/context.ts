@@ -73,6 +73,19 @@ export function withFieldContext<T>(
        */
       personalAnswersAccess: can(ctx, "pii.read"),
       /*
+       * Leer a quién adscribe un predio la cartografía (ADR-062).
+       *
+       * Llega desde `field.assignments.manage` y no desde `pii.read`, y la separación es el motivo
+       * de la bandera: quien coordina el reparto tiene que saber a quién corresponde un predio
+       * antes de asignarlo, mientras que `pii.read` abre lo que una familia respondió, que es otra
+       * cosa. Irene no tiene esa llave y no debe tenerla por un nombre de catastro.
+       *
+       * La rama estrecha del técnico —sólo sus predios asignados— no es una bandera: es un EXISTS
+       * sobre sus propias asignaciones dentro de la política, porque una bandera no sabe de qué
+       * predio se habla.
+       */
+      ownerReferenceAccess: can(ctx, "field.assignments.manage"),
+      /*
        * Registrar o retirar la decisión de que este estudio puede recoger datos personales
        * identificables (ADR-057, migración 0084).
        *

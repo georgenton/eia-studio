@@ -283,6 +283,16 @@ export const parcel = app.table(
   (t) => [
     unique("parcel_project_code_key").on(t.tenantId, t.projectId, t.parcelCode),
     unique("parcel_tenant_id_id_key").on(t.tenantId, t.id),
+    /**
+     * Lo que una clave foránea necesita para poder llevar también el proyecto.
+     *
+     * `(tenant_id, id)` deja que una tabla de otro proyecto de la misma organización apunte a este
+     * predio sin infringir nada, y una comprobación que sólo mira la organización no es la garantía
+     * que el nombre de la restricción promete. La referencia de propietario (ADR-062) la usa para
+     * que *la referencia del proyecto A no pueda apuntar a un predio del proyecto B*, en la base y
+     * no en el caso de uso.
+     */
+    unique("parcel_tenant_project_id_key").on(t.tenantId, t.projectId, t.id),
     foreignKey({
       name: "parcel_project_fk",
       columns: [t.tenantId, t.projectId],
