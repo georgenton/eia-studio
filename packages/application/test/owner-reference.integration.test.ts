@@ -24,7 +24,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { withFieldContext } from "../src/field/context";
-import { readOwnerReferenceOffer } from "../src/field/field-pack";
+import { readAssignmentsForPull, readOwnerReferenceOffer } from "../src/field/field-pack";
 import {
   applyOwnerReferenceImport,
   linkOwnerReferences,
@@ -463,5 +463,146 @@ describe("la referencia viaja al teléfono, negociada (ADR-064)", () => {
       readOwnerReferenceOffer(tx, coordinacion(), w.projectX.id, [], true),
     );
     expect(offer?.questionCodes).toEqual([]);
+  });
+});
+
+/**
+ * Un marcador se lee en el teléfono y **no se ofrece** para rellenar un campo.
+ *
+ * Tres grafías, que son las tres que trae la entrega real: un nombre, la cadena vacía y la palabra
+ * `SIN DATO`. Lo que se afirma es el ensamblado — `readAssignmentsForPull` —, que es el único sitio
+ * donde el objeto del predio se construye, y por el que pasan tanto el paquete inicial
+ * (`field-pack.ts`) como la actualización posterior (`sync.ts`).
+ */
+describe("el marcador viaja, pero no se ofrece (ADR-062 · ADR-064)", () => {
+  const CODIGOS = ["a_owner_names"];
+  let predios: Array<{ id: string; code: string; valor: string }> = [];
+
+  beforeAll(async () => {
+    // Se reutiliza la versión activa que ya creó el montaje de arriba: hay un índice único que
+    // admite una sola activa por conjunto, y crear otra no es lo que esta prueba quiere afirmar.
+    const activa = await db.migrator.execute<{ id: string }>(sql`
+      select id from app.spatial_dataset_version
+       where tenant_id = ${w.tenantA.id} and project_id = ${w.projectX.id} and is_active
+       limit 1
+    `);
+    const dsv = { id: (activa.rows[0] as { id: string }).id };
+    const filas = [
+      { code: "010", valor: "Nombre Entregado" },
+      { code: "011", valor: "" },
+      { code: "012", valor: "SIN DATO" },
+    ];
+    predios = [];
+    for (const fila of filas) {
+      const parcel = await createParcelWithGeometry(db.migrator, {
+        tenantId: w.tenantA.id,
+        projectId: w.projectX.id,
+        provenanceId,
+        datasetVersionId: dsv.id,
+        parcelCode: fila.code,
+      });
+      await db.migrator.execute(sql`
+        insert into pii.parcel_owner_reference
+          (id, tenant_id, project_id, parcel_id, parcel_code, raw_value, source_label,
+           source_sha256, source_date, is_current, provenance_id, created_at, linked_at)
+        values (${randomUUID()}, ${w.tenantA.id}, ${w.projectX.id}, ${parcel.parcelId},
+                ${fila.code}, ${fila.valor}, ${FUENTE.label}, ${FUENTE.sha256},
+                ${FUENTE.date}, true, ${provenanceId}, now(), now())
+      `);
+      predios.push({ id: parcel.parcelId, code: fila.code, valor: fila.valor });
+    }
+  });
+
+  async function armar(): Promise<Map<string, { value: string | null; codes: string[] } | null>> {
+    const ctx = coordinacion();
+    const offer = await withFieldContext(db.runtime, ctx, (tx) =>
+      readOwnerReferenceOffer(tx, ctx, w.projectX.id, [], true),
+    );
+    // Los códigos se fijan aquí a propósito: lo que esta prueba afirma es el ensamblado, no qué
+    // preguntas tiene una definición publicada —eso ya lo afirma otra prueba de este archivo.
+    const conCodigos = { byParcel: offer!.byParcel, questionCodes: CODIGOS };
+    const campaign = await campaniaMarcador();
+    const assignments = await withFieldContext(db.runtime, ctx, (tx) =>
+      readAssignmentsForPull(
+        tx,
+        ctx,
+        w.projectX.id,
+        campaign.campaignId,
+        campaign.versionId,
+        conCodigos,
+      ),
+    );
+    const porPredio = new Map<string, { value: string | null; codes: string[] } | null>();
+    for (const a of assignments) {
+      const ref = (
+        a.parcel as { ownerReference?: { value: string | null; suggestsQuestionCodes: string[] } }
+      ).ownerReference;
+      porPredio.set(
+        a.parcel.parcelId,
+        ref === undefined ? null : { value: ref.value, codes: [...ref.suggestsQuestionCodes] },
+      );
+    }
+    return porPredio;
+  }
+
+  let marcadorCampaign: { campaignId: string; versionId: string } | null = null;
+  async function campaniaMarcador(): Promise<{ campaignId: string; versionId: string }> {
+    if (marcadorCampaign !== null) return marcadorCampaign;
+    const survey = await createPublishedSurvey(db.migrator, {
+      tenantId: w.tenantA.id,
+      projectId: w.projectX.id,
+      provenanceId,
+    });
+    const id = randomUUID();
+    await db.migrator.execute(sql`
+      insert into app.survey_campaign
+        (id, tenant_id, project_id, survey_version_id, name, status, activated_at, provenance_id)
+      values (${id}, ${w.tenantA.id}, ${w.projectX.id}, ${survey.versionId},
+              'Campaña del marcador', 'ACTIVE', now(), ${provenanceId})
+    `);
+    for (const predio of predios) {
+      await db.migrator.execute(sql`
+        insert into app.field_assignment
+          (id, tenant_id, project_id, campaign_id, parcel_id, assignee_membership_id,
+           assignee_user_id, status, assigned_at, provenance_id)
+        values (${randomUUID()}, ${w.tenantA.id}, ${w.projectX.id}, ${id}, ${predio.id},
+                ${irene.membershipId}, ${irene.userId}, 'PENDING', now(), ${provenanceId})
+      `);
+    }
+    marcadorCampaign = { campaignId: id, versionId: survey.versionId };
+    return marcadorCampaign;
+  }
+
+  it("un nombre entregado se ofrece para la pregunta de propietario", async () => {
+    const armado = await armar();
+    const predio = predios.find((p) => p.code === "010")!;
+    expect(armado.get(predio.id)).toEqual({ value: "Nombre Entregado", codes: CODIGOS });
+  });
+
+  it("la cadena vacía llega como ausencia y no se ofrece", async () => {
+    const armado = await armar();
+    const predio = predios.find((p) => p.code === "011")!;
+    // `value: null` y no `""`: la ausencia se lee como ausencia (PR #206).
+    expect(armado.get(predio.id)).toEqual({ value: null, codes: [] });
+  });
+
+  it("«SIN DATO» se conserva, se muestra y no se ofrece", async () => {
+    const armado = await armar();
+    const predio = predios.find((p) => p.code === "012")!;
+    // La palabra de la consultoría viaja íntegra —el técnico tiene que poder leerla— y la lista
+    // vacía quita el botón *Usar este nombre*, que es lo único que no debe poder hacerse con ella.
+    expect(armado.get(predio.id)).toEqual({ value: "SIN DATO", codes: [] });
+  });
+
+  it("lo entregado sigue intacto en la base", async () => {
+    const filas = await db.migrator.execute<{ parcel_code: string; raw_value: string }>(sql`
+      select parcel_code, raw_value from pii.parcel_owner_reference
+       where project_id = ${w.projectX.id} and parcel_code in ('010','011','012')
+       order by parcel_code
+    `);
+    // Nada se ha normalizado, recortado ni sustituido en el almacén: la corrección es de lectura.
+    expect(
+      (filas.rows as Array<{ parcel_code: string; raw_value: string }>).map((r) => r.raw_value),
+    ).toEqual(["Nombre Entregado", "", "SIN DATO"]);
   });
 });
